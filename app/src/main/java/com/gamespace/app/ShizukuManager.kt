@@ -5,24 +5,24 @@ import android.content.Context
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.IBinder
+import android.os.SystemClock
 import rikka.shizuku.Shizuku
 
-/**
- * Wraps the dev.rikka.shizuku:api SDK.
- *
- * Shizuku lets an app run privileged commands (shell UID, or root if the
- * user's Shizuku is running as root) without the app itself needing root
- * access or any dangerous permission — the user installs the separate
- * Shizuku app once and starts it via ADB over Wi-Fi/USB, or via root if
- * they have it. This app never bundles or downloads Shizuku itself.
- *
- * Reference: https://github.com/RikkaApps/Shizuku-API
- */
 object ShizukuManager {
 
     private const val REQUEST_CODE = 9100
+
+    @Volatile
     private var userService: IUserService? = null
+
+    @Volatile
     private var bound = false
+
+    @Volatile
+    private var binding = false
+
+    @Volatile
+    private var bindError: String? = null
 
     private val userServiceArgs = Shizuku.UserServiceArgs(
         ComponentName(BuildConfigPackage.PACKAGE_NAME, UserServiceImpl::class.java.name)
@@ -33,63 +33,115 @@ object ShizukuManager {
         .version(1)
 
     private val connection = object : ServiceConnection {
+
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            userService = service?.let { IUserService.Stub.asInterface(it) }
-            bound = true
+            val connectedService = service?.let {
+                IUserService.Stub.asInterface(it)
+            }
+
+            userService = connectedService
+            bound = connectedService != null
+            binding = false
+
+            bindError = if (connectedService == null) {
+                "Shizuku connected without a valid UserService binder."
+            } else {
+                null
+            }
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
             userService = null
             bound = false
+            binding = false
         }
     }
 
-    fun isShizukuInstalled(): Boolean = Shizuku.pingBinder()
-
-    fun hasPermission(): Boolean {
+    fun isShizukuInstalled(): Boolean {
         return try {
-            Shizuku.pingBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            Shizuku.pingBinder()
         } catch (e: Exception) {
             false
         }
     }
 
-    /** Call from an Activity. Result arrives via the listener registered in MainActivity. */
-    fun requestPermission() {
-        if (!Shizuku.pingBinder()) return
-        if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
-            Shizuku.requestPermission(REQUEST_CODE)
+    fun hasPermission(): Boolean {
+        return try {
+            Shizuku.pingBinder() &&
+                Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+        } catch (e: Exception) {
+            false
         }
     }
 
-    fun addPermissionResultListener(listener: Shizuku.OnRequestPermissionResultListener) {
+    fun requestPermission() {
+        if (!isShizukuInstalled()) return
+
+        if (!hasPermission()) {
+            try {
+                Shizuku.requestPermission(REQUEST_CODE)
+            } catch (e: Exception) {
+                bindError = e.message ?: "Unable to request Shizuku permission."
+            }
+        }
+    }
+
+    fun addPermissionResultListener(
+        listener: Shizuku.OnRequestPermissionResultListener
+    ) {
         Shizuku.addRequestPermissionResultListener(listener)
     }
 
-    fun removePermissionResultListener(listener: Shizuku.OnRequestPermissionResultListener) {
+    fun removePermissionResultListener(
+        listener: Shizuku.OnRequestPermissionResultListener
+    ) {
         Shizuku.removeRequestPermissionResultListener(listener)
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun ensureServiceBound(context: Context) {
-        if (bound || !hasPermission()) return
-        Shizuku.bindUserService(userServiceArgs, connection)
+        if (isServiceReady() || binding || !hasPermission()) return
+
+        binding = true
+        bindError = null
+
+        try {
+            Shizuku.bindUserService(userServiceArgs, connection)
+        } catch (e: Exception) {
+            binding = false
+            bindError = e.message ?: e.javaClass.simpleName
+        }
     }
 
-    fun unbindService() {
-        if (bound) {
+    /**
+     * Must be called from a worker thread, never the main UI thread.
+     */
+    fun awaitServiceReady(timeoutMs: Long = 6000L): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (isServiceReady()) return true
+            if (!hasPermission()) return false
+
+            val remaining = deadline - SystemClock.elapsedRealtime()
+
             try {
-                Shizuku.unbindUserService(userServiceArgs, connection, true)
-            } catch (e: Exception) {
-                // ignore — process may already be gone
+                Thread.sleep(minOf(100L, remaining.coerceAtLeast(1L)))
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
             }
         }
-        bound = false
-        userService = null
+
+        return isServiceReady()
     }
 
-    fun isServiceReady(): Boolean = bound && userService != null
+    fun isServiceReady(): Boolean {
+        return bound && userService != null
+    }
 
-    /** Runs a shell command with Shizuku's privilege. Returns null if the service isn't bound. */
+    fun lastBindError(): String? = bindError
+
     fun exec(command: String): String? {
         return try {
             userService?.exec(command)
@@ -97,9 +149,22 @@ object ShizukuManager {
             null
         }
     }
+
+    fun unbindService() {
+        if (bound || binding) {
+            try {
+                Shizuku.unbindUserService(userServiceArgs, connection, true)
+            } catch (e: Exception) {
+                bindError = e.message ?: "Unable to unbind UserService."
+            }
+        }
+
+        bound = false
+        binding = false
+        userService = null
+    }
 }
 
-/** Small holder so ShizukuManager doesn't need a generated BuildConfig import at file scope. */
 object BuildConfigPackage {
     const val PACKAGE_NAME = "com.gamespace.app"
 }

@@ -35,9 +35,11 @@ class OverlayService : Service() {
     private lateinit var crosshairOverlay: CrosshairOverlayView
     private lateinit var statsOverlay: StatsOverlayView
     private lateinit var controlBubble: FloatingControlBubble
+    private val networkMonitor = NetworkMonitor()
+    private val gameTimer = GameTimerManager()
+    private val stopwatch = StopwatchManager()
+    private lateinit var notesStore: NotesStore
 
-    // Remembers the last crosshair style chosen, so the bubble's quick
-    // toggle can turn it back on without needing the style resent.
     private var lastCrosshairStyle: CrosshairStyle? = null
     private var crosshairOn = false
     private var statsOn = false
@@ -55,12 +57,21 @@ class OverlayService : Service() {
         super.onCreate()
         crosshairOverlay = CrosshairOverlayView(this)
         statsOverlay = StatsOverlayView(this)
+        notesStore = NotesStore(this)
+        networkMonitor.start()
+        gameTimer.startSession()
+
         controlBubble = FloatingControlBubble(
             context = this,
             isCrosshairOn = { crosshairOn },
             isStatsOn = { statsOn },
             onToggleCrosshair = { toggleCrosshairFromBubble() },
-            onToggleStats = { toggleStatsFromBubble() }
+            onToggleStats = { toggleStatsFromBubble() },
+            networkMonitor = networkMonitor,
+            statsReaderProvider = { statsOverlay },
+            gameTimer = gameTimer,
+            stopwatch = stopwatch,
+            notesStore = notesStore
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         startForeground(NOTIF_ID, buildNotification())
@@ -107,11 +118,10 @@ class OverlayService : Service() {
                 ColorFilterManager.apply(this, preset)
             }
         }
-        controlBubble.refreshToggleLabels()
+        controlBubble.refreshAll()
         return START_STICKY
     }
 
-    /** Quick toggle from the floating bubble: re-shows the last chosen crosshair style, or hides it. */
     private fun toggleCrosshairFromBubble() {
         if (crosshairOn) {
             crosshairOverlay.hide()
@@ -141,6 +151,9 @@ class OverlayService : Service() {
         controlBubble.hide()
         ColorFilterManager.clear(this)
         DisplayScaler.reset(this)
+        networkMonitor.stop()
+        gameTimer.endSession()
+        KeepAwakeController.releaseAll()
         unregisterReceiver(batteryReceiver)
     }
 

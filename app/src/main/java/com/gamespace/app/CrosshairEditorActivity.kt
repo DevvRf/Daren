@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 class CrosshairEditorActivity : AppCompatActivity() {
@@ -15,18 +16,23 @@ class CrosshairEditorActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_STYLE_JSON_IN = "style_json_in"
         const val EXTRA_STYLE_JSON_OUT = "style_json_out"
+        /** If present, Save writes directly to this game's profile instead of returning a result. */
+        const val EXTRA_GAME_ID = "game_id"
 
         private val PALETTE = listOf(
-            "#39FF6A", "#FF4444", "#3AA7FF", "#F2C85C", "#FFFFFF", "#FF00FF"
+            "#FF1744", "#39FF6A", "#3AA7FF", "#F2C85C", "#FFFFFF", "#FF00FF"
         )
     }
 
     private lateinit var preview: CrosshairDrawView
     private var currentStyle = CrosshairStyle()
+    private var directSaveGameId: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_crosshair_editor)
+
+        directSaveGameId = intent.getStringExtra(EXTRA_GAME_ID)
 
         val initialJson = intent.getStringExtra(EXTRA_STYLE_JSON_IN)
         currentStyle = if (initialJson != null) {
@@ -116,11 +122,29 @@ class CrosshairEditorActivity : AppCompatActivity() {
         })
 
         findViewById<Button>(R.id.btnSaveCrosshair).setOnClickListener {
-            val resultIntent = Intent().apply {
-                putExtra(EXTRA_STYLE_JSON_OUT, currentStyle.toJson().toString())
+            val gameId = directSaveGameId
+            if (gameId != null) {
+                // Opened directly from the floating panel — save straight to the profile
+                // and push a live update to the running overlay, no activity result needed.
+                val store = GameProfileStore(this)
+                val profile = store.loadAll().firstOrNull { it.id == gameId }
+                if (profile != null) {
+                    val updated = profile.copy(crosshairStyle = currentStyle, crosshairEnabled = true)
+                    store.upsert(updated)
+                    startService(Intent(this, OverlayService::class.java).apply {
+                        action = OverlayService.ACTION_SET_CROSSHAIR
+                        putExtra(OverlayService.EXTRA_CROSSHAIR_STYLE_JSON, currentStyle.toJson().toString())
+                    })
+                    Toast.makeText(this, "Crosshair disimpan", Toast.LENGTH_SHORT).show()
+                }
+                finish()
+            } else {
+                val resultIntent = Intent().apply {
+                    putExtra(EXTRA_STYLE_JSON_OUT, currentStyle.toJson().toString())
+                }
+                setResult(RESULT_OK, resultIntent)
+                finish()
             }
-            setResult(RESULT_OK, resultIntent)
-            finish()
         }
     }
 }

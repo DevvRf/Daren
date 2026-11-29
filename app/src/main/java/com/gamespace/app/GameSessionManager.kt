@@ -6,12 +6,21 @@ import android.content.Intent
 /**
  * Applies or reverts a GameProfile's full settings (crosshair, color,
  * downscale, renderer, monitor metrics) in one place, so both the manual
- * "Start overlay" button and the automatic game-detection path
- * (GameMonitorService) use exactly the same logic.
+ * preview and the automatic game-detection path (GameMonitorService) use
+ * exactly the same logic. Also tracks which game is currently active so
+ * the floating panel can (e.g.) open the Crosshair Editor for the right
+ * profile without needing it passed through every call.
  */
 object GameSessionManager {
 
+    /** Set whenever a profile is applied, cleared on revert. Read by the floating panel. */
+    @Volatile
+    var currentProfileId: String? = null
+        private set
+
     fun applyProfile(context: Context, profile: GameProfile) {
+        currentProfileId = profile.id
+
         val crosshairIntent = Intent(context, OverlayService::class.java)
         if (profile.crosshairEnabled) {
             crosshairIntent.action = OverlayService.ACTION_SET_CROSSHAIR
@@ -43,6 +52,8 @@ object GameSessionManager {
 
     /** Reverts everything to defaults — called when the detected foreground game changes away. */
     fun revertAll(context: Context) {
+        currentProfileId = null
+
         context.startService(Intent(context, OverlayService::class.java).apply {
             action = OverlayService.ACTION_CLEAR_CROSSHAIR
         })
