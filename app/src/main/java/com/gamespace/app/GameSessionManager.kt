@@ -13,7 +13,6 @@ import android.content.Intent
  */
 object GameSessionManager {
 
-    /** Set whenever a profile is applied, cleared on revert. Read by the floating panel. */
     @Volatile
     var currentProfileId: String? = null
         private set
@@ -50,17 +49,15 @@ object GameSessionManager {
         }
     }
 
-    /** Reverts everything to defaults — called when the detected foreground game changes away. */
+    /**
+     * Reverts everything to defaults AND stops OverlayService entirely —
+     * this is what makes the floating panel actually disappear when
+     * GameMonitorService detects you've left the game, not just the
+     * individual crosshair/color effects.
+     */
     fun revertAll(context: Context) {
         currentProfileId = null
-
-        context.startService(Intent(context, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_CLEAR_CROSSHAIR
-        })
-        context.startService(Intent(context, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_SET_COLOR_PRESET
-            putExtra(OverlayService.EXTRA_PRESET_NAME, "off")
-        })
+        context.stopService(Intent(context, OverlayService::class.java))
         DisplayScaler.reset(context)
         if (PrivilegedExec.isAvailable()) {
             RenderingManager.resetAll()

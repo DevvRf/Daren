@@ -10,18 +10,6 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
 
-/**
- * Polls the foreground app every 3 seconds (via ForegroundAppDetector —
- * usage-stats first, privileged shell as fallback) and auto-applies a
- * GameProfile's settings when that profile has autoApply=true and its
- * package comes to the foreground, reverting when it leaves. This is
- * what makes GS Renji behave like a real game suite instead of something
- * you have to remember to turn on/off by hand.
- *
- * 3-second polling is a deliberate trade-off: fast enough to feel
- * responsive, slow enough not to meaningfully drain battery or spam
- * UsageStatsManager/dumpsys calls.
- */
 class GameMonitorService : Service() {
 
     companion object {
@@ -50,6 +38,15 @@ class GameMonitorService : Service() {
     private val pollRunnable = object : Runnable {
         override fun run() {
             val result = ForegroundAppDetector.detect(this@GameMonitorService)
+
+            // Abaikan kalau hasil kosong, atau app di depan adalah app ini sendiri
+            // (Screenshot / Voice / Edit Crosshair dari bubble) atau dialog sistem.
+            val pkg = result.packageName
+            if (pkg == null || pkg == packageName || pkg == "com.android.systemui") {
+                handler.postDelayed(this, POLL_INTERVAL_MS)
+                return
+            }
+
             val profiles = store.loadAll().filter { it.autoApply && it.packageName != null }
             val matched = profiles.firstOrNull { it.packageName == result.packageName }
 
@@ -59,7 +56,6 @@ class GameMonitorService : Service() {
                     currentAppliedProfileId = matched.id
                 }
             } else if (currentAppliedProfileId != null) {
-                // The previously-matched game is no longer in the foreground.
                 GameSessionManager.revertAll(this@GameMonitorService)
                 currentAppliedProfileId = null
             }
