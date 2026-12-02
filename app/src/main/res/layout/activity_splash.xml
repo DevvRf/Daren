@@ -4,30 +4,44 @@
     android:layout_height="match_parent"
     android:orientation="vertical"
     android:gravity="center"
+    android:paddingStart="28dp"
+    android:paddingEnd="28dp"
     android:background="@color/bg_dark">
 
     <ImageView
-        android:layout_width="110dp"
-        android:layout_height="110dp"
-        android:src="@drawable/ic_logo_z" />
+        android:id="@+id/logoSplash"
+        android:layout_width="124dp"
+        android:layout_height="124dp"
+        android:contentDescription="Game Suite"
+        android:src="@drawable/gs_icon"
+        android:scaleType="fitCenter" />
 
     <TextView
+        android:id="@+id/brandSplash"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="20dp"
+        android:layout_marginTop="22dp"
         android:text="GAME SUITE"
         android:textColor="@color/accent"
-        android:textSize="22sp"
+        android:textSize="25sp"
         android:textStyle="bold"
-        android:letterSpacing="0.15" />
+        android:letterSpacing="0.16" />
 
     <TextView
+        android:id="@+id/subtitleSplash"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:text="GAME SUITE"
+        android:layout_marginTop="7dp"
+        android:text="GAMING PERFORMANCE SYSTEM"
         android:textColor="@color/text_secondary"
-        android:textSize="11sp"
-        android:letterSpacing="0.3" />
+        android:textSize="10sp"
+        android:letterSpacing="0.18" />
+
+    <View
+        android:id="@+id/splashProgress"
+        android:layout_width="124dp"
+        android:layout_height="2dp"
+        android:layout_marginTop="34dp"
+        android:background="@color/accent" />
 
 </LinearLayout>

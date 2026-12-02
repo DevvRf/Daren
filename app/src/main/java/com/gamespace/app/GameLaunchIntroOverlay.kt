@@ -87,6 +87,7 @@ object GameLaunchIntroOverlay {
         }
         activeWm = wm
         activeView = view
+        GameSuiteSfx.play(context)
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 1500L
             addUpdateListener {

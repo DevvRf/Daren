@@ -25,6 +25,8 @@ import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -64,11 +66,14 @@ class FloatingControlBubble(
     private var brightnessLabel: TextView? = null
     private val toggleLabels = linkedMapOf<String, TextView>()
     private var configurationReceiver: BroadcastReceiver? = null
+    private var screenshotInProgress = false
+    private var disposed = false
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     fun show() {
+        disposed = false
         if (windows.isNotEmpty()) return
         registerConfigurationReceiver()
         showEdgeIndicator()
@@ -79,6 +84,7 @@ class FloatingControlBubble(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 handler.post {
+                    finishNotesEditing()
                     val wasExpanded = expanded
                     stopPeriodicUpdates()
                     removeAllWindows()
@@ -269,6 +275,7 @@ class FloatingControlBubble(
 
     private fun collapsePanel() {
         if (!expanded) return
+        finishNotesEditing()
         expanded = false
         stopPeriodicUpdates()
         removeAllWindows()
@@ -358,7 +365,7 @@ class FloatingControlBubble(
     private fun buildAdvancedTools(content: LinearLayout) {
         content.addView(toolRow("◎", "Crosshair Editor", "Edit style & position") { openCrosshairEditor() })
         content.addView(toolRow("▣", "Game Profile", "Per-game configuration") { openCurrentGameProfile() })
-        content.addView(toolRow("▧", "Screenshot", "Android capture consent") { openPage(ScreenshotActivity::class.java) })
+        content.addView(toolRow("▧", "Screenshot", "Instant capture · Shizuku") { takeScreenshot() })
         content.addView(toolRow("♫", "Voice Preview", "Record & hear mic effects") { openPage(VoiceChangerActivity::class.java) })
         content.addView(toolRow("◉", "Device Info", "Hardware & system details") { openPage(DeviceInfoActivity::class.java) })
 
@@ -387,21 +394,48 @@ class FloatingControlBubble(
 
         content.addView(smallActionButton("Game Notes  ·  Show/Hide") {
             val edit = notesEdit ?: return@smallActionButton
-            edit.visibility = if (edit.visibility == View.VISIBLE) View.GONE else View.VISIBLE
-            val id = GameSessionManager.currentProfileId
-            edit.isEnabled = id != null
-            if (edit.visibility == View.VISIBLE) edit.setText(if (id != null) notesStore.getNote(id) else "Tidak ada sesi game aktif")
+            if (edit.visibility == View.VISIBLE) {
+                finishNotesEditing()
+                edit.visibility = View.GONE
+            } else {
+                val id = GameSessionManager.currentProfileId
+                edit.visibility = View.VISIBLE
+                edit.isEnabled = id != null
+                edit.setText(if (id != null) notesStore.getNote(id) else "Tidak ada sesi game aktif")
+                if (id != null) {
+                    setLeftPanelFocusable(true)
+                    edit.requestFocus()
+                    edit.postDelayed({
+                        if (edit.isAttachedToWindow && edit.visibility == View.VISIBLE) {
+                            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                                .showSoftInput(edit, InputMethodManager.SHOW_IMPLICIT)
+                        }
+                    }, 120L)
+                }
+            }
         })
         notesEdit = EditText(context).apply {
             visibility = View.GONE
             minLines = 2
             maxLines = 5
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isFocusable = true
+            isFocusableInTouchMode = true
             textSize = 11f
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
             hint = "Catatan untuk game aktif..."
             setPadding(dp(8), dp(6), dp(8), dp(6))
             background = panelBackground(10)
+            setOnEditorActionListener { _, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_DONE) {
+                    finishNotesEditing()
+                    true
+                } else false
+            }
             addTextChangedListener(object : TextWatcher {
                 override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
                 override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
@@ -411,6 +445,55 @@ class FloatingControlBubble(
             })
         }
         content.addView(notesEdit)
+    }
+
+    private fun setLeftPanelFocusable(focusable: Boolean) {
+        val entry = windows["left"] ?: return
+        val layoutParams = entry.second
+        val notFocusable = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        val notTouchModal = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
+        layoutParams.flags = if (focusable) {
+            (layoutParams.flags and notFocusable.inv()) or notTouchModal
+        } else {
+            (layoutParams.flags or notFocusable) and notTouchModal.inv()
+        }
+        layoutParams.softInputMode = if (focusable) {
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        } else {
+            WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN
+        }
+        try { wm.updateViewLayout(entry.first, layoutParams) } catch (_: Exception) { }
+    }
+
+    private fun finishNotesEditing() {
+        val edit = notesEdit ?: return
+        try {
+            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(edit.windowToken, 0)
+        } catch (_: Exception) { }
+        edit.clearFocus()
+        setLeftPanelFocusable(false)
+    }
+
+    private fun takeScreenshot() {
+        if (screenshotInProgress) {
+            showMessage("Screenshot sedang diproses…")
+            return
+        }
+        screenshotInProgress = true
+        finishNotesEditing()
+        expanded = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+        // Give WindowManager a moment to detach the HUD before the shell screencap runs.
+        handler.postDelayed({
+            ScreenshotCapture.capture(context) { result ->
+                screenshotInProgress = false
+                if (!disposed && windows.isEmpty()) showEdgeIndicator()
+                showMessage(result.message)
+            }
+        }, 220L)
     }
 
     private fun buildQuickToggles(content: LinearLayout) {
@@ -696,6 +779,8 @@ class FloatingControlBubble(
     }
 
     fun hide() {
+        disposed = true
+        finishNotesEditing()
         expanded = false
         stopPeriodicUpdates()
         removeAllWindows()
