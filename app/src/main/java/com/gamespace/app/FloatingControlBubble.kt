@@ -571,7 +571,7 @@ class FloatingControlBubble(
 
     private fun finishNotesEditing() {
         val edit = notesEdit
-        val wasEditing = edit?.hasFocus == true
+        val wasEditing = edit?.hasFocus() == true
         if (edit != null) {
             try {
                 (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
