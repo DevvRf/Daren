@@ -30,6 +30,11 @@ class OverlayService : Service() {
         const val EXTRA_VISIBLE = "visible"
         const val EXTRA_PRESET_NAME = "preset_name"
         const val EXTRA_METRICS_JSON = "metrics_json"
+
+        /** True while the service (and therefore the floating bubble) is alive. */
+        @Volatile
+        var isRunning: Boolean = false
+            private set
     }
 
     private lateinit var crosshairOverlay: CrosshairOverlayView
@@ -55,6 +60,7 @@ class OverlayService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         crosshairOverlay = CrosshairOverlayView(this)
         statsOverlay = StatsOverlayView(this)
         notesStore = NotesStore(this)
@@ -146,6 +152,7 @@ class OverlayService : Service() {
 
     override fun onDestroy() {
         super.onDestroy()
+        isRunning = false
         crosshairOverlay.hide()
         statsOverlay.hide()
         controlBubble.hide()

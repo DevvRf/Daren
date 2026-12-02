@@ -28,11 +28,19 @@ class GameMonitorService : Service() {
         const val CHANNEL_ID = "gs_monitor"
         const val NOTIF_ID = 3001
         private const val POLL_INTERVAL_MS = 3000L
+
+        /** Polls in a row the game must be absent before we tear the overlay down (6 s). */
+        private const val LEAVE_POLLS = 2
+
+        /** Apps that come to the foreground briefly while the user is still "in" the game. */
+        private val TRANSIENT_PACKAGES = setOf("com.android.systemui")
     }
 
     private lateinit var handlerThread: HandlerThread
     private lateinit var handler: Handler
     private var currentAppliedProfileId: String? = null
+    private var gameSeen = false      // a known game has been in the foreground this session
+    private var missCount = 0         // consecutive polls without that game
     private lateinit var store: GameProfileStore
 
     override fun onCreate() {
@@ -49,23 +57,44 @@ class GameMonitorService : Service() {
 
     private val pollRunnable = object : Runnable {
         override fun run() {
-            val result = ForegroundAppDetector.detect(this@GameMonitorService)
-            val profiles = store.loadAll().filter { it.autoApply && it.packageName != null }
-            val matched = profiles.firstOrNull { it.packageName == result.packageName }
+            val pkg = ForegroundAppDetector.detect(this@GameMonitorService).packageName
+            val game = if (pkg == null) null else store.loadAll().firstOrNull { it.packageName == pkg }
 
-            if (matched != null) {
-                if (currentAppliedProfileId != matched.id) {
-                    GameSessionManager.applyProfile(this@GameMonitorService, matched)
-                    currentAppliedProfileId = matched.id
+            when {
+                game != null -> {
+                    // One of the user's games is in front.
+                    gameSeen = true
+                    missCount = 0
+                    if (game.autoApply && currentAppliedProfileId != game.id) {
+                        GameSessionManager.applyProfile(this@GameMonitorService, game)
+                        currentAppliedProfileId = game.id
+                    }
                 }
-            } else if (currentAppliedProfileId != null) {
-                // The previously-matched game is no longer in the foreground.
-                GameSessionManager.revertAll(this@GameMonitorService)
-                currentAppliedProfileId = null
+                pkg == null ||
+                    pkg == this@GameMonitorService.packageName ||
+                    pkg in TRANSIENT_PACKAGES -> {
+                    // Unknown / our own panel screens (e.g. Edit Crosshair) / system dialogs:
+                    // not a reason to tear anything down.
+                }
+                gameSeen -> {
+                    // Some other app is in front after a game was running.
+                    missCount++
+                    if (missCount >= LEAVE_POLLS) endGameSession()
+                }
             }
 
             handler.postDelayed(this, POLL_INTERVAL_MS)
         }
+    }
+
+    /** Game left the foreground: revert settings AND remove the floating panel / HUD. */
+    private fun endGameSession() {
+        GameSessionManager.revertAll(this)
+        // OverlayService.onDestroy() hides the bubble, stats HUD and crosshair.
+        stopService(Intent(this, OverlayService::class.java))
+        currentAppliedProfileId = null
+        gameSeen = false
+        missCount = 0
     }
 
     override fun onDestroy() {

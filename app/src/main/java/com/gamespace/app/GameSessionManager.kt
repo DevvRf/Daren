@@ -54,13 +54,17 @@ object GameSessionManager {
     fun revertAll(context: Context) {
         currentProfileId = null
 
-        context.startService(Intent(context, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_CLEAR_CROSSHAIR
-        })
-        context.startService(Intent(context, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_SET_COLOR_PRESET
-            putExtra(OverlayService.EXTRA_PRESET_NAME, "off")
-        })
+        // Only talk to the overlay if it is actually alive; startService() on a
+        // dead service would recreate it (and its floating bubble) just to clear it.
+        if (OverlayService.isRunning) {
+            context.startService(Intent(context, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_CLEAR_CROSSHAIR
+            })
+            context.startService(Intent(context, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_SET_COLOR_PRESET
+                putExtra(OverlayService.EXTRA_PRESET_NAME, "off")
+            })
+        }
         DisplayScaler.reset(context)
         if (PrivilegedExec.isAvailable()) {
             RenderingManager.resetAll()

@@ -41,12 +41,20 @@ object ForegroundAppDetector {
         return Result(null, Method.NONE)
     }
 
+    // A foreground app only produces ONE event when it opens, so a fixed "last 10 s"
+    // window loses it while the user is still playing. Remember the last known
+    // foreground package and only read the events that arrived since the last poll.
+    private var lastForegroundPkg: String? = null
+    private var lastQueryEnd = 0L
+
+    @Synchronized
     private fun detectViaUsageStats(context: Context): String? {
         val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         val end = System.currentTimeMillis()
-        val start = end - 10_000 // last 10 seconds is enough to catch the latest foreground event
+        // First call (or after the process restarted): look back 1 hour to find the
+        // current app. Afterwards: only since the previous poll (+1 s overlap).
+        val start = if (lastQueryEnd == 0L) end - 3_600_000L else lastQueryEnd - 1_000L
         val events = usm.queryEvents(start, end)
-        var lastForegroundPkg: String? = null
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
@@ -54,6 +62,7 @@ object ForegroundAppDetector {
                 lastForegroundPkg = event.packageName
             }
         }
+        lastQueryEnd = end
         return lastForegroundPkg
     }
 }
