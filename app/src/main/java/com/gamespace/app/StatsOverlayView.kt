@@ -2,11 +2,7 @@ package com.gamespace.app
 
 import android.content.Context
 import android.graphics.Color
-import android.graphics.Canvas
-import android.graphics.Paint
-import android.graphics.RectF
-import android.graphics.ColorFilter
-import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.os.BatteryManager
@@ -32,7 +28,10 @@ data class MonitorMetrics(
     val temperature: Boolean = false,
     val battery: Boolean = false,
     val clock: Boolean = false
-)
+) {
+    val hasAnyEnabled: Boolean
+        get() = fps || cpu || ram || gpu || temperature || battery || clock
+}
 
 /**
  * Compact horizontal HUD. It is deliberately non-touchable so taps always reach the game.
@@ -45,8 +44,12 @@ class StatsOverlayView(private val context: Context) {
     var metrics: MonitorMetrics = MonitorMetrics()
         set(value) {
             field = value
-            if (Looper.myLooper() == Looper.getMainLooper()) rebuildMetricViews()
-            else handler.post { rebuildMetricViews() }
+            val refresh = {
+                rebuildMetricViews()
+                updateScrollerWidth()
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) refresh()
+            else handler.post { refresh() }
         }
 
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -59,37 +62,28 @@ class StatsOverlayView(private val context: Context) {
 
     private var panel: LinearLayout? = null
     private var metricRow: LinearLayout? = null
+    private var metricScroller: HorizontalScrollView? = null
     private var updateRunnable: Runnable? = null
     @Volatile private var batteryPercent: Int? = null
 
     fun show(updateIntervalMs: Long = 1000L): Boolean {
         hide()
+        if (!metrics.hasAnyEnabled) return false
 
         val density = context.resources.displayMetrics.density
-        val screenWidth = context.resources.displayMetrics.widthPixels
+        val scrollerWidth = targetScrollerWidthDp(metrics)
+
         val shell = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding((10 * density).toInt(), (6 * density).toInt(), (10 * density).toInt(), (6 * density).toInt())
-            background = MonitorNeonDrawable(
-                radiusPx = 24f * density,
-                strokePx = 1.6f * density,
-                fillColor = Color.argb(242, 8, 12, 22),
-                glowColor = Color.rgb(255, 24, 72)
-            )
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-            elevation = 12f * density
+            setPadding((7 * density).toInt(), (5 * density).toInt(), (7 * density).toInt(), (5 * density).toInt())
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = 16f * density
+                setColor(Color.argb(218, 12, 16, 24))
+                setStroke((0.8f * density).toInt().coerceAtLeast(1), Color.argb(74, 205, 215, 230))
+            }
         }
-
-        val brand = TextView(context).apply {
-            text = "GS"
-            textSize = 11f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(255, 75, 105))
-            setShadowLayer(9f * density, 0f, 0f, Color.rgb(255, 23, 68))
-            setPadding(0, 0, (9 * density).toInt(), 0)
-        }
-        shell.addView(brand, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val scroller = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
@@ -100,17 +94,18 @@ class StatsOverlayView(private val context: Context) {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        metricScroller = scroller
         scroller.addView(row, android.widget.FrameLayout.LayoutParams(
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
             android.view.ViewGroup.LayoutParams.WRAP_CONTENT
         ))
-        shell.addView(scroller, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        shell.addView(scroller, LinearLayout.LayoutParams((scrollerWidth * density).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT))
         metricRow = row
         panel = shell
         rebuildMetricViews()
 
         val lp = WindowManager.LayoutParams(
-            (screenWidth - (24 * density).toInt()).coerceAtLeast(1),
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
@@ -123,18 +118,41 @@ class StatsOverlayView(private val context: Context) {
             y = (64 * density).toInt()
         }
 
-        try {
+        return try {
             windowManager.addView(shell, lp)
             shell.alpha = 0f
-            shell.translationY = (-10f * density)
-            shell.animate().alpha(1f).translationY(0f).setDuration(620L).start()
+            shell.translationY = (-5f * density)
+            shell.animate().alpha(1f).translationY(0f)
+                .setDuration(360L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f))
+                .start()
+            startUpdates(updateIntervalMs)
+            true
         } catch (_: Exception) {
             panel = null
             metricRow = null
-            return false
+            false
         }
-        startUpdates(updateIntervalMs)
-        return true
+    }
+
+
+    private fun targetScrollerWidthDp(value: MonitorMetrics): Int {
+        val screenWidthDp = (context.resources.displayMetrics.widthPixels /
+            context.resources.displayMetrics.density).toInt()
+        val selectedCount = listOf(value.fps, value.cpu, value.gpu, value.ram,
+            value.battery, value.temperature, value.clock).count { it }
+        val availableWidth = (screenWidthDp - 36).coerceAtLeast(100)
+        return minOf(availableWidth, (selectedCount * 82 + 12).coerceAtLeast(80))
+    }
+
+    private fun updateScrollerWidth() {
+        val scroller = metricScroller ?: return
+        val density = context.resources.displayMetrics.density
+        scroller.layoutParams?.let { params ->
+            params.width = (targetScrollerWidthDp(metrics) * density).toInt()
+            scroller.layoutParams = params
+            scroller.requestLayout()
+        }
     }
 
     private fun rebuildMetricViews() {
@@ -152,42 +170,33 @@ class StatsOverlayView(private val context: Context) {
             Triple("clock", metrics.clock, "TIME --:--")
         ).filter { it.second }
 
-        if (selected.isEmpty()) {
-            row.addView(TextView(context).apply {
-                text = "PILIH METRIK · Floating Panel"
-                textSize = 10f
-                setTextColor(Color.LTGRAY)
-                setPadding(4, 0, 4, 0)
-            })
-            row.post { row.animate().alpha(1f).setDuration(360L).start() }
-            return
-        }
-
         val density = context.resources.displayMetrics.density
         selected.forEach { (key, _, initial) ->
             val chip = TextView(context).apply {
                 text = initial
                 textSize = 10f
                 typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
-                setTextColor(Color.WHITE)
-                setShadowLayer(5f * density, 0f, 0f, Color.rgb(255, 23, 68))
-                setPadding((8 * density).toInt(), (4 * density).toInt(), (8 * density).toInt(), (4 * density).toInt())
-                setLayerType(View.LAYER_TYPE_SOFTWARE, null)
-                background = MonitorNeonDrawable(
-                    radiusPx = 14f * density,
-                    strokePx = 1f * density,
-                    fillColor = Color.argb(168, 26, 17, 30),
-                    glowColor = Color.argb(220, 255, 42, 89)
-                )
+                setTextColor(Color.rgb(235, 239, 246))
+                setPadding((7 * density).toInt(), (4 * density).toInt(), (7 * density).toInt(), (4 * density).toInt())
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = 10f * density
+                    setColor(Color.argb(112, 58, 66, 80))
+                    setStroke((0.6f * density).toInt().coerceAtLeast(1), Color.argb(42, 225, 232, 242))
+                }
             }
             val lp = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { marginEnd = (6 * density).toInt() }
+            ).apply { marginEnd = (5 * density).toInt() }
             row.addView(chip, lp)
             metricViews[key] = chip
         }
-        row.post { row.animate().alpha(1f).setDuration(360L).start() }
+        row.post {
+            row.animate().alpha(1f).setDuration(240L)
+                .setInterpolator(android.view.animation.DecelerateInterpolator())
+                .start()
+        }
     }
 
     private fun startUpdates(intervalMs: Long) {
@@ -249,53 +258,8 @@ class StatsOverlayView(private val context: Context) {
         }
         panel = null
         metricRow = null
+        metricScroller = null
         metricViews.clear()
     }
 }
 
-
-/** Small software glow used only by the monitor pill and its metric chips. */
-private class MonitorNeonDrawable(
-    private val radiusPx: Float,
-    private val strokePx: Float,
-    private val fillColor: Int,
-    private val glowColor: Int
-) : Drawable() {
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
-    private val halo = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = glowColor
-        strokeWidth = strokePx * 1.8f
-    }
-    private val edge = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = glowColor
-        strokeWidth = strokePx
-    }
-
-    override fun draw(canvas: Canvas) {
-        val rect = RectF(bounds).apply { inset(strokePx * 1.5f, strokePx * 1.5f) }
-        canvas.drawRoundRect(rect, radiusPx, radiusPx, fill)
-        halo.setShadowLayer(strokePx * 9f, 0f, 0f, glowColor)
-        canvas.drawRoundRect(rect, radiusPx, radiusPx, halo)
-        halo.clearShadowLayer()
-        canvas.drawRoundRect(rect, radiusPx, radiusPx, edge)
-    }
-
-    override fun setAlpha(alpha: Int) {
-        fill.alpha = alpha
-        halo.alpha = alpha
-        edge.alpha = alpha
-        invalidateSelf()
-    }
-
-    override fun setColorFilter(colorFilter: ColorFilter?) {
-        fill.colorFilter = colorFilter
-        halo.colorFilter = colorFilter
-        edge.colorFilter = colorFilter
-        invalidateSelf()
-    }
-
-    @Suppress("DEPRECATION")
-    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
-}

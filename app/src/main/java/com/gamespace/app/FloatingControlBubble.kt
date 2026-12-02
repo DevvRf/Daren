@@ -23,6 +23,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
@@ -41,7 +43,7 @@ import java.util.Locale
 /**
  * Game Suite dual-sidebar in-game HUD.
  * Every visible action is connected to an existing activity/controller in this source tree.
- * Unsupported Macro/Sensitivity/Equalizer/FPS/refresh-rate actions are intentionally omitted.
+ * Advanced configuration lives on the left; the right side keeps quick ON/OFF controls.
  */
 class FloatingControlBubble(
     private val context: Context,
@@ -58,9 +60,7 @@ class FloatingControlBubble(
     private val onBeginCrosshairEdit: (CrosshairStyle) -> Boolean,
     private val onUpdateCrosshairEdit: (CrosshairStyle) -> Unit,
     private val onSaveCrosshairEdit: (CrosshairStyle) -> Boolean,
-    private val onCancelCrosshairEdit: () -> Unit,
-    private val monitorMetricsProvider: () -> MonitorMetrics,
-    private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit
+    private val onCancelCrosshairEdit: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -87,6 +87,8 @@ class FloatingControlBubble(
     private var crosshairEditorActive = false
     private var editingCrosshairStyle = CrosshairStyle()
     private var editorPositionLabel: TextView? = null
+    private var openingEdgeSide: String = "right"
+    private var imeWasVisibleForNotes = false
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -176,13 +178,19 @@ class FloatingControlBubble(
             if (key != "indicator") {
                 view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 view.alpha = 0f
-                view.scaleX = 0.975f
-                view.scaleY = 0.975f
-                view.translationY = if (key == "header") -dp(10).toFloat() else dp(14).toFloat()
-                val delay = when (key) { "left" -> 70L; "right" -> 145L; else -> 0L }
-                view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                    .setStartDelay(delay).setDuration(560L)
-                    .setInterpolator(DecelerateInterpolator(1.5f)).start()
+                view.scaleX = 0.985f
+                view.scaleY = 0.985f
+                val horizontalOffset = when (key) {
+                    "left" -> if (openingEdgeSide == "left") -dp(30).toFloat() else -dp(18).toFloat()
+                    "right" -> if (openingEdgeSide == "right") dp(30).toFloat() else dp(18).toFloat()
+                    else -> 0f
+                }
+                view.translationX = horizontalOffset
+                view.translationY = if (key == "header") -dp(12).toFloat() else dp(7).toFloat()
+                val delay = when (key) { "left" -> 80L; "right" -> 160L; else -> 0L }
+                view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationX(0f).translationY(0f)
+                    .setStartDelay(delay).setDuration(1000L - delay)
+                    .setInterpolator(DecelerateInterpolator(1.6f)).start()
             }
             true
         } catch (e: Exception) {
@@ -251,7 +259,7 @@ class FloatingControlBubble(
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     if (openInward || (!movedVertically && !flipSide)) {
-                        expandPanel()
+                        expandPanel(fromEdgeSide = side)
                     } else if (flipSide) {
                         prefs.edit().putString("edge_side", if (side == "right") "left" else "right").apply()
                         prefs.edit().putInt("edge_y_dp", (lp.y / context.resources.displayMetrics.density).toInt()).apply()
@@ -267,8 +275,9 @@ class FloatingControlBubble(
         }
     }
 
-    private fun expandPanel() {
+    private fun expandPanel(fromEdgeSide: String? = null) {
         if (expanded) return
+        if (fromEdgeSide != null) openingEdgeSide = fromEdgeSide
         removeWindow("indicator")
         expanded = true
         val dm = context.resources.displayMetrics
@@ -430,10 +439,10 @@ class FloatingControlBubble(
     private fun buildAdvancedTools(content: LinearLayout) {
         advancedContent = content
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust directly over the running game") { openCrosshairEditor() })
-        content.addView(toolRow("▣", "Game Profile", "Per-game configuration") { openCurrentGameProfile() })
         content.addView(toolRow("▧", "Screenshot", "Instant capture · Shizuku") { takeScreenshot() })
-        content.addView(toolRow("♫", "Voice Preview", "Record & hear mic effects") { openPage(VoiceChangerActivity::class.java) })
-        content.addView(toolRow("◉", "Device Info", "Hardware & system details") { openPage(DeviceInfoActivity::class.java) })
+        content.addView(toolRow("◉", "Monitor Settings", "Choose which live metrics are shown") { openPage(MonitorSettingsActivity::class.java) })
+        content.addView(toolRow("↻", "Refresh Rate Settings", "Use only display-supported modes") { openPage(DisplayControllerActivity::class.java) })
+        content.addView(toolRow("▤", "Clear RAM", "Review and clean safe background apps") { openPage(RamCleanerActivity::class.java) })
 
         val sessionTitle = TextView(context).apply {
             text = "SESSION TOOLS"
@@ -469,6 +478,23 @@ class FloatingControlBubble(
                 edit.isEnabled = id != null
                 edit.setText(if (id != null) notesStore.getNote(id) else "Tidak ada sesi game aktif")
                 if (id != null) {
+                    // Quick Toggles is a separate overlay window; hide it while the IME is visible
+                    // so it cannot sit on top of the keyboard like in the supplied screenshot.
+                    setQuickTogglesHiddenForIme(true)
+                    imeWasVisibleForNotes = false
+                    val notesWindow = windows["left"]?.first ?: edit
+                    ViewCompat.setOnApplyWindowInsetsListener(notesWindow) { _, insets ->
+                        val imeVisible = insets.isVisible(WindowInsetsCompat.Type.ime())
+                        if (imeVisible) {
+                            imeWasVisibleForNotes = true
+                            setQuickTogglesHiddenForIme(true)
+                        } else if (imeWasVisibleForNotes) {
+                            imeWasVisibleForNotes = false
+                            setQuickTogglesHiddenForIme(false)
+                        }
+                        insets
+                    }
+                    ViewCompat.requestApplyInsets(notesWindow)
                     setLeftPanelFocusable(true)
                     edit.requestFocus()
                     edit.postDelayed({
@@ -531,14 +557,36 @@ class FloatingControlBubble(
         try { wm.updateViewLayout(entry.first, layoutParams) } catch (_: Exception) { }
     }
 
+    private fun setQuickTogglesHiddenForIme(hidden: Boolean) {
+        val entry = windows["right"] ?: return
+        entry.first.visibility = if (hidden) View.INVISIBLE else View.VISIBLE
+        val notTouchable = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        entry.second.flags = if (hidden) {
+            entry.second.flags or notTouchable
+        } else {
+            entry.second.flags and notTouchable.inv()
+        }
+        try { wm.updateViewLayout(entry.first, entry.second) } catch (_: Exception) { }
+    }
+
     private fun finishNotesEditing() {
-        val edit = notesEdit ?: return
-        try {
-            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
-                .hideSoftInputFromWindow(edit.windowToken, 0)
-        } catch (_: Exception) { }
-        edit.clearFocus()
+        val edit = notesEdit
+        val wasEditing = edit?.hasFocus == true
+        if (edit != null) {
+            try {
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .hideSoftInputFromWindow(edit.windowToken, 0)
+            } catch (_: Exception) { }
+            edit.clearFocus()
+        }
+        imeWasVisibleForNotes = false
         setLeftPanelFocusable(false)
+        if (wasEditing) {
+            // Let the IME finish its close animation before restoring the right overlay.
+            handler.postDelayed({ setQuickTogglesHiddenForIme(false) }, 240L)
+        } else {
+            setQuickTogglesHiddenForIme(false)
+        }
     }
 
     private fun takeScreenshot() {
@@ -564,16 +612,9 @@ class FloatingControlBubble(
     }
 
     private fun buildQuickToggles(content: LinearLayout) {
+        // The right column is intentionally quick ON/OFF only. Editing remains in Advanced Tools.
         addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
         addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
-        content.addView(sectionLabel("MONITOR METRICS · LIVE"))
-        addMetricToggle(content, "CPU", { monitorMetricsProvider().cpu }) { m -> onMonitorMetricsChanged(m.copy(cpu = !m.cpu)) }
-        addMetricToggle(content, "GPU CLOCK", { monitorMetricsProvider().gpu }) { m -> onMonitorMetricsChanged(m.copy(gpu = !m.gpu)) }
-        addMetricToggle(content, "RAM", { monitorMetricsProvider().ram }) { m -> onMonitorMetricsChanged(m.copy(ram = !m.ram)) }
-        addMetricToggle(content, "BATTERY", { monitorMetricsProvider().battery }) { m -> onMonitorMetricsChanged(m.copy(battery = !m.battery)) }
-        addMetricToggle(content, "TEMPERATURE", { monitorMetricsProvider().temperature }) { m -> onMonitorMetricsChanged(m.copy(temperature = !m.temperature)) }
-        addMetricToggle(content, "FPS · EST.", { monitorMetricsProvider().fps }) { m -> onMonitorMetricsChanged(m.copy(fps = !m.fps)) }
-        addMetricToggle(content, "CLOCK", { monitorMetricsProvider().clock }) { m -> onMonitorMetricsChanged(m.copy(clock = !m.clock)) }
         addToggle(content, "Do Not Disturb", { DndController.isDndOn(context) }) {
             if (!DndController.isGranted(context)) openIntent(DndController.requestAccessIntent())
             else if (!DndController.setDndOn(context, !DndController.isDndOn(context))) showMessage("DND gagal diubah")
@@ -640,17 +681,6 @@ class FloatingControlBubble(
         setTextColor(NEON)
         setShadowLayer(dp(7).toFloat(), 0f, 0f, Color.rgb(255, 23, 68))
         setPadding(dp(4), dp(8), dp(4), dp(4))
-    }
-
-    private fun addMetricToggle(
-        content: LinearLayout,
-        title: String,
-        state: () -> Boolean,
-        action: (MonitorMetrics) -> Unit
-    ) {
-        addToggle(content, title, state) {
-            action(monitorMetricsProvider())
-        }
     }
 
     private fun setToggleStatus(view: TextView, enabled: Boolean) {
@@ -896,19 +926,6 @@ class FloatingControlBubble(
         }
     }
 
-    private fun openCurrentGameProfile() {
-        val gameId = GameSessionManager.currentProfileId
-        if (gameId == null) {
-            showMessage("Tidak ada Game Profile aktif")
-            return
-        }
-        if (GameProfileStore(context).loadAll().none { it.id == gameId }) {
-            showMessage("Profil game aktif tidak ditemukan")
-            return
-        }
-        openPage(GameCustomizeActivity::class.java, GameCustomizeActivity.EXTRA_GAME_ID, gameId)
-    }
-
     private fun openPage(target: Class<*>, extraKey: String? = null, extraValue: String? = null) {
         val intent = Intent(context, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (extraKey != null && extraValue != null) intent.putExtra(extraKey, extraValue)
@@ -977,13 +994,6 @@ class FloatingControlBubble(
     private fun refreshToggleStates() {
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
-        toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }
-        toggleLabels["GPU CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().gpu) }
-        toggleLabels["RAM"]?.let { setToggleStatus(it, monitorMetricsProvider().ram) }
-        toggleLabels["BATTERY"]?.let { setToggleStatus(it, monitorMetricsProvider().battery) }
-        toggleLabels["TEMPERATURE"]?.let { setToggleStatus(it, monitorMetricsProvider().temperature) }
-        toggleLabels["FPS · EST."]?.let { setToggleStatus(it, monitorMetricsProvider().fps) }
-        toggleLabels["CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().clock) }
         toggleLabels["Do Not Disturb"]?.let { setToggleStatus(it, DndController.isDndOn(context)) }
         toggleLabels["Auto Brightness"]?.let { setToggleStatus(it, AutoBrightnessController.isAutoOn(context)) }
         toggleLabels["Keep Screen On"]?.let { setToggleStatus(it, KeepAwakeController.isHeld()) }

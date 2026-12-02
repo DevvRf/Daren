@@ -20,6 +20,9 @@
 
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- Public ActivityManager background cleanup on Android versions that permit it. -->
+    <uses-permission android:name="android.permission.KILL_BACKGROUND_PROCESSES" />
+
     <!-- Game detection without root/Shizuku (falls back to privileged shell if not granted) -->
     <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS"
         tools:ignore="ProtectedPermissions" />
@@ -105,6 +108,11 @@
 
         <activity
             android:name=".DisplayControllerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.GameSpace" />
+
+        <activity
+            android:name=".MonitorSettingsActivity"
             android:exported="false"
             android:theme="@style/Theme.GameSpace" />
 

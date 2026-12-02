@@ -20,19 +20,35 @@ class RamCleanerActivity : AppCompatActivity() {
 
         txtRamUsage = findViewById(R.id.txtRamUsage)
         val recycler = findViewById<RecyclerView>(R.id.recyclerBackgroundApps)
+        val cleanAllButton = findViewById<Button>(R.id.btnCleanAll)
         recycler.layoutManager = LinearLayoutManager(this)
+        cleanAllButton.isEnabled = RamCleaner.canCleanThirdPartyApps()
         adapter = BackgroundAppAdapter(emptyList(), packageManager) { app ->
-            RamCleaner.killBackground(this, app.packageName)
-            Toast.makeText(this, "${app.label} dihentikan", Toast.LENGTH_SHORT).show()
-            refresh()
+            thread(name = "gamesuite-stop-background-app") {
+                val stopped = RamCleaner.killBackground(this, app.packageName)
+                runOnUiThread {
+                    Toast.makeText(
+                        this,
+                        if (stopped) "Permintaan menghentikan ${app.label} dikirim" else "Android tidak mengizinkan proses ini dihentikan",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    refresh()
+                }
+            }
         }
         recycler.adapter = adapter
 
-        findViewById<Button>(R.id.btnCleanAll).setOnClickListener {
+        cleanAllButton.setOnClickListener {
             thread {
-                val freedMb = RamCleaner.cleanAll(this)
+                val result = RamCleaner.cleanAllDetailed(this)
                 runOnUiThread {
-                    Toast.makeText(this, "Selesai — ${freedMb} MB RAM terbebas (terukur nyata)", Toast.LENGTH_LONG).show()
+                    val message = when {
+                        result.restrictedByAndroid -> "Android 14+ membatasi API pembersihan aplikasi lain. Game Suite tidak akan memalsukan hasil atau memaksa menghentikan aplikasi."
+                        result.attemptedApps == 0 -> "Tidak ada aplikasi cached yang aman untuk dihentikan"
+                        else ->
+                        "${result.attemptedApps} aplikasi diproses · perubahan RAM tersedia terukur: ${result.freedMb} MB"
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
                     refresh()
                 }
             }
@@ -42,9 +58,24 @@ class RamCleanerActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        val available = RamCleaner.availableMb(this)
-        txtRamUsage.text = "$available MB tersedia"
-        adapter.submitList(RamCleaner.listBackgroundApps(this))
+        thread(name = "gamesuite-ram-refresh") {
+            val available = RamCleaner.availableMb(this)
+            val restricted = RamCleaner.isThirdPartyCleanupRestricted()
+            val canClean = RamCleaner.canCleanThirdPartyApps()
+            val apps = RamCleaner.listBackgroundApps(this)
+            val status = when {
+                restricted && !canClean ->
+                    "$available MB tersedia\nAndroid 14+ memerlukan Shizuku/root untuk menghentikan aplikasi lain secara aman."
+                restricted ->
+                    "$available MB tersedia\nMode Android 14+: aplikasi latar dihentikan satu per satu melalui Shizuku/root."
+                else -> "$available MB tersedia"
+            }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                txtRamUsage.text = status
+                adapter.submitList(apps)
+            }
+        }
     }
 
     override fun onResume() {

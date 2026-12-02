@@ -66,6 +66,7 @@ class OverlayService : Service() {
         isRunning = true
         crosshairOverlay = CrosshairOverlayView(this)
         statsOverlay = StatsOverlayView(this)
+        statsOverlay.metrics = MonitorSettingsStore.load(this)
         notesStore = NotesStore(this)
         networkMonitor.start()
         gameTimer.startSession()
@@ -86,9 +87,7 @@ class OverlayService : Service() {
             onBeginCrosshairEdit = { beginCrosshairEdit(it) },
             onUpdateCrosshairEdit = { updateCrosshairEdit(it) },
             onSaveCrosshairEdit = { saveCrosshairEdit(it) },
-            onCancelCrosshairEdit = { cancelCrosshairEdit() },
-            monitorMetricsProvider = { statsOverlay.metrics },
-            onMonitorMetricsChanged = { updateMonitorMetrics(it) }
+            onCancelCrosshairEdit = { cancelCrosshairEdit() }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         startForeground(NOTIF_ID, buildNotification())
@@ -117,15 +116,20 @@ class OverlayService : Service() {
             }
             ACTION_SET_STATS_VISIBLE -> {
                 val visible = intent.getBooleanExtra(EXTRA_VISIBLE, false)
-                statsOn = if (visible) statsOverlay.show() else {
+                statsOn = if (visible && statsOverlay.metrics.hasAnyEnabled) {
+                    statsOverlay.show()
+                } else {
                     statsOverlay.hide()
+                    if (visible) android.widget.Toast.makeText(
+                        this,
+                        "Pilih indikator di Advanced Tools > Monitor Settings terlebih dahulu",
+                        android.widget.Toast.LENGTH_SHORT
+                    ).show()
                     false
                 }
             }
             ACTION_SET_MONITOR_METRICS -> {
-                intent.getStringExtra(EXTRA_METRICS_JSON)?.let(::parseMonitorMetrics)?.let {
-                    statsOverlay.metrics = it
-                }
+                intent.getStringExtra(EXTRA_METRICS_JSON)?.let(::parseMonitorMetrics)?.let(::updateMonitorMetrics)
             }
             ACTION_SET_COLOR_PRESET -> {
                 val preset = intent.getStringExtra(EXTRA_PRESET_NAME) ?: "off"
@@ -228,10 +232,12 @@ class OverlayService : Service() {
     }
 
     private fun updateMonitorMetrics(metrics: MonitorMetrics) {
+        MonitorSettingsStore.save(this, metrics)
         statsOverlay.metrics = metrics
-        val id = GameSessionManager.currentProfileId ?: return
-        val profile = profileStore.loadAll().firstOrNull { it.id == id } ?: return
-        profileStore.upsert(profile.copy(monitorMetrics = metrics))
+        if (statsOn && !metrics.hasAnyEnabled) {
+            statsOverlay.hide()
+            statsOn = false
+        }
     }
 
     private fun toggleCrosshairFromBubble() {
@@ -255,6 +261,14 @@ class OverlayService : Service() {
             statsOverlay.hide()
             statsOn = false
         } else {
+            if (!statsOverlay.metrics.hasAnyEnabled) {
+                android.widget.Toast.makeText(
+                    this,
+                    "Pilih indikator di Advanced Tools > Monitor Settings terlebih dahulu",
+                    android.widget.Toast.LENGTH_SHORT
+                ).show()
+                return
+            }
             statsOn = statsOverlay.show()
             if (!statsOn) android.widget.Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", android.widget.Toast.LENGTH_SHORT).show()
         }

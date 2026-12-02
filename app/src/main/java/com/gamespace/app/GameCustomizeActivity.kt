@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.RadioGroup
 import android.widget.SeekBar
 import android.widget.TextView
@@ -27,14 +26,6 @@ class GameCustomizeActivity : AppCompatActivity() {
     private lateinit var switchCrosshair: SwitchCompat
     private lateinit var colorGroup: RadioGroup
     private lateinit var rendererGroup: RadioGroup
-    private lateinit var switchStats: SwitchCompat
-    private lateinit var chkFps: CheckBox
-    private lateinit var chkCpu: CheckBox
-    private lateinit var chkRam: CheckBox
-    private lateinit var chkGpu: CheckBox
-    private lateinit var chkTemp: CheckBox
-    private lateinit var chkBattery: CheckBox
-    private lateinit var chkClock: CheckBox
     private lateinit var switchAutoApply: SwitchCompat
     private lateinit var seekDownscale: SeekBar
     private lateinit var txtDownscaleValue: TextView
@@ -55,14 +46,6 @@ class GameCustomizeActivity : AppCompatActivity() {
         switchCrosshair = findViewById(R.id.switchCrosshair)
         colorGroup = findViewById(R.id.colorGroup)
         rendererGroup = findViewById(R.id.rendererGroup)
-        switchStats = findViewById(R.id.switchStats)
-        chkFps = findViewById(R.id.chkFps)
-        chkCpu = findViewById(R.id.chkCpu)
-        chkRam = findViewById(R.id.chkRam)
-        chkGpu = findViewById(R.id.chkGpu)
-        chkTemp = findViewById(R.id.chkTemp)
-        chkBattery = findViewById(R.id.chkBattery)
-        chkClock = findViewById(R.id.chkClock)
         switchAutoApply = findViewById(R.id.switchAutoApply)
         seekDownscale = findViewById(R.id.seekDownscale)
         txtDownscaleValue = findViewById(R.id.txtDownscaleValue)
@@ -82,18 +65,6 @@ class GameCustomizeActivity : AppCompatActivity() {
             }
             persistAndMaybeApply()
         }
-        for (chk in listOf(chkFps, chkCpu, chkRam, chkGpu, chkTemp, chkBattery, chkClock)) {
-            chk.setOnCheckedChangeListener { _, _ -> persistAndMaybeApply() }
-        }
-        switchStats.setOnCheckedChangeListener { _, isChecked ->
-            if (overlayRunning) {
-                startService(Intent(this, OverlayService::class.java).apply {
-                    action = OverlayService.ACTION_SET_STATS_VISIBLE
-                    putExtra(OverlayService.EXTRA_VISIBLE, isChecked)
-                })
-            }
-        }
-
         seekDownscale.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val percent = 50 + progress
@@ -149,12 +120,6 @@ class GameCustomizeActivity : AppCompatActivity() {
 
     private fun currentDownscalePercent(): Int = 50 + seekDownscale.progress
 
-    private fun currentMetrics(): MonitorMetrics = MonitorMetrics(
-        fps = chkFps.isChecked, cpu = chkCpu.isChecked, ram = chkRam.isChecked,
-        gpu = chkGpu.isChecked, temperature = chkTemp.isChecked,
-        battery = chkBattery.isChecked, clock = chkClock.isChecked
-    )
-
     private fun restoreSelections() {
         switchCrosshair.isChecked = profile.crosshairEnabled
 
@@ -178,14 +143,6 @@ class GameCustomizeActivity : AppCompatActivity() {
 
         seekDownscale.progress = (profile.downscalePercent - 50).coerceIn(0, 50)
         txtDownscaleValue.text = if (profile.downscalePercent >= 100) "100%" else "${profile.downscalePercent}%"
-
-        chkFps.isChecked = profile.monitorMetrics.fps
-        chkCpu.isChecked = profile.monitorMetrics.cpu
-        chkRam.isChecked = profile.monitorMetrics.ram
-        chkGpu.isChecked = profile.monitorMetrics.gpu
-        chkTemp.isChecked = profile.monitorMetrics.temperature
-        chkBattery.isChecked = profile.monitorMetrics.battery
-        chkClock.isChecked = profile.monitorMetrics.clock
 
         switchAutoApply.isChecked = profile.autoApply
     }
@@ -212,7 +169,6 @@ class GameCustomizeActivity : AppCompatActivity() {
             colorPreset = selectedColorPreset(),
             rendererKey = selectedRendererKey(),
             downscalePercent = currentDownscalePercent(),
-            monitorMetrics = currentMetrics(),
             autoApply = switchAutoApply.isChecked
         )
         store.upsert(profile)
@@ -235,12 +191,6 @@ class GameCustomizeActivity : AppCompatActivity() {
             overlayRunning = true
             btnStartStop.text = "Stop preview"
             applyToRunningOverlay()
-            if (switchStats.isChecked) {
-                startService(Intent(this, OverlayService::class.java).apply {
-                    action = OverlayService.ACTION_SET_STATS_VISIBLE
-                    putExtra(OverlayService.EXTRA_VISIBLE, true)
-                })
-            }
         } else {
             GameSessionManager.revertAll(this)
             stopService(Intent(this, OverlayService::class.java))

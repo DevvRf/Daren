@@ -9,7 +9,7 @@
     <TextView
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:text="Display Controller"
+        android:text="Refresh Rate Settings"
         android:textColor="@color/text_primary"
         android:textSize="20sp"
         android:textStyle="bold" />
@@ -42,7 +42,8 @@
         android:layout_marginTop="12dp"
         android:textColor="@color/text_secondary"
         android:textSize="11sp"
-        android:text="Ini mengubah refresh rate SISTEM (berlaku untuk game apapun yang dibuka setelahnya), bukan cuma app ini — perlu Shizuku/root." />
+        android:id="@+id/txtSupportedInfo"
+        android:text="Pilihan hanya menampilkan mode yang didukung layar. Perubahan sistem memerlukan Shizuku/root." />
 
     <Button
         android:id="@+id/btnApplyRate"

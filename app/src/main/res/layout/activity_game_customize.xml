@@ -111,40 +111,7 @@
             android:max="50"
             android:progress="50" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchStats"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="20dp"
-            android:text="@string/label_stats"
-            android:textColor="@color/text_primary" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal"
-            android:layout_marginTop="4dp">
-
-            <CheckBox android:id="@+id/chkFps" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="FPS" android:textColor="@color/text_secondary" android:checked="true" />
-            <CheckBox android:id="@+id/chkCpu" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="CPU" android:textColor="@color/text_secondary" android:checked="true" />
-            <CheckBox android:id="@+id/chkRam" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="RAM" android:textColor="@color/text_secondary" android:checked="true" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-
-            <CheckBox android:id="@+id/chkGpu" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="GPU" android:textColor="@color/text_secondary" android:checked="true" />
-            <CheckBox android:id="@+id/chkTemp" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Suhu" android:textColor="@color/text_secondary" android:checked="true" />
-            <CheckBox android:id="@+id/chkBattery" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Baterai" android:textColor="@color/text_secondary" />
-        </LinearLayout>
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="horizontal">
-            <CheckBox android:id="@+id/chkClock" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Jam" android:textColor="@color/text_secondary" />
-            <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="2" />
-        </LinearLayout>
+        <!-- Monitor indicators are managed globally from Floating Panel > Advanced Tools > Monitor Settings. -->
 
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switchAutoApply"

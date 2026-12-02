@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Applies or reverts a GameProfile's full settings (crosshair, color,
- * downscale, renderer, monitor metrics) in one place, so both the manual
+ * Applies or reverts a GameProfile's gameplay settings (crosshair, color,
+ * downscale, renderer) in one place, so both the manual
  * preview and the automatic game-detection path (GameMonitorService) use
  * exactly the same logic. Also tracks which game is currently active so
  * the floating panel can (e.g.) open the Crosshair Editor for the right
@@ -38,10 +38,6 @@ object GameSessionManager {
             putExtra(OverlayService.EXTRA_PRESET_NAME, profile.colorPreset)
         })
 
-        context.startService(Intent(context, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_SET_MONITOR_METRICS
-            putExtra(OverlayService.EXTRA_METRICS_JSON, metricsToJson(profile.monitorMetrics))
-        })
 
         DisplayScaler.apply(context, profile.downscalePercent)
 
@@ -75,15 +71,5 @@ object GameSessionManager {
         }
     }
 
-    private fun metricsToJson(m: MonitorMetrics): String {
-        return org.json.JSONObject().apply {
-            put("fps", m.fps)
-            put("cpu", m.cpu)
-            put("ram", m.ram)
-            put("gpu", m.gpu)
-            put("temperature", m.temperature)
-            put("battery", m.battery)
-            put("clock", m.clock)
-        }.toString()
-    }
+
 }

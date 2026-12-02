@@ -2,6 +2,8 @@ package com.gamespace.app
 
 import android.content.Context
 import android.view.WindowManager
+import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Refresh rate ≠ game FPS. This only reports/sets the DISPLAY's refresh
@@ -20,7 +22,9 @@ object DisplayController {
         @Suppress("DEPRECATION")
         val display = wm.defaultDisplay
         @Suppress("DEPRECATION")
-        return display.supportedModes.map { it.refreshRate }.distinct().sorted()
+        // Show real, user-recognizable integer refresh modes (e.g. 60 / 90 / 120 Hz).
+        return display.supportedModes.map { it.refreshRate.roundToInt() }
+            .distinct().sorted().map { it.toFloat() }
     }
 
     @Suppress("DEPRECATION")
@@ -31,15 +35,23 @@ object DisplayController {
 
     /** System-wide — affects every app, including the next game you open. Needs Shizuku/root. */
     fun setSystemWideRefreshRate(hz: Float): Boolean {
-        val rounded = hz.toInt()
-        val ok1 = PrivilegedExec.run("settings put system peak_refresh_rate $rounded") != null
-        val ok2 = PrivilegedExec.run("settings put system min_refresh_rate $rounded") != null
-        return ok1 && ok2
+        if (!hz.isFinite() || hz !in 30f..240f) return false
+        val value = String.format(Locale.US, "%.2f", hz)
+        // The marker is emitted only when BOTH settings writes succeed.
+        val output = PrivilegedExec.run(
+            "settings put system peak_refresh_rate $value && " +
+                "settings put system min_refresh_rate $value && " +
+                "echo GAMESUITE_REFRESH_RATE_APPLIED:$value"
+        )
+        return output?.contains("GAMESUITE_REFRESH_RATE_APPLIED:$value") == true
     }
 
     fun resetSystemWideRefreshRate(): Boolean {
-        val ok1 = PrivilegedExec.run("settings delete system peak_refresh_rate") != null
-        val ok2 = PrivilegedExec.run("settings delete system min_refresh_rate") != null
-        return ok1 && ok2
+        val output = PrivilegedExec.run(
+            "settings delete system peak_refresh_rate && " +
+                "settings delete system min_refresh_rate && " +
+                "echo GAMESUITE_REFRESH_RATE_RESET"
+        )
+        return output?.contains("GAMESUITE_REFRESH_RATE_RESET") == true
     }
 }
