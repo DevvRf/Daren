@@ -36,9 +36,14 @@ class CrosshairPositionActivity : AppCompatActivity() {
         currentOffsetX = profile.crosshairStyle.offsetXDp
         currentOffsetY = profile.crosshairStyle.offsetYDp
 
-        overlay.show(profile.crosshairStyle, editable = true) { x, y ->
+        val overlayReady = overlay.show(profile.crosshairStyle, editable = true) { x, y ->
             currentOffsetX = x
             currentOffsetY = y
+        }
+        if (!overlayReady) {
+            Toast.makeText(this, "Crosshair overlay tidak dapat ditampilkan", Toast.LENGTH_LONG).show()
+            finish()
+            return
         }
 
         findViewById<Button>(R.id.btnSavePosition).setOnClickListener {

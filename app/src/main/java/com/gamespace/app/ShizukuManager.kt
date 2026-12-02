@@ -54,6 +54,7 @@ object ShizukuManager {
             userService = null
             bound = false
             binding = false
+            bindError = "Shizuku UserService disconnected."
         }
     }
 
@@ -104,13 +105,82 @@ object ShizukuManager {
 
         binding = true
         bindError = null
-
         try {
             Shizuku.bindUserService(userServiceArgs, connection)
         } catch (e: Exception) {
             binding = false
             bindError = e.message ?: e.javaClass.simpleName
         }
+    }
+
+    /**
+     * Clears a stale/incomplete UserService binding and starts a fresh bind.
+     * Call from a worker thread when retrying a privileged operation.
+     */
+    fun rebindUserService(context: Context) {
+        try {
+            Shizuku.unbindUserService(userServiceArgs, connection, true)
+        } catch (e: Exception) {
+            bindError = e.message ?: "Unable to reset Shizuku UserService binding."
+        } finally {
+            userService = null
+            bound = false
+            binding = false
+        }
+        ensureServiceBound(context.applicationContext)
+    }
+
+    /**
+     * Bind and execute through the same Shizuku UserService used by the rest of Game Suite.
+     * This deliberately does not consult PrivilegedExec.activeMode(), which can report NONE
+     * during the short asynchronous interval between permission grant and service connection.
+     */
+    fun execWhenReady(context: Context, command: String, timeoutMs: Long = 7000L): String? {
+        // Binder attachment can complete shortly after the app's first frame. Poll briefly
+        // before treating an otherwise active Shizuku session as unavailable.
+        if (!awaitPermissionReady(2500L)) {
+            bindError = if (isShizukuInstalled()) {
+                "Shizuku permission is not granted to Game Suite."
+            } else {
+                "Shizuku Binder is not connected. Start Shizuku and grant Game Suite access."
+            }
+            return null
+        }
+        if (!isServiceReady()) {
+            ensureServiceBound(context.applicationContext)
+            if (!awaitServiceReady(timeoutMs)) {
+                rebindUserService(context.applicationContext)
+                if (!awaitServiceReady(timeoutMs)) {
+                    if (bindError.isNullOrBlank()) bindError = "Shizuku UserService did not connect before timeout."
+                    return null
+                }
+            }
+        }
+        val firstResult = exec(command)
+        if (firstResult != null) return firstResult
+
+        // A binder may become stale after the readiness check. Rebind once and retry the command.
+        rebindUserService(context.applicationContext)
+        if (!awaitServiceReady(timeoutMs)) return null
+        return exec(command)
+    }
+
+
+    private fun awaitPermissionReady(timeoutMs: Long): Boolean {
+        val deadline = SystemClock.elapsedRealtime() + timeoutMs
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (hasPermission()) return true
+            val binderConnected = try { Shizuku.pingBinder() } catch (_: Exception) { false }
+            // If Shizuku is connected and has explicitly denied the app, do not wait the full timeout.
+            if (binderConnected) return false
+            try {
+                Thread.sleep(100L)
+            } catch (e: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        return hasPermission()
     }
 
     /**
@@ -151,12 +221,10 @@ object ShizukuManager {
     }
 
     fun unbindService() {
-        if (bound || binding) {
-            try {
-                Shizuku.unbindUserService(userServiceArgs, connection, true)
-            } catch (e: Exception) {
-                bindError = e.message ?: "Unable to unbind UserService."
-            }
+        try {
+            Shizuku.unbindUserService(userServiceArgs, connection, true)
+        } catch (e: Exception) {
+            bindError = e.message ?: "Unable to unbind UserService."
         }
 
         bound = false

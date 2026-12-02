@@ -64,6 +64,10 @@ object GameSessionManager {
                 action = OverlayService.ACTION_SET_COLOR_PRESET
                 putExtra(OverlayService.EXTRA_PRESET_NAME, "off")
             })
+            context.startService(Intent(context, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_SET_STATS_VISIBLE
+                putExtra(OverlayService.EXTRA_VISIBLE, false)
+            })
         }
         DisplayScaler.reset(context)
         if (PrivilegedExec.isAvailable()) {
@@ -78,6 +82,8 @@ object GameSessionManager {
             put("ram", m.ram)
             put("gpu", m.gpu)
             put("temperature", m.temperature)
+            put("battery", m.battery)
+            put("clock", m.clock)
         }.toString()
     }
 }

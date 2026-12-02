@@ -11,7 +11,8 @@ data class CrosshairStyle(
     val thicknessDp: Int = 2,
     val opacityPercent: Int = 100,
     val offsetXDp: Int = 0,
-    val offsetYDp: Int = 0
+    val offsetYDp: Int = 0,
+    val rotationDeg: Float = 0f
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("shape", shape.name)
@@ -21,6 +22,7 @@ data class CrosshairStyle(
         put("opacityPercent", opacityPercent)
         put("offsetXDp", offsetXDp)
         put("offsetYDp", offsetYDp)
+        put("rotationDeg", rotationDeg)
     }
 
     companion object {
@@ -33,7 +35,8 @@ data class CrosshairStyle(
                 thicknessDp = obj.optInt("thicknessDp", 2),
                 opacityPercent = obj.optInt("opacityPercent", 100),
                 offsetXDp = obj.optInt("offsetXDp", 0),
-                offsetYDp = obj.optInt("offsetYDp", 0)
+                offsetYDp = obj.optInt("offsetYDp", 0),
+                rotationDeg = ((obj.optDouble("rotationDeg", 0.0).toFloat() % 360f) + 360f) % 360f
             )
         }
     }

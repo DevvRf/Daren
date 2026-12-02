@@ -5,7 +5,7 @@ import android.media.MediaScannerConnection
 import android.os.Handler
 import android.os.Looper
 
-/** Captures a user-requested screenshot through the Shizuku/root shell, without MediaProjection. */
+/** Captures a user-requested screenshot through Shizuku shell without MediaProjection. */
 object ScreenshotCapture {
     data class Result(val success: Boolean, val message: String, val filePath: String? = null)
 
@@ -15,23 +15,25 @@ object ScreenshotCapture {
         val appContext = context.applicationContext
         Thread({
             val result = try {
-                ShizukuManager.ensureServiceBound(appContext)
-                val shizukuReady = ShizukuManager.awaitServiceReady(5000L)
-                val mode = PrivilegedExec.activeMode()
-                if (!shizukuReady && mode == PrivilegeMode.NONE) {
-                    throw IllegalStateException(
-                        "Shizuku belum siap. Pastikan Shizuku aktif dan izin Game Suite diberikan."
-                    )
-                }
-
                 val directory = "/sdcard/Pictures/Game Suite"
                 val filename = "GameSuite_${System.currentTimeMillis()}.png"
                 val path = "$directory/$filename"
-                val command = "mkdir -p '/sdcard/Pictures/Game Suite' && screencap -p '$path' && test -s '$path' && echo GAME_SUITE_SCREENSHOT_OK"
-                val output = PrivilegedExec.run(command)
+                val safePath = "'${path.replace("'", "'\\''")}'"
+                val command = "/system/bin/mkdir -p '/sdcard/Pictures/Game Suite' && /system/bin/screencap -p $safePath && /system/bin/test -s $safePath && echo GAME_SUITE_SCREENSHOT_OK"
+
+                var output: String? = ShizukuManager.execWhenReady(appContext, command, 7000L)
+                var accessNote: String? = if (output?.contains("GAME_SUITE_SCREENSHOT_OK") == true) null
+                    else ShizukuManager.lastBindError() ?: output?.trim()?.take(180)
+
+                // Root is a transparent fallback only; Shizuku remains the primary backend.
+                if (output?.contains("GAME_SUITE_SCREENSHOT_OK") != true && RootUtils.isRootAvailable()) {
+                    output = RootUtils.runAsRoot(command)
+                }
                 if (output?.contains("GAME_SUITE_SCREENSHOT_OK") != true) {
-                    val detail = output?.trim()?.take(180).takeUnless { it.isNullOrEmpty() }
-                    throw IllegalStateException(detail ?: "Perintah screencap tidak menghasilkan file.")
+                    throw IllegalStateException(
+                        accessNote?.takeIf { it.isNotBlank() }
+                            ?: "UserService Shizuku gagal menjalankan screencap. Periksa status Shizuku dan izin Game Suite."
+                    )
                 }
 
                 MediaScannerConnection.scanFile(appContext, arrayOf(path), arrayOf("image/png"), null)

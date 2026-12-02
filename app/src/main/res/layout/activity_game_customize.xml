@@ -136,7 +136,14 @@
 
             <CheckBox android:id="@+id/chkGpu" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="GPU" android:textColor="@color/text_secondary" android:checked="true" />
             <CheckBox android:id="@+id/chkTemp" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Suhu" android:textColor="@color/text_secondary" android:checked="true" />
-            <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="1" />
+            <CheckBox android:id="@+id/chkBattery" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Baterai" android:textColor="@color/text_secondary" />
+        </LinearLayout>
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="horizontal">
+            <CheckBox android:id="@+id/chkClock" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="Jam" android:textColor="@color/text_secondary" />
+            <View android:layout_width="0dp" android:layout_height="1dp" android:layout_weight="2" />
         </LinearLayout>
 
         <androidx.appcompat.widget.SwitchCompat

@@ -33,6 +33,8 @@ class GameCustomizeActivity : AppCompatActivity() {
     private lateinit var chkRam: CheckBox
     private lateinit var chkGpu: CheckBox
     private lateinit var chkTemp: CheckBox
+    private lateinit var chkBattery: CheckBox
+    private lateinit var chkClock: CheckBox
     private lateinit var switchAutoApply: SwitchCompat
     private lateinit var seekDownscale: SeekBar
     private lateinit var txtDownscaleValue: TextView
@@ -59,6 +61,8 @@ class GameCustomizeActivity : AppCompatActivity() {
         chkRam = findViewById(R.id.chkRam)
         chkGpu = findViewById(R.id.chkGpu)
         chkTemp = findViewById(R.id.chkTemp)
+        chkBattery = findViewById(R.id.chkBattery)
+        chkClock = findViewById(R.id.chkClock)
         switchAutoApply = findViewById(R.id.switchAutoApply)
         seekDownscale = findViewById(R.id.seekDownscale)
         txtDownscaleValue = findViewById(R.id.txtDownscaleValue)
@@ -78,7 +82,7 @@ class GameCustomizeActivity : AppCompatActivity() {
             }
             persistAndMaybeApply()
         }
-        for (chk in listOf(chkFps, chkCpu, chkRam, chkGpu, chkTemp)) {
+        for (chk in listOf(chkFps, chkCpu, chkRam, chkGpu, chkTemp, chkBattery, chkClock)) {
             chk.setOnCheckedChangeListener { _, _ -> persistAndMaybeApply() }
         }
         switchStats.setOnCheckedChangeListener { _, isChecked ->
@@ -147,7 +151,8 @@ class GameCustomizeActivity : AppCompatActivity() {
 
     private fun currentMetrics(): MonitorMetrics = MonitorMetrics(
         fps = chkFps.isChecked, cpu = chkCpu.isChecked, ram = chkRam.isChecked,
-        gpu = chkGpu.isChecked, temperature = chkTemp.isChecked
+        gpu = chkGpu.isChecked, temperature = chkTemp.isChecked,
+        battery = chkBattery.isChecked, clock = chkClock.isChecked
     )
 
     private fun restoreSelections() {
@@ -179,6 +184,8 @@ class GameCustomizeActivity : AppCompatActivity() {
         chkRam.isChecked = profile.monitorMetrics.ram
         chkGpu.isChecked = profile.monitorMetrics.gpu
         chkTemp.isChecked = profile.monitorMetrics.temperature
+        chkBattery.isChecked = profile.monitorMetrics.battery
+        chkClock.isChecked = profile.monitorMetrics.clock
 
         switchAutoApply.isChecked = profile.autoApply
     }

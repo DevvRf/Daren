@@ -14,6 +14,8 @@ import rikka.shizuku.Shizuku
 
 class PermissionGateActivity : AppCompatActivity() {
 
+    private var navigatedToLibrary = false
+
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
             if (grantResult == PackageManager.PERMISSION_GRANTED) {
@@ -78,6 +80,7 @@ class PermissionGateActivity : AppCompatActivity() {
     private fun refreshAll() {
         val overlayOk = Settings.canDrawOverlays(this)
         val shizukuOk = ShizukuManager.hasPermission()
+        if (shizukuOk) ShizukuManager.ensureServiceBound(this)
         val usageOk = ForegroundAppDetector.hasUsageAccess(this)
         val dndOk = DndController.isGranted(this)
         val writeSettingsOk = BrightnessController.isGranted(this)
@@ -92,6 +95,17 @@ class PermissionGateActivity : AppCompatActivity() {
 
         val allOk = overlayOk && shizukuOk && usageOk && dndOk && writeSettingsOk && micOk
         findViewById<Button>(R.id.btnContinue).isEnabled = allOk
+
+        // Finish onboarding as soon as every required access is active. On later launches
+        // SplashActivity routes directly to the Library while these grants remain valid.
+        if (allOk && !navigatedToLibrary) {
+            navigatedToLibrary = true
+            getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
+                .edit().putBoolean("access_setup_complete", true).apply()
+            startActivity(Intent(this, GameListActivity::class.java))
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            finish()
+        }
     }
 
     private fun setStatus(viewId: Int, label: String, ok: Boolean) {

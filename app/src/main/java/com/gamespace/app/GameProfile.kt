@@ -30,6 +30,8 @@ data class GameProfile(
             put("ram", monitorMetrics.ram)
             put("gpu", monitorMetrics.gpu)
             put("temperature", monitorMetrics.temperature)
+            put("battery", monitorMetrics.battery)
+            put("clock", monitorMetrics.clock)
         })
         put("autoApply", autoApply)
     }
@@ -43,7 +45,9 @@ data class GameProfile(
                     cpu = metricsObj.optBoolean("cpu", true),
                     ram = metricsObj.optBoolean("ram", true),
                     gpu = metricsObj.optBoolean("gpu", true),
-                    temperature = metricsObj.optBoolean("temperature", true)
+                    temperature = metricsObj.optBoolean("temperature", true),
+                    battery = metricsObj.optBoolean("battery", false),
+                    clock = metricsObj.optBoolean("clock", false)
                 )
             } else MonitorMetrics()
 

@@ -70,7 +70,9 @@ object GameLaunchIntroOverlay {
     private fun showOnMain(context: Context, gameName: String) {
         removeActive()
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
-        val view = IntroView(context, gameName)
+        val view = IntroView(context, gameName).apply {
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
         val lp = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
@@ -87,9 +89,9 @@ object GameLaunchIntroOverlay {
         }
         activeWm = wm
         activeView = view
-        GameSuiteSfx.play(context)
+        GameLaunchSfx.play(context)
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 1500L
+            duration = 2850L
             addUpdateListener {
                 view.progress = it.animatedValue as Float
                 view.invalidate()
@@ -131,14 +133,19 @@ object GameLaunchIntroOverlay {
         var progress: Float = 0f
         private val density = resources.displayMetrics.density
         private val panelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(8, 8, 13) }
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = 4.5f * density
+            color = Color.rgb(255, 18, 63)
+        }
         private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
-            strokeWidth = 1.5f * density
+            strokeWidth = 1.8f * density
             color = Color.rgb(255, 23, 68)
         }
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            strokeWidth = 2f * density
-            color = Color.rgb(255, 70, 95)
+            strokeWidth = 2.6f * density
+            color = Color.rgb(255, 85, 120)
         }
         private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE
@@ -161,23 +168,34 @@ object GameLaunchIntroOverlay {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val fade = if (progress <= 0.72f) 1f else (1f - (progress - 0.72f) / 0.28f).coerceIn(0f, 1f)
-            val alpha = (255 * fade).toInt()
+            val fadeOut = if (progress <= 0.78f) 1f else (1f - (progress - 0.78f) / 0.22f).coerceIn(0f, 1f)
+            val fadeIn = (progress / 0.10f).coerceIn(0f, 1f)
+            val overall = fadeOut * fadeIn
+            val alpha = (255 * overall).toInt()
             val panelW = min(width - 36f * density, 430f * density)
             val panelH = 138f * density
             val cx = width / 2f
             val cy = height / 2f
-            val rect = RectF(cx - panelW / 2, cy - panelH / 2, cx + panelW / 2, cy + panelH / 2)
-            panelPaint.alpha = (205 * fade).toInt()
+            val scale = 0.965f + 0.035f * fadeIn
+            val rect = RectF(cx - panelW * scale / 2, cy - panelH * scale / 2, cx + panelW * scale / 2, cy + panelH * scale / 2)
+            panelPaint.alpha = (218 * overall).toInt()
+            glowPaint.alpha = (190 * overall).toInt()
             borderPaint.alpha = alpha
             linePaint.alpha = alpha
             titlePaint.alpha = alpha
             subPaint.alpha = alpha
-            gamePaint.alpha = (230 * fade).toInt()
+            gamePaint.alpha = (230 * overall).toInt()
+            glowPaint.setShadowLayer(18f * density, 0f, 0f, Color.rgb(255, 10, 48))
+            canvas.drawRoundRect(rect, 20f * density, 20f * density, glowPaint)
+            glowPaint.clearShadowLayer()
             canvas.drawRoundRect(rect, 18f * density, 18f * density, panelPaint)
+            borderPaint.setShadowLayer(10f * density, 0f, 0f, Color.rgb(255, 23, 68))
             canvas.drawRoundRect(rect, 18f * density, 18f * density, borderPaint)
-            val scanX = rect.left + (panelW * progress.coerceIn(0f, 1f))
+            borderPaint.clearShadowLayer()
+            linePaint.setShadowLayer(12f * density, 0f, 0f, Color.rgb(255, 58, 105))
+            val scanX = rect.left + (rect.width() * progress.coerceIn(0f, 1f))
             canvas.drawLine(scanX, rect.top + 10f * density, scanX, rect.bottom - 10f * density, linePaint)
+            linePaint.clearShadowLayer()
             val y1 = cy - 15f * density
             canvas.drawText("GAME SUITE", cx, y1, titlePaint)
             canvas.drawText("SESSION INITIALIZED", cx, y1 + 24f * density, subPaint)

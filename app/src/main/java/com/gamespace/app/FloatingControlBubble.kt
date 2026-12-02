@@ -7,6 +7,11 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.graphics.ColorFilter
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
@@ -18,6 +23,7 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.DecelerateInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -47,7 +53,14 @@ class FloatingControlBubble(
     @Suppress("UNUSED_PARAMETER") private val statsReaderProvider: () -> StatsOverlayView,
     private val gameTimer: GameTimerManager,
     private val stopwatch: StopwatchManager,
-    private val notesStore: NotesStore
+    private val notesStore: NotesStore,
+    private val currentCrosshairStyle: () -> CrosshairStyle,
+    private val onBeginCrosshairEdit: (CrosshairStyle) -> Boolean,
+    private val onUpdateCrosshairEdit: (CrosshairStyle) -> Unit,
+    private val onSaveCrosshairEdit: (CrosshairStyle) -> Boolean,
+    private val onCancelCrosshairEdit: () -> Unit,
+    private val monitorMetricsProvider: () -> MonitorMetrics,
+    private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -68,6 +81,12 @@ class FloatingControlBubble(
     private var configurationReceiver: BroadcastReceiver? = null
     private var screenshotInProgress = false
     private var disposed = false
+    private var collapseInProgress = false
+    private var advancedContent: LinearLayout? = null
+    private var advancedTitle: TextView? = null
+    private var crosshairEditorActive = false
+    private var editingCrosshairStyle = CrosshairStyle()
+    private var editorPositionLabel: TextView? = null
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -85,7 +104,9 @@ class FloatingControlBubble(
             override fun onReceive(context: Context?, intent: Intent?) {
                 handler.post {
                     finishNotesEditing()
+                    if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
                     val wasExpanded = expanded
+                    collapseInProgress = false
                     stopPeriodicUpdates()
                     removeAllWindows()
                     expanded = false
@@ -123,6 +144,9 @@ class FloatingControlBubble(
         brightnessSeek = null
         brightnessLabel = null
         toggleLabels.clear()
+        advancedContent = null
+        advancedTitle = null
+        editorPositionLabel = null
     }
 
     private fun overlayParams(
@@ -149,6 +173,17 @@ class FloatingControlBubble(
         return try {
             wm.addView(view, lp)
             windows[key] = view to lp
+            if (key != "indicator") {
+                view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                view.alpha = 0f
+                view.scaleX = 0.975f
+                view.scaleY = 0.975f
+                view.translationY = if (key == "header") -dp(10).toFloat() else dp(14).toFloat()
+                val delay = when (key) { "left" -> 70L; "right" -> 145L; else -> 0L }
+                view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setStartDelay(delay).setDuration(560L)
+                    .setInterpolator(DecelerateInterpolator(1.5f)).start()
+            }
             true
         } catch (e: Exception) {
             Toast.makeText(context, "Floating Panel gagal dibuka: ${e.message ?: "overlay tidak tersedia"}", Toast.LENGTH_LONG).show()
@@ -158,6 +193,7 @@ class FloatingControlBubble(
 
     private fun removeWindow(key: String) {
         val entry = windows.remove(key) ?: return
+        entry.first.animate().cancel()
         try { wm.removeView(entry.first) } catch (_: Exception) { }
     }
 
@@ -274,13 +310,37 @@ class FloatingControlBubble(
     }
 
     private fun collapsePanel() {
-        if (!expanded) return
+        if (!expanded || collapseInProgress) return
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
         finishNotesEditing()
         expanded = false
+        collapseInProgress = true
         stopPeriodicUpdates()
-        removeAllWindows()
-        clearPanelReferences()
-        showEdgeIndicator()
+        val panelEntries = windows.filterKeys { it != "indicator" }.toList()
+        if (panelEntries.isEmpty()) {
+            collapseInProgress = false
+            clearPanelReferences()
+            showEdgeIndicator()
+            return
+        }
+        var remaining = panelEntries.size
+        panelEntries.forEach { (key, entry) ->
+            entry.first.animate().cancel()
+            entry.first.animate()
+                .alpha(0f).scaleX(0.975f).scaleY(0.975f)
+                .translationY(dp(10).toFloat())
+                .setDuration(360L)
+                .setInterpolator(DecelerateInterpolator(1.4f))
+                .withEndAction {
+                    removeWindow(key)
+                    remaining -= 1
+                    if (remaining == 0 && collapseInProgress) {
+                        collapseInProgress = false
+                        clearPanelReferences()
+                        showEdgeIndicator()
+                    }
+                }.start()
+        }
     }
 
     private fun buildHeader(): View {
@@ -295,6 +355,7 @@ class FloatingControlBubble(
             setTextColor(Color.WHITE)
             textSize = 13f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.rgb(255, 23, 68))
             maxLines = 1
         }
         row.addView(brand, LinearLayout.LayoutParams(dp(112), WindowManager.LayoutParams.MATCH_PARENT))
@@ -326,15 +387,19 @@ class FloatingControlBubble(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(7))
             background = panelBackground(18)
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+            elevation = dp(14).toFloat()
         }
         val title = TextView(context).apply {
             text = if (left) "‹  ADVANCED TOOLS  ›" else "‹  QUICK TOGGLES  ›"
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(NEON)
+            setShadowLayer(dp(9).toFloat(), 0f, 0f, Color.rgb(255, 23, 68))
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(3), 0, dp(3), dp(7))
         }
+        if (left) advancedTitle = title
         shell.addView(title, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(34)))
 
         val scroll = ScrollView(context).apply {
@@ -363,7 +428,8 @@ class FloatingControlBubble(
     }
 
     private fun buildAdvancedTools(content: LinearLayout) {
-        content.addView(toolRow("◎", "Crosshair Editor", "Edit style & position") { openCrosshairEditor() })
+        advancedContent = content
+        content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust directly over the running game") { openCrosshairEditor() })
         content.addView(toolRow("▣", "Game Profile", "Per-game configuration") { openCurrentGameProfile() })
         content.addView(toolRow("▧", "Screenshot", "Instant capture · Shizuku") { takeScreenshot() })
         content.addView(toolRow("♫", "Voice Preview", "Record & hear mic effects") { openPage(VoiceChangerActivity::class.java) })
@@ -476,6 +542,7 @@ class FloatingControlBubble(
     }
 
     private fun takeScreenshot() {
+        if (crosshairEditorActive) finishCrosshairEditor(save = false)
         if (screenshotInProgress) {
             showMessage("Screenshot sedang diproses…")
             return
@@ -498,7 +565,15 @@ class FloatingControlBubble(
 
     private fun buildQuickToggles(content: LinearLayout) {
         addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
-        addToggle(content, "Performance Monitor", { isStatsOn() }) { onToggleStats() }
+        addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
+        content.addView(sectionLabel("MONITOR METRICS · LIVE"))
+        addMetricToggle(content, "CPU", { monitorMetricsProvider().cpu }) { m -> onMonitorMetricsChanged(m.copy(cpu = !m.cpu)) }
+        addMetricToggle(content, "GPU CLOCK", { monitorMetricsProvider().gpu }) { m -> onMonitorMetricsChanged(m.copy(gpu = !m.gpu)) }
+        addMetricToggle(content, "RAM", { monitorMetricsProvider().ram }) { m -> onMonitorMetricsChanged(m.copy(ram = !m.ram)) }
+        addMetricToggle(content, "BATTERY", { monitorMetricsProvider().battery }) { m -> onMonitorMetricsChanged(m.copy(battery = !m.battery)) }
+        addMetricToggle(content, "TEMPERATURE", { monitorMetricsProvider().temperature }) { m -> onMonitorMetricsChanged(m.copy(temperature = !m.temperature)) }
+        addMetricToggle(content, "FPS · EST.", { monitorMetricsProvider().fps }) { m -> onMonitorMetricsChanged(m.copy(fps = !m.fps)) }
+        addMetricToggle(content, "CLOCK", { monitorMetricsProvider().clock }) { m -> onMonitorMetricsChanged(m.copy(clock = !m.clock)) }
         addToggle(content, "Do Not Disturb", { DndController.isDndOn(context) }) {
             if (!DndController.isGranted(context)) openIntent(DndController.requestAccessIntent())
             else if (!DndController.setDndOn(context, !DndController.isDndOn(context))) showMessage("DND gagal diubah")
@@ -556,6 +631,26 @@ class FloatingControlBubble(
         content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
             bottomMargin = dp(7)
         })
+    }
+
+    private fun sectionLabel(value: String) = TextView(context).apply {
+        text = value
+        textSize = 9f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(NEON)
+        setShadowLayer(dp(7).toFloat(), 0f, 0f, Color.rgb(255, 23, 68))
+        setPadding(dp(4), dp(8), dp(4), dp(4))
+    }
+
+    private fun addMetricToggle(
+        content: LinearLayout,
+        title: String,
+        state: () -> Boolean,
+        action: (MonitorMetrics) -> Unit
+    ) {
+        addToggle(content, title, state) {
+            action(monitorMetricsProvider())
+        }
     }
 
     private fun setToggleStatus(view: TextView, enabled: Boolean) {
@@ -629,6 +724,7 @@ class FloatingControlBubble(
             text = icon
             textSize = 20f
             setTextColor(NEON)
+            setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.rgb(255, 23, 68))
             gravity = Gravity.CENTER
         }, LinearLayout.LayoutParams(dp(34), dp(42)))
         val textBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -657,18 +753,147 @@ class FloatingControlBubble(
     }
 
     private fun openCrosshairEditor() {
-        val gameId = GameSessionManager.currentProfileId
-        if (gameId == null) {
-            showMessage("Tidak ada game aktif untuk diedit")
+        if (crosshairEditorActive) return
+        if (GameSessionManager.currentProfileId == null) {
+            showMessage("Tidak ada sesi game aktif untuk mengedit crosshair")
             return
         }
-        val profile = GameProfileStore(context).loadAll().firstOrNull { it.id == gameId }
-        val intent = Intent(context, CrosshairEditorActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            putExtra(CrosshairEditorActivity.EXTRA_GAME_ID, gameId)
-            putExtra(CrosshairEditorActivity.EXTRA_STYLE_JSON_IN, (profile?.crosshairStyle ?: CrosshairStyle()).toJson().toString())
+        val content = advancedContent ?: run {
+            showMessage("Buka Floating Panel terlebih dahulu")
+            return
         }
-        openIntent(intent)
+        finishNotesEditing()
+        val candidate = currentCrosshairStyle()
+        if (!onBeginCrosshairEdit(candidate)) {
+            showMessage("Crosshair tidak bisa ditampilkan. Periksa izin overlay Game Suite.")
+            return
+        }
+        editingCrosshairStyle = candidate
+        crosshairEditorActive = true
+        renderLiveCrosshairEditor(content)
+    }
+
+    private fun renderLiveCrosshairEditor(content: LinearLayout) {
+        content.removeAllViews()
+        content.alpha = 0f
+        advancedTitle?.text = "‹ LIVE CROSSHAIR EDITOR ›"
+        editorPositionLabel = smallLabel("Drag crosshair di layar game · X ${editingCrosshairStyle.offsetXDp} / Y ${editingCrosshairStyle.offsetYDp}")
+        content.addView(editorPositionLabel)
+
+        content.addView(sectionLabel("SHAPE"))
+        val shapes = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("DOT" to CrosshairShape.DOT, "CROSS" to CrosshairShape.CROSS, "CIRCLE" to CrosshairShape.CIRCLE).forEach { (label, shape) ->
+            shapes.addView(smallActionButton(label) {
+                updateEditingStyle(editingCrosshairStyle.copy(shape = shape))
+            }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        }
+        content.addView(shapes)
+
+        content.addView(sectionLabel("NEON COLOR"))
+        val palette = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listOf("#FF1744", "#39FF6A", "#3AA7FF", "#F2C85C", "#FFFFFF", "#FF00FF").forEach { hex ->
+            val swatch = TextView(context).apply {
+                text = "●"
+                textSize = 23f
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor(hex))
+                setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.parseColor(hex))
+                setOnClickListener { updateEditingStyle(editingCrosshairStyle.copy(colorHex = hex)) }
+            }
+            palette.addView(swatch, LinearLayout.LayoutParams(0, dp(38), 1f))
+        }
+        content.addView(palette)
+
+        addEditorSlider(content, "SIZE", 6, 72, editingCrosshairStyle.sizeDp) { value -> updateEditingStyle(editingCrosshairStyle.copy(sizeDp = value)) }
+        addEditorSlider(content, "THICKNESS", 1, 10, editingCrosshairStyle.thicknessDp) { value -> updateEditingStyle(editingCrosshairStyle.copy(thicknessDp = value)) }
+        addEditorSlider(content, "ALPHA", 0, 100, editingCrosshairStyle.opacityPercent) { value -> updateEditingStyle(editingCrosshairStyle.copy(opacityPercent = value)) }
+        addEditorSlider(content, "ROTATION", 0, 360, editingCrosshairStyle.rotationDeg.toInt()) { value -> updateEditingStyle(editingCrosshairStyle.copy(rotationDeg = value.toFloat())) }
+
+        content.addView(smallActionButton("SAVE & LOCK CROSSHAIR") {
+            finishCrosshairEditor(save = true)
+        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(8) })
+        content.addView(smallActionButton("CANCEL EDIT") {
+            finishCrosshairEditor(save = false)
+        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { topMargin = dp(6) })
+        content.translationY = dp(8).toFloat()
+        content.animate().alpha(1f).translationY(0f).setDuration(480L)
+            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+    }
+
+    private fun addEditorSlider(content: LinearLayout, label: String, minValue: Int, maxValue: Int, initialValue: Int, onChanged: (Int) -> Unit) {
+        val title = smallLabel("$label · $initialValue")
+        content.addView(title)
+        val seek = SeekBar(context).apply {
+            max = maxValue - minValue
+            progress = (initialValue - minValue).coerceIn(0, max)
+            tintSeekBar(this)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) {
+                        val value = minValue + progress
+                        title.text = "$label · $value"
+                        onChanged(value)
+                    }
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        content.addView(seek, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(34)))
+    }
+
+    private fun updateEditingStyle(style: CrosshairStyle) {
+        if (!crosshairEditorActive) return
+        editingCrosshairStyle = style
+        onUpdateCrosshairEdit(style)
+        editorPositionLabel?.text = "Drag crosshair di layar game · X ${style.offsetXDp} / Y ${style.offsetYDp}"
+    }
+
+    fun onCrosshairDragPosition(style: CrosshairStyle) {
+        if (!crosshairEditorActive) return
+        editingCrosshairStyle = style
+        editorPositionLabel?.text = "Drag crosshair di layar game · X ${style.offsetXDp} / Y ${style.offsetYDp}"
+    }
+
+    /** Exit the editor when the game session is switched/ended externally by OverlayService. */
+    fun exitCrosshairEditorExternally() {
+        if (!crosshairEditorActive) return
+        crosshairEditorActive = false
+        editorPositionLabel = null
+        advancedTitle?.text = "‹  ADVANCED TOOLS  ›"
+        advancedContent?.let { content ->
+            content.removeAllViews()
+            content.alpha = 0f
+            buildAdvancedTools(content)
+            content.translationY = dp(8).toFloat()
+            content.animate().alpha(1f).translationY(0f).setDuration(420L)
+                .setInterpolator(DecelerateInterpolator(1.4f)).start()
+        }
+    }
+
+    private fun finishCrosshairEditor(save: Boolean, rebuild: Boolean = true) {
+        if (!crosshairEditorActive) return
+        if (save) {
+            val overlayVisible = onSaveCrosshairEdit(editingCrosshairStyle)
+            showMessage(if (overlayVisible) "Crosshair disimpan dan dikunci" else "Profil tersimpan, tetapi overlay tidak dapat ditampilkan")
+        } else {
+            onCancelCrosshairEdit()
+            showMessage("Perubahan crosshair dibatalkan")
+        }
+        crosshairEditorActive = false
+        editorPositionLabel = null
+        advancedTitle?.text = "‹  ADVANCED TOOLS  ›"
+        if (rebuild) advancedContent?.let { content ->
+            content.removeAllViews()
+            content.alpha = 0f
+            buildAdvancedTools(content)
+            content.translationY = dp(8).toFloat()
+            content.animate().alpha(1f).translationY(0f).setDuration(460L)
+                .setInterpolator(DecelerateInterpolator(1.4f)).start()
+        }
     }
 
     private fun openCurrentGameProfile() {
@@ -751,26 +976,33 @@ class FloatingControlBubble(
 
     private fun refreshToggleStates() {
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
-        toggleLabels["Performance Monitor"]?.let { setToggleStatus(it, isStatsOn()) }
+        toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
+        toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }
+        toggleLabels["GPU CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().gpu) }
+        toggleLabels["RAM"]?.let { setToggleStatus(it, monitorMetricsProvider().ram) }
+        toggleLabels["BATTERY"]?.let { setToggleStatus(it, monitorMetricsProvider().battery) }
+        toggleLabels["TEMPERATURE"]?.let { setToggleStatus(it, monitorMetricsProvider().temperature) }
+        toggleLabels["FPS · EST."]?.let { setToggleStatus(it, monitorMetricsProvider().fps) }
+        toggleLabels["CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().clock) }
         toggleLabels["Do Not Disturb"]?.let { setToggleStatus(it, DndController.isDndOn(context)) }
         toggleLabels["Auto Brightness"]?.let { setToggleStatus(it, AutoBrightnessController.isAutoOn(context)) }
         toggleLabels["Keep Screen On"]?.let { setToggleStatus(it, KeepAwakeController.isHeld()) }
         toggleLabels["Auto Rotate"]?.let { setToggleStatus(it, RotationController.isAutoRotateOn(context)) }
     }
 
-    private fun panelBackground(radius: Int = 16) = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(radius).toFloat()
-        setColor(Color.parseColor("#E80A0A10"))
-        setStroke(dp(1), Color.parseColor("#AAFF1744"))
-    }
+    private fun panelBackground(radius: Int = 16): Drawable = NeonGlowDrawable(
+        radiusPx = dp(radius).toFloat(),
+        strokePx = dp(2).toFloat(),
+        fillColor = Color.parseColor("#F008111D"),
+        glowColor = Color.rgb(255, 18, 63)
+    )
 
-    private fun cardBackground() = GradientDrawable().apply {
-        shape = GradientDrawable.RECTANGLE
-        cornerRadius = dp(11).toFloat()
-        setColor(Color.parseColor("#E51A171D"))
-        setStroke(dp(1), Color.parseColor("#55FF1744"))
-    }
+    private fun cardBackground(): Drawable = NeonGlowDrawable(
+        radiusPx = dp(11).toFloat(),
+        strokePx = dp(1).toFloat(),
+        fillColor = Color.parseColor("#E51A171D"),
+        glowColor = Color.argb(245, 255, 35, 88)
+    )
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -780,7 +1012,9 @@ class FloatingControlBubble(
 
     fun hide() {
         disposed = true
+        collapseInProgress = false
         finishNotesEditing()
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
         expanded = false
         stopPeriodicUpdates()
         removeAllWindows()
@@ -789,6 +1023,52 @@ class FloatingControlBubble(
     }
 
     companion object {
-        private val NEON = Color.rgb(255, 23, 68)
+        private val NEON = Color.rgb(255, 28, 76)
     }
+}
+
+/** Software-rendered glow border; only a few HUD windows use this drawable. */
+private class NeonGlowDrawable(
+    private val radiusPx: Float,
+    private val strokePx: Float,
+    private val fillColor: Int,
+    private val glowColor: Int
+) : Drawable() {
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = glowColor
+        strokeWidth = strokePx
+    }
+    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = glowColor
+        strokeWidth = strokePx
+    }
+
+    override fun draw(canvas: Canvas) {
+        val rect = RectF(bounds).apply { inset(strokePx * 1.5f, strokePx * 1.5f) }
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
+        glowPaint.setShadowLayer(strokePx * 11f, 0f, 0f, glowColor)
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, glowPaint)
+        glowPaint.clearShadowLayer()
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, borderPaint)
+    }
+
+    override fun setAlpha(alpha: Int) {
+        fillPaint.alpha = alpha
+        glowPaint.alpha = alpha
+        borderPaint.alpha = alpha
+        invalidateSelf()
+    }
+
+    override fun setColorFilter(colorFilter: ColorFilter?) {
+        fillPaint.colorFilter = colorFilter
+        glowPaint.colorFilter = colorFilter
+        borderPaint.colorFilter = colorFilter
+        invalidateSelf()
+    }
+
+    @Suppress("DEPRECATION")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }

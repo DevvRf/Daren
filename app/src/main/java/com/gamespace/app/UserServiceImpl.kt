@@ -14,7 +14,7 @@ class UserServiceImpl : IUserService.Stub() {
 
     override fun exec(command: String): String {
         return try {
-            val process = ProcessBuilder("sh", "-c", command)
+            val process = ProcessBuilder("/system/bin/sh", "-c", command)
                 .redirectErrorStream(true)
                 .start()
             val output = BufferedReader(InputStreamReader(process.inputStream)).readText()

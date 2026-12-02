@@ -37,6 +37,10 @@ class CrosshairDrawView @JvmOverloads constructor(
         val alpha = (style.opacityPercent.coerceIn(0, 100) * 255 / 100)
         paint.color = Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor))
 
+        canvas.save()
+        canvas.rotate(style.rotationDeg, cx, cy)
+        paint.setShadowLayer((thicknessPx * 3f).coerceAtLeast(5f * density), 0f, 0f,
+            Color.argb(alpha, Color.red(baseColor), Color.green(baseColor), Color.blue(baseColor)))
         when (style.shape) {
             CrosshairShape.DOT -> {
                 paint.style = Paint.Style.FILL
@@ -56,5 +60,7 @@ class CrosshairDrawView @JvmOverloads constructor(
                 canvas.drawCircle(cx, cy, thicknessPx, paint)
             }
         }
+        paint.clearShadowLayer()
+        canvas.restore()
     }
 }

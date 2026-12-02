@@ -5,7 +5,7 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 
-/** Small original one-shot sound shared by the splash screen and game-entry intro. */
+/** Existing short splash-screen sound. Game entry uses GameLaunchSfx instead. */
 object GameSuiteSfx {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activePlayer: MediaPlayer? = null

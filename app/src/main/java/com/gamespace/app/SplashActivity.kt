@@ -1,6 +1,8 @@
 package com.gamespace.app
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -9,7 +11,9 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.ActivityCompat
 
+/** Splash runs on every cold start; the permission walkthrough is first-run only. */
 class SplashActivity : AppCompatActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var continueRunnable: Runnable? = null
@@ -42,14 +46,36 @@ class SplashActivity : AppCompatActivity() {
         progress.animate().scaleX(1f).setStartDelay(260L).setDuration(1050L)
             .setInterpolator(DecelerateInterpolator()).start()
 
+        // Keep the existing splash sound. The game-entry intro has its own separate engine SFX.
         GameSuiteSfx.play(this)
         continueRunnable = Runnable {
             if (!isFinishing && !isDestroyed) {
-                startActivity(Intent(this, PermissionGateActivity::class.java))
+                val setupPrefs = getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
+                val setupAlreadyCompleted = setupPrefs.getBoolean("access_setup_complete", false)
+                val accessReadyNow = setupAlreadyCompleted || hasAllFirstRunAccess()
+                if (accessReadyNow && !setupAlreadyCompleted) {
+                    setupPrefs.edit().putBoolean("access_setup_complete", true).apply()
+                }
+                val destination = if (accessReadyNow) GameListActivity::class.java
+                    else PermissionGateActivity::class.java
+                startActivity(Intent(this, destination))
                 overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
                 finish()
             }
         }.also { handler.postDelayed(it, 1550L) }
+    }
+
+    private fun hasAllFirstRunAccess(): Boolean {
+        val shizukuOk = ShizukuManager.hasPermission()
+        if (shizukuOk) ShizukuManager.ensureServiceBound(this)
+        val micOk = ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        return android.provider.Settings.canDrawOverlays(this) &&
+            shizukuOk &&
+            ForegroundAppDetector.hasUsageAccess(this) &&
+            DndController.isGranted(this) &&
+            BrightnessController.isGranted(this) &&
+            micOk
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
