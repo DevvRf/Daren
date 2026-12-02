@@ -362,12 +362,7 @@ class FloatingControlBubble(
         panelContainer.visibility = if (expanded) View.VISIBLE else View.GONE
     }
 
-    /** Forwarded from OverlayService's battery receiver so this panel's own status strip has real temp data too. */
-    fun onBatteryTempUpdate(tenthsOfDegreeC: Int) {
-        statsReader.lastBatteryTempTenthsC = tenthsOfDegreeC
-    }
-
-        fun hide() {
+    fun hide() {
         updateRunnable?.let { handler.removeCallbacks(it) }
         rootView?.let {
             try { windowManager.removeView(it) } catch (e: IllegalArgumentException) { /* already removed */ }
