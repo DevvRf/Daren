@@ -95,18 +95,28 @@ class RunDashboardActivity : AppCompatActivity() {
     }
 
     private fun launchGameWithProfile() {
-        GameSessionManager.applyProfile(this, profile)
         val pkg = profile.packageName
-        if (pkg != null) {
-            val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
-            if (launchIntent != null) {
-                startActivity(launchIntent)
-            } else {
-                Toast.makeText(this, "Game belum terinstall", Toast.LENGTH_SHORT).show()
-            }
+        if (pkg == null) {
+            Toast.makeText(this, "Game ini belum punya package name", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val launchIntent = packageManager.getLaunchIntentForPackage(pkg)
+        if (launchIntent == null) {
+            Toast.makeText(this, "Game belum terinstall atau tidak punya launch activity", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        // Keep the existing profile/session path. The intro is only armed after a valid launch intent exists.
+        GameSessionManager.applyProfile(this, profile)
+        GameLaunchIntroOverlay.arm(this, pkg, profile.displayName)
+        try {
+            startActivity(launchIntent)
+        } catch (e: Exception) {
+            GameLaunchIntroOverlay.clear(this)
+            GameSessionManager.revertAll(this)
+            Toast.makeText(this, "Gagal membuka game: ${e.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
         }
     }
-
     private fun startStatsRefresh() {
         val runnable = object : Runnable {
             override fun run() {

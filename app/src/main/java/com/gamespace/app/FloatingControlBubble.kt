@@ -1,30 +1,39 @@
 package com.gamespace.app
 
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.IntentFilter
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.provider.Settings
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import kotlin.math.abs
+import kotlin.math.max
+import kotlin.math.min
+import java.util.Locale
 
 /**
- * Premium floating panel: a small draggable "GS" handle that expands into
- * a full control panel. Every control calls a real manager — nothing here
- * is decorative. Adapts its width based on device orientation.
+ * Game Suite dual-sidebar in-game HUD.
+ * Every visible action is connected to an existing activity/controller in this source tree.
+ * Unsupported Macro/Sensitivity/Equalizer/FPS/refresh-rate actions are intentionally omitted.
  */
 class FloatingControlBubble(
     private val context: Context,
@@ -33,380 +42,668 @@ class FloatingControlBubble(
     private val onToggleCrosshair: () -> Unit,
     private val onToggleStats: () -> Unit,
     private val networkMonitor: NetworkMonitor,
-    private val statsReaderProvider: () -> StatsOverlayView,
+    @Suppress("UNUSED_PARAMETER") private val statsReaderProvider: () -> StatsOverlayView,
     private val gameTimer: GameTimerManager,
     private val stopwatch: StopwatchManager,
     private val notesStore: NotesStore
 ) {
-    private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val statsReader = SystemStatsReader(context)
+    private val prefs = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
+    private val windows = linkedMapOf<String, Pair<View, WindowManager.LayoutParams>>()
 
-    private var rootView: LinearLayout? = null
-    private var params: WindowManager.LayoutParams? = null
     private var expanded = false
-    private var notesExpanded = false
     private var updateRunnable: Runnable? = null
+    private var metricsText: TextView? = null
+    private var stopwatchText: TextView? = null
+    private var gameTimerText: TextView? = null
+    private var notesEdit: EditText? = null
+    private var volumeSeek: SeekBar? = null
+    private var brightnessSeek: SeekBar? = null
+    private var brightnessLabel: TextView? = null
+    private val toggleLabels = linkedMapOf<String, TextView>()
+    private var configurationReceiver: BroadcastReceiver? = null
 
-    private lateinit var handleLabel: TextView
-    private lateinit var panelContainer: LinearLayout
-    private lateinit var txtStatusStrip: TextView
-    private lateinit var txtNetworkRow: TextView
-    private lateinit var crosshairToggle: TextView
-    private lateinit var statsToggle: TextView
-    private lateinit var dndToggle: TextView
-    private lateinit var autoBrightnessToggle: TextView
-    private lateinit var keepAwakeToggle: TextView
-    private lateinit var rotationToggle: TextView
-    private lateinit var txtStopwatch: TextView
-    private lateinit var txtGameTimer: TextView
-    private lateinit var notesEditText: EditText
-
-    private fun density() = context.resources.displayMetrics.density
-    private fun isLandscape() = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+    private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
+    private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
     fun show() {
-        if (rootView != null) return
-        val d = density()
+        if (windows.isNotEmpty()) return
+        registerConfigurationReceiver()
+        showEdgeIndicator()
+    }
 
-        val outer = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#DD111116"))
+    private fun registerConfigurationReceiver() {
+        if (configurationReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context?, intent: Intent?) {
+                handler.post {
+                    val wasExpanded = expanded
+                    stopPeriodicUpdates()
+                    removeAllWindows()
+                    expanded = false
+                    clearPanelReferences()
+                    if (wasExpanded) expandPanel() else showEdgeIndicator()
+                }
+            }
+        }
+        configurationReceiver = receiver
+        val filter = IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                context.registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                context.registerReceiver(receiver, filter)
+            }
+        } catch (_: Exception) {
+            configurationReceiver = null
+        }
+    }
+
+    private fun unregisterConfigurationReceiver() {
+        val receiver = configurationReceiver ?: return
+        try { context.unregisterReceiver(receiver) } catch (_: Exception) { }
+        configurationReceiver = null
+    }
+
+    private fun clearPanelReferences() {
+        metricsText = null
+        stopwatchText = null
+        gameTimerText = null
+        notesEdit = null
+        volumeSeek = null
+        brightnessSeek = null
+        brightnessLabel = null
+        toggleLabels.clear()
+    }
+
+    private fun overlayParams(
+        width: Int,
+        height: Int,
+        gravity: Int,
+        x: Int = 0,
+        y: Int = 0,
+        extraFlags: Int = 0
+    ) = WindowManager.LayoutParams(
+        width,
+        height,
+        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or extraFlags,
+        PixelFormat.TRANSLUCENT
+    ).apply {
+        this.gravity = gravity
+        this.x = x
+        this.y = y
+    }
+
+    private fun addWindow(key: String, view: View, lp: WindowManager.LayoutParams): Boolean {
+        return try {
+            wm.addView(view, lp)
+            windows[key] = view to lp
+            true
+        } catch (e: Exception) {
+            Toast.makeText(context, "Floating Panel gagal dibuka: ${e.message ?: "overlay tidak tersedia"}", Toast.LENGTH_LONG).show()
+            false
+        }
+    }
+
+    private fun removeWindow(key: String) {
+        val entry = windows.remove(key) ?: return
+        try { wm.removeView(entry.first) } catch (_: Exception) { }
+    }
+
+    private fun removeAllWindows() {
+        windows.keys.toList().forEach { removeWindow(it) }
+    }
+
+    /** Closed state is only a 2dp crimson edge line; the surrounding frame is touch-only. */
+    private fun showEdgeIndicator() {
+        val side = prefs.getString("edge_side", "right") ?: "right"
+        val dm = context.resources.displayMetrics
+        val screenHeightDp = (dm.heightPixels / dm.density).toInt()
+        val savedYDp = prefs.getInt("edge_y_dp", screenHeightDp / 2)
+        val y = dp(savedYDp.coerceIn(72, (screenHeightDp - 72).coerceAtLeast(72)))
+
+        val touchFrame = FrameLayout(context).apply { setBackgroundColor(Color.TRANSPARENT) }
+        val line = View(context).apply {
+            background = rounded(Color.parseColor("#FFFF1744"), dp(2).toFloat())
+            elevation = dp(8).toFloat()
+        }
+        touchFrame.addView(line, FrameLayout.LayoutParams(dp(2), dp(54), Gravity.CENTER))
+
+        val gravity = Gravity.TOP or (if (side == "left") Gravity.START else Gravity.END)
+        val lp = overlayParams(dp(18), dp(72), gravity, y = y)
+        addWindow("indicator", touchFrame, lp)
+
+        var downX = 0f
+        var downY = 0f
+        var movedVertically = false
+        var openInward = false
+        var flipSide = false
+        touchFrame.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downX = event.rawX
+                    downY = event.rawY
+                    movedVertically = false
+                    openInward = false
+                    flipSide = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downX
+                    val dy = event.rawY - downY
+                    val threshold = dp(24)
+                    if (abs(dx) > threshold && abs(dx) > abs(dy) * 1.15f) {
+                        openInward = if (side == "right") dx < 0 else dx > 0
+                        flipSide = !openInward
+                    } else if (abs(dy) > dp(12) && abs(dy) > abs(dx)) {
+                        movedVertically = true
+                        lp.y = (y + dy.toInt()).coerceIn(dp(72), (dm.heightPixels - dp(72)).coerceAtLeast(dp(72)))
+                        try { wm.updateViewLayout(touchFrame, lp) } catch (_: Exception) { }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    if (openInward || (!movedVertically && !flipSide)) {
+                        expandPanel()
+                    } else if (flipSide) {
+                        prefs.edit().putString("edge_side", if (side == "right") "left" else "right").apply()
+                        prefs.edit().putInt("edge_y_dp", (lp.y / context.resources.displayMetrics.density).toInt()).apply()
+                        removeWindow("indicator")
+                        showEdgeIndicator()
+                    } else {
+                        prefs.edit().putInt("edge_y_dp", (lp.y / context.resources.displayMetrics.density).toInt()).apply()
+                    }
+                    true
+                }
+                else -> true
+            }
+        }
+    }
+
+    private fun expandPanel() {
+        if (expanded) return
+        removeWindow("indicator")
+        expanded = true
+        val dm = context.resources.displayMetrics
+        val widthDp = (dm.widthPixels / dm.density).toInt()
+        val heightDp = (dm.heightPixels / dm.density).toInt()
+        val panelWidthDp = if (isLandscape()) 190 else min(160, max(128, (widthDp * 0.42f).toInt()))
+        val panelWidth = dp(panelWidthDp)
+        val panelHeight = dp((heightDp - 112).coerceAtLeast(180))
+        val panelY = dp(66)
+
+        val header = buildHeader()
+        val headerLp = overlayParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            dp(54),
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+            y = dp(4)
+        )
+        if (!addWindow("header", header, headerLp)) {
+            expanded = false
+            showEdgeIndicator()
+            return
         }
 
-        handleLabel = TextView(context).apply {
-            text = "GS"
-            setTextColor(Color.parseColor("#FF1744"))
-            textSize = 15f
-            setPadding((16 * d).toInt(), (10 * d).toInt(), (16 * d).toInt(), (10 * d).toInt())
+        val left = buildSidePanel(left = true)
+        val leftLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.START, x = dp(7), y = panelY)
+        val right = buildSidePanel(left = false)
+        val rightLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.END, x = dp(7), y = panelY)
+
+        val leftOk = addWindow("left", left, leftLp)
+        val rightOk = addWindow("right", right, rightLp)
+        if (!leftOk || !rightOk) {
+            removeAllWindows()
+            expanded = false
+            showEdgeIndicator()
+            return
         }
-
-        panelContainer = buildPanel(d)
-        panelContainer.visibility = View.GONE
-
-        outer.addView(handleLabel)
-        outer.addView(panelContainer)
-        rootView = outer
-
-        val panelWidthDp = if (isLandscape()) 260 else 220
-        val layoutParams = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            gravity = Gravity.TOP or Gravity.START
-            x = (16 * d).toInt()
-            y = (16 * d).toInt()
-        }
-        params = layoutParams
-        panelContainer.layoutParams = LinearLayout.LayoutParams((panelWidthDp * d).toInt(), LinearLayout.LayoutParams.WRAP_CONTENT)
-
-        attachDragAndTapHandling(handleLabel, outer, layoutParams)
-        windowManager.addView(outer, layoutParams)
         refreshAll()
         startPeriodicUpdates()
     }
 
-    private fun buildPanel(d: Float): LinearLayout {
-        val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding((10 * d).toInt(), (6 * d).toInt(), (10 * d).toInt(), (10 * d).toInt())
-        }
+    private fun collapsePanel() {
+        if (!expanded) return
+        expanded = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+        showEdgeIndicator()
+    }
 
-        txtStatusStrip = smallText(10f)
-        txtNetworkRow = smallText(10f)
-        panel.addView(txtStatusStrip)
-        panel.addView(txtNetworkRow)
-        panel.addView(divider(d))
-
-        crosshairToggle = toggleRow { onToggleCrosshair(); refreshAll() }
-        statsToggle = toggleRow { onToggleStats(); refreshAll() }
-        dndToggle = toggleRow {
-            if (!DndController.isGranted(context)) {
-                Toast.makeText(context, "Izinkan Notification Policy Access dulu", Toast.LENGTH_SHORT).show()
-            } else {
-                DndController.setDndOn(context, !DndController.isDndOn(context))
-            }
-            refreshAll()
+    private fun buildHeader(): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, dp(5), 0)
+            background = panelBackground(18)
         }
-        autoBrightnessToggle = toggleRow {
-            if (!AutoBrightnessController.setAutoOn(context, !AutoBrightnessController.isAutoOn(context))) {
-                Toast.makeText(context, "Izinkan WRITE_SETTINGS dulu", Toast.LENGTH_SHORT).show()
-            }
-            refreshAll()
-        }
-        keepAwakeToggle = toggleRow {
-            KeepAwakeController.setKeepAwake(context, !KeepAwakeController.isHeld())
-            refreshAll()
-        }
-        rotationToggle = toggleRow {
-            if (!RotationController.setAutoRotate(context, !RotationController.isAutoRotateOn(context))) {
-                Toast.makeText(context, "Izinkan WRITE_SETTINGS dulu", Toast.LENGTH_SHORT).show()
-            }
-            refreshAll()
-        }
-
-        panel.addView(crosshairToggle)
-        panel.addView(statsToggle)
-        panel.addView(dndToggle)
-        panel.addView(autoBrightnessToggle)
-        panel.addView(keepAwakeToggle)
-        panel.addView(rotationToggle)
-        panel.addView(divider(d))
-
-        panel.addView(brightnessRow(d))
-        panel.addView(volumeRow(d))
-        panel.addView(divider(d))
-
-        // Stopwatch row
-        val stopwatchRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        txtStopwatch = smallText(12f).apply { text = "Stopwatch 00:00" }
-        val btnStopwatchToggle = smallButton("Start/Jeda") {
-            if (stopwatch.isRunning()) stopwatch.pause() else stopwatch.start()
-        }
-        val btnStopwatchReset = smallButton("Reset") { stopwatch.reset() }
-        stopwatchRow.addView(txtStopwatch, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        panel.addView(stopwatchRow)
-        panel.addView(buttonRow(btnStopwatchToggle, btnStopwatchReset))
-
-        txtGameTimer = smallText(11f).apply { text = "Waktu main: 00:00" }
-        panel.addView(txtGameTimer)
-        panel.addView(divider(d))
-
-        // Notes
-        val btnNotesToggle = smallButton("Catatan") {
-            notesExpanded = !notesExpanded
-            notesEditText.visibility = if (notesExpanded) View.VISIBLE else View.GONE
-            if (notesExpanded) {
-                val gameId = GameSessionManager.currentProfileId
-                notesEditText.setText(if (gameId != null) notesStore.getNote(gameId) else "")
-            }
-        }
-        panel.addView(btnNotesToggle)
-        notesEditText = EditText(context).apply {
-            visibility = View.GONE
+        val brand = TextView(context).apply {
+            text = "◆ GAME SUITE"
             setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            maxLines = 1
+        }
+        row.addView(brand, LinearLayout.LayoutParams(dp(112), WindowManager.LayoutParams.MATCH_PARENT))
+        metricsText = TextView(context).apply {
+            text = "CPU n/a  •  RAM n/a  •  TEMP n/a  •  PING n/a"
+            setTextColor(Color.LTGRAY)
+            textSize = 10f
+            maxLines = 1
+            isSingleLine = true
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        row.addView(metricsText, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.MATCH_PARENT, 1f))
+        row.addView(headerButton("⌄") { collapsePanel() }, LinearLayout.LayoutParams(dp(36), dp(42)))
+        row.addView(headerButton("⚙") { openPage(MainActivity::class.java) }, LinearLayout.LayoutParams(dp(36), dp(42)))
+        row.addView(headerButton("×") { context.stopService(Intent(context, OverlayService::class.java)) }, LinearLayout.LayoutParams(dp(36), dp(42)))
+        return row
+    }
+
+    private fun headerButton(label: String, action: () -> Unit) = TextView(context).apply {
+        text = label
+        textSize = 20f
+        gravity = Gravity.CENTER
+        setTextColor(Color.WHITE)
+        setOnClickListener { action() }
+    }
+
+    private fun buildSidePanel(left: Boolean): LinearLayout {
+        val shell = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(7))
+            background = panelBackground(18)
+        }
+        val title = TextView(context).apply {
+            text = if (left) "‹  ADVANCED TOOLS  ›" else "‹  QUICK TOGGLES  ›"
+            textSize = 12f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(NEON)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), 0, dp(3), dp(7))
+        }
+        shell.addView(title, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(34)))
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            isScrollbarFadingEnabled = false
+            scrollBarFadeDuration = 0
+            scrollBarSize = dp(3)
+            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
+            setPadding(0, 0, dp(3), 0)
+            layoutParams = LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, 0, 1f)
+            if (Build.VERSION.SDK_INT >= 29) {
+                setVerticalScrollbarThumbDrawable(rounded(NEON, dp(3).toFloat()))
+                setVerticalScrollbarTrackDrawable(rounded(Color.TRANSPARENT, dp(3).toFloat()))
+            }
+        }
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(5))
+        }
+        scroll.addView(content)
+        if (left) buildAdvancedTools(content) else buildQuickToggles(content)
+        shell.addView(scroll)
+        shell.addView(if (left) buildVolumeControl() else buildBrightnessControl())
+        return shell
+    }
+
+    private fun buildAdvancedTools(content: LinearLayout) {
+        content.addView(toolRow("◎", "Crosshair Editor", "Edit style & position") { openCrosshairEditor() })
+        content.addView(toolRow("▣", "Game Profile", "Per-game configuration") { openCurrentGameProfile() })
+        content.addView(toolRow("▧", "Screenshot", "Android capture consent") { openPage(ScreenshotActivity::class.java) })
+        content.addView(toolRow("♫", "Voice Preview", "Record & hear mic effects") { openPage(VoiceChangerActivity::class.java) })
+        content.addView(toolRow("◉", "Device Info", "Hardware & system details") { openPage(DeviceInfoActivity::class.java) })
+
+        val sessionTitle = TextView(context).apply {
+            text = "SESSION TOOLS"
+            textSize = 10f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(NEON)
+            setPadding(dp(4), dp(12), 0, dp(5))
+        }
+        content.addView(sessionTitle)
+        stopwatchText = smallLabel("Stopwatch ${stopwatch.formatted()}")
+        content.addView(stopwatchText)
+        val timerButtons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        timerButtons.addView(smallActionButton(if (stopwatch.isRunning()) "Pause" else "Start") {
+            if (stopwatch.isRunning()) stopwatch.pause() else stopwatch.start()
+            refreshAll()
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        timerButtons.addView(smallActionButton("Reset") {
+            stopwatch.reset()
+            refreshAll()
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        content.addView(timerButtons)
+        gameTimerText = smallLabel("Play time ${gameTimer.formatted()}")
+        content.addView(gameTimerText)
+
+        content.addView(smallActionButton("Game Notes  ·  Show/Hide") {
+            val edit = notesEdit ?: return@smallActionButton
+            edit.visibility = if (edit.visibility == View.VISIBLE) View.GONE else View.VISIBLE
+            val id = GameSessionManager.currentProfileId
+            edit.isEnabled = id != null
+            if (edit.visibility == View.VISIBLE) edit.setText(if (id != null) notesStore.getNote(id) else "Tidak ada sesi game aktif")
+        })
+        notesEdit = EditText(context).apply {
+            visibility = View.GONE
+            minLines = 2
+            maxLines = 5
             textSize = 11f
-            hint = "Catatan untuk game ini..."
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            hint = "Catatan untuk game aktif..."
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            background = panelBackground(10)
             addTextChangedListener(object : TextWatcher {
-                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
-                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
                 override fun afterTextChanged(s: Editable?) {
-                    val gameId = GameSessionManager.currentProfileId ?: return
-                    notesStore.saveNote(gameId, s?.toString() ?: "")
+                    GameSessionManager.currentProfileId?.let { notesStore.saveNote(it, s?.toString().orEmpty()) }
                 }
             })
         }
-        panel.addView(notesEditText)
-        panel.addView(divider(d))
+        content.addView(notesEdit)
+    }
 
-        // Action buttons
-        panel.addView(buttonRow(
-            smallButton("Screenshot") {
-                context.startActivity(Intent(context, ScreenshotActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
-            },
-            smallButton("Voice") {
-                context.startActivity(Intent(context, VoiceChangerActivity::class.java).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+    private fun buildQuickToggles(content: LinearLayout) {
+        addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
+        addToggle(content, "Performance Monitor", { isStatsOn() }) { onToggleStats() }
+        addToggle(content, "Do Not Disturb", { DndController.isDndOn(context) }) {
+            if (!DndController.isGranted(context)) openIntent(DndController.requestAccessIntent())
+            else if (!DndController.setDndOn(context, !DndController.isDndOn(context))) showMessage("DND gagal diubah")
+        }
+        addToggle(content, "Auto Brightness", { AutoBrightnessController.isAutoOn(context) }) {
+            val next = !AutoBrightnessController.isAutoOn(context)
+            if (!AutoBrightnessController.setAutoOn(context, next)) {
+                showMessage("Izinkan WRITE_SETTINGS untuk mengubah auto brightness")
+                openWriteSettings()
             }
-        ))
-
-        panel.addView(smallButton("Edit Crosshair") {
-            val gameId = GameSessionManager.currentProfileId
-            if (gameId == null) {
-                Toast.makeText(context, "Tidak ada game aktif", Toast.LENGTH_SHORT).show()
-            } else {
-                val store = GameProfileStore(context)
-                val profile = store.loadAll().firstOrNull { it.id == gameId }
-                val i = Intent(context, CrosshairEditorActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    putExtra(CrosshairEditorActivity.EXTRA_GAME_ID, gameId)
-                    putExtra(CrosshairEditorActivity.EXTRA_STYLE_JSON_IN, (profile?.crosshairStyle ?: CrosshairStyle()).toJson().toString())
-                }
-                context.startActivity(i)
+        }
+        addToggle(content, "Keep Screen On", { KeepAwakeController.isHeld() }) {
+            KeepAwakeController.setKeepAwake(context, !KeepAwakeController.isHeld())
+        }
+        addToggle(content, "Auto Rotate", { RotationController.isAutoRotateOn(context) }) {
+            val next = !RotationController.isAutoRotateOn(context)
+            if (!RotationController.setAutoRotate(context, next)) {
+                showMessage("Izinkan WRITE_SETTINGS untuk mengubah rotasi")
+                openWriteSettings()
             }
-        })
-
-        return panel
-    }
-
-    private fun smallText(size: Float): TextView = TextView(context).apply {
-        setTextColor(Color.WHITE)
-        textSize = size
-    }
-
-    private fun divider(d: Float): View = View(context).apply {
-        layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (1 * d).toInt()).apply {
-            topMargin = (4 * d).toInt(); bottomMargin = (4 * d).toInt()
-        }
-        setBackgroundColor(Color.parseColor("#33FFFFFF"))
-    }
-
-    private fun toggleRow(onClick: () -> Unit): TextView {
-        val d = density()
-        return TextView(context).apply {
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            setPadding((8 * d).toInt(), (6 * d).toInt(), (8 * d).toInt(), (6 * d).toInt())
-            setOnClickListener { onClick() }
         }
     }
 
-    private fun smallButton(label: String, onClick: () -> Unit): Button {
-        return Button(context).apply {
-            text = label
-            textSize = 10f
-            setOnClickListener { onClick() }
-        }
-    }
-
-    private fun buttonRow(a: View, b: View): LinearLayout {
-        return LinearLayout(context).apply {
+    private fun addToggle(content: LinearLayout, title: String, state: () -> Boolean, action: () -> Unit) {
+        val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            addView(a, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            addView(b, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(10), dp(8), dp(10))
+            background = cardBackground()
+            isClickable = true
+            isFocusable = true
         }
+        val label = TextView(context).apply {
+            text = title
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            maxLines = 2
+        }
+        val status = TextView(context).apply {
+            textSize = 9f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(7), dp(4), dp(7), dp(4))
+            minWidth = dp(38)
+            background = rounded(Color.parseColor("#333333"), dp(16).toFloat())
+        }
+        row.addView(label, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(status)
+        row.setOnClickListener {
+            action()
+            setToggleStatus(status, state())
+        }
+        setToggleStatus(status, state())
+        toggleLabels[title] = status
+        content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(7)
+        })
     }
 
-    private fun brightnessRow(d: Float): LinearLayout {
-        val row = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        row.addView(smallText(10f).apply { text = "Brightness" })
-        val seek = SeekBar(context).apply {
-            max = 255
-            progress = BrightnessController.getCurrent(context) ?: 128
+    private fun setToggleStatus(view: TextView, enabled: Boolean) {
+        view.text = if (enabled) "ON" else "OFF"
+        view.setTextColor(if (enabled) Color.WHITE else Color.LTGRAY)
+        view.background = rounded(if (enabled) NEON else Color.parseColor("#44444A"), dp(16).toFloat())
+    }
+
+    private fun buildVolumeControl(): View {
+        val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(6), dp(3), dp(1)) }
+        box.addView(smallLabel("◖  VOLUME"))
+        volumeSeek = SeekBar(context).apply {
+            max = VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
+            progress = VolumeController.getCurrent(context, VolumeController.Stream.MEDIA).coerceIn(0, max)
+            tintSeekBar(this)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser && !VolumeController.setVolume(context, VolumeController.Stream.MEDIA, progress)) showMessage("Volume gagal diubah")
+                }
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
+            })
+        }
+        box.addView(volumeSeek)
+        return box
+    }
+
+    private fun buildBrightnessControl(): View {
+        val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(6), dp(3), dp(1)) }
+        brightnessLabel = smallLabel(if (BrightnessController.isGranted(context)) "☼  BRIGHTNESS" else "☼  BRIGHTNESS · IZINKAN")
+        brightnessLabel?.setOnClickListener { openWriteSettings() }
+        box.addView(brightnessLabel)
+        brightnessSeek = SeekBar(context).apply {
+            max = 255
+            progress = (BrightnessController.getCurrent(context) ?: 0).coerceIn(0, 255)
+            isEnabled = BrightnessController.isGranted(context)
+            tintSeekBar(this)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (fromUser && !BrightnessController.setCurrent(context, progress)) {
-                        Toast.makeText(context, "Izinkan WRITE_SETTINGS dulu", Toast.LENGTH_SHORT).show()
+                        showMessage("Izinkan WRITE_SETTINGS untuk mengubah brightness")
+                        openWriteSettings()
                     }
                 }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
+                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
-        row.addView(seek)
-        return row
+        box.addView(brightnessSeek)
+        return box
     }
 
-    private fun volumeRow(d: Float): LinearLayout {
-        val row = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        row.addView(smallText(10f).apply { text = "Volume" })
-        val seek = SeekBar(context).apply {
-            max = VolumeController.getMax(context, VolumeController.Stream.MEDIA)
-            progress = VolumeController.getCurrent(context, VolumeController.Stream.MEDIA)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) VolumeController.setVolume(context, VolumeController.Stream.MEDIA, progress)
-                }
-                override fun onStartTrackingTouch(sb: SeekBar?) {}
-                override fun onStopTrackingTouch(sb: SeekBar?) {}
-            })
+    private fun tintSeekBar(seek: SeekBar) {
+        val tint = android.content.res.ColorStateList.valueOf(NEON)
+        seek.progressTintList = tint
+        seek.thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
+        seek.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.DKGRAY)
+    }
+
+    private fun toolRow(icon: String, title: String, subtitle: String, action: () -> Unit): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(9), dp(6), dp(9))
+            background = cardBackground()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { action() }
         }
-        row.addView(seek)
-        return row
+        row.addView(TextView(context).apply {
+            text = icon
+            textSize = 20f
+            setTextColor(NEON)
+            gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(34), dp(42)))
+        val textBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        textBox.addView(TextView(context).apply {
+            text = title; textSize = 11f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1
+        })
+        textBox.addView(TextView(context).apply {
+            text = subtitle; textSize = 9f; setTextColor(Color.LTGRAY); maxLines = 2
+        })
+        row.addView(textBox, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(TextView(context).apply { text = "›"; textSize = 22f; setTextColor(Color.LTGRAY) })
+        return row.apply {
+            layoutParams = LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            }
+        }
+    }
+
+    private fun smallLabel(value: String) = TextView(context).apply {
+        text = value; textSize = 10f; setTextColor(Color.LTGRAY); setPadding(dp(4), dp(5), dp(4), dp(5))
+    }
+
+    private fun smallActionButton(label: String, action: () -> Unit) = TextView(context).apply {
+        text = label; gravity = Gravity.CENTER; textSize = 10f; setTextColor(Color.WHITE)
+        setPadding(dp(5), dp(6), dp(5), dp(6)); background = cardBackground(); setOnClickListener { action() }
+    }
+
+    private fun openCrosshairEditor() {
+        val gameId = GameSessionManager.currentProfileId
+        if (gameId == null) {
+            showMessage("Tidak ada game aktif untuk diedit")
+            return
+        }
+        val profile = GameProfileStore(context).loadAll().firstOrNull { it.id == gameId }
+        val intent = Intent(context, CrosshairEditorActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(CrosshairEditorActivity.EXTRA_GAME_ID, gameId)
+            putExtra(CrosshairEditorActivity.EXTRA_STYLE_JSON_IN, (profile?.crosshairStyle ?: CrosshairStyle()).toJson().toString())
+        }
+        openIntent(intent)
+    }
+
+    private fun openCurrentGameProfile() {
+        val gameId = GameSessionManager.currentProfileId
+        if (gameId == null) {
+            showMessage("Tidak ada Game Profile aktif")
+            return
+        }
+        if (GameProfileStore(context).loadAll().none { it.id == gameId }) {
+            showMessage("Profil game aktif tidak ditemukan")
+            return
+        }
+        openPage(GameCustomizeActivity::class.java, GameCustomizeActivity.EXTRA_GAME_ID, gameId)
+    }
+
+    private fun openPage(target: Class<*>, extraKey: String? = null, extraValue: String? = null) {
+        val intent = Intent(context, target).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (extraKey != null && extraValue != null) intent.putExtra(extraKey, extraValue)
+        openIntent(intent)
+    }
+
+    private fun openIntent(intent: Intent) {
+        try { context.startActivity(intent) }
+        catch (e: Exception) { showMessage("Tidak bisa membuka layar: ${e.message ?: "gagal"}") }
+    }
+
+    private fun openWriteSettings() {
+        if (Settings.System.canWrite(context)) return
+        openIntent(BrightnessController.requestAccessIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    }
+
+    private fun showMessage(message: String) {
+        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
     }
 
     private fun startPeriodicUpdates() {
+        stopPeriodicUpdates()
         val runnable = object : Runnable {
             override fun run() {
-                updateStatusStrip()
-                updateNetworkRow()
-                txtStopwatch.text = "Stopwatch ${stopwatch.formatted()}"
-                txtGameTimer.text = "Waktu main: ${gameTimer.formatted()}"
-                handler.postDelayed(this, 1000)
+                if (!expanded) return
+                updateMetrics()
+                stopwatchText?.text = "Stopwatch ${stopwatch.formatted()}"
+                gameTimerText?.text = "Play time ${gameTimer.formatted()}"
+                if (!stopwatch.isRunning()) { /* state text remains truthful; user can start it */ }
+                brightnessSeek?.let { seek ->
+                    seek.isEnabled = BrightnessController.isGranted(context)
+                    if (!seek.isPressed) BrightnessController.getCurrent(context)?.let { seek.progress = it.coerceIn(0, 255) }
+                }
+                brightnessLabel?.text = if (BrightnessController.isGranted(context)) "☼  BRIGHTNESS" else "☼  BRIGHTNESS · IZINKAN"
+                volumeSeek?.let { seek ->
+                    if (!seek.isPressed) seek.progress = VolumeController.getCurrent(context, VolumeController.Stream.MEDIA).coerceIn(0, seek.max)
+                }
+                refreshToggleStates()
+                handler.postDelayed(this, 1000L)
             }
         }
         updateRunnable = runnable
         handler.post(runnable)
     }
 
-    private fun updateStatusStrip() {
-        val snap = statsReader.snapshot(null)
-        val refreshRate = DisplayController.currentRefreshRate(context)
-        txtStatusStrip.text = buildString {
-            append("CPU ${snap.cpuUsagePercent?.let { "%.0f%%".format(it) } ?: "n/a"} | ")
-            append("${(snap.cpuTempC ?: snap.batteryTempC)?.let { "%.0f°C".format(it) } ?: "n/a"} | ")
-            append("RAM ${snap.ramUsedMb}/${snap.ramTotalMb}MB | ")
-            append("${refreshRate}Hz")
-        }
+    private fun stopPeriodicUpdates() {
+        updateRunnable?.let { handler.removeCallbacks(it) }
+        updateRunnable = null
     }
 
-    private fun updateNetworkRow() {
-        val n = networkMonitor.latest()
-        txtNetworkRow.text = buildString {
-            append("Ping ~${n.pingMs ?: "?"}ms ")
-            append("Jitter ~${n.jitterMs ?: "?"}ms ")
-            append("Loss ${n.packetLossPercent}%")
-        }
-        val color = when (n.quality) {
-            PingMonitor.PingQuality.GOOD -> Color.parseColor("#5CF25C")
-            PingMonitor.PingQuality.OK -> Color.parseColor("#F2C85C")
-            PingMonitor.PingQuality.BAD -> Color.parseColor("#F25C5C")
-            PingMonitor.PingQuality.UNKNOWN -> Color.WHITE
-        }
-        txtNetworkRow.setTextColor(color)
+    private fun updateMetrics() {
+        val snap = statsReader.snapshot(null)
+        val cpu = snap.cpuUsagePercent?.let { String.format(Locale.US, "%.0f%%", it) } ?: "n/a"
+        val ram = if (snap.ramTotalMb > 0) "${snap.ramUsedMb}/${snap.ramTotalMb}MB" else "n/a"
+        val temp = (snap.cpuTempC ?: snap.batteryTempC)?.let { String.format(Locale.US, "%.0f°C", it) } ?: "n/a"
+        val ping = networkMonitor.latest().pingMs?.let { "~${it}ms" } ?: "n/a"
+        metricsText?.text = "CPU $cpu  •  RAM $ram  •  TEMP $temp  •  PING $ping"
     }
 
     fun refreshAll() {
-        crosshairToggle.text = if (isCrosshairOn()) "Crosshair: ON" else "Crosshair: OFF"
-        statsToggle.text = if (isStatsOn()) "Monitor: ON" else "Monitor: OFF"
-        dndToggle.text = if (DndController.isDndOn(context)) "DND: ON" else "DND: OFF"
-        autoBrightnessToggle.text = if (AutoBrightnessController.isAutoOn(context)) "Auto Brightness: ON" else "Auto Brightness: OFF"
-        keepAwakeToggle.text = if (KeepAwakeController.isHeld()) "Keep Awake: ON" else "Keep Awake: OFF"
-        rotationToggle.text = if (RotationController.isAutoRotateOn(context)) "Rotasi: AUTO" else "Rotasi: TERKUNCI"
+        if (!expanded) return
+        refreshToggleStates()
+        updateMetrics()
     }
 
-    private fun setExpanded(value: Boolean) {
-        expanded = value
-        panelContainer.visibility = if (expanded) View.VISIBLE else View.GONE
+    private fun refreshToggleStates() {
+        toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
+        toggleLabels["Performance Monitor"]?.let { setToggleStatus(it, isStatsOn()) }
+        toggleLabels["Do Not Disturb"]?.let { setToggleStatus(it, DndController.isDndOn(context)) }
+        toggleLabels["Auto Brightness"]?.let { setToggleStatus(it, AutoBrightnessController.isAutoOn(context)) }
+        toggleLabels["Keep Screen On"]?.let { setToggleStatus(it, KeepAwakeController.isHeld()) }
+        toggleLabels["Auto Rotate"]?.let { setToggleStatus(it, RotationController.isAutoRotateOn(context)) }
+    }
+
+    private fun panelBackground(radius: Int = 16) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(radius).toFloat()
+        setColor(Color.parseColor("#E80A0A10"))
+        setStroke(dp(1), Color.parseColor("#AAFF1744"))
+    }
+
+    private fun cardBackground() = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(11).toFloat()
+        setColor(Color.parseColor("#E51A171D"))
+        setStroke(dp(1), Color.parseColor("#55FF1744"))
+    }
+
+    private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = radius
+        setColor(color)
     }
 
     fun hide() {
-        updateRunnable?.let { handler.removeCallbacks(it) }
-        rootView?.let {
-            try { windowManager.removeView(it) } catch (e: IllegalArgumentException) { /* already removed */ }
-        }
-        rootView = null
-        params = null
+        expanded = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+        unregisterConfigurationReceiver()
     }
 
-    private fun attachDragAndTapHandling(
-        tapTarget: TextView,
-        windowView: LinearLayout,
-        layoutParams: WindowManager.LayoutParams
-    ) {
-        var initialX = 0
-        var initialY = 0
-        var touchX = 0f
-        var touchY = 0f
-        var moved = false
-
-        tapTarget.setOnTouchListener { v, event ->
-            when (event.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    initialX = layoutParams.x
-                    initialY = layoutParams.y
-                    touchX = event.rawX
-                    touchY = event.rawY
-                    moved = false
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val dx = event.rawX - touchX
-                    val dy = event.rawY - touchY
-                    if (abs(dx) > 8 || abs(dy) > 8) moved = true
-                    layoutParams.x = initialX + dx.toInt()
-                    layoutParams.y = initialY + dy.toInt()
-                    windowManager.updateViewLayout(windowView, layoutParams)
-                    true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!moved) setExpanded(!expanded)
-                    true
-                }
-                else -> false
-            }
-        }
+    companion object {
+        private val NEON = Color.rgb(255, 23, 68)
     }
 }

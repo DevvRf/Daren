@@ -15,7 +15,7 @@ import android.os.IBinder
  * usage-stats first, privileged shell as fallback) and auto-applies a
  * GameProfile's settings when that profile has autoApply=true and its
  * package comes to the foreground, reverting when it leaves. This is
- * what makes GS Renji behave like a real game suite instead of something
+ * what makes Game Suite behave like a real game suite instead of something
  * you have to remember to turn on/off by hand.
  *
  * 3-second polling is a deliberate trade-off: fast enough to feel
@@ -58,6 +58,11 @@ class GameMonitorService : Service() {
     private val pollRunnable = object : Runnable {
         override fun run() {
             val pkg = ForegroundAppDetector.detect(this@GameMonitorService).packageName
+            if (pkg != null) {
+                GameLaunchIntroOverlay.consumeIfTarget(this@GameMonitorService, pkg)?.let { gameName ->
+                    GameLaunchIntroOverlay.show(this@GameMonitorService, gameName)
+                }
+            }
             val game = if (pkg == null) null else store.loadAll().firstOrNull { it.packageName == pkg }
 
             when {
@@ -116,7 +121,7 @@ class GameMonitorService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("GS Renji — mendeteksi game otomatis")
+            .setContentTitle("Game Suite — mendeteksi game otomatis")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
             .build()
