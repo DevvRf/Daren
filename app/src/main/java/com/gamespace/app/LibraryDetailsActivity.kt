@@ -15,7 +15,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
 
-class NetworkDetailsActivity : AppCompatActivity() {
+class NetworkDetailsActivity : GameSuiteActivity() {
     private val executor = Executors.newSingleThreadExecutor()
     private val history = mutableListOf<Long>()
     private lateinit var value: TextView
@@ -49,7 +49,7 @@ class NetworkDetailsActivity : AppCompatActivity() {
     override fun onDestroy() { executor.shutdownNow(); super.onDestroy() }
 }
 
-class ThermalDetailsActivity : AppCompatActivity() {
+class ThermalDetailsActivity : GameSuiteActivity() {
     private var power: PowerManager? = null
     private var listener: PowerManager.OnThermalStatusChangedListener? = null
     private lateinit var statusText: TextView
@@ -93,7 +93,7 @@ class ThermalDetailsActivity : AppCompatActivity() {
     }
 }
 
-class LibraryPreferencesActivity : AppCompatActivity() {
+class LibraryPreferencesActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,24,24,24); setBackgroundColor(0xFF08080B.toInt()) }
@@ -107,7 +107,7 @@ class LibraryPreferencesActivity : AppCompatActivity() {
     }
 }
 
-class ModeHubActivity : AppCompatActivity() {
+class ModeHubActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val root=LinearLayout(this).apply { orientation=LinearLayout.VERTICAL; setPadding(24,24,24,24); setBackgroundColor(0xFF08080B.toInt()) }

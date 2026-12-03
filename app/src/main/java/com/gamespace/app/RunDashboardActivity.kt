@@ -11,7 +11,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
 /** Landscape game detail page with a gesture-driven launch control. */
-class RunDashboardActivity : AppCompatActivity() {
+class RunDashboardActivity : GameSuiteActivity() {
 
     companion object {
         const val EXTRA_GAME_ID = "game_id"
@@ -57,8 +57,8 @@ class RunDashboardActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<TextView>(R.id.btnBack).contentDescription = "Kembali ke Library"
         findViewById<android.widget.Button>(R.id.btnGameSuite).setOnClickListener {
-            val i = Intent(this, GameCustomizeActivity::class.java)
-            i.putExtra(GameCustomizeActivity.EXTRA_GAME_ID, profile.id)
+            val i = Intent(this, GameSettingsActivity::class.java)
+            i.putExtra(GameSettingsActivity.EXTRA_GAME_ID, profile.id)
             startActivity(i)
             overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
         }
@@ -180,6 +180,16 @@ class RunDashboardActivity : AppCompatActivity() {
             }
         }
         handler.post(runnable)
+    }
+
+    override fun onPause() {
+        findViewById<NeonXView>(R.id.profileNeonX).stop()
+        super.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (::profile.isInitialized) findViewById<NeonXView>(R.id.profileNeonX).start(LibraryAnimationSettings.get(this))
     }
 
     override fun onDestroy() {

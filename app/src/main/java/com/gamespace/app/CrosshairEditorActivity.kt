@@ -11,7 +11,7 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
-class CrosshairEditorActivity : AppCompatActivity() {
+class CrosshairEditorActivity : GameSuiteActivity() {
 
     companion object {
         const val EXTRA_STYLE_JSON_IN = "style_json_in"

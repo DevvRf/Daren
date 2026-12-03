@@ -7,7 +7,7 @@ import android.widget.CheckBox
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
-class MonitorSettingsActivity : AppCompatActivity() {
+class MonitorSettingsActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_monitor_settings)

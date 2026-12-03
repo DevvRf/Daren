@@ -211,16 +211,11 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <TextView
-                    android:layout_width="wrap_content"
-                    android:layout_height="wrap_content"
-                    android:alpha="0.9"
-                    android:shadowColor="@color/accent"
-                    android:shadowRadius="18"
-                    android:text="X"
-                    android:textColor="@color/accent"
-                    android:textSize="118sp"
-                    android:textStyle="bold|italic" />
+                <com.gamespace.app.NeonXView
+                    android:id="@+id/profileNeonX"
+                    android:layout_width="190dp"
+                    android:layout_height="150dp"
+                    android:contentDescription="Game Suite animated X emblem" />
 
                 <TextView
                     android:layout_width="wrap_content"

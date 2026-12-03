@@ -6,7 +6,7 @@ import android.widget.Button
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 
-class CrosshairPositionActivity : AppCompatActivity() {
+class CrosshairPositionActivity : GameSuiteActivity() {
 
     companion object {
         const val EXTRA_GAME_ID = "game_id"

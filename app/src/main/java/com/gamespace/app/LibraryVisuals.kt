@@ -39,8 +39,12 @@ class PingRadarView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     fun start(qualitySetting: LibraryAnimationSettings.Quality) {
         stop()
-        if (qualitySetting == LibraryAnimationSettings.Quality.OFF || qualitySetting == LibraryAnimationSettings.Quality.LOW) return
-        val duration = if (qualitySetting == LibraryAnimationSettings.Quality.HIGH) 3200L else 5200L
+        val duration = when (qualitySetting) {
+            LibraryAnimationSettings.Quality.HIGH -> 3200L
+            LibraryAnimationSettings.Quality.MEDIUM -> 5200L
+            LibraryAnimationSettings.Quality.LOW -> 7200L
+            LibraryAnimationSettings.Quality.OFF -> 9000L
+        }
         animator = ValueAnimator.ofFloat(0f, 360f).apply {
             this.duration = duration; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
             addUpdateListener { angle = it.animatedValue as Float; pulse = (pulse - 0.025f).coerceAtLeast(0f); invalidate() }
@@ -70,27 +74,62 @@ class NeonXView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
     private var animator: ValueAnimator? = null
+
     fun start(quality: LibraryAnimationSettings.Quality) {
-        stop(); if (quality == LibraryAnimationSettings.Quality.OFF || quality == LibraryAnimationSettings.Quality.LOW) return
+        stop()
+        val duration = when (quality) {
+            LibraryAnimationSettings.Quality.HIGH -> 3000L
+            LibraryAnimationSettings.Quality.MEDIUM -> 4400L
+            LibraryAnimationSettings.Quality.LOW, LibraryAnimationSettings.Quality.OFF -> 6200L
+        }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = if (quality == LibraryAnimationSettings.Quality.HIGH) 2600L else 4200L
-            repeatCount = ValueAnimator.INFINITE; addUpdateListener { phase = it.animatedValue as Float; invalidate() }; start()
+            this.duration = duration
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener { phase = it.animatedValue as Float; invalidate() }
+            start()
         }
     }
+
     fun stop() { animator?.cancel(); animator = null }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); if (animator == null) start(LibraryAnimationSettings.get(context)) }
     override fun onDetachedFromWindow() { stop(); super.onDetachedFromWindow() }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w=width.toFloat(); val h=height.toFloat(); if(w<=0||h<=0)return
-        val cx=w/2; val cy=h/2; val size=min(w,h)*.34f
-        paint.style=Paint.Style.STROKE; paint.strokeWidth=size*.20f; paint.strokeCap=Paint.Cap.SQUARE
-        paint.color=Color.rgb(55,55,62); canvas.drawLine(cx-size,cy-size,cx+size,cy+size,paint); canvas.drawLine(cx+size,cy-size,cx-size,cy+size,paint)
-        paint.color=Color.rgb(125,20,38); paint.strokeWidth=size*.075f
-        canvas.drawLine(cx-size,cy-size,cx+size,cy+size,paint); canvas.drawLine(cx+size,cy-size,cx-size,cy+size,paint)
-        paint.color=Color.rgb(255,23,68); paint.strokeWidth=size*.035f
-        val t=phase
-        val path=Path().apply { moveTo(cx-size+(2*size*t),cy-size+(2*size*t)); lineTo(cx-size+(2*size*t)+size*.13f,cy-size+(2*size*t)+size*.13f) }
-        canvas.drawPath(path,paint)
+        val w = width.toFloat(); val h = height.toFloat()
+        if (w <= 0f || h <= 0f) return
+        val cx = w / 2f; val cy = h / 2f
+        val size = min(w * .32f, h * .43f)
+        val first = Path().apply { moveTo(cx - size, cy - size); lineTo(cx + size, cy + size) }
+        val second = Path().apply { moveTo(cx + size, cy - size); lineTo(cx - size, cy + size) }
+        val reveal = (phase * 2f).coerceIn(0f, 1f)
+        val p1 = if (phase < .5f) (phase * 2f) else 1f
+        val p2 = if (phase < .5f) 0f else ((phase - .5f) * 2f).coerceIn(0f, 1f)
+        val glow = 0.45f + 0.55f * kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0)).toFloat()
+
+        fun drawStroke(path: Path, progress: Float, color: Int, stroke: Float, blur: Float = 0f) {
+            if (progress <= 0f) return
+            val measure = android.graphics.PathMeasure(path, false)
+            val partial = Path()
+            measure.getSegment(0f, measure.length * progress, partial, true)
+            paint.style = Paint.Style.STROKE
+            paint.strokeCap = Paint.Cap.ROUND
+            paint.strokeJoin = Paint.Join.ROUND
+            paint.strokeWidth = stroke
+            paint.color = color
+            if (blur > 0f) paint.setShadowLayer(blur, 0f, 0f, color) else paint.clearShadowLayer()
+            canvas.drawPath(partial, paint)
+            paint.clearShadowLayer()
+        }
+
+        val baseStroke = size * .15f
+        drawStroke(first, 1f, Color.rgb(54, 15, 27), baseStroke * 1.5f)
+        drawStroke(second, 1f, Color.rgb(54, 15, 27), baseStroke * 1.5f)
+        drawStroke(first, p1, Color.argb((105 * glow).toInt(), 255, 23, 68), baseStroke * 2.1f, size * .13f)
+        drawStroke(second, p2, Color.argb((105 * glow).toInt(), 255, 23, 68), baseStroke * 2.1f, size * .13f)
+        drawStroke(first, p1, Color.rgb(255, 23, 68), baseStroke * .48f, size * .08f)
+        drawStroke(second, p2, Color.rgb(255, 55, 95), baseStroke * .48f, size * .08f)
     }
 }
 

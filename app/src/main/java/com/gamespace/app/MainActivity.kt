@@ -16,7 +16,7 @@ import rikka.shizuku.Shizuku
  * preset, downscale and the actual start/stop overlay controls live in
  * GameCustomizeActivity instead.
  */
-class MainActivity : AppCompatActivity() {
+class MainActivity : GameSuiteActivity() {
 
     private lateinit var txtPrivilegeStatus: TextView
 

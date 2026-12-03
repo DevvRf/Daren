@@ -14,7 +14,8 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 
 /** Splash runs on every cold start; the permission walkthrough is first-run only. */
-class SplashActivity : AppCompatActivity() {
+class SplashActivity : GameSuiteActivity() {
+    override val repeatAmbientBackground: Boolean = false
     private val handler = Handler(Looper.getMainLooper())
     private var continueRunnable: Runnable? = null
 

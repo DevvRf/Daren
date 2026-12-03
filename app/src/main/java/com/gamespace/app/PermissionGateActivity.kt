@@ -12,7 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import rikka.shizuku.Shizuku
 
-class PermissionGateActivity : AppCompatActivity() {
+class PermissionGateActivity : GameSuiteActivity() {
 
     private var navigatedToLibrary = false
 

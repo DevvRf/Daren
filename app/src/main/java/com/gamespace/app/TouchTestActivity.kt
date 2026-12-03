@@ -12,7 +12,7 @@ import androidx.appcompat.app.AppCompatActivity
  * touch samples. The "score" shown is a documented heuristic computed from
  * those two real numbers — never a random or pre-set value.
  */
-class TouchTestActivity : AppCompatActivity() {
+class TouchTestActivity : GameSuiteActivity() {
 
     private lateinit var touchTestView: TouchTestView
     private lateinit var scoreRing: ScoreRingView

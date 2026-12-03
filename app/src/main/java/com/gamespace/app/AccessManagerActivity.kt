@@ -6,7 +6,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
-class AccessManagerActivity : AppCompatActivity() {
+class AccessManagerActivity : GameSuiteActivity() {
 
     private lateinit var adapter: AccessAdapter
 

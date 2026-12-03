@@ -34,7 +34,7 @@ import kotlin.concurrent.thread
  * picking a different input source, which is outside what any app
  * (rooted or not) can force on another app's audio pipeline.
  */
-class VoiceChangerActivity : AppCompatActivity() {
+class VoiceChangerActivity : GameSuiteActivity() {
 
     private val sampleRate = 16000
     private var recordedPcm: ShortArray? = null

@@ -12,7 +12,7 @@ import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
 
-class GameCustomizeActivity : AppCompatActivity() {
+class GameCustomizeActivity : GameSuiteActivity() {
 
     companion object {
         const val EXTRA_GAME_ID = "game_id"

@@ -9,7 +9,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import kotlin.concurrent.thread
 
-class RamCleanerActivity : AppCompatActivity() {
+class RamCleanerActivity : GameSuiteActivity() {
 
     private lateinit var adapter: BackgroundAppAdapter
     private lateinit var txtRamUsage: TextView

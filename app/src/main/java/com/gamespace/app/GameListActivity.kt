@@ -21,7 +21,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.util.UUID
 
-class GameListActivity : AppCompatActivity() {
+class GameListActivity : GameSuiteActivity() {
 
     private lateinit var store: GameProfileStore
     private lateinit var adapter: GameListAdapter
@@ -115,18 +115,6 @@ class GameListActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnGameLab).setOnClickListener {
             startActivity(Intent(this, TouchTestActivity::class.java))
         }
-        findViewById<Button>(R.id.btnDeviceInfo).setOnClickListener {
-            startActivity(Intent(this, DeviceInfoActivity::class.java))
-        }
-        findViewById<Button>(R.id.btnRuntimeCompiler).setOnClickListener {
-            startActivity(Intent(this, RuntimeCompilerActivity::class.java))
-        }
-        findViewById<Button>(R.id.btnDisplayController).setOnClickListener {
-            startActivity(Intent(this, DisplayControllerActivity::class.java))
-        }
-        findViewById<Button>(R.id.btnRamCleaner).setOnClickListener {
-            startActivity(Intent(this, RamCleanerActivity::class.java))
-        }
         findViewById<Button>(R.id.btnAddGame).setOnClickListener {
             showAddGameDialog()
         }
@@ -136,15 +124,7 @@ class GameListActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btnThermalDetails).setOnClickListener {
             startActivity(Intent(this, ThermalDetailsActivity::class.java))
         }
-        findViewById<Button>(R.id.btnModeHub).setOnClickListener {
-            startActivity(Intent(this, ModeHubActivity::class.java))
-        }
-        findViewById<Button>(R.id.btnLibraryPreferences).setOnClickListener {
-            startActivity(Intent(this, LibraryPreferencesActivity::class.java))
-        }
         findViewById<TextView>(R.id.navGameLab).setOnClickListener { startActivity(Intent(this, TouchTestActivity::class.java)) }
-        findViewById<TextView>(R.id.navMode).setOnClickListener { startActivity(Intent(this, ModeHubActivity::class.java)) }
-        findViewById<TextView>(R.id.navSettings).setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
         findViewById<TextView>(R.id.navMonitor).setOnClickListener { startActivity(Intent(this, NetworkDetailsActivity::class.java)) }
         findViewById<TextView>(R.id.navAbout).setOnClickListener {
             androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Game Suite V2")
