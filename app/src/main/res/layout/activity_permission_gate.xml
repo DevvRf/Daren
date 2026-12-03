@@ -56,12 +56,6 @@
             <Button android:id="@+id/btnMic" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Izinkan Mikrofon" />
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/itemAccessibility" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/surface" android:padding="14dp" android:layout_marginTop="10dp">
-            <TextView android:id="@+id/txtAccessibilityStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:text="Accessibility Drag - belum" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Dipakai hanya untuk mengirim satu swipe vertikal saat bubble Drag disentuh. Game Suite tidak membaca isi layar." android:textColor="@color/text_secondary" android:textSize="11sp" />
-            <Button android:id="@+id/btnAccessibility" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Aktifkan Accessibility Game Suite" />
-        </LinearLayout>
-
         <Button
             android:id="@+id/btnContinue"
             android:layout_width="match_parent"

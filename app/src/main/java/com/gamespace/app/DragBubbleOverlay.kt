@@ -235,6 +235,13 @@ class DragBubbleOverlay(
         val params = layoutParams ?: return
         val view = bubbleView ?: return
         params.flags = baseFlags() or (if (touchEnabled) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+
+        // Android 12+ blocks pass-through touches behind an opaque, non-touchable
+        // TYPE_APPLICATION_OVERLAY. Make the bubble window fully transparent while
+        // the Shizuku-injected swipe is being delivered, then restore it afterwards.
+        // This is a platform security requirement, not a compatibility bypass.
+        params.alpha = if (touchEnabled) 1f else 0f
+        view.visibility = if (touchEnabled) View.VISIBLE else View.INVISIBLE
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
     }
 

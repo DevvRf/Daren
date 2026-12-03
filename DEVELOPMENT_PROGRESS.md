@@ -63,5 +63,7 @@ device itu — hanya riset dokumentasi chipset.
 - [x] Bubble size (48–180 dp), opacity (0–100%), and saved screen position — Code wired
 - [x] Quick Tools contains ON/OFF only; Drag configuration is in Advanced Tools — Code wired
 - [x] Drag Editor hides the other in-game panel/HUD overlays and restores them after Save/Cancel — Code wired
-- [x] Gesture-only Accessibility service is declared and added to the initial post-splash permission gate — Code wired
-- [ ] Android Gradle build and real-device testing — pending; this development environment has no Android SDK/Gradle installation
+- [x] Accessibility service removed from the manifest, onboarding, and Drag runtime path.
+- [x] Drag input routed through Shizuku UserService using Android's `input touchscreen swipe` command (single user-triggered upward swipe).
+- [x] Quick Tools toggle and Advanced Tools editor retained; Shizuku is the explicit input backend.
+- [ ] Android Gradle build and real-device testing — pending; this development environment has no Android SDK/Gradle installation.

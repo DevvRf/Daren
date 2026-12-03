@@ -7,5 +7,6 @@ package com.gamespace.app;
 // is set up.
 interface IUserService {
     String exec(String command);
+    String injectSwipe(int startX, int startY, int endX, int endY, int durationMs);
     void destroy();
 }

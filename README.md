@@ -94,6 +94,13 @@ game or going back into the app. Tap the bubble again to collapse it.
 Drag it anywhere; a drag doesn't count as a tap, so it won't
 accidentally expand/collapse while you're repositioning it.
 
+**Drag bubble:** Quick Tools exposes only Drag ON/OFF. Advanced Tools opens
+an in-game editor for one locked/movable-in-editor bubble, speed (5–100%),
+size (48–180 dp), opacity, and saved position. Each tap on the bubble sends
+one upward swipe through the Shizuku UserService (`/system/bin/input`); the
+app does not register an AccessibilityService for this feature. Shizuku must
+be running and its permission granted to Game Suite.
+
 ## First-run setup, in the app
 
 1. **Allow overlay** — standard "draw over other apps" permission,
@@ -139,10 +146,9 @@ as "Privileged mode: shizuku / root / none".
   like this generally do it. Without root it shows "n/a" rather than
   faking a number.
 - **Color presets** — these genuinely change the whole screen's color
-  grading (including the game), using Android's own accessibility
-  color-matrix hook. They're identical in mechanism to the
-  "color correction" feature already in Android's Accessibility settings;
-  this app just exposes a few named presets for it.
+  grading (including the game), using Android's system color-matrix setting.
+  The setting is related to the system color-correction feature; it does not
+  register a Game Suite AccessibilityService or require Accessibility access.
 
 ## Project layout
 

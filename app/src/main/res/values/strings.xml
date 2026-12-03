@@ -10,8 +10,6 @@
     <string name="label_color">Graphic preset</string>
     <string name="notif_channel_name">Game Space overlay</string>
     <string name="notif_running">Game Space overlay is active</string>
-    <string name="drag_accessibility_description">Game Suite uses Accessibility only to send a user-initiated upward swipe from the Drag bubble. It does not read screen content.</string>
-
     <string name="label_pick_game">Pilih game</string>
     <string name="btn_add_game">+ Tambah game</string>
     <string name="btn_permissions">Izin</string>

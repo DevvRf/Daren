@@ -12,11 +12,13 @@ Patch ini menambahkan satu Drag bubble ke Floating Panel Game Suite.
 - **Overlay lain**: panel Quick Tools/header dan HUD Crosshair/Stats yang aktif disembunyikan sementara selama editor, lalu dipulihkan setelah Save/Cancel.
 - **Gesture**: satu swipe vertikal ke atas dipicu oleh sentuhan pengguna pada area bubble. Tidak ada deteksi target atau pelacakan musuh.
 
-## Izin awal
+## Input engine (arsitektur terbaru)
 
-Accessibility ditambahkan ke `PermissionGateActivity` yang dibuka setelah splash screen, bersama izin awal lain. Layar utama hanya dibuka setelah semua akses wajib aktif. Pada peluncuran berikutnya, `SplashActivity` memeriksa status izin sebenarnya dan langsung masuk jika semuanya masih aktif. Jika izin dicabut dari pengaturan Android, gate akan muncul lagi karena fitur yang memerlukannya tidak bisa berjalan tanpa izin tersebut.
+Implementasi Accessibility lama sudah diganti. Game Suite tidak lagi mendaftarkan `AccessibilityService`, tidak lagi menampilkan tombol Accessibility di onboarding, dan tidak meminta pengguna mengaktifkan Accessibility untuk Drag.
 
-Accessibility service ini memakai `canPerformGestures=true` dan `canRetrieveWindowContent=false`; callback event tidak membaca isi layar.
+Drag menggunakan Shizuku UserService yang berjalan dengan identitas shell (UID 2000) saat Shizuku dimulai melalui ADB/Wireless debugging. UserService memanggil Android platform command `/system/bin/input touchscreen swipe` menggunakan argumen numerik langsung. Satu sentuhan pengguna pada bubble mengirim satu swipe vertikal ke atas.
+
+Shizuku tetap harus berjalan dan pengguna harus memberikan izin Game Suite dari aplikasi Shizuku. Izin overlay tetap diperlukan untuk menampilkan bubble.
 
 ## Cara menerapkan di Termux
 
@@ -24,7 +26,7 @@ Ekstrak isi patch ke direktori project yang sudah ada (jangan hapus folder `.git
 
 ```sh
 cd ~/Daren
- tar -xzf ~/storage/downloads/Daren_Drag_BigUpdate1_patch.tar.gz -C ~/Daren
+tar -xzf ~/storage/downloads/Daren-Drag-Shizuku-patch.tar.gz -C ~/Daren
 ```
 
 Lalu cek perubahan:
@@ -46,6 +48,7 @@ Atau commit dan push ke GitHub agar workflow Actions project menjalankan build.
 ## Status verifikasi
 
 - Semua file XML di `app/src/main` berhasil diparse.
-- Manifest, deklarasi Accessibility service, konfigurasi service, dan ID kontrol pada permission gate telah diperiksa secara statis.
-- Kotlin parser check tidak menemukan kesalahan sintaks. Pemeriksaan compile Android penuh belum dapat dijalankan di lingkungan pembuat patch ini karena Android SDK, `android.jar`, Gradle, dan Gradle wrapper tidak tersedia.
+- Manifest dan permission gate telah diperiksa; tidak ada lagi deklarasi Accessibility service atau referensi runtime Drag Accessibility.
+- Signature AIDL baru dicocokkan dengan implementasi `UserServiceImpl`.
+- Pemeriksaan compile Android penuh belum dapat dijalankan di lingkungan pembuat patch ini karena Gradle/Gradle wrapper JAR dan Android SDK tidak tersedia.
 - Karena itu, build APK dan uji sentuhan nyata tetap harus dilakukan pada runner Android/GitHub Actions dan perangkat Android. Jangan anggap patch ini sudah lolos build fisik sebelum hasil tersebut diperiksa.

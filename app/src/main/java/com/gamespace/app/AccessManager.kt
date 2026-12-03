@@ -44,13 +44,24 @@ object AccessManager {
         }
     }
 
-    fun dragAccessibilityStatus(context: Context): CapabilityResult {
-        return if (GameSuiteAccessibilityService.isEnabled(context)) {
-            CapabilityResult(CapabilityStatus.SUPPORTED, "Gesture-only Accessibility service is enabled for the Drag bubble.")
+    fun dragInputStatus(context: Context): CapabilityResult {
+        return if (ShizukuManager.hasPermission()) {
+            ShizukuManager.ensureServiceBound(context.applicationContext)
+            if (ShizukuManager.isServiceReady()) {
+                CapabilityResult(
+                    CapabilityStatus.SUPPORTED,
+                    "Shizuku UserService is ready. Drag sends one user-triggered upward swipe through Android input."
+                )
+            } else {
+                CapabilityResult(
+                    CapabilityStatus.PARTIALLY_SUPPORTED,
+                    "Shizuku permission is granted; the input service is connecting."
+                )
+            }
         } else {
             CapabilityResult(
-                CapabilityStatus.PERMISSION_REQUIRED,
-                "Enable Game Suite Drag in Android Accessibility Settings to send the user-triggered upward swipe."
+                CapabilityStatus.REQUIRES_SHIZUKU,
+                "Start Shizuku using Wireless debugging or root, then grant Game Suite permission. Accessibility is not used."
             )
         }
     }
@@ -136,7 +147,7 @@ object AccessManager {
         rootStatus().let { items.add(AccessItem("Root", it.status, it.reason)) }
         shizukuStatus().let { items.add(AccessItem("Shizuku", it.status, it.reason)) }
         overlayStatus(context).let { items.add(AccessItem("Draw over other apps", it.status, it.reason)) }
-        dragAccessibilityStatus(context).let { items.add(AccessItem("Accessibility (Drag gesture)", it.status, it.reason)) }
+        dragInputStatus(context).let { items.add(AccessItem("Drag input (Shizuku)", it.status, it.reason)) }
         writeSecureSettingsStatus(context).let { items.add(AccessItem("WRITE_SECURE_SETTINGS (color/ANGLE)", it.status, it.reason)) }
         dndStatus(context).let { items.add(AccessItem("Notification Policy Access (DND)", it.status, it.reason)) }
         writeSettingsStatus(context).let { items.add(AccessItem("WRITE_SETTINGS (brightness)", it.status, it.reason)) }

@@ -78,8 +78,7 @@ class SplashActivity : GameSuiteActivity() {
             PackageManager.PERMISSION_GRANTED
         return android.provider.Settings.canDrawOverlays(this) &&
             shizukuOk && ForegroundAppDetector.hasUsageAccess(this) &&
-            DndController.isGranted(this) && BrightnessController.isGranted(this) && micOk &&
-            GameSuiteAccessibilityService.isEnabled(this)
+            DndController.isGranted(this) && BrightnessController.isGranted(this) && micOk
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()

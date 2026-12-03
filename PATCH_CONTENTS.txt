@@ -1,0 +1,8 @@
+Daren Drag via Shizuku patch
+
+Replace files in the existing Daren project with these patch files.
+Run APPLY_DRAG_SHIZUKU_PATCH.sh from the Daren project root after extraction.
+The script removes the old GameSuiteAccessibilityService.kt and its XML metadata.
+It does not modify .git, build outputs, local.properties, signing keys, or unrelated source files.
+
+Important: this is a source patch, not a compiled APK. Android Gradle build and device testing remain required.

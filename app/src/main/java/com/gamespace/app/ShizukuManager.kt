@@ -30,7 +30,7 @@ object ShizukuManager {
         .daemon(false)
         .processNameSuffix("privileged")
         .debuggable(false)
-        .version(1)
+        .version(2)
 
     private val connection = object : ServiceConnection {
 
@@ -165,6 +165,46 @@ object ShizukuManager {
         return exec(command)
     }
 
+
+    /**
+     * Dispatches exactly one swipe through the existing Shizuku UserService.
+     * Call only from a worker thread. Unlike execWhenReady, this does not retry
+     * after a transport error because the first swipe may already have reached
+     * the input system and retrying could duplicate a user action.
+     */
+    fun injectSwipeWhenReady(
+        context: Context,
+        startX: Int,
+        startY: Int,
+        endX: Int,
+        endY: Int,
+        durationMs: Int,
+        timeoutMs: Long = 6000L
+    ): String? {
+        if (!awaitPermissionReady(1800L)) {
+            bindError = "Shizuku permission is not granted or its Binder is unavailable."
+            return null
+        }
+
+        if (!isServiceReady()) {
+            ensureServiceBound(context.applicationContext)
+            if (!awaitServiceReady(timeoutMs)) {
+                bindError = bindError ?: "Shizuku UserService did not become ready."
+                return null
+            }
+        }
+
+        return try {
+            userService?.injectSwipe(startX, startY, endX, endY, durationMs)
+                ?: run {
+                    bindError = "Shizuku UserService is disconnected."
+                    null
+                }
+        } catch (e: Exception) {
+            bindError = e.message ?: "Unable to send swipe through Shizuku."
+            null
+        }
+    }
 
     private fun awaitPermissionReady(timeoutMs: Long): Boolean {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
