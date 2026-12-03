@@ -143,7 +143,7 @@ class GameListActivity : GameSuiteActivity() {
         findViewById<TextView>(R.id.txtGameCount).text = "${currentGames.size} GAMES"
         val quality = LibraryAnimationSettings.get(this)
         findViewById<PingRadarView>(R.id.pingRadar).start(quality)
-        findViewById<NeonXView>(R.id.neonX).start(quality)
+        findViewById<GsHologramView>(R.id.neonX).start(quality)
         if (!pingUpdatesActive) {
             pingUpdatesActive = true
             pingTracker.start(5000L)
@@ -173,7 +173,7 @@ class GameListActivity : GameSuiteActivity() {
         uiHandler.removeCallbacks(pingUiUpdate)
         pingTracker.stop()
         findViewById<PingRadarView>(R.id.pingRadar).stop()
-        findViewById<NeonXView>(R.id.neonX).stop()
+        findViewById<GsHologramView>(R.id.neonX).stop()
         try { unregisterReceiver(batteryReceiver) } catch (_: IllegalArgumentException) { }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val power = getSystemService(Context.POWER_SERVICE) as PowerManager

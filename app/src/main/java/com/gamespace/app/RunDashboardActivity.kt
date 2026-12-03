@@ -183,13 +183,13 @@ class RunDashboardActivity : GameSuiteActivity() {
     }
 
     override fun onPause() {
-        findViewById<NeonXView>(R.id.profileNeonX).stop()
+        findViewById<GsHologramView>(R.id.profileNeonX).stop()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::profile.isInitialized) findViewById<NeonXView>(R.id.profileNeonX).start(LibraryAnimationSettings.get(this))
+        if (::profile.isInitialized) findViewById<GsHologramView>(R.id.profileNeonX).start(LibraryAnimationSettings.get(this))
     }
 
     override fun onDestroy() {

@@ -66,7 +66,7 @@
                 </LinearLayout>
             </LinearLayout>
             <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:background="#33FFFFFF" />
-            <com.gamespace.app.NeonXView android:id="@+id/neonX" android:layout_width="match_parent" android:layout_height="92dp" android:layout_marginTop="4dp" />
+            <com.gamespace.app.GsHologramView android:id="@+id/neonX" android:layout_width="match_parent" android:layout_height="92dp" android:layout_marginTop="4dp" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="PLAY. OPTIMIZE. DOMINATE." android:textColor="#66FFFFFF" android:textSize="8sp" android:letterSpacing="0.15" />
         </LinearLayout>
     </LinearLayout>

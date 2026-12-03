@@ -70,17 +70,24 @@ class PingRadarView @JvmOverloads constructor(context: Context, attrs: Attribute
 }
 
 /** Lightweight animated metallic X emblem for the Library's visual column. */
-class NeonXView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
+/** Transparent GS monogram rendered as vector paths with a restrained holographic scan loop. */
+class GsHologramView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
     private var animator: ValueAnimator? = null
 
     fun start(quality: LibraryAnimationSettings.Quality) {
         stop()
+        if (quality == LibraryAnimationSettings.Quality.OFF || !ValueAnimator.areAnimatorsEnabled()) {
+            phase = 0.5f
+            invalidate()
+            return
+        }
         val duration = when (quality) {
-            LibraryAnimationSettings.Quality.HIGH -> 3000L
-            LibraryAnimationSettings.Quality.MEDIUM -> 4400L
-            LibraryAnimationSettings.Quality.LOW, LibraryAnimationSettings.Quality.OFF -> 6200L
+            LibraryAnimationSettings.Quality.HIGH -> 4200L
+            LibraryAnimationSettings.Quality.MEDIUM -> 6200L
+            LibraryAnimationSettings.Quality.LOW -> 9000L
+            LibraryAnimationSettings.Quality.OFF -> return
         }
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             this.duration = duration
@@ -99,37 +106,48 @@ class NeonXView @JvmOverloads constructor(context: Context, attrs: AttributeSet?
         super.onDraw(canvas)
         val w = width.toFloat(); val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val cx = w / 2f; val cy = h / 2f
-        val size = min(w * .32f, h * .43f)
-        val first = Path().apply { moveTo(cx - size, cy - size); lineTo(cx + size, cy + size) }
-        val second = Path().apply { moveTo(cx + size, cy - size); lineTo(cx - size, cy + size) }
-        val reveal = (phase * 2f).coerceIn(0f, 1f)
-        val p1 = if (phase < .5f) (phase * 2f) else 1f
-        val p2 = if (phase < .5f) 0f else ((phase - .5f) * 2f).coerceIn(0f, 1f)
-        val glow = 0.45f + 0.55f * kotlin.math.abs(kotlin.math.sin(phase * Math.PI * 2.0)).toFloat()
+        val save = canvas.save()
+        val scale = min(w / 112f, h / 76f)
+        canvas.translate((w - 112f * scale) / 2f, (h - 76f * scale) / 2f)
+        canvas.scale(scale, scale)
 
-        fun drawStroke(path: Path, progress: Float, color: Int, stroke: Float, blur: Float = 0f) {
-            if (progress <= 0f) return
-            val measure = android.graphics.PathMeasure(path, false)
-            val partial = Path()
-            measure.getSegment(0f, measure.length * progress, partial, true)
+        val g = Path().apply {
+            moveTo(48f, 12f); lineTo(20f, 12f); lineTo(9f, 23f); lineTo(9f, 52f)
+            lineTo(20f, 64f); lineTo(48f, 64f); lineTo(59f, 53f); lineTo(59f, 39f)
+            lineTo(39f, 39f); lineTo(39f, 49f); lineTo(24f, 49f); lineTo(21f, 46f)
+            lineTo(21f, 29f); lineTo(25f, 25f); lineTo(48f, 25f)
+        }
+        val s = Path().apply {
+            moveTo(102f, 12f); lineTo(75f, 12f); lineTo(64f, 23f); lineTo(64f, 34f)
+            lineTo(75f, 44f); lineTo(94f, 44f); lineTo(98f, 48f); lineTo(98f, 52f)
+            lineTo(94f, 56f); lineTo(66f, 56f)
+        }
+        val pulse = 0.72f + 0.28f * kotlin.math.sin(phase * Math.PI * 2.0).toFloat().let { kotlin.math.abs(it) }
+        fun stroke(path: Path, color: Int, width: Float, glow: Float) {
             paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeJoin = Paint.Join.ROUND
-            paint.strokeWidth = stroke
+            paint.strokeWidth = width
+            paint.strokeCap = Paint.Cap.SQUARE
+            paint.strokeJoin = Paint.Join.BEVEL
             paint.color = color
-            if (blur > 0f) paint.setShadowLayer(blur, 0f, 0f, color) else paint.clearShadowLayer()
-            canvas.drawPath(partial, paint)
+            paint.setShadowLayer(glow, 0f, 0f, color)
+            canvas.drawPath(path, paint)
             paint.clearShadowLayer()
         }
+        stroke(g, Color.argb(70, 255, 23, 68), 8f, 7f)
+        stroke(s, Color.argb(70, 65, 220, 255), 8f, 7f)
+        stroke(g, Color.argb((220 * pulse).toInt(), 255, 35, 82), 3.2f, 3f)
+        stroke(s, Color.argb((205 * pulse).toInt(), 100, 225, 255), 3.2f, 3f)
 
-        val baseStroke = size * .15f
-        drawStroke(first, 1f, Color.rgb(54, 15, 27), baseStroke * 1.5f)
-        drawStroke(second, 1f, Color.rgb(54, 15, 27), baseStroke * 1.5f)
-        drawStroke(first, p1, Color.argb((105 * glow).toInt(), 255, 23, 68), baseStroke * 2.1f, size * .13f)
-        drawStroke(second, p2, Color.argb((105 * glow).toInt(), 255, 23, 68), baseStroke * 2.1f, size * .13f)
-        drawStroke(first, p1, Color.rgb(255, 23, 68), baseStroke * .48f, size * .08f)
-        drawStroke(second, p2, Color.rgb(255, 55, 95), baseStroke * .48f, size * .08f)
+        // A fine holographic scanline crosses the transparent monogram once per loop.
+        val scanY = 8f + phase * 62f
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.2f
+        paint.color = Color.argb(100, 210, 245, 255)
+        canvas.drawLine(5f, scanY, 107f, scanY, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.argb(18, 255, 55, 95)
+        canvas.drawCircle(56f, 38f, 31f, paint)
+        canvas.restoreToCount(save)
     }
 }
 

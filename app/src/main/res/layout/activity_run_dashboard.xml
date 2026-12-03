@@ -69,7 +69,7 @@
                 android:minWidth="0dp"
                 android:paddingStart="16dp"
                 android:paddingEnd="16dp"
-                android:text="PENGATURAN GAME"
+                android:text="PENGATURAN TAMBAHAN"
                 android:textColor="@color/text_primary"
                 android:textSize="10sp" />
         </LinearLayout>
@@ -211,7 +211,7 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <com.gamespace.app.NeonXView
+                <com.gamespace.app.GsHologramView
                     android:id="@+id/profileNeonX"
                     android:layout_width="190dp"
                     android:layout_height="150dp"

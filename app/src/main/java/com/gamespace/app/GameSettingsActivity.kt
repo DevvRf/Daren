@@ -30,6 +30,7 @@ class GameSettingsActivity : GameSuiteActivity() {
     private lateinit var profile: GameProfile
     private lateinit var stats: SystemStatsReader
     private lateinit var body: LinearLayout
+    private val navButtons = mutableMapOf<Page, Button>()
     private var page = Page.GRAPHICS
     private var batteryRegistered = false
     private var batteryIntent: Intent? = null
@@ -73,25 +74,89 @@ class GameSettingsActivity : GameSuiteActivity() {
         val gameId = intent.getStringExtra(EXTRA_GAME_ID)
         profile = GameProfileStore(this).loadAll().firstOrNull { it.id == gameId } ?: run { finish(); return }
         stats = SystemStatsReader(this)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(20), dp(14), dp(20), dp(14)); setBackgroundColor(0xE908080B.toInt()) }
-        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
-        header.addView(TextView(this).apply { text = "GAME SUITE  /  ${profile.displayName.uppercase(Locale.getDefault())}"; textSize = 17f; setTextColor(0xFFFF1744.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        header.addView(Button(this).apply { text = "KEMBALI"; setOnClickListener { finish() } })
-        root.addView(header)
-        val tabs = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, dp(8), 0, dp(8)) }
-        listOf("GRAFIS" to Page.GRAPHICS, "PERFORMA" to Page.PERFORMANCE, "BATERAI" to Page.BATTERY).forEach { (label, target) ->
-            tabs.addView(Button(this).apply { text = label; isAllCaps = false; setOnClickListener { page = target; renderPage() } }, LinearLayout.LayoutParams(0, dp(42), 1f).apply { marginEnd = dp(6) })
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setBackgroundColor(0xE908080B.toInt())
         }
-        root.addView(tabs)
+        val sidebar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(4), dp(4), dp(10), dp(4))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(0xCC101015.toInt())
+                setStroke(dp(1), 0x66FF1744)
+                cornerRadius = dp(14).toFloat()
+            }
+        }
+        sidebar.addView(TextView(this).apply {
+            text = "GS"
+            textSize = 27f
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD_ITALIC)
+            setTextColor(0xFFFF315F.toInt())
+            setPadding(0, dp(10), 0, dp(16))
+            contentDescription = "Game Suite GS"
+        }, LinearLayout.LayoutParams(-1, dp(64)))
+        listOf(
+            Triple("▥", "GRAFIS", Page.GRAPHICS),
+            Triple("◉", "PERFORMA", Page.PERFORMANCE),
+            Triple("▣", "BATERAI", Page.BATTERY)
+        ).forEach { (glyph, label, target) ->
+            val item = Button(this).apply {
+                text = "$glyph  $label"
+                isAllCaps = false
+                textSize = 10f
+                setTextColor(0xFFBFC0C8.toInt())
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(0x331A1A22)
+                    cornerRadius = dp(9).toFloat()
+                }
+                setOnClickListener { page = target; renderPage() }
+            }
+            navButtons[target] = item
+            sidebar.addView(item, LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(7) })
+        }
+        sidebar.addView(View(this), LinearLayout.LayoutParams(-1, 0, 1f))
+        sidebar.addView(Button(this).apply {
+            text = "‹ KEMBALI"
+            isAllCaps = false
+            textSize = 10f
+            setOnClickListener { finish() }
+        }, LinearLayout.LayoutParams(-1, dp(42)))
+        root.addView(sidebar, LinearLayout.LayoutParams(dp(126), -1))
+
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(2), dp(2), 0)
+        }
+        val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
+        header.addView(TextView(this).apply {
+            text = "GAME SUITE  /  ${profile.displayName.uppercase(Locale.getDefault())}"
+            textSize = 16f
+            setTextColor(0xFFFF1744.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(0, dp(42), 1f))
+        content.addView(header)
         val scroll = ScrollView(this)
         body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(6), 0, dp(8)) }
         scroll.addView(body)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(content, LinearLayout.LayoutParams(0, -1, 1f))
         setContentView(root)
         renderPage()
     }
 
     private fun renderPage() {
+        navButtons.forEach { (target, button) ->
+            val selected = target == page
+            button.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xFFBFC0C8.toInt())
+            button.background = android.graphics.drawable.GradientDrawable().apply {
+                setColor(if (selected) 0xCC5B1026.toInt() else 0x331A1A22)
+                setStroke(dp(1), if (selected) 0xFFFF1744.toInt() else 0x3344444A)
+                cornerRadius = dp(9).toFloat()
+            }
+            button.elevation = if (selected) dp(4).toFloat() else 0f
+        }
         body.removeAllViews()
         when (page) {
             Page.GRAPHICS -> renderGraphics()
