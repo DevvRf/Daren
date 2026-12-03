@@ -68,9 +68,9 @@ class FloatingControlBubble(
     private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit,
     private val isDragEnabled: () -> Boolean,
     private val onToggleDrag: () -> Unit,
-    private val onBeginDragEdit: () -> DragSettings?,
-    private val onUpdateDragEdit: (DragSettings) -> Unit,
-    private val onSaveDragEdit: (DragSettings) -> Boolean,
+    private val onBeginDragEdit: () -> UniversalDragSettings?,
+    private val onUpdateDragEdit: (UniversalDragSettings) -> Unit,
+    private val onSaveDragEdit: (UniversalDragSettings) -> Boolean,
     private val onCancelDragEdit: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -109,7 +109,7 @@ class FloatingControlBubble(
     private var voiceRecordedPcm: ShortArray? = null
     private var leftFooterControl: View? = null
     private var dragEditorActive = false
-    private var editingDragSettings = DragSettings()
+    private var editingUniversalDragSettings = UniversalDragSettings()
     private var dragPositionLabel: TextView? = null
     private var dragEditorOriginalLeftWidth: Int? = null
     private var dragEditorOriginalLeftHeight: Int? = null
@@ -718,7 +718,7 @@ class FloatingControlBubble(
     private fun buildAdvancedTools(content: LinearLayout) {
         advancedContent = content
         advancedTitle?.text = "‹  ADVANCED TOOLS  ›"
-        content.addView(toolRow("↟", "Drag", "Atur posisi, kecepatan, ukuran, dan opacity") { openDragEditor() })
+        content.addView(toolRow("↟", "Universal Drag", "Auto-scroll lintas aplikasi dan game · atur posisi, speed, size") { openDragEditor() })
         content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "Tambah metrik ke Quick Toggles") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
@@ -1055,7 +1055,7 @@ class FloatingControlBubble(
     }
 
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
-        content.addView(smallLabel("Pilih accent HUD. Tema diterapkan langsung ke seluruh jendela Floating Panel."))
+        content.addView(smallLabel("Pilih accent HUD. Tema diterapkan ke Floating Panel dan warna Bubble Drag secara langsung."))
         val themes = listOf(
             "CRIMSON" to "#FF1744",
             "ICE BLUE" to "#31C8FF",
@@ -1398,7 +1398,7 @@ class FloatingControlBubble(
             return
         }
         finishNotesEditing()
-        editingDragSettings = settings
+        editingUniversalDragSettings = settings
         dragEditorActive = true
         enterDragEditorChrome()
         renderDragEditor()
@@ -1447,19 +1447,19 @@ class FloatingControlBubble(
         }, LinearLayout.LayoutParams(0, dp(40), 1f))
         content.addView(actions, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(44)))
 
-        addEditorSlider(content, "DRAG SPEED (%)", 5, 100, editingDragSettings.dragPercent) { value ->
-            updateDragEditorSettings(editingDragSettings.copy(dragPercent = value))
+        addEditorSlider(content, "DRAG SPEED (%)", 5, 100, editingUniversalDragSettings.dragPercent) { value ->
+            updateDragEditorSettings(editingUniversalDragSettings.copy(dragPercent = value))
         }
-        addEditorSlider(content, "UKURAN LINGKARAN (DP)", 48, 180, editingDragSettings.circleSizeDp) { value ->
-            updateDragEditorSettings(editingDragSettings.copy(circleSizeDp = value))
+        addEditorSlider(content, "UKURAN LINGKARAN (DP)", 48, 180, editingUniversalDragSettings.circleSizeDp) { value ->
+            updateDragEditorSettings(editingUniversalDragSettings.copy(circleSizeDp = value))
         }
-        addEditorSlider(content, "OPACITY (%)", 0, 100, editingDragSettings.opacityPercent) { value ->
-            updateDragEditorSettings(editingDragSettings.copy(opacityPercent = value))
+        addEditorSlider(content, "OPACITY (%)", 0, 100, editingUniversalDragSettings.opacityPercent) { value ->
+            updateDragEditorSettings(editingUniversalDragSettings.copy(opacityPercent = value))
         }
 
         dragPositionLabel = smallLabel("Geser lingkaran di layar untuk memindahkan posisi")
         content.addView(dragPositionLabel)
-        content.addView(smallLabel("Saat disimpan, posisi bubble terkunci. Quick Tools mengatur Drag ON/OFF."))
+        content.addView(smallLabel("Universal: tahan Bubble untuk gerakan ke atas. SAVE mengunci posisi; Quick Toggle mengatur ON/OFF."))
 
         content.alpha = 0f
         content.translationY = dp(8).toFloat()
@@ -1467,21 +1467,21 @@ class FloatingControlBubble(
             .setInterpolator(DecelerateInterpolator(1.4f)).start()
     }
 
-    private fun updateDragEditorSettings(settings: DragSettings) {
+    private fun updateDragEditorSettings(settings: UniversalDragSettings) {
         if (!dragEditorActive) return
-        editingDragSettings = settings
+        editingUniversalDragSettings = settings
         onUpdateDragEdit(settings)
     }
 
-    fun onDragEditorPositionChanged(settings: DragSettings) {
+    fun onDragEditorPositionChanged(settings: UniversalDragSettings) {
         if (!dragEditorActive) return
-        editingDragSettings = settings
+        editingUniversalDragSettings = settings
         dragPositionLabel?.text = "Posisi bubble diperbarui · geser untuk pindah lagi"
     }
 
     private fun finishDragEditor(save: Boolean, rebuild: Boolean = true) {
         if (!dragEditorActive) return
-        val success = if (save) onSaveDragEdit(editingDragSettings) else {
+        val success = if (save) onSaveDragEdit(editingUniversalDragSettings) else {
             onCancelDragEdit()
             true
         }

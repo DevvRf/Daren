@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.SharedPreferences
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -11,6 +12,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.Rect
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -20,36 +22,44 @@ import android.view.WindowManager
 import kotlin.math.max
 
 /**
- * The single Drag touch-area bubble shown over a game.
- * In edit mode it can be moved; in locked mode it only triggers one upward swipe.
+ * The single Universal Drag trigger bubble shown over every foreground app.
+ * In edit mode it can be moved; in locked mode it starts/stops the cross-app upward input stream.
  */
-class DragBubbleOverlay(
+class UniversalDragBubbleOverlay(
     private val context: Context,
-    private val onPositionChanged: (DragSettings) -> Unit,
-    private val onTrigger: (Float, Float) -> Unit
+    private val onPositionChanged: (UniversalDragSettings) -> Unit,
+    private val onTriggerStart: (Float, Float) -> Unit,
+    private val onTriggerStop: () -> Unit
 ) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val density = context.resources.displayMetrics.density
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val themePreferences = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
+    private var themeListenerRegistered = false
+    private val themePreferenceListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == null || key == "theme_accent") {
+            mainHandler.post { bubbleView?.setState(settings, editMode, accentColor()) }
+        }
+    }
 
     private var bubbleView: BubbleView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
     private var attachedToWindow = false
-    private var settings: DragSettings = DragSettings()
+    private var settings: UniversalDragSettings = UniversalDragSettings()
     private var editMode = false
-    private var touchEnabled = true
-    private val mainHandler = Handler(Looper.getMainLooper())
     private var configurationReceiver: BroadcastReceiver? = null
     private var moveDownRawX = 0f
     private var moveDownRawY = 0f
     private var moveStartX = 0
     private var moveStartY = 0
-    private var touchDownInsideBubble = false
-    private var touchStartRawX = 0f
-    private var touchStartRawY = 0f
+    private var touchStreamActive = false
+    private var inputPassThrough = false
 
-    fun show(nextSettings: DragSettings, editing: Boolean) {
+    fun show(nextSettings: UniversalDragSettings, editing: Boolean) {
+        registerThemePreferenceListener()
         settings = nextSettings
         editMode = editing
+        if (editing) setInputPassThrough(false)
         val view = bubbleView
         if (view == null) {
             val created = BubbleView(context) { event -> handleTouch(event) }
@@ -79,18 +89,19 @@ class DragBubbleOverlay(
                 attachedToWindow = false
                 bubbleView = null
                 layoutParams = null
+                unregisterThemePreferenceListener()
             }
         } else {
             attachBubbleIfNeeded(view)
             updateLayoutForSettings(forcePosition = true)
             view.setState(settings, editMode, accentColor())
-            touchEnabled = true
         }
     }
 
-    fun update(nextSettings: DragSettings, editing: Boolean = editMode) {
+    fun update(nextSettings: UniversalDragSettings, editing: Boolean = editMode) {
         settings = nextSettings
         editMode = editing
+        if (editing) setInputPassThrough(false)
         if (bubbleView == null) {
             show(nextSettings, editing)
             return
@@ -99,65 +110,14 @@ class DragBubbleOverlay(
         attachBubbleIfNeeded(view)
         updateLayoutForSettings(forcePosition = true)
         view.setState(settings, editMode, accentColor())
-        touchEnabled = true
-    }
-
-    /**
-     * Detach the overlay window while the Shizuku shell swipe is injected. Merely
-     * setting FLAG_NOT_TOUCHABLE can leave a dead touch target on some vendor builds;
-     * removing the window guarantees the foreground app is the top input target.
-     * The same View/LayoutParams are retained and re-attached afterwards.
-     */
-    fun setTouchEnabled(enabled: Boolean): Boolean {
-        val view = bubbleView ?: return false
-        val params = layoutParams ?: return false
-
-        if (!enabled) {
-            if (!attachedToWindow) {
-                touchEnabled = false
-                return true
-            }
-            return try {
-                windowManager.removeViewImmediate(view)
-                attachedToWindow = false
-                touchEnabled = false
-                touchDownInsideBubble = false
-                true
-            } catch (_: Exception) {
-                // Keep the still-attached bubble interactive when removal fails.
-                touchEnabled = true
-                false
-            }
-        }
-
-        params.flags = baseFlags()
-        params.alpha = 1f
-        view.visibility = View.VISIBLE
-        if (!attachedToWindow) {
-            return try {
-                windowManager.addView(view, params)
-                attachedToWindow = true
-                touchEnabled = true
-                true
-            } catch (_: Exception) {
-                attachedToWindow = false
-                touchEnabled = false
-                false
-            }
-        }
-
-        return try {
-            windowManager.updateViewLayout(view, params)
-            touchEnabled = true
-            true
-        } catch (_: Exception) {
-            // The existing window is still attached; do not turn its input handler off.
-            touchEnabled = true
-            false
-        }
     }
 
     fun hide() {
+        setInputPassThrough(false)
+        if (touchStreamActive) {
+            touchStreamActive = false
+            onTriggerStop()
+        }
         bubbleView?.let { view ->
             if (attachedToWindow) {
                 try { windowManager.removeViewImmediate(view) } catch (_: Exception) { }
@@ -166,24 +126,69 @@ class DragBubbleOverlay(
         attachedToWindow = false
         bubbleView = null
         layoutParams = null
-        touchEnabled = true
-        touchDownInsideBubble = false
+        touchStreamActive = false
+        inputPassThrough = false
         unregisterConfigurationReceiver()
+        unregisterThemePreferenceListener()
     }
 
-    /** True while the bubble is configured, including its short detached input window. */
-    fun isVisible(): Boolean = bubbleView != null
+    /** True only when the overlay window is actually attached to WindowManager. */
+    fun isVisible(): Boolean = attachedToWindow && bubbleView != null
+
+    fun getScreenBounds(): Rect? {
+        val view = bubbleView ?: return null
+        val params = layoutParams ?: return null
+        if (!attachedToWindow || view.width <= 0 || view.height <= 0) return null
+        return Rect(params.x, params.y, params.x + view.width, params.y + view.height)
+    }
+
+    /** Clears a stale physical-touch flag after the shell monitor reports release. */
+    fun clearTouchTracking() {
+        touchStreamActive = false
+    }
+
+    /**
+     * Lets synthetic shell input pass through to the app below the bubble.
+     * The same Window/View remains attached: do not remove/re-add it while a
+     * physical touch stream is active, or Android may cancel the stream.
+     */
+    fun setInputPassThrough(enabled: Boolean): Boolean {
+        val view = bubbleView ?: return false
+        val params = layoutParams ?: return false
+        if (!attachedToWindow) return false
+        if (inputPassThrough == enabled) return true
+
+        val oldFlags = params.flags
+        val oldAlpha = params.alpha
+        params.flags = if (enabled) {
+            baseFlags() or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        } else {
+            baseFlags()
+        }
+        // Android 12+ limits pass-through from untrusted application overlays
+        // to a combined obscuring opacity of 0.8 by default.
+        params.alpha = if (enabled) PASS_THROUGH_WINDOW_ALPHA else 1f
+        return try {
+            windowManager.updateViewLayout(view, params)
+            inputPassThrough = enabled
+            true
+        } catch (_: Exception) {
+            params.flags = oldFlags
+            params.alpha = oldAlpha
+            false
+        }
+    }
 
     private fun attachBubbleIfNeeded(view: BubbleView) {
         if (attachedToWindow) return
         val params = layoutParams ?: return
         params.flags = baseFlags()
         params.alpha = 1f
+        inputPassThrough = false
         view.visibility = View.VISIBLE
         try {
             windowManager.addView(view, params)
             attachedToWindow = true
-            touchEnabled = true
         } catch (_: Exception) {
             attachedToWindow = false
         }
@@ -218,39 +223,57 @@ class DragBubbleOverlay(
             return true
         }
 
-        if (!settings.enabled || !touchEnabled) return true
+        if (!settings.enabled) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                // The whole square touch target is active. The circle is only the visual
-                // marker; hit-testing only the drawn circle created dead corners that
-                // swallowed touches without ever firing the Drag action.
-                touchDownInsideBubble = isInsideTouchTarget(view, event.x, event.y)
-                touchStartRawX = event.rawX
-                touchStartRawY = event.rawY
+                // Start the synthetic stream immediately on physical DOWN.
+                // The full square view bounds are active; the circle is only a marker.
+                touchStreamActive = isInsideBubbleCircle(view, event.x, event.y)
+                if (touchStreamActive) onTriggerStart(event.rawX, event.rawY)
                 return true
             }
-            MotionEvent.ACTION_UP -> {
-                val shouldTrigger = touchDownInsideBubble && isInsideTouchTarget(view, event.x, event.y)
-                touchDownInsideBubble = false
-                if (shouldTrigger) {
-                    // Start at the user's actual touch point, not the bubble center.
-                    // This matters for analog controls and matches the reference behavior
-                    // where the gesture starts from the point that was tapped.
-                    onTrigger(touchStartRawX, touchStartRawY)
+            MotionEvent.ACTION_MOVE -> {
+                // The user's finger must remain inside the configured bubble region.
+                // Leaving it terminates the injected stream immediately; it does not
+                // restart until a fresh DOWN occurs.
+                if (touchStreamActive && !isRawPointInsideBubbleCircle(view, params, event.rawX, event.rawY)) {
+                    touchStreamActive = false
+                    onTriggerStop()
                 }
                 return true
             }
-            MotionEvent.ACTION_CANCEL -> {
-                touchDownInsideBubble = false
+            MotionEvent.ACTION_UP -> {
+                if (touchStreamActive) onTriggerStop()
+                touchStreamActive = false
                 return true
             }
-            MotionEvent.ACTION_MOVE -> return true
+            MotionEvent.ACTION_CANCEL -> {
+                if (!inputPassThrough && touchStreamActive) onTriggerStop()
+                // With pass-through enabled, ACTION_CANCEL can be generated when
+                // the shell virtual input takes over; getevent sees the real finger.
+                if (!inputPassThrough) touchStreamActive = false
+                return true
+            }
         }
         return true
     }
 
-    private fun isInsideTouchTarget(view: View, x: Float, y: Float): Boolean {
-        return x >= 0f && y >= 0f && x < view.width.toFloat() && y < view.height.toFloat()
+    private fun isInsideBubbleCircle(view: View, x: Float, y: Float): Boolean {
+        val centerX = view.width / 2f
+        val centerY = view.height / 2f
+        val radius = (minOf(view.width, view.height) / 2f - dp(6)).coerceAtLeast(1f)
+        val dx = x - centerX
+        val dy = y - centerY
+        return dx * dx + dy * dy <= radius * radius
+    }
+
+    private fun isRawPointInsideBubbleCircle(
+        view: View,
+        params: WindowManager.LayoutParams,
+        rawX: Float,
+        rawY: Float
+    ): Boolean {
+        return isInsideBubbleCircle(view, rawX - params.x, rawY - params.y)
     }
 
     private fun registerConfigurationReceiver() {
@@ -313,13 +336,17 @@ class DragBubbleOverlay(
     private fun baseFlags(): Int = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
         WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
 
-    private fun positionX(value: DragSettings, sizePx: Int): Int {
+    companion object {
+        private const val PASS_THROUGH_WINDOW_ALPHA = 0.8f
+    }
+
+    private fun positionX(value: UniversalDragSettings, sizePx: Int): Int {
         val screenWidth = context.resources.displayMetrics.widthPixels
         return (screenWidth * value.centerXFraction - sizePx / 2f).toInt()
             .coerceIn(0, (screenWidth - sizePx).coerceAtLeast(0))
     }
 
-    private fun positionY(value: DragSettings, sizePx: Int): Int {
+    private fun positionY(value: UniversalDragSettings, sizePx: Int): Int {
         val screenHeight = context.resources.displayMetrics.heightPixels
         return (screenHeight * value.centerYFraction - sizePx / 2f).toInt()
             .coerceIn(0, (screenHeight - sizePx).coerceAtLeast(0))
@@ -327,12 +354,24 @@ class DragBubbleOverlay(
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
+    private fun registerThemePreferenceListener() {
+        if (themeListenerRegistered) return
+        themePreferences.registerOnSharedPreferenceChangeListener(themePreferenceListener)
+        themeListenerRegistered = true
+    }
+
+    private fun unregisterThemePreferenceListener() {
+        if (!themeListenerRegistered) return
+        themePreferences.unregisterOnSharedPreferenceChangeListener(themePreferenceListener)
+        themeListenerRegistered = false
+    }
+
+    /** Uses the exact accent currently selected in Advanced Tools > Theme Studio. */
     private fun accentColor(): Int = try {
-        val hex = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
-            .getString("theme_accent", "#35C9E8") ?: "#35C9E8"
+        val hex = themePreferences.getString("theme_accent", "#FF1744") ?: "#FF1744"
         Color.parseColor(hex)
     } catch (_: Exception) {
-        Color.rgb(53, 201, 232)
+        Color.rgb(255, 23, 68)
     }
 
     private class BubbleView(
@@ -353,7 +392,7 @@ class DragBubbleOverlay(
         }
         private var opacityPercent = 100
         private var editMode = false
-        private var accent = Color.rgb(53, 201, 232)
+        private var accent = Color.rgb(255, 23, 68)
 
         init {
             isClickable = true
@@ -361,7 +400,7 @@ class DragBubbleOverlay(
             background = GradientDrawable().apply { setColor(Color.TRANSPARENT) }
         }
 
-        fun setState(value: DragSettings, editing: Boolean, accentColor: Int) {
+        fun setState(value: UniversalDragSettings, editing: Boolean, accentColor: Int) {
             opacityPercent = value.opacityPercent.coerceIn(0, 100)
             editMode = editing
             accent = accentColor

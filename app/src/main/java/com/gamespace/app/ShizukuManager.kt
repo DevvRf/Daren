@@ -30,7 +30,7 @@ object ShizukuManager {
         .daemon(false)
         .processNameSuffix("privileged")
         .debuggable(false)
-        .version(2)
+        .version(9)
 
     private val connection = object : ServiceConnection {
 
@@ -113,6 +113,64 @@ object ShizukuManager {
         }
     }
 
+
+    /** Opens the raw touchscreen monitor while the bubble still owns the physical DOWN. */
+    fun prepareContinuousDrag(
+        sessionId: Long,
+        startX: Float,
+        startY: Float,
+        bubbleLeft: Float,
+        bubbleTop: Float,
+        bubbleRight: Float,
+        bubbleBottom: Float,
+        displayWidth: Int,
+        displayHeight: Int,
+        displayRotation: Int
+    ): String {
+        if (!hasPermission()) return "ERROR: Shizuku permission is not granted."
+        val service = userService
+            ?: return "ERROR: Shizuku UserService is not ready. Turn Drag OFF and ON again."
+        return try {
+            service.prepareDrag(
+                sessionId, startX, startY,
+                bubbleLeft, bubbleTop, bubbleRight, bubbleBottom,
+                displayWidth, displayHeight, displayRotation
+            )
+        } catch (e: Exception) {
+            "ERROR: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    /** Starts injection after the app has made the same bubble window pass-through. */
+    fun startPreparedContinuousDrag(sessionId: Long, endY: Float, durationMs: Int): String {
+        val service = userService
+            ?: return "ERROR: Shizuku UserService is disconnected."
+        return try {
+            service.startPreparedDrag(sessionId, endY, durationMs)
+        } catch (e: Exception) {
+            "ERROR: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    fun getDragState(sessionId: Long): String {
+        val service = userService ?: return "ERROR: Shizuku UserService is disconnected."
+        return try {
+            service.getDragState(sessionId)
+        } catch (e: Exception) {
+            "ERROR: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
+    /** Sends ACTION_UP immediately and closes the current synthetic touch stream. */
+    fun stopContinuousDrag(sessionId: Long): String {
+        val service = userService ?: return "ERROR: Shizuku UserService is disconnected."
+        return try {
+            service.stopDrag(sessionId)
+        } catch (e: Exception) {
+            "ERROR: ${e.message ?: e.javaClass.simpleName}"
+        }
+    }
+
     /**
      * Clears a stale/incomplete UserService binding and starts a fresh bind.
      * Call from a worker thread when retrying a privileged operation.
@@ -165,46 +223,6 @@ object ShizukuManager {
         return exec(command)
     }
 
-
-    /**
-     * Dispatches exactly one swipe through the existing Shizuku UserService.
-     * Call only from a worker thread. Unlike execWhenReady, this does not retry
-     * after a transport error because the first swipe may already have reached
-     * the input system and retrying could duplicate a user action.
-     */
-    fun injectSwipeWhenReady(
-        context: Context,
-        startX: Int,
-        startY: Int,
-        endX: Int,
-        endY: Int,
-        durationMs: Int,
-        timeoutMs: Long = 6000L
-    ): String? {
-        if (!awaitPermissionReady(1800L)) {
-            bindError = "Shizuku permission is not granted or its Binder is unavailable."
-            return null
-        }
-
-        if (!isServiceReady()) {
-            ensureServiceBound(context.applicationContext)
-            if (!awaitServiceReady(timeoutMs)) {
-                bindError = bindError ?: "Shizuku UserService did not become ready."
-                return null
-            }
-        }
-
-        return try {
-            userService?.injectSwipe(startX, startY, endX, endY, durationMs)
-                ?: run {
-                    bindError = "Shizuku UserService is disconnected."
-                    null
-                }
-        } catch (e: Exception) {
-            bindError = e.message ?: "Unable to send swipe through Shizuku."
-            null
-        }
-    }
 
     private fun awaitPermissionReady(timeoutMs: Long): Boolean {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs

@@ -9,14 +9,17 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.graphics.Point
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.view.WindowManager
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 class OverlayService : Service() {
 
@@ -43,7 +46,7 @@ class OverlayService : Service() {
     private lateinit var crosshairOverlay: CrosshairOverlayView
     private lateinit var statsOverlay: StatsOverlayView
     private lateinit var controlBubble: FloatingControlBubble
-    private lateinit var dragBubbleOverlay: DragBubbleOverlay
+    private lateinit var dragBubbleOverlay: UniversalDragBubbleOverlay
     private val networkMonitor = NetworkMonitor()
     private val gameTimer = GameTimerManager()
     private val stopwatch = StopwatchManager()
@@ -56,15 +59,61 @@ class OverlayService : Service() {
     private var crosshairEditOriginalStyle: CrosshairStyle? = null
     private var crosshairEditWasOn = false
     private var dragEditorActive = false
-    private var dragEditorOriginalSettings: DragSettings? = null
+    private var dragEditorOriginalSettings: UniversalDragSettings? = null
     private var dragRestoreCrosshair = false
     private var dragRestoreStats = false
     private val profileStore by lazy { GameProfileStore(this) }
-    private val dragWorker = Executors.newSingleThreadExecutor { runnable ->
+    private val dragWorker = Executors.newFixedThreadPool(2) { runnable ->
         Thread(runnable, "GameSuite-DragInput").apply { isDaemon = true }
     }
     private val dragMainHandler = Handler(Looper.getMainLooper())
     private val dragInputBusy = AtomicBoolean(false)
+    private val dragSessionSequence = AtomicLong(0L)
+    private val activeDragSessionId = AtomicLong(0L)
+    private val dragActivationGeneration = AtomicLong(0L)
+    @Volatile private var dragActivationPending = false
+
+    /** Restores bubble touchability when the shell-side physical-touch monitor ends. */
+    private val dragStatePollRunnable = object : Runnable {
+        override fun run() {
+            val sessionId = activeDragSessionId.get()
+            if (sessionId == 0L) return
+            try {
+                dragWorker.execute {
+                    val state = ShizukuManager.getDragState(sessionId)
+                    dragMainHandler.post {
+                        if (activeDragSessionId.get() != sessionId) return@post
+                        when {
+                            state == "ACTIVE" || state == "READY" || state == "PREPARING" ->
+                                dragMainHandler.postDelayed(this, 140L)
+                            else -> {
+                                activeDragSessionId.compareAndSet(sessionId, 0L)
+                                dragInputBusy.set(false)
+                                dragBubbleOverlay.setInputPassThrough(false)
+                                dragBubbleOverlay.clearTouchTracking()
+                                dragMainHandler.removeCallbacks(this)
+                                if (state.startsWith("ERROR:") || state == "UNKNOWN") {
+                                    android.widget.Toast.makeText(
+                                        this@OverlayService,
+                                        "Drag berhenti: ${state.removePrefix("ERROR:").trim()}",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
+                            }
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                activeDragSessionId.compareAndSet(sessionId, 0L)
+                dragInputBusy.set(false)
+                if (::dragBubbleOverlay.isInitialized) {
+                    dragBubbleOverlay.setInputPassThrough(false)
+                    dragBubbleOverlay.clearTouchTracking()
+                }
+                dragMainHandler.removeCallbacks(this)
+            }
+        }
+    }
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -86,15 +135,15 @@ class OverlayService : Service() {
         gameTimer.startSession()
         if (ShizukuManager.hasPermission()) ShizukuManager.ensureServiceBound(this)
 
-        dragBubbleOverlay = DragBubbleOverlay(
+        dragBubbleOverlay = UniversalDragBubbleOverlay(
             context = this,
             onPositionChanged = { updated ->
                 if (dragEditorActive) {
                     if (::controlBubble.isInitialized) controlBubble.onDragEditorPositionChanged(updated)
                 }
             },
-            // Defer window removal until the ACTION_UP dispatch has completed.
-            onTrigger = { x, y -> dragMainHandler.post { performDragSwipe(x, y) } }
+            onTriggerStart = { x, y -> dragMainHandler.post { startContinuousDrag(x, y) } },
+            onTriggerStop = { dragMainHandler.post { stopContinuousDrag() } }
         )
 
         controlBubble = FloatingControlBubble(
@@ -118,7 +167,7 @@ class OverlayService : Service() {
                 updateMonitorMetrics(it)
                 controlBubble.refreshAll()
             },
-            isDragEnabled = { DragSettingsStore.load(this).enabled },
+            isDragEnabled = { UniversalDragSettingsStore.load(this).enabled },
             onToggleDrag = { toggleDragFromBubble() },
             onBeginDragEdit = { beginDragEdit() },
             onUpdateDragEdit = { updateDragEdit(it) },
@@ -128,12 +177,44 @@ class OverlayService : Service() {
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
-        val savedDrag = DragSettingsStore.load(this)
+        val savedDrag = UniversalDragSettingsStore.load(this)
         if (savedDrag.enabled && ShizukuManager.hasPermission()) {
-            dragBubbleOverlay.show(savedDrag, editing = false)
+            if (ShizukuManager.isServiceReady()) {
+                dragBubbleOverlay.show(savedDrag, editing = false)
+            } else {
+                // Restore the saved trigger only after the Shizuku UserService has rebound.
+                dragActivationPending = true
+                val requestId = dragActivationGeneration.incrementAndGet()
+                try {
+                    dragWorker.execute {
+                        var ready = ShizukuManager.awaitServiceReady(4500L)
+                        if (!ready && ShizukuManager.hasPermission()) {
+                            ShizukuManager.rebindUserService(applicationContext)
+                            ready = ShizukuManager.awaitServiceReady(4500L)
+                        }
+                        dragMainHandler.post {
+                            if (requestId != dragActivationGeneration.get()) return@post
+                            dragActivationPending = false
+                            if (ready && ShizukuManager.hasPermission()) {
+                                dragBubbleOverlay.show(savedDrag, editing = false)
+                            } else {
+                                UniversalDragSettingsStore.setEnabled(this, false)
+                                android.widget.Toast.makeText(
+                                    this, "Drag dinonaktifkan: Shizuku UserService tidak tersambung.",
+                                    android.widget.Toast.LENGTH_LONG
+                                ).show()
+                            }
+                            controlBubble.refreshAll()
+                        }
+                    }
+                } catch (_: Exception) {
+                    dragActivationPending = false
+                    UniversalDragSettingsStore.setEnabled(this, false)
+                }
+            }
         } else if (savedDrag.enabled) {
-            // Do not show a live-looking bubble when the privileged input backend was revoked.
-            DragSettingsStore.setEnabled(this, false)
+            // Do not show a live-looking bubble when Shizuku permission was revoked.
+            UniversalDragSettingsStore.setEnabled(this, false)
         }
     }
 
@@ -184,10 +265,27 @@ class OverlayService : Service() {
     }
 
     private fun toggleDragFromBubble() {
-        if (dragEditorActive || dragInputBusy.get()) return
-        val current = DragSettingsStore.load(this)
-        val enable = !current.enabled
-        if (enable && !ShizukuManager.hasPermission()) {
+        if (dragEditorActive) return
+        if (dragActivationPending) {
+            android.widget.Toast.makeText(
+                this, "Shizuku sedang disiapkan. Tunggu sampai selesai.",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        val current = UniversalDragSettingsStore.load(this)
+
+        if (current.enabled) {
+            UniversalDragSettingsStore.save(this, current.copy(enabled = false))
+            dragBubbleOverlay.hide()
+            stopContinuousDrag()
+            controlBubble.refreshAll()
+            android.widget.Toast.makeText(this, "Drag nonaktif", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        if (dragInputBusy.get()) return
+        if (!ShizukuManager.hasPermission()) {
             android.widget.Toast.makeText(
                 this,
                 "Jalankan Shizuku dan berikan izin ke Game Suite untuk mengaktifkan Drag.",
@@ -195,23 +293,71 @@ class OverlayService : Service() {
             ).show()
             return
         }
-        if (enable) ShizukuManager.ensureServiceBound(this)
 
-        val updated = current.copy(enabled = enable)
-        DragSettingsStore.save(this, updated)
-        if (enable) {
-            dragBubbleOverlay.show(updated, editing = false)
-            android.widget.Toast.makeText(this, "Drag aktif · sentuh bubble untuk swipe ke atas", android.widget.Toast.LENGTH_SHORT).show()
-        } else {
-            dragBubbleOverlay.hide()
-            android.widget.Toast.makeText(this, "Drag nonaktif", android.widget.Toast.LENGTH_SHORT).show()
+        if (ShizukuManager.isServiceReady()) {
+            enableDragAfterShizukuReady()
+            return
         }
+
+        // Bind while the bubble is still hidden. Never make the trigger pass-through
+        // and then wait seconds for a Shizuku service to start after the user's DOWN.
+        dragActivationPending = true
+        val requestId = dragActivationGeneration.incrementAndGet()
+        ShizukuManager.ensureServiceBound(this)
+        android.widget.Toast.makeText(
+            this, "Menghubungkan Drag ke Shizuku…", android.widget.Toast.LENGTH_SHORT
+        ).show()
+        try {
+            dragWorker.execute {
+                var ready = ShizukuManager.awaitServiceReady(4500L)
+                if (!ready && ShizukuManager.hasPermission()) {
+                    ShizukuManager.rebindUserService(applicationContext)
+                    ready = ShizukuManager.awaitServiceReady(4500L)
+                }
+                dragMainHandler.post {
+                    if (requestId != dragActivationGeneration.get()) return@post
+                    dragActivationPending = false
+                    if (ready && ShizukuManager.hasPermission()) {
+                        enableDragAfterShizukuReady()
+                    } else {
+                        android.widget.Toast.makeText(
+                            this,
+                            "Drag gagal diaktifkan: Shizuku UserService belum siap. ${ShizukuManager.lastBindError().orEmpty()}".trim(),
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                    controlBubble.refreshAll()
+                }
+            }
+        } catch (e: Exception) {
+            dragActivationPending = false
+            android.widget.Toast.makeText(
+                this, "Gagal menyiapkan Shizuku: ${e.message ?: e.javaClass.simpleName}",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun enableDragAfterShizukuReady() {
+        if (!ShizukuManager.hasPermission() || !ShizukuManager.isServiceReady()) {
+            android.widget.Toast.makeText(
+                this, "Shizuku belum siap. Pastikan Shizuku aktif dan izin Game Suite diberikan.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val updated = UniversalDragSettingsStore.load(this).copy(enabled = true)
+        UniversalDragSettingsStore.save(this, updated)
+        dragBubbleOverlay.show(updated, editing = false)
+        android.widget.Toast.makeText(
+            this, "Drag aktif · tahan bubble untuk scroll ke atas", android.widget.Toast.LENGTH_SHORT
+        ).show()
         controlBubble.refreshAll()
     }
 
-    private fun beginDragEdit(): DragSettings? {
+    private fun beginDragEdit(): UniversalDragSettings? {
         if (dragEditorActive || crosshairEditing || dragInputBusy.get()) return null
-        val current = DragSettingsStore.load(this)
+        val current = UniversalDragSettingsStore.load(this)
         dragEditorOriginalSettings = current
         dragRestoreCrosshair = crosshairOn
         dragRestoreStats = statsOn
@@ -223,18 +369,18 @@ class OverlayService : Service() {
         return current
     }
 
-    private fun updateDragEdit(settings: DragSettings) {
+    private fun updateDragEdit(settings: UniversalDragSettings) {
         if (!dragEditorActive) return
         val updated = settings.copy(enabled = dragEditorOriginalSettings?.enabled ?: settings.enabled)
         dragBubbleOverlay.update(updated.copy(enabled = true), editing = true)
     }
 
-    private fun saveDragEdit(settings: DragSettings): Boolean {
+    private fun saveDragEdit(settings: UniversalDragSettings): Boolean {
         if (!dragEditorActive) return false
         val wasEnabled = dragEditorOriginalSettings?.enabled ?: settings.enabled
         val canRun = ShizukuManager.hasPermission()
         val saved = settings.copy(enabled = wasEnabled && canRun)
-        DragSettingsStore.save(this, saved)
+        UniversalDragSettingsStore.save(this, saved)
         finishDragEditOverlay(saved)
         if (wasEnabled && !canRun) {
             android.widget.Toast.makeText(this, "Pengaturan tersimpan, tetapi Drag OFF karena Shizuku belum aktif.", android.widget.Toast.LENGTH_LONG).show()
@@ -244,17 +390,19 @@ class OverlayService : Service() {
 
     private fun cancelDragEdit() {
         if (!dragEditorActive) return
-        val original = dragEditorOriginalSettings ?: DragSettingsStore.load(this)
+        val original = dragEditorOriginalSettings ?: UniversalDragSettingsStore.load(this)
         finishDragEditOverlay(original)
     }
 
-    private fun finishDragEditOverlay(settings: DragSettings) {
+    private fun finishDragEditOverlay(settings: UniversalDragSettings) {
         dragEditorActive = false
         dragEditorOriginalSettings = null
-        if (settings.enabled && ShizukuManager.hasPermission()) {
+        if (settings.enabled && ShizukuManager.hasPermission() && ShizukuManager.isServiceReady()) {
+            // Keep the same Bubble visible and locked after SAVE; only Quick Toggle OFF hides it.
             dragBubbleOverlay.show(settings, editing = false)
         } else {
             dragBubbleOverlay.hide()
+            if (settings.enabled) UniversalDragSettingsStore.setEnabled(this, false)
         }
         restoreOverlaysAfterDragEdit()
         if (::controlBubble.isInitialized) controlBubble.refreshAll()
@@ -271,80 +419,191 @@ class OverlayService : Service() {
         dragRestoreStats = false
     }
 
-    private fun performDragSwipe(startX: Float, startY: Float) {
+    private fun startContinuousDrag(startX: Float, startY: Float) {
         if (!dragBubbleOverlay.isVisible() || dragEditorActive) return
-        val settings = DragSettingsStore.load(this)
+        val settings = UniversalDragSettingsStore.load(this)
         if (!settings.enabled) return
-        if (!ShizukuManager.hasPermission()) {
-            DragSettingsStore.setEnabled(this, false)
-            dragBubbleOverlay.hide()
-            controlBubble.refreshAll()
+        if (!ShizukuManager.hasPermission() || !ShizukuManager.isServiceReady()) {
             android.widget.Toast.makeText(
                 this,
-                "Drag dimatikan karena izin Shizuku tidak tersedia.",
+                "Drag tidak siap: aktifkan Shizuku dan pastikan UserService terhubung.",
                 android.widget.Toast.LENGTH_LONG
             ).show()
             return
         }
         if (!dragInputBusy.compareAndSet(false, true)) return
 
-        // Remove the bubble window completely before injecting input. If removal
-        // fails, cancel instead of sending a gesture into a still-covering overlay.
-        if (!dragBubbleOverlay.setTouchEnabled(false)) {
-            // Restore touchability if WindowManager rejected the temporary detach.
-            dragBubbleOverlay.setTouchEnabled(true)
+        val bounds = dragBubbleOverlay.getScreenBounds()
+        if (bounds == null) {
+            dragInputBusy.set(false)
+            android.widget.Toast.makeText(this, "Drag gagal membaca posisi bubble.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
+        val displaySize = Point()
+        @Suppress("DEPRECATION")
+        windowManager.defaultDisplay.getRealSize(displaySize)
+        @Suppress("DEPRECATION")
+        val displayRotation = windowManager.defaultDisplay.rotation
+
+        val plan = UniversalDragMotionController.createPlan(
+            context = applicationContext,
+            startY = startY,
+            dragPercent = settings.dragPercent
+        )
+        if (plan == null) {
             dragInputBusy.set(false)
             android.widget.Toast.makeText(
                 this,
-                "Drag dibatalkan: bubble tidak bisa dilepas sementara dari layar.",
-                android.widget.Toast.LENGTH_LONG
+                "Posisi bubble terlalu dekat dengan tepi atas. Pindahkan lebih ke bawah.",
+                android.widget.Toast.LENGTH_SHORT
             ).show()
             return
         }
-        dragMainHandler.postDelayed({
-            try {
-                dragWorker.execute {
-                    val result = DragInputController.sendUpwardSwipe(
-                        applicationContext,
-                        startX,
-                        startY,
-                        settings.dragPercent
+
+        val sessionId = dragSessionSequence.incrementAndGet().coerceAtLeast(1L)
+        activeDragSessionId.set(sessionId)
+
+        // Phase 1: attach getevent and validate shell input while the physical
+        // touch is still owned by the bubble. ACTION_UP still reaches the app here.
+        try {
+            dragWorker.execute {
+                val prepared = try {
+                    ShizukuManager.prepareContinuousDrag(
+                    sessionId,
+                    startX,
+                    startY,
+                    bounds.left.toFloat(),
+                    bounds.top.toFloat(),
+                    bounds.right.toFloat(),
+                    bounds.bottom.toFloat(),
+                    displaySize.x,
+                    displaySize.y,
+                    displayRotation
                     )
-                    dragMainHandler.post {
+                } catch (e: Exception) {
+                    "ERROR:${e.message ?: e.javaClass.simpleName}"
+                }
+                val preparedState = if (prepared.startsWith("OK:")) {
+                    try {
+                        ShizukuManager.getDragState(sessionId)
+                    } catch (e: Exception) {
+                        "ERROR:${e.message ?: e.javaClass.simpleName}"
+                    }
+                } else prepared
+
+                dragMainHandler.post {
+                    if (activeDragSessionId.get() != sessionId) {
+                        dragWorker.execute { ShizukuManager.stopContinuousDrag(sessionId) }
+                        return@post
+                    }
+                    if (!prepared.startsWith("OK:") || preparedState != "READY") {
+                        activeDragSessionId.compareAndSet(sessionId, 0L)
+                        dragInputBusy.set(false)
+                        dragBubbleOverlay.clearTouchTracking()
+                        val message = if (!prepared.startsWith("OK:")) prepared else preparedState
+                        android.widget.Toast.makeText(
+                            this,
+                            "Drag gagal menyiapkan input: ${message.removePrefix("ERROR:").trim()}",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        return@post
+                    }
+
+                    // Phase 2: keep the same visible window attached, but make it
+                    // non-touchable so the synthetic shell stream is hit-tested
+                    // against the foreground app behind the bubble.
+                    if (!dragBubbleOverlay.setInputPassThrough(true)) {
+                        activeDragSessionId.compareAndSet(sessionId, 0L)
+                        dragInputBusy.set(false)
+                        dragBubbleOverlay.clearTouchTracking()
+                        dragWorker.execute { ShizukuManager.stopContinuousDrag(sessionId) }
+                        android.widget.Toast.makeText(
+                            this,
+                            "Drag gagal: Android menolak mode sentuhan tembus pada bubble.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                        return@post
+                    }
+
+                    // Give WindowManager/InputDispatcher one frame to publish the
+                    // NOT_TOUCHABLE flag before injecting ACTION_DOWN.
+                    dragMainHandler.postDelayed({
+                        if (activeDragSessionId.get() != sessionId) {
+                            dragWorker.execute { ShizukuManager.stopContinuousDrag(sessionId) }
+                            return@postDelayed
+                        }
                         try {
-                            if (!result.success) {
-                                android.widget.Toast.makeText(
-                                    this,
-                                    "Drag gagal: ${result.message}",
-                                    android.widget.Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        } finally {
-                            if (::dragBubbleOverlay.isInitialized && dragBubbleOverlay.isVisible() && !dragEditorActive) {
-                                if (!dragBubbleOverlay.setTouchEnabled(true)) {
-                                    android.widget.Toast.makeText(
-                                        this,
-                                        "Swipe selesai, tetapi bubble gagal dipasang kembali. Matikan lalu aktifkan Drag lagi.",
-                                        android.widget.Toast.LENGTH_LONG
-                                    ).show()
+                            dragWorker.execute {
+                                val result = try {
+                                    ShizukuManager.startPreparedContinuousDrag(
+                                        sessionId, plan.endY, plan.durationMs
+                                    )
+                                } catch (e: Exception) {
+                                    "ERROR:${e.message ?: e.javaClass.simpleName}"
+                                }
+                                dragMainHandler.post {
+                                    if (activeDragSessionId.get() != sessionId) {
+                                        if (result.startsWith("OK:")) {
+                                            dragWorker.execute { ShizukuManager.stopContinuousDrag(sessionId) }
+                                        }
+                                    } else if (result == "OK:started") {
+                                        dragMainHandler.removeCallbacks(dragStatePollRunnable)
+                                        dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
+                                    } else {
+                                        activeDragSessionId.compareAndSet(sessionId, 0L)
+                                        dragInputBusy.set(false)
+                                        dragBubbleOverlay.setInputPassThrough(false)
+                                        dragBubbleOverlay.clearTouchTracking()
+                                        if (result.startsWith("ERROR:")) {
+                                            android.widget.Toast.makeText(
+                                                this,
+                                                "Drag gagal dimulai: ${result.removePrefix("ERROR:").trim()}",
+                                                android.widget.Toast.LENGTH_LONG
+                                            ).show()
+                                        }
+                                    }
                                 }
                             }
+                        } catch (e: Exception) {
+                            activeDragSessionId.compareAndSet(sessionId, 0L)
                             dragInputBusy.set(false)
+                            dragBubbleOverlay.setInputPassThrough(false)
+                            dragBubbleOverlay.clearTouchTracking()
+                            android.widget.Toast.makeText(
+                                this,
+                                "Drag gagal dijalankan: ${e.message ?: e.javaClass.simpleName}",
+                                android.widget.Toast.LENGTH_LONG
+                            ).show()
                         }
-                    }
+                    }, 60L)
                 }
-            } catch (e: Exception) {
-                if (::dragBubbleOverlay.isInitialized && dragBubbleOverlay.isVisible()) {
-                    dragBubbleOverlay.setTouchEnabled(true)
-                }
-                dragInputBusy.set(false)
-                android.widget.Toast.makeText(
-                    this,
-                    "Drag gagal dijalankan: ${e.message ?: "worker tidak tersedia"}",
-                    android.widget.Toast.LENGTH_LONG
-                ).show()
             }
-        }, 100L)
+        } catch (e: Exception) {
+            activeDragSessionId.compareAndSet(sessionId, 0L)
+            dragInputBusy.set(false)
+            android.widget.Toast.makeText(
+                this, "Drag gagal disiapkan: ${e.message ?: e.javaClass.simpleName}",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+    }
+
+    private fun stopContinuousDrag() {
+        val sessionId = activeDragSessionId.getAndSet(0L)
+        dragMainHandler.removeCallbacks(dragStatePollRunnable)
+        if (::dragBubbleOverlay.isInitialized) {
+            dragBubbleOverlay.setInputPassThrough(false)
+            dragBubbleOverlay.clearTouchTracking()
+        }
+        dragInputBusy.set(false)
+        if (sessionId == 0L) return
+        try {
+            // stopDrag also cancels a session that is still being prepared.
+            dragWorker.execute { ShizukuManager.stopContinuousDrag(sessionId) }
+        } catch (_: Exception) {
+            // UserService shutdown releases any active synthetic pointer.
+        }
     }
 
     private fun parseMonitorMetrics(json: String): MonitorMetrics? = try {
@@ -484,7 +743,17 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        dragActivationGeneration.incrementAndGet()
+        dragActivationPending = false
         dragMainHandler.removeCallbacksAndMessages(null)
+        val dragSessionId = activeDragSessionId.getAndSet(0L)
+        try {
+            if (dragSessionId != 0L) {
+                dragWorker.submit { ShizukuManager.stopContinuousDrag(dragSessionId) }
+                    .get(700, java.util.concurrent.TimeUnit.MILLISECONDS)
+            }
+        } catch (_: Exception) {
+        }
         dragWorker.shutdownNow()
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
         dragEditorActive = false
