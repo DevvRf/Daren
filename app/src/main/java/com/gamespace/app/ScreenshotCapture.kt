@@ -42,7 +42,7 @@ object ScreenshotCapture {
                 val marker = output?.lineSequence()?.firstOrNull { it.contains("GAME_SUITE_SCREENSHOT_OK:") }
                 val path = marker?.substringAfter("GAME_SUITE_SCREENSHOT_OK:")?.trim()
                 if (path.isNullOrBlank()) {
-                    val detail = output?.lineSequence()?.filter { it.isNotBlank() }?.takeLast(4)?.joinToString(" · ")
+                    val detail = output?.lineSequence()?.filter { it.isNotBlank() }?.toList()?.takeLast(4)?.joinToString(" · ")
                     val bindError = ShizukuManager.lastBindError()
                     throw IllegalStateException(
                         detail?.takeIf { it.isNotBlank() }

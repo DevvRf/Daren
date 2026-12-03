@@ -1219,7 +1219,7 @@ class FloatingControlBubble(
         row.addView(label, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(status)
         row.setOnClickListener {
-            animateTapFeedback(this)
+            animateTapFeedback(row)
             action()
             setToggleStatus(status, state())
         }
