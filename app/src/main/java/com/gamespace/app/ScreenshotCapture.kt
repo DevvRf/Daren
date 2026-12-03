@@ -5,7 +5,7 @@ import android.media.MediaScannerConnection
 import android.os.Handler
 import android.os.Looper
 
-/** Captures a user-requested screenshot through Shizuku shell without MediaProjection. */
+/** Captures a screenshot with Android screencap via Shizuku; does not use MediaProjection. */
 object ScreenshotCapture {
     data class Result(val success: Boolean, val message: String, val filePath: String? = null)
 
@@ -15,29 +15,44 @@ object ScreenshotCapture {
         val appContext = context.applicationContext
         Thread({
             val result = try {
-                val directory = "/sdcard/Pictures/Game Suite"
                 val filename = "GameSuite_${System.currentTimeMillis()}.png"
-                val path = "$directory/$filename"
-                val safePath = "'${path.replace("'", "'\\''")}'"
-                val command = "/system/bin/mkdir -p '/sdcard/Pictures/Game Suite' && /system/bin/screencap -p $safePath && /system/bin/test -s $safePath && echo GAME_SUITE_SCREENSHOT_OK"
+                val primaryDir = "/sdcard/Pictures/Game Suite"
+                val fallbackDir = "/sdcard/DCIM/Screenshots"
+                val command = """
+                    for capture_dir in '$primaryDir' '$fallbackDir'; do
+                        if mkdir -p "${'$'}capture_dir" 2>/dev/null; then
+                            capture_file="${'$'}capture_dir/$filename"
+                            if /system/bin/screencap -p "${'$'}capture_file" && test -s "${'$'}capture_file"; then
+                                chmod 0644 "${'$'}capture_file" 2>/dev/null || true
+                                echo GAME_SUITE_SCREENSHOT_OK:${'$'}capture_file
+                                exit 0
+                            fi
+                        fi
+                    done
+                    echo 'ERROR: screencap gagal di Pictures dan DCIM.'
+                    exit 1
+                """.trimIndent()
 
-                var output: String? = ShizukuManager.execWhenReady(appContext, command, 7000L)
-                var accessNote: String? = if (output?.contains("GAME_SUITE_SCREENSHOT_OK") == true) null
-                    else ShizukuManager.lastBindError() ?: output?.trim()?.take(180)
-
-                // Root is a transparent fallback only; Shizuku remains the primary backend.
-                if (output?.contains("GAME_SUITE_SCREENSHOT_OK") != true && RootUtils.isRootAvailable()) {
+                var output = ShizukuManager.execWhenReady(appContext, command, 10000L)
+                var source = "Shizuku"
+                if (output?.contains("GAME_SUITE_SCREENSHOT_OK:") != true && RootUtils.isRootAvailable()) {
                     output = RootUtils.runAsRoot(command)
+                    source = "root"
                 }
-                if (output?.contains("GAME_SUITE_SCREENSHOT_OK") != true) {
+                val marker = output?.lineSequence()?.firstOrNull { it.contains("GAME_SUITE_SCREENSHOT_OK:") }
+                val path = marker?.substringAfter("GAME_SUITE_SCREENSHOT_OK:")?.trim()
+                if (path.isNullOrBlank()) {
+                    val detail = output?.lineSequence()?.filter { it.isNotBlank() }?.takeLast(4)?.joinToString(" · ")
+                    val bindError = ShizukuManager.lastBindError()
                     throw IllegalStateException(
-                        accessNote?.takeIf { it.isNotBlank() }
-                            ?: "UserService Shizuku gagal menjalankan screencap. Periksa status Shizuku dan izin Game Suite."
+                        detail?.takeIf { it.isNotBlank() }
+                            ?: bindError?.takeIf { it.isNotBlank() }
+                            ?: "Shizuku tidak berhasil menjalankan /system/bin/screencap."
                     )
                 }
 
                 MediaScannerConnection.scanFile(appContext, arrayOf(path), arrayOf("image/png"), null)
-                Result(true, "Screenshot tersimpan · Pictures/Game Suite/$filename", path)
+                Result(true, "Screenshot tersimpan · ${path.substringAfter("/sdcard/")} · $source", path)
             } catch (error: Exception) {
                 Result(false, "Screenshot gagal: ${error.message ?: error.javaClass.simpleName}")
             }

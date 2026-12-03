@@ -89,6 +89,7 @@ class FloatingControlBubble(
     private var collapseInProgress = false
     private var advancedContent: LinearLayout? = null
     private var advancedTitle: TextView? = null
+    private var quickTogglesContent: LinearLayout? = null
     private var crosshairEditorActive = false
     private var editingCrosshairStyle = CrosshairStyle()
     private var editorPositionLabel: TextView? = null
@@ -169,6 +170,7 @@ class FloatingControlBubble(
         toggleLabels.clear()
         advancedContent = null
         advancedTitle = null
+        quickTogglesContent = null
         editorPositionLabel = null
         shortcutContainer = null
         wifiStatusText = null
@@ -449,7 +451,9 @@ class FloatingControlBubble(
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
-        setOnClickListener { action() }
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { animateTapFeedback(this); action() }
     }
 
     private fun loadShortcutPackages(): MutableList<String> {
@@ -477,9 +481,12 @@ class FloatingControlBubble(
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 setPadding(dp(3), dp(1), dp(3), dp(1))
-                background = if (shortcutDeleteMode) rounded(Color.parseColor("#88401828"), dp(7).toFloat()) else ColorDrawable(Color.TRANSPARENT)
+                background = if (shortcutDeleteMode) rounded(Color.parseColor("#88401828"), dp(7).toFloat()) else cardBackground()
                 isClickable = true
+                isFocusable = true
+                minimumHeight = dp(44)
                 setOnClickListener {
+                    animateTapFeedback(this)
                     if (shortcutDeleteMode) {
                         val updated = loadShortcutPackages().filterNot { it == packageName }
                         saveShortcutPackages(updated)
@@ -493,6 +500,8 @@ class FloatingControlBubble(
                 catch (_: Exception) { setImageResource(android.R.drawable.sym_def_app_icon) }
                 scaleType = ImageView.ScaleType.FIT_CENTER
             }
+            icon.isClickable = false
+            icon.isFocusable = false
             tile.addView(icon, LinearLayout.LayoutParams(dp(22), dp(22)))
             val label = try {
                 context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(packageName, 0)).toString()
@@ -504,7 +513,7 @@ class FloatingControlBubble(
                 maxLines = 1
                 gravity = Gravity.CENTER
             }, LinearLayout.LayoutParams(dp(54), dp(13)))
-            row.addView(tile, LinearLayout.LayoutParams(dp(56), dp(36)))
+            row.addView(tile, LinearLayout.LayoutParams(dp(64), dp(42)))
         }
         if (packages.isEmpty()) {
             row.addView(TextView(context).apply {
@@ -551,7 +560,10 @@ class FloatingControlBubble(
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(8), dp(7), dp(8), dp(7))
                 background = cardBackground()
+                isClickable = true
+                isFocusable = true
                 setOnClickListener {
+                    animateTapFeedback(this)
                     val current = loadShortcutPackages()
                     when {
                         pkg in current -> showMessage("Aplikasi sudah ada di shortcut")
@@ -591,14 +603,8 @@ class FloatingControlBubble(
             showMessage("Aplikasi tidak ditemukan")
             return
         }
-        val featureAvailable = context.packageManager.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT) ||
-            Build.MANUFACTURER.equals("Xiaomi", ignoreCase = true)
-        if (!featureAvailable) {
-            showMessage("Mode pop-up/freeform tidak tersedia menurut sistem perangkat")
-            return
-        }
-        val launch = context.packageManager.getLaunchIntentForPackage(packageName)
-        val component = launch?.component
+        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        val component = launchIntent?.component
         if (component == null) {
             showMessage("Aplikasi tidak punya launcher activity")
             return
@@ -608,12 +614,22 @@ class FloatingControlBubble(
             showMessage("Komponen aplikasi tidak valid")
             return
         }
-        showMessage("Membuka pop-up…")
+        showMessage("Membuka aplikasi…")
         ioExecutor.execute {
-            val output = runPrivilegedCommand("am start --windowingMode 5 --activity-multiple-task -n $flat")
+            val output = runPrivilegedCommand("am start --windowingMode 5 --activity-multiple-task -n '$flat'")
+            val failed = output.isNullOrBlank() || listOf("Error:", "Exception", "Unknown option", "Permission Denial", "not found")
+                .any { output.contains(it, ignoreCase = true) }
             handler.post {
-                val failed = output == null || output.contains("Error:", true) || output.contains("Exception", true) || output.contains("Unknown option", true)
-                showMessage(if (failed) "Pop-up gagal dibuka. Pastikan Floating Windows MIUI aktif dan Shizuku diizinkan." else "Perintah pop-up dikirim ke sistem")
+                if (!failed) {
+                    showMessage("Perintah pop-up dikirim ke sistem")
+                } else {
+                    try {
+                        context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        showMessage("Mode pop-up ditolak sistem; aplikasi dibuka biasa")
+                    } catch (error: Exception) {
+                        showMessage("Aplikasi gagal dibuka: ${error.message ?: "periksa izin MIUI"}")
+                    }
+                }
             }
         }
     }
@@ -668,7 +684,12 @@ class FloatingControlBubble(
             setPadding(0, dp(2), 0, dp(5))
         }
         scroll.addView(content)
-        if (left) buildAdvancedTools(content) else buildQuickToggles(content)
+        if (left) {
+            buildAdvancedTools(content)
+        } else {
+            quickTogglesContent = content
+            buildQuickToggles(content)
+        }
         shell.addView(scroll)
         shell.addView(if (left) buildVolumeControl() else buildBrightnessControl())
         return shell
@@ -678,10 +699,9 @@ class FloatingControlBubble(
         advancedContent = content
         advancedTitle?.text = "‹  ADVANCED TOOLS  ›"
         content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
-        content.addView(toolRow("▤", "Monitor Settings", "HUD, CPU, RAM, temperature, FPS") { renderMonitorPanel() })
+        content.addView(toolRow("▤", "Monitor Settings", "Tambah metrik ke Quick Toggles") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
-        content.addView(toolRow("▣", "Game Profile", "Profil game aktif · detail di panel") { renderGameProfilePanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
@@ -848,17 +868,70 @@ class FloatingControlBubble(
     }
 
     private fun renderMonitorPanel() = prepareAdvancedSubpanel("MONITOR SETTINGS") { content ->
-        content.addView(sectionLabel("MONITOR HUD"))
-        addToggle(content, "Monitor HUD", { isStatsOn() }, trackState = false) { onToggleStats() }
-        content.addView(sectionLabel("LIVE METRICS"))
-        addMetricToggle(content, "CPU", { monitorMetricsProvider().cpu }, trackState = false) { onMonitorMetricsChanged(it.copy(cpu = !it.cpu)) }
-        addMetricToggle(content, "GPU CLOCK", { monitorMetricsProvider().gpu }, trackState = false) { onMonitorMetricsChanged(it.copy(gpu = !it.gpu)) }
-        addMetricToggle(content, "RAM", { monitorMetricsProvider().ram }, trackState = false) { onMonitorMetricsChanged(it.copy(ram = !it.ram)) }
-        addMetricToggle(content, "BATTERY", { monitorMetricsProvider().battery }, trackState = false) { onMonitorMetricsChanged(it.copy(battery = !it.battery)) }
-        addMetricToggle(content, "TEMPERATURE", { monitorMetricsProvider().temperature }, trackState = false) { onMonitorMetricsChanged(it.copy(temperature = !it.temperature)) }
-        addMetricToggle(content, "FPS · EST.", { monitorMetricsProvider().fps }, trackState = false) { onMonitorMetricsChanged(it.copy(fps = !it.fps)) }
-        addMetricToggle(content, "CLOCK", { monitorMetricsProvider().clock }, trackState = false) { onMonitorMetricsChanged(it.copy(clock = !it.clock)) }
-        content.addView(smallLabel("FPS adalah estimasi dari frame stats jika sistem mengizinkan; data yang tidak tersedia ditampilkan sebagai —."))
+        content.addView(sectionLabel("ADD METRICS TO QUICK TOGGLES"))
+        content.addView(smallLabel("Pilih metrik yang ingin tersedia sebagai tombol ON/OFF di Quick Toggles."))
+
+        val options = listOf(
+            "cpu" to "CPU",
+            "gpu" to "GPU CLOCK",
+            "ram" to "RAM",
+            "battery" to "BATTERY",
+            "temperature" to "TEMPERATURE",
+            "fps" to "FPS",
+            "clock" to "CLOCK"
+        )
+
+        options.forEach { (key, title) ->
+            val added = MonitorMetricAvailabilityStore.isAdded(context, key)
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(9), dp(7), dp(8), dp(7))
+                background = cardBackground()
+            }
+            row.addView(TextView(context).apply {
+                text = title
+                textSize = 11f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            }, LinearLayout.LayoutParams(0, dp(36), 1f))
+
+            val addButton = TextView(context).apply {
+                text = if (added) "ADDED" else "+ ADD"
+                gravity = Gravity.CENTER
+                textSize = 10f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(if (added) Color.LTGRAY else Color.WHITE)
+                setPadding(dp(5), dp(6), dp(5), dp(6))
+                background = cardBackground()
+                isEnabled = !added
+                alpha = if (added) 0.60f else 1f
+                setOnClickListener {
+                    animateTapFeedback(this)
+                    if (MonitorMetricAvailabilityStore.add(context, key)) {
+                        text = "ADDED"
+                        isEnabled = false
+                        alpha = 0.60f
+                        rebuildQuickTogglesContent()
+                        showMessage("$title ditambahkan ke Quick Toggles")
+                    } else {
+                        showMessage("$title sudah tersedia di Quick Toggles")
+                    }
+                }
+            }
+            row.addView(addButton, LinearLayout.LayoutParams(dp(76), dp(34)))
+            content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            })
+        }
+        content.addView(smallLabel("Pengaturan ON/OFF hanya ada di Quick Toggles. Halaman ini hanya untuk menambahkan metrik."))
+    }
+
+    private fun rebuildQuickTogglesContent() {
+        val content = quickTogglesContent ?: return
+        toggleLabels.clear()
+        content.removeAllViews()
+        buildQuickToggles(content)
     }
 
     private fun renderRefreshRatePanel() = prepareAdvancedSubpanel("REFRESH RATE") { content ->
@@ -901,105 +974,6 @@ class FloatingControlBubble(
         content.addView(smallLabel("Pengaturan ini bersifat system-wide. Refresh rate bukan FPS game."))
     }
 
-    private fun renderGameProfilePanel(): Unit = prepareAdvancedSubpanel("GAME PROFILE") { content ->
-        val profileId = GameSessionManager.currentProfileId
-        val store = GameProfileStore(context)
-        val loadedProfile = profileId?.let { id -> store.loadAll().firstOrNull { it.id == id } }
-        if (loadedProfile == null) {
-            content.addView(smallLabel("Tidak ada profil game aktif. Profile hanya bisa diedit saat sesi game terdeteksi."))
-            return@prepareAdvancedSubpanel
-        }
-        var profile: GameProfile = loadedProfile
-
-        fun persist(next: GameProfile, message: String = "Game Profile disimpan") {
-            profile = next
-            store.upsert(next)
-            if (GameSessionManager.currentProfileId == next.id) {
-                ioExecutor.execute {
-                    GameSessionManager.applyProfile(context, next)
-                    handler.post { showMessage(message) }
-                }
-            } else showMessage(message)
-        }
-
-        content.addView(sectionLabel("${profile.displayName.uppercase(Locale.getDefault())} · ACTIVE PROFILE"))
-        content.addView(smallLabel("${profile.packageName ?: "Package tidak ditentukan"}"))
-        content.addView(smallLabel("Perubahan disimpan ke profil ini. Setting display / renderer dapat memerlukan hak Shizuku."))
-
-        addToggle(content, "Crosshair Profile", { profile!!.crosshairEnabled }, trackState = false) {
-            persist(profile!!.copy(crosshairEnabled = !profile!!.crosshairEnabled))
-        }
-        content.addView(smallActionButton("✚  EDIT LIVE CROSSHAIR") { openCrosshairEditor() },
-            LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(7) })
-
-        content.addView(sectionLabel("COLOR PRESET"))
-        val colorStatus = smallLabel("Current: ${profile.colorPreset.uppercase(Locale.getDefault())}")
-        content.addView(colorStatus)
-        listOf("off" to "OFF", "vivid" to "VIVID", "ocean" to "OCEAN", "warm" to "WARM", "grayscale" to "GRAYSCALE").forEach { (key, label) ->
-            content.addView(smallActionButton(label) {
-                persist(profile.copy(colorPreset = key), "Color preset $label disimpan")
-                colorStatus.text = "Current: $label"
-            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(33)).apply { bottomMargin = dp(4) })
-        }
-
-        content.addView(sectionLabel("RENDERER · APPLY AFTER GAME RESTART"))
-        val rendererLabel = listOf("" to "DEFAULT", "skiagl" to "SKIA GL", "skiavk" to "SKIA VK", "vulkan" to "VULKAN", "opengles" to "OPENGL ES")
-            .firstOrNull { it.first == profile.rendererKey }?.second ?: "DEFAULT"
-        val rendererStatus = smallLabel("Current: $rendererLabel")
-        content.addView(rendererStatus)
-        listOf("" to "DEFAULT", "skiagl" to "SKIA GL", "skiavk" to "SKIA VK", "vulkan" to "VULKAN", "opengles" to "OPENGL ES").forEach { (key, label) ->
-            content.addView(smallActionButton(label) {
-                persist(profile.copy(rendererKey = key), "Renderer $label disimpan · mulai ulang game untuk menerapkannya")
-                rendererStatus.text = "Current: $label · restart game to apply"
-            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(33)).apply { bottomMargin = dp(4) })
-        }
-
-        content.addView(sectionLabel("RESOLUTION SCALE"))
-        val downscaleLabel = smallLabel("${profile!!.downscalePercent}% · 100% = native")
-        content.addView(downscaleLabel)
-        val downscale = SeekBar(context).apply {
-            max = 50
-            progress = (profile!!.downscalePercent - 50).coerceIn(0, 50)
-            tintSeekBar(this)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) downscaleLabel.text = "${50 + progress}% · 100% = native"
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) {
-                    val percent = 50 + (seekBar?.progress ?: 0)
-                    persist(profile!!.copy(downscalePercent = percent), "Resolution scale $percent% disimpan · cek izin Shizuku untuk penerapan sistem")
-                }
-            })
-        }
-        content.addView(downscale)
-
-        content.addView(sectionLabel("MONITOR METRICS IN PROFILE"))
-        addToggle(content, "FPS", { profile!!.monitorMetrics.fps }, trackState = false) {
-            persist(profile!!.copy(monitorMetrics = profile!!.monitorMetrics.copy(fps = !profile!!.monitorMetrics.fps)))
-        }
-        addToggle(content, "CPU", { profile!!.monitorMetrics.cpu }, trackState = false) {
-            persist(profile!!.copy(monitorMetrics = profile!!.monitorMetrics.copy(cpu = !profile!!.monitorMetrics.cpu)))
-        }
-        addToggle(content, "RAM", { profile!!.monitorMetrics.ram }, trackState = false) {
-            persist(profile!!.copy(monitorMetrics = profile!!.monitorMetrics.copy(ram = !profile!!.monitorMetrics.ram)))
-        }
-        addToggle(content, "GPU CLOCK", { profile!!.monitorMetrics.gpu }, trackState = false) {
-            persist(profile!!.copy(monitorMetrics = profile!!.monitorMetrics.copy(gpu = !profile!!.monitorMetrics.gpu)))
-        }
-        addToggle(content, "TEMPERATURE", { profile!!.monitorMetrics.temperature }, trackState = false) {
-            persist(profile!!.copy(monitorMetrics = profile!!.monitorMetrics.copy(temperature = !profile!!.monitorMetrics.temperature)))
-        }
-        addToggle(content, "BATTERY", { profile!!.monitorMetrics.battery }, trackState = false) {
-            persist(profile!!.copy(monitorMetrics = profile!!.monitorMetrics.copy(battery = !profile!!.monitorMetrics.battery)))
-        }
-        addToggle(content, "CLOCK", { profile!!.monitorMetrics.clock }, trackState = false) {
-            persist(profile!!.copy(monitorMetrics = profile!!.monitorMetrics.copy(clock = !profile!!.monitorMetrics.clock)))
-        }
-        addToggle(content, "AUTO APPLY WHEN GAME STARTS", { profile!!.autoApply }, trackState = false) {
-            persist(profile!!.copy(autoApply = !profile!!.autoApply), "Auto Apply profile diperbarui")
-        }
-    }
 
     private fun renderDeviceInfoPanel() = prepareAdvancedSubpanel("DEVICE INFO") { content ->
         val info = DeviceInfoProvider.collect(context)
@@ -1146,14 +1120,21 @@ class FloatingControlBubble(
     private fun buildQuickToggles(content: LinearLayout) {
         addEditToggle(content, "Crosshair", { isCrosshairOn() }, { openCrosshairEditor() }) { onToggleCrosshair() }
         addEditToggle(content, "Monitor HUD", { isStatsOn() }, { renderMonitorPanel() }) { onToggleStats() }
+
         content.addView(sectionLabel("LIVE METRICS"))
-        addMetricToggle(content, "CPU", { monitorMetricsProvider().cpu }) { m -> onMonitorMetricsChanged(m.copy(cpu = !m.cpu)) }
-        addMetricToggle(content, "GPU CLOCK", { monitorMetricsProvider().gpu }) { m -> onMonitorMetricsChanged(m.copy(gpu = !m.gpu)) }
-        addMetricToggle(content, "RAM", { monitorMetricsProvider().ram }) { m -> onMonitorMetricsChanged(m.copy(ram = !m.ram)) }
-        addMetricToggle(content, "BATTERY", { monitorMetricsProvider().battery }) { m -> onMonitorMetricsChanged(m.copy(battery = !m.battery)) }
-        addMetricToggle(content, "TEMPERATURE", { monitorMetricsProvider().temperature }) { m -> onMonitorMetricsChanged(m.copy(temperature = !m.temperature)) }
-        addMetricToggle(content, "FPS · EST.", { monitorMetricsProvider().fps }) { m -> onMonitorMetricsChanged(m.copy(fps = !m.fps)) }
-        addMetricToggle(content, "CLOCK", { monitorMetricsProvider().clock }) { m -> onMonitorMetricsChanged(m.copy(clock = !m.clock)) }
+        val available = MonitorMetricAvailabilityStore.load(context)
+        if (available.isEmpty()) {
+            content.addView(smallLabel("Belum ada metrik. Tambahkan dari Advanced Tools → Monitor Settings."))
+        } else {
+            if ("cpu" in available) addMetricToggle(content, "CPU", { monitorMetricsProvider().cpu }) { m -> onMonitorMetricsChanged(m.copy(cpu = !m.cpu)) }
+            if ("gpu" in available) addMetricToggle(content, "GPU CLOCK", { monitorMetricsProvider().gpu }) { m -> onMonitorMetricsChanged(m.copy(gpu = !m.gpu)) }
+            if ("ram" in available) addMetricToggle(content, "RAM", { monitorMetricsProvider().ram }) { m -> onMonitorMetricsChanged(m.copy(ram = !m.ram)) }
+            if ("battery" in available) addMetricToggle(content, "BATTERY", { monitorMetricsProvider().battery }) { m -> onMonitorMetricsChanged(m.copy(battery = !m.battery)) }
+            if ("temperature" in available) addMetricToggle(content, "TEMPERATURE", { monitorMetricsProvider().temperature }) { m -> onMonitorMetricsChanged(m.copy(temperature = !m.temperature)) }
+            if ("fps" in available) addMetricToggle(content, "FPS", { monitorMetricsProvider().fps }) { m -> onMonitorMetricsChanged(m.copy(fps = !m.fps)) }
+            if ("clock" in available) addMetricToggle(content, "CLOCK", { monitorMetricsProvider().clock }) { m -> onMonitorMetricsChanged(m.copy(clock = !m.clock)) }
+        }
+
         addToggle(content, "Do Not Disturb", { DndController.isDndOn(context) }) {
             if (!DndController.isGranted(context)) showMessage("Izin DND perlu diaktifkan lewat Setelan Android sebelum bermain")
             else if (!DndController.setDndOn(context, !DndController.isDndOn(context))) showMessage("DND gagal diubah")
@@ -1195,6 +1176,7 @@ class FloatingControlBubble(
             minWidth = dp(38)
             background = rounded(Color.DKGRAY, dp(16).toFloat())
             setOnClickListener {
+                animateTapFeedback(this)
                 toggle()
                 setToggleStatus(this, state())
             }
@@ -1237,6 +1219,7 @@ class FloatingControlBubble(
         row.addView(label, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(status)
         row.setOnClickListener {
+            animateTapFeedback(this)
             action()
             setToggleStatus(status, state())
         }
@@ -1332,7 +1315,7 @@ class FloatingControlBubble(
             background = cardBackground()
             isClickable = true
             isFocusable = true
-            setOnClickListener { action() }
+            setOnClickListener { animateTapFeedback(this); action() }
         }
         row.addView(TextView(context).apply {
             text = icon
@@ -1364,7 +1347,20 @@ class FloatingControlBubble(
 
     private fun smallActionButton(label: String, action: () -> Unit) = TextView(context).apply {
         text = label; gravity = Gravity.CENTER; textSize = 10f; setTextColor(Color.WHITE)
-        setPadding(dp(5), dp(6), dp(5), dp(6)); background = cardBackground(); setOnClickListener { action() }
+        setPadding(dp(5), dp(6), dp(5), dp(6)); background = cardBackground()
+        isClickable = true
+        isFocusable = true
+        setOnClickListener { animateTapFeedback(this); action() }
+    }
+
+    private fun animateTapFeedback(view: View) {
+        view.animate().cancel()
+        view.scaleX = 0.96f
+        view.scaleY = 0.96f
+        view.animate().scaleX(1f).scaleY(1f)
+            .setDuration(145L)
+            .setInterpolator(DecelerateInterpolator(1.6f))
+            .start()
     }
 
     private fun openCrosshairEditor() {
@@ -1574,7 +1570,7 @@ class FloatingControlBubble(
         toggleLabels["RAM"]?.let { setToggleStatus(it, monitorMetricsProvider().ram) }
         toggleLabels["BATTERY"]?.let { setToggleStatus(it, monitorMetricsProvider().battery) }
         toggleLabels["TEMPERATURE"]?.let { setToggleStatus(it, monitorMetricsProvider().temperature) }
-        toggleLabels["FPS · EST."]?.let { setToggleStatus(it, monitorMetricsProvider().fps) }
+        toggleLabels["FPS"]?.let { setToggleStatus(it, monitorMetricsProvider().fps) }
         toggleLabels["CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().clock) }
         toggleLabels["Do Not Disturb"]?.let { setToggleStatus(it, DndController.isDndOn(context)) }
         toggleLabels["Auto Brightness"]?.let { setToggleStatus(it, AutoBrightnessController.isAutoOn(context)) }
