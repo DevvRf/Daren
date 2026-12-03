@@ -1,6 +1,7 @@
 package com.gamespace.app
 
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.CopyOnWriteArrayList
 
 enum class Trend { UP, DOWN, FLAT, UNKNOWN }
 
@@ -21,6 +22,7 @@ class PingTracker {
     private var latestReading: PingReading = PingReading(null, PingMonitor.PingQuality.UNKNOWN, Trend.UNKNOWN)
 
     private var previousMs: Long? = null
+    private val samples = CopyOnWriteArrayList<Long>()
     private val running = AtomicBoolean(false)
     private var thread: Thread? = null
 
@@ -37,6 +39,10 @@ class PingTracker {
                     else -> Trend.FLAT
                 }
                 previousMs = result.ms
+                if (result.ms != null) {
+                    samples.add(result.ms)
+                    while (samples.size > 30) samples.removeAt(0)
+                }
                 latestReading = PingReading(result.ms, result.quality, trend)
                 try {
                     Thread.sleep(intervalMs)
@@ -54,4 +60,5 @@ class PingTracker {
     }
 
     fun latest(): PingReading = latestReading
+    fun history(): List<Long> = samples.toList()
 }

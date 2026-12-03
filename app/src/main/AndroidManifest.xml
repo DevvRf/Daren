@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
     <!-- Draw the crosshair / stats bubble over other apps -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
@@ -58,6 +61,7 @@
         <activity
             android:name=".GameListActivity"
             android:exported="false"
+            android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.GameSpace" />
 
@@ -70,6 +74,11 @@
             android:name=".CrosshairPositionActivity"
             android:exported="false"
             android:theme="@style/Theme.GameSpace" />
+
+        <activity android:name=".NetworkDetailsActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/Theme.GameSpace" />
+        <activity android:name=".ThermalDetailsActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/Theme.GameSpace" />
+        <activity android:name=".LibraryPreferencesActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/Theme.GameSpace" />
+        <activity android:name=".ModeHubActivity" android:exported="false" android:screenOrientation="landscape" android:theme="@style/Theme.GameSpace" />
 
         <activity
             android:name=".GameCustomizeActivity"
@@ -99,6 +108,7 @@
         <activity
             android:name=".RunDashboardActivity"
             android:exported="false"
+            android:screenOrientation="landscape"
             android:theme="@style/Theme.GameSpace" />
 
         <activity

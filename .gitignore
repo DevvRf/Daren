@@ -1,0 +1,6 @@
+backups/
+backups_floating_panel_v2_20261202_221847/
+backups_floating_panel_v2_adapted_20261202_231037/
+.gradle/
+**/build/
+local.properties
