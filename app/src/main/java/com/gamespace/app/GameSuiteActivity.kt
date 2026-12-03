@@ -130,11 +130,11 @@ private class NeonAmbientBackgroundView(context: android.content.Context) : View
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = resources.displayMetrics.density * 1.15f
         paint.color = Color.argb(24, 255, 23, 68)
-        val drift = phase * w
+        val energyDrift = phase * w
         val path = Path().apply {
-            moveTo(-w * .15f + drift, h * .22f)
-            cubicTo(w * .22f + drift, h * .05f, w * .45f + drift, h * .42f, w * .72f + drift, h * .20f)
-            cubicTo(w * .90f + drift, h * .06f, w * 1.1f + drift, h * .28f, w * 1.25f + drift, h * .12f)
+            moveTo(-w * .15f + energyDrift, h * .22f)
+            cubicTo(w * .22f + energyDrift, h * .05f, w * .45f + energyDrift, h * .42f, w * .72f + energyDrift, h * .20f)
+            cubicTo(w * .90f + energyDrift, h * .06f, w * 1.1f + energyDrift, h * .28f, w * 1.25f + energyDrift, h * .12f)
         }
         canvas.drawPath(path, paint)
         val x = (phase * 1.35f % 1f) * w
