@@ -2,6 +2,8 @@ package com.gamespace.app;
 
 /** Shizuku shell-side operations used by Game Suite. */
 interface IUserService {
+    /** Returns READY:<uid>:<pid> only when the remote privileged process is alive. */
+    String getServiceStatus();
     String exec(String command);
     String prepareDrag(
         long sessionId,
