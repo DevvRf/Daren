@@ -58,6 +58,9 @@ class PermissionGateActivity : GameSuiteActivity() {
         findViewById<Button>(R.id.btnMic).setOnClickListener {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 77)
         }
+        findViewById<Button>(R.id.btnAccessibility).setOnClickListener {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
         findViewById<Button>(R.id.btnContinue).setOnClickListener {
             startActivity(Intent(this, GameListActivity::class.java))
             finish()
@@ -85,6 +88,7 @@ class PermissionGateActivity : GameSuiteActivity() {
         val dndOk = DndController.isGranted(this)
         val writeSettingsOk = BrightnessController.isGranted(this)
         val micOk = micGranted()
+        val accessibilityOk = GameSuiteAccessibilityService.isEnabled(this)
 
         setStatus(R.id.txtOverlayStatus, "Overlay", overlayOk)
         setStatus(R.id.txtShizukuStatus, "Shizuku", shizukuOk)
@@ -92,8 +96,9 @@ class PermissionGateActivity : GameSuiteActivity() {
         setStatus(R.id.txtDndStatus, "DND", dndOk)
         setStatus(R.id.txtWriteSettingsStatus, "Brightness", writeSettingsOk)
         setStatus(R.id.txtMicStatus, "Mikrofon", micOk)
+        setStatus(R.id.txtAccessibilityStatus, "Accessibility Drag", accessibilityOk)
 
-        val allOk = overlayOk && shizukuOk && usageOk && dndOk && writeSettingsOk && micOk
+        val allOk = overlayOk && shizukuOk && usageOk && dndOk && writeSettingsOk && micOk && accessibilityOk
         findViewById<Button>(R.id.btnContinue).isEnabled = allOk
 
         // Finish onboarding as soon as every required access is active. On later launches

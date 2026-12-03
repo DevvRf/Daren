@@ -56,7 +56,9 @@ class SplashActivity : GameSuiteActivity() {
             if (!isFinishing && !isDestroyed) {
                 val setupPrefs = getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
                 val setupAlreadyCompleted = setupPrefs.getBoolean("access_setup_complete", false)
-                val accessReadyNow = setupAlreadyCompleted || hasAllFirstRunAccess()
+                // Always verify the actual grants. The completion flag is informational only;
+                // a permission revoked in Android Settings must return to the initial gate.
+                val accessReadyNow = hasAllFirstRunAccess()
                 if (accessReadyNow && !setupAlreadyCompleted) {
                     setupPrefs.edit().putBoolean("access_setup_complete", true).apply()
                 }
@@ -76,7 +78,8 @@ class SplashActivity : GameSuiteActivity() {
             PackageManager.PERMISSION_GRANTED
         return android.provider.Settings.canDrawOverlays(this) &&
             shizukuOk && ForegroundAppDetector.hasUsageAccess(this) &&
-            DndController.isGranted(this) && BrightnessController.isGranted(this) && micOk
+            DndController.isGranted(this) && BrightnessController.isGranted(this) && micOk &&
+            GameSuiteAccessibilityService.isEnabled(this)
     }
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()

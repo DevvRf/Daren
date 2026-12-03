@@ -56,3 +56,12 @@ device itu — hanya riset dokumentasi chipset.
 - GitHub Actions belum pernah benar-benar sukses build sampai akhir (belum ada laporan hasil run dari user)
 - Performance Profile belum ada tombol di UI (lihat di atas)
 - Graphics Manager belum ada layar sendiri (datanya ada tapi belum ditampilkan ke user)
+
+## Big Update 1 — Drag bubble (code wired, device test pending)
+- [x] Single circular Drag bubble with locked/preview modes, movable only in editor — Code wired
+- [x] Drag speed percentage maps to the duration of one vertical upward swipe — Code wired
+- [x] Bubble size (48–180 dp), opacity (0–100%), and saved screen position — Code wired
+- [x] Quick Tools contains ON/OFF only; Drag configuration is in Advanced Tools — Code wired
+- [x] Drag Editor hides the other in-game panel/HUD overlays and restores them after Save/Cancel — Code wired
+- [x] Gesture-only Accessibility service is declared and added to the initial post-splash permission gate — Code wired
+- [ ] Android Gradle build and real-device testing — pending; this development environment has no Android SDK/Gradle installation

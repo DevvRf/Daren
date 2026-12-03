@@ -44,6 +44,17 @@ object AccessManager {
         }
     }
 
+    fun dragAccessibilityStatus(context: Context): CapabilityResult {
+        return if (GameSuiteAccessibilityService.isEnabled(context)) {
+            CapabilityResult(CapabilityStatus.SUPPORTED, "Gesture-only Accessibility service is enabled for the Drag bubble.")
+        } else {
+            CapabilityResult(
+                CapabilityStatus.PERMISSION_REQUIRED,
+                "Enable Game Suite Drag in Android Accessibility Settings to send the user-triggered upward swipe."
+            )
+        }
+    }
+
     fun overlayStatus(context: Context): CapabilityResult {
         return if (Settings.canDrawOverlays(context)) {
             CapabilityResult(CapabilityStatus.SUPPORTED, "Draw-over-other-apps permission granted.")
@@ -125,6 +136,7 @@ object AccessManager {
         rootStatus().let { items.add(AccessItem("Root", it.status, it.reason)) }
         shizukuStatus().let { items.add(AccessItem("Shizuku", it.status, it.reason)) }
         overlayStatus(context).let { items.add(AccessItem("Draw over other apps", it.status, it.reason)) }
+        dragAccessibilityStatus(context).let { items.add(AccessItem("Accessibility (Drag gesture)", it.status, it.reason)) }
         writeSecureSettingsStatus(context).let { items.add(AccessItem("WRITE_SECURE_SETTINGS (color/ANGLE)", it.status, it.reason)) }
         dndStatus(context).let { items.add(AccessItem("Notification Policy Access (DND)", it.status, it.reason)) }
         writeSettingsStatus(context).let { items.add(AccessItem("WRITE_SETTINGS (brightness)", it.status, it.reason)) }

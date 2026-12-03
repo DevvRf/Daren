@@ -65,7 +65,13 @@ class FloatingControlBubble(
     private val onSaveCrosshairEdit: (CrosshairStyle) -> Boolean,
     private val onCancelCrosshairEdit: () -> Unit,
     private val monitorMetricsProvider: () -> MonitorMetrics,
-    private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit
+    private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit,
+    private val isDragEnabled: () -> Boolean,
+    private val onToggleDrag: () -> Unit,
+    private val onBeginDragEdit: () -> DragSettings?,
+    private val onUpdateDragEdit: (DragSettings) -> Unit,
+    private val onSaveDragEdit: (DragSettings) -> Boolean,
+    private val onCancelDragEdit: () -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -101,6 +107,12 @@ class FloatingControlBubble(
     private var quickSystemBusy = false
     private var voiceStatusText: TextView? = null
     private var voiceRecordedPcm: ShortArray? = null
+    private var leftFooterControl: View? = null
+    private var dragEditorActive = false
+    private var editingDragSettings = DragSettings()
+    private var dragPositionLabel: TextView? = null
+    private var dragEditorOriginalLeftWidth: Int? = null
+    private var dragEditorOriginalLeftHeight: Int? = null
     private var voiceEffect: String = "NORMAL"
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "gamesuite-floating-tools").apply { isDaemon = true }
@@ -129,6 +141,7 @@ class FloatingControlBubble(
                 handler.post {
                     finishNotesEditing()
                     if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+                    if (dragEditorActive) finishDragEditor(save = false, rebuild = false)
                     val wasExpanded = expanded
                     collapseInProgress = false
                     stopPeriodicUpdates()
@@ -179,6 +192,10 @@ class FloatingControlBubble(
         quickSystemBusy = false
         voiceStatusText = null
         voiceRecordedPcm = null
+        leftFooterControl = null
+        dragPositionLabel = null
+        dragEditorOriginalLeftWidth = null
+        dragEditorOriginalLeftHeight = null
     }
 
     private fun overlayParams(
@@ -345,6 +362,7 @@ class FloatingControlBubble(
     private fun collapsePanel() {
         if (!expanded || collapseInProgress) return
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        if (dragEditorActive) finishDragEditor(save = false, rebuild = false)
         finishNotesEditing()
         expanded = false
         collapseInProgress = true
@@ -653,7 +671,7 @@ class FloatingControlBubble(
             elevation = dp(14).toFloat()
         }
         val title = TextView(context).apply {
-            text = if (left) "‹  ADVANCED TOOLS  ›" else "‹  QUICK TOGGLES  ›"
+            text = if (left) "‹  ADVANCED TOOLS  ›" else "‹  QUICK TOOLS  ›"
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(NEON)
@@ -691,13 +709,16 @@ class FloatingControlBubble(
             buildQuickToggles(content)
         }
         shell.addView(scroll)
-        shell.addView(if (left) buildVolumeControl() else buildBrightnessControl())
+        val footer = if (left) buildVolumeControl() else buildBrightnessControl()
+        if (left) leftFooterControl = footer
+        shell.addView(footer)
         return shell
     }
 
     private fun buildAdvancedTools(content: LinearLayout) {
         advancedContent = content
         advancedTitle?.text = "‹  ADVANCED TOOLS  ›"
+        content.addView(toolRow("↟", "Drag", "Atur posisi, kecepatan, ukuran, dan opacity") { openDragEditor() })
         content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "Tambah metrik ke Quick Toggles") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
@@ -1118,6 +1139,8 @@ class FloatingControlBubble(
     }
 
     private fun buildQuickToggles(content: LinearLayout) {
+        // Drag is deliberately toggle-only here; its configuration lives in Advanced Tools.
+        addToggle(content, "Drag", { isDragEnabled() }) { onToggleDrag() }
         addEditToggle(content, "Crosshair", { isCrosshairOn() }, { openCrosshairEditor() }) { onToggleCrosshair() }
         addEditToggle(content, "Monitor HUD", { isStatsOn() }, { renderMonitorPanel() }) { onToggleStats() }
 
@@ -1363,6 +1386,124 @@ class FloatingControlBubble(
             .start()
     }
 
+    private fun openDragEditor() {
+        if (dragEditorActive) return
+        if (crosshairEditorActive) {
+            showMessage("Simpan atau batalkan Crosshair Editor terlebih dahulu")
+            return
+        }
+        val settings = onBeginDragEdit()
+        if (settings == null) {
+            showMessage("Drag Editor tidak dapat dibuka")
+            return
+        }
+        finishNotesEditing()
+        editingDragSettings = settings
+        dragEditorActive = true
+        enterDragEditorChrome()
+        renderDragEditor()
+    }
+
+    private fun enterDragEditorChrome() {
+        windows["header"]?.first?.visibility = View.GONE
+        windows["right"]?.first?.visibility = View.GONE
+        leftFooterControl?.visibility = View.GONE
+        val leftEntry = windows["left"] ?: return
+        val params = leftEntry.second
+        dragEditorOriginalLeftWidth = params.width
+        dragEditorOriginalLeftHeight = params.height
+        params.width = dp(300)
+        try { wm.updateViewLayout(leftEntry.first, params) } catch (_: Exception) { }
+    }
+
+    private fun restoreDragEditorChrome() {
+        windows["header"]?.first?.visibility = View.VISIBLE
+        windows["right"]?.first?.visibility = View.VISIBLE
+        leftFooterControl?.visibility = View.VISIBLE
+        val leftEntry = windows["left"]
+        if (leftEntry != null) {
+            dragEditorOriginalLeftWidth?.let { leftEntry.second.width = it }
+            dragEditorOriginalLeftHeight?.let { leftEntry.second.height = it }
+            try { wm.updateViewLayout(leftEntry.first, leftEntry.second) } catch (_: Exception) { }
+        }
+        dragEditorOriginalLeftWidth = null
+        dragEditorOriginalLeftHeight = null
+    }
+
+    private fun renderDragEditor() {
+        val content = advancedContent ?: return
+        content.removeAllViews()
+        advancedTitle?.text = "‹ DRAG SETTINGS ›"
+
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(smallActionButton("✕  CANCEL") {
+            finishDragEditor(save = false)
+        }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
+        actions.addView(smallActionButton("✓  SAVE") {
+            finishDragEditor(save = true)
+        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        content.addView(actions, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(44)))
+
+        addEditorSlider(content, "DRAG SPEED (%)", 5, 100, editingDragSettings.dragPercent) { value ->
+            updateDragEditorSettings(editingDragSettings.copy(dragPercent = value))
+        }
+        addEditorSlider(content, "UKURAN LINGKARAN (DP)", 48, 180, editingDragSettings.circleSizeDp) { value ->
+            updateDragEditorSettings(editingDragSettings.copy(circleSizeDp = value))
+        }
+        addEditorSlider(content, "OPACITY (%)", 0, 100, editingDragSettings.opacityPercent) { value ->
+            updateDragEditorSettings(editingDragSettings.copy(opacityPercent = value))
+        }
+
+        dragPositionLabel = smallLabel("Geser lingkaran di layar untuk memindahkan posisi")
+        content.addView(dragPositionLabel)
+        content.addView(smallLabel("Saat disimpan, posisi bubble terkunci. Quick Tools mengatur Drag ON/OFF."))
+
+        content.alpha = 0f
+        content.translationY = dp(8).toFloat()
+        content.animate().alpha(1f).translationY(0f).setDuration(430L)
+            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+    }
+
+    private fun updateDragEditorSettings(settings: DragSettings) {
+        if (!dragEditorActive) return
+        editingDragSettings = settings
+        onUpdateDragEdit(settings)
+    }
+
+    fun onDragEditorPositionChanged(settings: DragSettings) {
+        if (!dragEditorActive) return
+        editingDragSettings = settings
+        dragPositionLabel?.text = "Posisi bubble diperbarui · geser untuk pindah lagi"
+    }
+
+    private fun finishDragEditor(save: Boolean, rebuild: Boolean = true) {
+        if (!dragEditorActive) return
+        val success = if (save) onSaveDragEdit(editingDragSettings) else {
+            onCancelDragEdit()
+            true
+        }
+        if (save && !success) {
+            showMessage("Pengaturan Drag gagal disimpan")
+            return
+        }
+        dragEditorActive = false
+        dragPositionLabel = null
+        restoreDragEditorChrome()
+        showMessage(if (save) "Pengaturan Drag disimpan" else "Perubahan Drag dibatalkan")
+        if (rebuild) advancedContent?.let { content ->
+            content.removeAllViews()
+            buildAdvancedTools(content)
+            content.alpha = 0f
+            content.translationY = dp(7).toFloat()
+            content.animate().alpha(1f).translationY(0f).setDuration(390L)
+                .setInterpolator(DecelerateInterpolator(1.4f)).start()
+            refreshToggleStates()
+        }
+    }
+
     private fun openCrosshairEditor() {
         if (crosshairEditorActive) return
         if (GameSessionManager.currentProfileId == null) {
@@ -1563,6 +1704,7 @@ class FloatingControlBubble(
     }
 
     private fun refreshToggleStates() {
+        toggleLabels["Drag"]?.let { setToggleStatus(it, isDragEnabled()) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
         toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }
@@ -1603,6 +1745,7 @@ class FloatingControlBubble(
         collapseInProgress = false
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        if (dragEditorActive) finishDragEditor(save = false, rebuild = false)
         expanded = false
         stopPeriodicUpdates()
         removeAllWindows()

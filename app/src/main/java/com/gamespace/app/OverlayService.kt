@@ -39,6 +39,7 @@ class OverlayService : Service() {
     private lateinit var crosshairOverlay: CrosshairOverlayView
     private lateinit var statsOverlay: StatsOverlayView
     private lateinit var controlBubble: FloatingControlBubble
+    private lateinit var dragBubbleOverlay: DragBubbleOverlay
     private val networkMonitor = NetworkMonitor()
     private val gameTimer = GameTimerManager()
     private val stopwatch = StopwatchManager()
@@ -50,6 +51,10 @@ class OverlayService : Service() {
     private var crosshairEditing = false
     private var crosshairEditOriginalStyle: CrosshairStyle? = null
     private var crosshairEditWasOn = false
+    private var dragEditorActive = false
+    private var dragEditorOriginalSettings: DragSettings? = null
+    private var dragRestoreCrosshair = false
+    private var dragRestoreStats = false
     private val profileStore by lazy { GameProfileStore(this) }
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -72,6 +77,16 @@ class OverlayService : Service() {
         gameTimer.startSession()
         if (ShizukuManager.hasPermission()) ShizukuManager.ensureServiceBound(this)
 
+        dragBubbleOverlay = DragBubbleOverlay(
+            context = this,
+            onPositionChanged = { updated ->
+                if (dragEditorActive) {
+                    if (::controlBubble.isInitialized) controlBubble.onDragEditorPositionChanged(updated)
+                }
+            },
+            onTrigger = { x, y -> performDragSwipe(x, y) }
+        )
+
         controlBubble = FloatingControlBubble(
             context = this,
             isCrosshairOn = { crosshairOn },
@@ -92,11 +107,21 @@ class OverlayService : Service() {
             onMonitorMetricsChanged = {
                 updateMonitorMetrics(it)
                 controlBubble.refreshAll()
-            }
+            },
+            isDragEnabled = { DragSettingsStore.load(this).enabled },
+            onToggleDrag = { toggleDragFromBubble() },
+            onBeginDragEdit = { beginDragEdit() },
+            onUpdateDragEdit = { updateDragEdit(it) },
+            onSaveDragEdit = { saveDragEdit(it) },
+            onCancelDragEdit = { cancelDragEdit() }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
+        val savedDrag = DragSettingsStore.load(this)
+        if (savedDrag.enabled && GameSuiteAccessibilityService.isEnabled(this)) {
+            dragBubbleOverlay.show(savedDrag, editing = false)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -143,6 +168,132 @@ class OverlayService : Service() {
         }
         controlBubble.refreshAll()
         return START_STICKY
+    }
+
+    private fun toggleDragFromBubble() {
+        if (dragEditorActive) return
+        val current = DragSettingsStore.load(this)
+        val enable = !current.enabled
+        if (enable && !GameSuiteAccessibilityService.isEnabled(this)) {
+            android.widget.Toast.makeText(
+                this,
+                "Aktifkan Accessibility Game Suite dari layar izin awal untuk memakai Drag",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        val updated = current.copy(enabled = enable)
+        DragSettingsStore.save(this, updated)
+        if (enable) {
+            dragBubbleOverlay.show(updated, editing = false)
+            android.widget.Toast.makeText(this, "Drag aktif", android.widget.Toast.LENGTH_SHORT).show()
+        } else {
+            dragBubbleOverlay.hide()
+            android.widget.Toast.makeText(this, "Drag nonaktif", android.widget.Toast.LENGTH_SHORT).show()
+        }
+        controlBubble.refreshAll()
+    }
+
+    private fun beginDragEdit(): DragSettings? {
+        if (dragEditorActive || crosshairEditing) return null
+        if (!GameSuiteAccessibilityService.isEnabled(this)) {
+            android.widget.Toast.makeText(this, "Accessibility Game Suite harus aktif untuk Drag", android.widget.Toast.LENGTH_LONG).show()
+            return null
+        }
+        val current = DragSettingsStore.load(this)
+        dragEditorOriginalSettings = current
+        dragRestoreCrosshair = crosshairOn
+        dragRestoreStats = statsOn
+        if (crosshairOn) crosshairOverlay.hide()
+        if (statsOn) statsOverlay.hide()
+        dragEditorActive = true
+        dragBubbleOverlay.show(current.copy(enabled = true), editing = true)
+        return current
+    }
+
+    private fun updateDragEdit(settings: DragSettings) {
+        if (!dragEditorActive) return
+        val updated = settings.copy(enabled = dragEditorOriginalSettings?.enabled ?: settings.enabled)
+        dragBubbleOverlay.update(updated.copy(enabled = true), editing = true)
+    }
+
+    private fun saveDragEdit(settings: DragSettings): Boolean {
+        if (!dragEditorActive) return false
+        val enabled = dragEditorOriginalSettings?.enabled ?: settings.enabled
+        val saved = settings.copy(enabled = enabled)
+        DragSettingsStore.save(this, saved)
+        finishDragEditOverlay(saved)
+        return true
+    }
+
+    private fun cancelDragEdit() {
+        if (!dragEditorActive) return
+        val original = dragEditorOriginalSettings ?: DragSettingsStore.load(this)
+        finishDragEditOverlay(original)
+    }
+
+    private fun finishDragEditOverlay(settings: DragSettings) {
+        dragEditorActive = false
+        dragEditorOriginalSettings = null
+        if (settings.enabled && GameSuiteAccessibilityService.isEnabled(this)) {
+            dragBubbleOverlay.show(settings, editing = false)
+        } else {
+            dragBubbleOverlay.hide()
+        }
+        restoreOverlaysAfterDragEdit()
+        if (::controlBubble.isInitialized) controlBubble.refreshAll()
+    }
+
+    private fun restoreOverlaysAfterDragEdit() {
+        if (dragRestoreCrosshair) {
+            crosshairOn = crosshairOverlay.show(lastCrosshairStyle ?: currentProfileCrosshairStyle(), editable = false)
+        }
+        if (dragRestoreStats) {
+            statsOn = statsOverlay.show()
+        }
+        dragRestoreCrosshair = false
+        dragRestoreStats = false
+    }
+
+    private fun performDragSwipe(startX: Float, startY: Float) {
+        if (!dragBubbleOverlay.isVisible() || dragEditorActive) return
+        if (!GameSuiteAccessibilityService.isEnabled(this)) {
+            dragBubbleOverlay.setTouchEnabled(true)
+            android.widget.Toast.makeText(this, "Accessibility Game Suite belum aktif", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val settings = DragSettingsStore.load(this)
+        if (!settings.enabled) return
+
+        // Temporarily let the game receive the accessibility-injected swipe instead of the overlay.
+        dragBubbleOverlay.setTouchEnabled(false)
+        val mainHandler = android.os.Handler(mainLooper)
+        val restoreTouch = Runnable {
+            if (::dragBubbleOverlay.isInitialized && dragBubbleOverlay.isVisible() && !dragEditorActive) {
+                dragBubbleOverlay.setTouchEnabled(true)
+            }
+        }
+        mainHandler.postDelayed({
+            val accepted = GameSuiteAccessibilityService.dispatchUpwardSwipe(
+                startX,
+                startY,
+                settings.dragPercent
+            ) { completed ->
+                mainHandler.post {
+                    mainHandler.removeCallbacks(restoreTouch)
+                    restoreTouch.run()
+                    if (!completed) {
+                        android.widget.Toast.makeText(this, "Gesture Drag dibatalkan oleh sistem.", android.widget.Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
+            if (accepted) {
+                mainHandler.postDelayed(restoreTouch, 1500L)
+            } else {
+                dragBubbleOverlay.setTouchEnabled(true)
+                android.widget.Toast.makeText(this, "Gesture Drag gagal dikirim. Coba lagi.", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }, 55L)
     }
 
     private fun parseMonitorMetrics(json: String): MonitorMetrics? = try {
@@ -282,6 +433,12 @@ class OverlayService : Service() {
     override fun onDestroy() {
         super.onDestroy()
         isRunning = false
+        // Do not briefly recreate HUD overlays while the foreground service is shutting down.
+        dragEditorActive = false
+        dragEditorOriginalSettings = null
+        dragRestoreCrosshair = false
+        dragRestoreStats = false
+        dragBubbleOverlay.hide()
         controlBubble.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()
