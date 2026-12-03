@@ -1,47 +1,73 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:orientation="vertical"
-    android:gravity="center"
-    android:paddingStart="28dp"
-    android:paddingEnd="28dp"
-    android:background="@color/bg_dark">
+    android:background="#020208">
 
-    <ImageView
-        android:id="@+id/logoSplash"
-        android:layout_width="124dp"
-        android:layout_height="124dp"
-        android:contentDescription="Game Suite"
-        android:src="@drawable/gs_icon"
-        android:scaleType="fitCenter" />
+    <com.gamespace.app.GalaxySplashView
+        android:id="@+id/galaxySplash"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent" />
 
-    <TextView
-        android:id="@+id/brandSplash"
+    <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_marginTop="22dp"
-        android:text="GAME SUITE"
-        android:textColor="@color/accent"
-        android:textSize="25sp"
-        android:textStyle="bold"
-        android:letterSpacing="0.16" />
+        android:layout_gravity="center_vertical|start"
+        android:orientation="vertical"
+        android:gravity="start|center_vertical"
+        android:paddingStart="42dp"
+        android:paddingEnd="18dp">
 
-    <TextView
-        android:id="@+id/subtitleSplash"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="7dp"
-        android:text="GAMING PERFORMANCE SYSTEM"
-        android:textColor="@color/text_secondary"
-        android:textSize="10sp"
-        android:letterSpacing="0.18" />
+        <ImageView
+            android:id="@+id/logoSplash"
+            android:layout_width="76dp"
+            android:layout_height="76dp"
+            android:contentDescription="Game Suite"
+            android:src="@drawable/gs_icon"
+            android:scaleType="fitCenter" />
 
-    <View
-        android:id="@+id/splashProgress"
-        android:layout_width="124dp"
-        android:layout_height="2dp"
-        android:layout_marginTop="34dp"
-        android:background="@color/accent" />
+        <TextView
+            android:id="@+id/brandSplash"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="12dp"
+            android:text="GAME SUITE"
+            android:textColor="#FF1744"
+            android:textSize="25sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.18" />
 
-</LinearLayout>
+        <TextView
+            android:id="@+id/subtitleSplash"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="DESCEND INTO THE EVENT HORIZON"
+            android:textColor="#D7AAB7"
+            android:textSize="9sp"
+            android:letterSpacing="0.14" />
+
+        <View
+            android:id="@+id/splashProgressTrack"
+            android:layout_width="224dp"
+            android:layout_height="2dp"
+            android:layout_marginTop="25dp"
+            android:background="#55220F1C" />
+
+        <View
+            android:id="@+id/splashProgress"
+            android:layout_width="224dp"
+            android:layout_height="2dp"
+            android:layout_marginTop="-2dp"
+            android:background="#FFFF1744" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="9dp"
+            android:text="GRAVITY CORE // INITIALIZING"
+            android:textColor="#FF526F"
+            android:textSize="8sp"
+            android:letterSpacing="0.16" />
+    </LinearLayout>
+</FrameLayout>
