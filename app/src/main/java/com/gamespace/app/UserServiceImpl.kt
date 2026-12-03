@@ -8,10 +8,13 @@ import android.view.InputEvent
 import android.view.MotionEvent
 import rikka.shizuku.SystemServiceHelper
 import java.io.BufferedReader
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Shizuku UserService. Raw touch is monitored only while a user is holding the
@@ -23,6 +26,9 @@ class UserServiceImpl : IUserService.Stub() {
         private const val MODE_ASYNC = 0
         private const val MODE_WAIT_FOR_RESULT = 1
         private const val SOURCE_TOUCHSCREEN = InputDevice.SOURCE_TOUCHSCREEN
+        private const val EXEC_TIMEOUT_SECONDS = 5L
+        private const val EXEC_OUTPUT_LIMIT_BYTES = 64 * 1024
+        private const val EXEC_READER_JOIN_MS = 500L
     }
 
     private val dragLock = Any()
@@ -31,22 +37,135 @@ class UserServiceImpl : IUserService.Stub() {
     private val cancelledSessions = ConcurrentHashMap.newKeySet<Long>()
     private val sessionStates = ConcurrentHashMap<Long, String>()
 
+    /** AIDL handshake used by the app to prove this process is alive and privileged. */
+    override fun getServiceStatus(): String = "READY:${Process.myUid()}:${Process.myPid()}"
+
     override fun exec(command: String): String {
-        return try {
-            val process = ProcessBuilder("/system/bin/sh", "-c", command)
+        if (command.isBlank()) return "ERROR: command is empty"
+
+        var process: java.lang.Process? = null
+        var outputReader: Thread? = null
+        val capturedOutput = ByteArrayOutputStream()
+        val outputLock = Any()
+        val outputTruncated = AtomicBoolean(false)
+        val readerFailure = AtomicReference<Throwable?>(null)
+
+        fun capturedText(): String {
+            val bytes = synchronized(outputLock) { capturedOutput.toByteArray() }
+            val text = String(bytes, Charsets.UTF_8)
+            return if (outputTruncated.get()) {
+                text + "\n[output truncated at ${EXEC_OUTPUT_LIMIT_BYTES} bytes]"
+            } else {
+                text
+            }
+        }
+
+        fun stopProcess(target: java.lang.Process) {
+            try {
+                if (target.isAlive) {
+                    target.destroy()
+                    if (!target.waitFor(250L, TimeUnit.MILLISECONDS)) {
+                        target.destroyForcibly()
+                        target.waitFor(500L, TimeUnit.MILLISECONDS)
+                    }
+                }
+            } catch (_: Exception) {
+                try { target.destroyForcibly() } catch (_: Exception) { }
+            }
+        }
+
+        try {
+            val startedProcess = ProcessBuilder("/system/bin/sh", "-c", command)
                 .redirectErrorStream(true)
                 .start()
-            val output = BufferedReader(InputStreamReader(process.inputStream)).use { it.readText() }
-            if (!process.waitFor(5, TimeUnit.SECONDS)) {
-                process.destroyForcibly()
-                "ERROR: command timed out"
-            } else if (process.exitValue() == 0) {
+            process = startedProcess
+
+            // Drain stdout/stderr concurrently. Reading it on this Binder thread before
+            // waitFor() would deadlock the timeout whenever the command hangs or fills a pipe.
+            outputReader = Thread({
+                try {
+                    startedProcess.inputStream.use { input ->
+                        val buffer = ByteArray(8 * 1024)
+                        while (true) {
+                            val count = input.read(buffer)
+                            if (count < 0) break
+                            synchronized(outputLock) {
+                                val remaining = EXEC_OUTPUT_LIMIT_BYTES - capturedOutput.size()
+                                if (remaining > 0) {
+                                    val accepted = minOf(count, remaining)
+                                    capturedOutput.write(buffer, 0, accepted)
+                                    if (accepted < count) outputTruncated.set(true)
+                                } else {
+                                    outputTruncated.set(true)
+                                }
+                            }
+                        }
+                    }
+                } catch (e: Exception) {
+                    // Closing the stream after timeout/cleanup is expected; only preserve
+                    // unexpected reader failures while the command process is still alive.
+                    if (startedProcess.isAlive) readerFailure.compareAndSet(null, e)
+                }
+            }, "GameSuite-ShellOutputReader").apply {
+                isDaemon = true
+                start()
+            }
+
+            val completed = startedProcess.waitFor(EXEC_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            if (!completed) {
+                stopProcess(startedProcess)
+                try { startedProcess.inputStream.close() } catch (_: Exception) { }
+                outputReader.join(EXEC_READER_JOIN_MS)
+                if (outputReader.isAlive) outputReader.interrupt()
+                val partialOutput = capturedText()
+                return buildString {
+                    append("ERROR: command timed out after ${EXEC_TIMEOUT_SECONDS} seconds")
+                    if (partialOutput.isNotBlank()) append('\n').append(partialOutput)
+                }
+            }
+
+            // A child process may inherit stdout after the shell exits. Do not let that
+            // inherited pipe hold the Binder call open indefinitely.
+            outputReader.join(EXEC_READER_JOIN_MS)
+            if (outputReader.isAlive) {
+                try { startedProcess.inputStream.close() } catch (_: Exception) { }
+                outputReader.join(250L)
+            }
+            if (outputReader.isAlive) outputReader.interrupt()
+
+            readerFailure.get()?.let {
+                return "ERROR: failed to read command output: ${rootMessage(it)}"
+            }
+
+            val output = capturedText()
+            val exitCode = startedProcess.exitValue()
+            return if (exitCode == 0) {
                 output
             } else {
-                "ERROR: ${output.take(500).trim().ifBlank { "command exited with ${process.exitValue()}" }}"
+                "ERROR: ${output.take(500).trim().ifBlank { "command exited with $exitCode" }}"
             }
+        } catch (e: InterruptedException) {
+            process?.let { stopProcess(it) }
+            Thread.currentThread().interrupt()
+            return "ERROR: command interrupted"
         } catch (e: Exception) {
-            "ERROR: ${rootMessage(e)}"
+            process?.let { stopProcess(it) }
+            return "ERROR: ${rootMessage(e)}"
+        } finally {
+            process?.let { target ->
+                try { target.inputStream.close() } catch (_: Exception) { }
+                try { target.errorStream.close() } catch (_: Exception) { }
+                try { target.outputStream.close() } catch (_: Exception) { }
+                if (target.isAlive) stopProcess(target)
+            }
+            outputReader?.let { reader ->
+                if (reader.isAlive) {
+                    reader.interrupt()
+                    try { reader.join(100L) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                    }
+                }
+            }
         }
     }
 
