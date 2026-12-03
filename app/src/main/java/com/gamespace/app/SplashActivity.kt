@@ -31,20 +31,21 @@ class SplashActivity : AppCompatActivity() {
         logo.scaleX = 0.72f
         logo.scaleY = 0.72f
         logo.animate().alpha(1f).scaleX(1f).scaleY(1f)
-            .setDuration(680L).setInterpolator(DecelerateInterpolator()).start()
+            .setDuration(1500L).setInterpolator(DecelerateInterpolator(1.5f)).start()
 
         brand.alpha = 0f
         brand.translationY = dp(12).toFloat()
         brand.animate().alpha(1f).translationY(0f).setStartDelay(180L)
-            .setDuration(520L).setInterpolator(DecelerateInterpolator()).start()
+            .setDuration(1150L).setInterpolator(DecelerateInterpolator(1.4f)).start()
 
         subtitle.alpha = 0f
-        subtitle.animate().alpha(1f).setStartDelay(360L).setDuration(500L).start()
+        subtitle.translationY = dp(8).toFloat()
+        subtitle.animate().alpha(1f).translationY(0f).setStartDelay(650L).setDuration(1050L).start()
 
         progress.scaleX = 0f
         progress.pivotX = 0f
-        progress.animate().scaleX(1f).setStartDelay(260L).setDuration(1050L)
-            .setInterpolator(DecelerateInterpolator()).start()
+        progress.animate().scaleX(1f).setStartDelay(250L).setDuration(3300L)
+            .setInterpolator(DecelerateInterpolator(1.1f)).start()
 
         // Keep the existing splash sound. The game-entry intro has its own separate engine SFX.
         GameSuiteSfx.play(this)
@@ -62,7 +63,7 @@ class SplashActivity : AppCompatActivity() {
                 overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
                 finish()
             }
-        }.also { handler.postDelayed(it, 1550L) }
+        }.also { handler.postDelayed(it, 4000L) }
     }
 
     private fun hasAllFirstRunAccess(): Boolean {

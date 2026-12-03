@@ -91,7 +91,7 @@ object GameLaunchIntroOverlay {
         activeView = view
         GameLaunchSfx.play(context)
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2850L
+            duration = 4000L
             addUpdateListener {
                 view.progress = it.animatedValue as Float
                 view.invalidate()
