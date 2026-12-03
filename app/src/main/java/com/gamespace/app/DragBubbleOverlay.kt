@@ -33,6 +33,7 @@ class DragBubbleOverlay(
 
     private var bubbleView: BubbleView? = null
     private var layoutParams: WindowManager.LayoutParams? = null
+    private var attachedToWindow = false
     private var settings: DragSettings = DragSettings()
     private var editMode = false
     private var touchEnabled = true
@@ -43,6 +44,8 @@ class DragBubbleOverlay(
     private var moveStartX = 0
     private var moveStartY = 0
     private var touchDownInsideBubble = false
+    private var touchStartRawX = 0f
+    private var touchStartRawY = 0f
 
     fun show(nextSettings: DragSettings, editing: Boolean) {
         settings = nextSettings
@@ -65,17 +68,23 @@ class DragBubbleOverlay(
             }
             layoutParams = params
             try {
+                params.flags = baseFlags()
+                params.alpha = 1f
+                created.visibility = View.VISIBLE
                 windowManager.addView(created, params)
+                attachedToWindow = true
                 created.setState(settings, editMode, accentColor())
                 registerConfigurationReceiver()
             } catch (_: Exception) {
+                attachedToWindow = false
                 bubbleView = null
                 layoutParams = null
             }
         } else {
+            attachBubbleIfNeeded(view)
             updateLayoutForSettings(forcePosition = true)
             view.setState(settings, editMode, accentColor())
-            applyTouchFlag()
+            touchEnabled = true
         }
     }
 
@@ -86,20 +95,75 @@ class DragBubbleOverlay(
             show(nextSettings, editing)
             return
         }
+        val view = bubbleView ?: return
+        attachBubbleIfNeeded(view)
         updateLayoutForSettings(forcePosition = true)
-        bubbleView?.setState(settings, editMode, accentColor())
-        applyTouchFlag()
+        view.setState(settings, editMode, accentColor())
+        touchEnabled = true
     }
 
-    fun setTouchEnabled(enabled: Boolean) {
-        touchEnabled = enabled
-        applyTouchFlag()
+    /**
+     * Detach the overlay window while the Shizuku shell swipe is injected. Merely
+     * setting FLAG_NOT_TOUCHABLE can leave a dead touch target on some vendor builds;
+     * removing the window guarantees the foreground app is the top input target.
+     * The same View/LayoutParams are retained and re-attached afterwards.
+     */
+    fun setTouchEnabled(enabled: Boolean): Boolean {
+        val view = bubbleView ?: return false
+        val params = layoutParams ?: return false
+
+        if (!enabled) {
+            if (!attachedToWindow) {
+                touchEnabled = false
+                return true
+            }
+            return try {
+                windowManager.removeViewImmediate(view)
+                attachedToWindow = false
+                touchEnabled = false
+                touchDownInsideBubble = false
+                true
+            } catch (_: Exception) {
+                // Keep the still-attached bubble interactive when removal fails.
+                touchEnabled = true
+                false
+            }
+        }
+
+        params.flags = baseFlags()
+        params.alpha = 1f
+        view.visibility = View.VISIBLE
+        if (!attachedToWindow) {
+            return try {
+                windowManager.addView(view, params)
+                attachedToWindow = true
+                touchEnabled = true
+                true
+            } catch (_: Exception) {
+                attachedToWindow = false
+                touchEnabled = false
+                false
+            }
+        }
+
+        return try {
+            windowManager.updateViewLayout(view, params)
+            touchEnabled = true
+            true
+        } catch (_: Exception) {
+            // The existing window is still attached; do not turn its input handler off.
+            touchEnabled = true
+            false
+        }
     }
 
     fun hide() {
         bubbleView?.let { view ->
-            try { windowManager.removeView(view) } catch (_: Exception) { }
+            if (attachedToWindow) {
+                try { windowManager.removeViewImmediate(view) } catch (_: Exception) { }
+            }
         }
+        attachedToWindow = false
         bubbleView = null
         layoutParams = null
         touchEnabled = true
@@ -107,7 +171,23 @@ class DragBubbleOverlay(
         unregisterConfigurationReceiver()
     }
 
+    /** True while the bubble is configured, including its short detached input window. */
     fun isVisible(): Boolean = bubbleView != null
+
+    private fun attachBubbleIfNeeded(view: BubbleView) {
+        if (attachedToWindow) return
+        val params = layoutParams ?: return
+        params.flags = baseFlags()
+        params.alpha = 1f
+        view.visibility = View.VISIBLE
+        try {
+            windowManager.addView(view, params)
+            attachedToWindow = true
+            touchEnabled = true
+        } catch (_: Exception) {
+            attachedToWindow = false
+        }
+    }
 
     private fun handleTouch(event: MotionEvent): Boolean {
         val view = bubbleView ?: return false
@@ -141,19 +221,22 @@ class DragBubbleOverlay(
         if (!settings.enabled || !touchEnabled) return true
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
-                touchDownInsideBubble = isInsideCircle(view, event.x, event.y)
+                // The whole square touch target is active. The circle is only the visual
+                // marker; hit-testing only the drawn circle created dead corners that
+                // swallowed touches without ever firing the Drag action.
+                touchDownInsideBubble = isInsideTouchTarget(view, event.x, event.y)
+                touchStartRawX = event.rawX
+                touchStartRawY = event.rawY
                 return true
             }
             MotionEvent.ACTION_UP -> {
-                val shouldTrigger = touchDownInsideBubble && isInsideCircle(view, event.x, event.y)
+                val shouldTrigger = touchDownInsideBubble && isInsideTouchTarget(view, event.x, event.y)
                 touchDownInsideBubble = false
                 if (shouldTrigger) {
-                    val location = IntArray(2)
-                    view.getLocationOnScreen(location)
-                    onTrigger(
-                        location[0] + view.width / 2f,
-                        location[1] + view.height / 2f
-                    )
+                    // Start at the user's actual touch point, not the bubble center.
+                    // This matters for analog controls and matches the reference behavior
+                    // where the gesture starts from the point that was tapped.
+                    onTrigger(touchStartRawX, touchStartRawY)
                 }
                 return true
             }
@@ -166,12 +249,8 @@ class DragBubbleOverlay(
         return true
     }
 
-    private fun isInsideCircle(view: View, x: Float, y: Float): Boolean {
-        val center = view.width / 2f
-        val dx = x - center
-        val dy = y - center
-        val visibleRadius = (center - 4f * density).coerceAtLeast(1f)
-        return dx * dx + dy * dy <= visibleRadius * visibleRadius
+    private fun isInsideTouchTarget(view: View, x: Float, y: Float): Boolean {
+        return x >= 0f && y >= 0f && x < view.width.toFloat() && y < view.height.toFloat()
     }
 
     private fun registerConfigurationReceiver() {
@@ -228,20 +307,6 @@ class DragBubbleOverlay(
             params.x = positionX(settings, sizePx)
             params.y = positionY(settings, sizePx)
         }
-        try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
-    }
-
-    private fun applyTouchFlag() {
-        val params = layoutParams ?: return
-        val view = bubbleView ?: return
-        params.flags = baseFlags() or (if (touchEnabled) 0 else WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-
-        // Android 12+ blocks pass-through touches behind an opaque, non-touchable
-        // TYPE_APPLICATION_OVERLAY. Make the bubble window fully transparent while
-        // the Shizuku-injected swipe is being delivered, then restore it afterwards.
-        // This is a platform security requirement, not a compatibility bypass.
-        params.alpha = if (touchEnabled) 1f else 0f
-        view.visibility = if (touchEnabled) View.VISIBLE else View.INVISIBLE
         try { windowManager.updateViewLayout(view, params) } catch (_: Exception) { }
     }
 

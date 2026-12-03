@@ -93,7 +93,8 @@ class OverlayService : Service() {
                     if (::controlBubble.isInitialized) controlBubble.onDragEditorPositionChanged(updated)
                 }
             },
-            onTrigger = { x, y -> performDragSwipe(x, y) }
+            // Defer window removal until the ACTION_UP dispatch has completed.
+            onTrigger = { x, y -> dragMainHandler.post { performDragSwipe(x, y) } }
         )
 
         controlBubble = FloatingControlBubble(
@@ -183,7 +184,7 @@ class OverlayService : Service() {
     }
 
     private fun toggleDragFromBubble() {
-        if (dragEditorActive) return
+        if (dragEditorActive || dragInputBusy.get()) return
         val current = DragSettingsStore.load(this)
         val enable = !current.enabled
         if (enable && !ShizukuManager.hasPermission()) {
@@ -209,7 +210,7 @@ class OverlayService : Service() {
     }
 
     private fun beginDragEdit(): DragSettings? {
-        if (dragEditorActive || crosshairEditing) return null
+        if (dragEditorActive || crosshairEditing || dragInputBusy.get()) return null
         val current = DragSettingsStore.load(this)
         dragEditorOriginalSettings = current
         dragRestoreCrosshair = crosshairOn
@@ -287,8 +288,19 @@ class OverlayService : Service() {
         }
         if (!dragInputBusy.compareAndSet(false, true)) return
 
-        // Let the injected touch reach the app underneath the overlay bubble.
-        dragBubbleOverlay.setTouchEnabled(false)
+        // Remove the bubble window completely before injecting input. If removal
+        // fails, cancel instead of sending a gesture into a still-covering overlay.
+        if (!dragBubbleOverlay.setTouchEnabled(false)) {
+            // Restore touchability if WindowManager rejected the temporary detach.
+            dragBubbleOverlay.setTouchEnabled(true)
+            dragInputBusy.set(false)
+            android.widget.Toast.makeText(
+                this,
+                "Drag dibatalkan: bubble tidak bisa dilepas sementara dari layar.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         dragMainHandler.postDelayed({
             try {
                 dragWorker.execute {
@@ -309,14 +321,22 @@ class OverlayService : Service() {
                             }
                         } finally {
                             if (::dragBubbleOverlay.isInitialized && dragBubbleOverlay.isVisible() && !dragEditorActive) {
-                                dragBubbleOverlay.setTouchEnabled(true)
+                                if (!dragBubbleOverlay.setTouchEnabled(true)) {
+                                    android.widget.Toast.makeText(
+                                        this,
+                                        "Swipe selesai, tetapi bubble gagal dipasang kembali. Matikan lalu aktifkan Drag lagi.",
+                                        android.widget.Toast.LENGTH_LONG
+                                    ).show()
+                                }
                             }
                             dragInputBusy.set(false)
                         }
                     }
                 }
             } catch (e: Exception) {
-                dragBubbleOverlay.setTouchEnabled(true)
+                if (::dragBubbleOverlay.isInitialized && dragBubbleOverlay.isVisible()) {
+                    dragBubbleOverlay.setTouchEnabled(true)
+                }
                 dragInputBusy.set(false)
                 android.widget.Toast.makeText(
                     this,
@@ -324,7 +344,7 @@ class OverlayService : Service() {
                     android.widget.Toast.LENGTH_LONG
                 ).show()
             }
-        }, 60L)
+        }, 100L)
     }
 
     private fun parseMonitorMetrics(json: String): MonitorMetrics? = try {
