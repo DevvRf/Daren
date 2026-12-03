@@ -87,7 +87,12 @@ class OverlayService : Service() {
             onBeginCrosshairEdit = { beginCrosshairEdit(it) },
             onUpdateCrosshairEdit = { updateCrosshairEdit(it) },
             onSaveCrosshairEdit = { saveCrosshairEdit(it) },
-            onCancelCrosshairEdit = { cancelCrosshairEdit() }
+            onCancelCrosshairEdit = { cancelCrosshairEdit() },
+            monitorMetricsProvider = { MonitorSettingsStore.load(this) },
+            onMonitorMetricsChanged = {
+                updateMonitorMetrics(it)
+                controlBubble.refreshAll()
+            }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         startForeground(NOTIF_ID, buildNotification())
