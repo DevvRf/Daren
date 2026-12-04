@@ -39,3 +39,11 @@ python validate_universal_drag.py
 ```
 
 These are source-level regression checks. They do not replace an Android Gradle build or a real-device Shizuku test.
+
+## Perbaikan "UserService tidak mengirim Binder dalam 35 detik"
+
+- `IUserService.aidl`: `destroy()` sekarang `= 16777114` (id wajib Shizuku), semua method diberi id eksplisit.
+  Tanpa ini proses UserService lama tidak pernah mati dan menumpuk.
+- `.version(...)` kini otomatis dari `lastUpdateTime` APK, jadi tiap install ulang memaksa proses baru.
+- `ensureServiceBound()` dibuat `@Synchronized` agar tidak bind ganda dari Activity dan OverlayService.
+- Pesan timeout kini menyertakan versi server Shizuku dan mode (adb/root).

@@ -56,15 +56,46 @@ object ShizukuManager {
         "Shizuku belum berjalan."
     )
 
-    private val userServiceArgs = Shizuku.UserServiceArgs(
-        ComponentName(BuildConfigPackage.PACKAGE_NAME, UserServiceImpl::class.java.name)
-    )
-        .daemon(false)
-        .processNameSuffix("privileged")
-        .debuggable(false)
-        // Increment whenever UserServiceImpl or IUserService changes so Shizuku
-        // replaces a stale privileged process compiled from an older APK.
-        .version(9)
+    @Volatile private var cachedArgs: Shizuku.UserServiceArgs? = null
+
+    /**
+     * Versi UserService diturunkan dari waktu install APK (lastUpdateTime). Setiap kali APK
+     * dipasang ulang, versinya naik otomatis, sehingga Shizuku membuang proses UserService
+     * lama (yang masih memuat dex APK lama) dan memulai yang baru. Dengan versi tetap,
+     * Shizuku bisa memakai ulang proses lama sehingga Binder tidak pernah sampai.
+     */
+    private fun userServiceArgs(context: Context? = appContext): Shizuku.UserServiceArgs {
+        cachedArgs?.let { return it }
+        synchronized(this) {
+            cachedArgs?.let { return it }
+            val args = Shizuku.UserServiceArgs(
+                ComponentName(BuildConfigPackage.PACKAGE_NAME, UserServiceImpl::class.java.name)
+            )
+                .daemon(false)
+                .processNameSuffix("privileged")
+                .debuggable(false)
+                .version(installVersion(context))
+            cachedArgs = args
+            return args
+        }
+    }
+
+    private fun installVersion(context: Context?): Int {
+        val fallback = 10
+        val ctx = context ?: return fallback
+        return try {
+            val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
+                ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(0))
+            } else {
+                @Suppress("DEPRECATION")
+                ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+            }
+            val seconds = (info.lastUpdateTime / 1000L).toInt()
+            if (seconds > fallback) seconds else fallback
+        } catch (_: Exception) {
+            fallback
+        }
+    }
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
@@ -244,6 +275,7 @@ object ShizukuManager {
     }
 
     /** Original direct bind path. It is called once per connection attempt, not by a poller. */
+    @Synchronized
     fun ensureServiceBound(context: Context) {
         appContext = context.applicationContext
         if (isServiceReady() || binding || !hasPermission()) {
@@ -256,7 +288,7 @@ object ShizukuManager {
         publishStatus(ConnectionState.CONNECTING, "Menghubungkan Game Suite ke Shizuku UserService…")
         scheduleBindTimeout()
         try {
-            Shizuku.bindUserService(userServiceArgs, connection)
+            Shizuku.bindUserService(userServiceArgs(context), connection)
         } catch (e: Exception) {
             cancelBindTimeout()
             binding = false
@@ -323,7 +355,7 @@ object ShizukuManager {
     fun rebindUserService(context: Context) {
         cancelBindTimeout()
         try {
-            Shizuku.unbindUserService(userServiceArgs, connection, true)
+            Shizuku.unbindUserService(userServiceArgs(), connection, true)
         } catch (e: Exception) {
             bindError = e.message ?: "Unable to reset Shizuku UserService binding."
         } finally {
@@ -408,7 +440,7 @@ object ShizukuManager {
     fun unbindService() {
         cancelBindTimeout()
         try {
-            Shizuku.unbindUserService(userServiceArgs, connection, true)
+            Shizuku.unbindUserService(userServiceArgs(), connection, true)
         } catch (e: Exception) {
             bindError = e.message ?: "Unable to unbind UserService."
         }
@@ -430,13 +462,14 @@ object ShizukuManager {
 
             binding = false
             val message = "UserService tidak mengirim Binder dalam 35 detik. " +
-                "Pastikan APK Game Suite sudah terpasang ulang, lalu coba sambungkan lagi."
+                "Pastikan APK Game Suite sudah terpasang ulang, lalu coba sambungkan lagi. " +
+                "[${serverDiagnostics()}]"
             bindError = message
 
             // Best-effort cleanup of a process that may have started but never connected.
             try {
                 if (hasBinder() && hasPermission()) {
-                    Shizuku.unbindUserService(userServiceArgs, connection, true)
+                    Shizuku.unbindUserService(userServiceArgs(), connection, true)
                 }
             } catch (_: Exception) {
                 // Keep the original timeout as the visible failure; cleanup is optional.
@@ -445,6 +478,17 @@ object ShizukuManager {
         }
         bindTimeout = timeout
         mainHandler.postDelayed(timeout, USER_SERVICE_BIND_TIMEOUT_MS)
+    }
+
+    /** Info singkat server Shizuku untuk membantu debug (versi, UID shell/root). */
+    private fun serverDiagnostics(): String = try {
+        if (!Shizuku.pingBinder()) "server mati" else {
+            val uid = Shizuku.getUid()
+            val mode = when (uid) { 0 -> "root"; 2000 -> "adb"; else -> "uid=$uid" }
+            "Shizuku server v${Shizuku.getVersion()}, mode $mode, versi-service ${installVersion(appContext)}"
+        }
+    } catch (e: Throwable) {
+        "diagnostik gagal: ${e.javaClass.simpleName}"
     }
 
     private fun cancelBindTimeout() {

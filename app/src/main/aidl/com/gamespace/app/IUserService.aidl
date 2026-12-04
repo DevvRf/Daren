@@ -2,7 +2,12 @@ package com.gamespace.app;
 
 /** Shizuku shell-side operations used by Game Suite. */
 interface IUserService {
-    String exec(String command);
+    // Shizuku memanggil transaksi 16777115 (= 16777114 + FIRST_CALL_TRANSACTION)
+    // untuk mematikan proses UserService. Wajib persis begini, dan kalau satu
+    // method diberi id, SEMUA method harus diberi id.
+    void destroy() = 16777114;
+
+    String exec(String command) = 1;
     String prepareDrag(
         long sessionId,
         float startX,
@@ -14,9 +19,8 @@ interface IUserService {
         int displayWidth,
         int displayHeight,
         int displayRotation
-    );
-    String startPreparedDrag(long sessionId, float endY, int durationMs);
-    String getDragState(long sessionId);
-    String stopDrag(long sessionId);
-    void destroy();
+    ) = 2;
+    String startPreparedDrag(long sessionId, float endY, int durationMs) = 3;
+    String getDragState(long sessionId) = 4;
+    String stopDrag(long sessionId) = 5;
 }
