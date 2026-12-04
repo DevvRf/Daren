@@ -37,9 +37,6 @@ class UserServiceImpl : IUserService.Stub() {
     private val cancelledSessions = ConcurrentHashMap.newKeySet<Long>()
     private val sessionStates = ConcurrentHashMap<Long, String>()
 
-    /** AIDL handshake used by the app to prove this process is alive and privileged. */
-    override fun getServiceStatus(): String = "READY:${Process.myUid()}:${Process.myPid()}"
-
     override fun exec(command: String): String {
         if (command.isBlank()) return "ERROR: command is empty"
 

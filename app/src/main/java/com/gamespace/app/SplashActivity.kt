@@ -12,8 +12,9 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
 
-/** Six-second shared space-scene intro; permission routing remains unchanged. */
+/** Original six-second galaxy descent; shared in-app background is intentionally disabled here. */
 class SplashActivity : GameSuiteActivity() {
+    override val repeatAmbientBackground: Boolean = false
     private val handler = Handler(Looper.getMainLooper())
     private var continueRunnable: Runnable? = null
 
@@ -33,6 +34,7 @@ class SplashActivity : GameSuiteActivity() {
         val brand = findViewById<TextView>(R.id.brandSplash)
         val subtitle = findViewById<TextView>(R.id.subtitleSplash)
         val progress = findViewById<View>(R.id.splashProgress)
+        val galaxy = findViewById<GalaxySplashView>(R.id.galaxySplash)
 
         logo.alpha = 0f
         logo.scaleX = 0.55f
@@ -49,6 +51,7 @@ class SplashActivity : GameSuiteActivity() {
         progress.animate().scaleX(1f).setDuration(SPLASH_DURATION_MS)
             .setInterpolator(LinearInterpolator()).start()
 
+        galaxy.progress = 0f
         GameSuiteSfx.play(this)
         continueRunnable = Runnable {
             if (!isFinishing && !isDestroyed) {

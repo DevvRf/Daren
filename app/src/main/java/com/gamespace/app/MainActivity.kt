@@ -92,7 +92,7 @@ class MainActivity : GameSuiteActivity() {
                     this, "Game Suite sedang menghubungkan Shizuku…", Toast.LENGTH_SHORT
                 ).show()
                 ShizukuManager.ConnectionState.READY -> Toast.makeText(
-                    this, "Shizuku dan UserService sudah terverifikasi.", Toast.LENGTH_SHORT
+                    this, "Shizuku dan UserService sudah tersambung.", Toast.LENGTH_SHORT
                 ).show()
                 ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
             }

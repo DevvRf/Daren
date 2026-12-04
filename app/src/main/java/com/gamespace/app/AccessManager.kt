@@ -32,7 +32,7 @@ object AccessManager {
         return when (connection.state) {
             ShizukuManager.ConnectionState.READY -> CapabilityResult(
                 CapabilityStatus.SUPPORTED,
-                "${connection.message} Permission dan AIDL handshake berhasil."
+                "${connection.message} Koneksi UserService aktif."
             )
             ShizukuManager.ConnectionState.CONNECTING -> CapabilityResult(
                 CapabilityStatus.PARTIALLY_SUPPORTED,
@@ -59,11 +59,11 @@ object AccessManager {
         return when (connection.state) {
             ShizukuManager.ConnectionState.READY -> CapabilityResult(
                 CapabilityStatus.SUPPORTED,
-                "Shizuku UserService terverifikasi (UID ${connection.serviceUid}); backend input siap menerima sesi Drag."
+                "Shizuku UserService tersambung; pemeriksaan hak privileged dilakukan saat sesi Drag dimulai."
             )
             ShizukuManager.ConnectionState.CONNECTING -> CapabilityResult(
                 CapabilityStatus.PARTIALLY_SUPPORTED,
-                "${connection.message} Drag belum boleh ON sebelum handshake selesai."
+                "${connection.message} Drag belum boleh ON sebelum UserService tersambung."
             )
             ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> CapabilityResult(
                 CapabilityStatus.PERMISSION_REQUIRED,
