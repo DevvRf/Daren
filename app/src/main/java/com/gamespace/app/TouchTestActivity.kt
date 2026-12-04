@@ -14,8 +14,6 @@ import androidx.appcompat.app.AppCompatActivity
  */
 class TouchTestActivity : GameSuiteActivity() {
 
-    override val repeatAmbientBackground: Boolean = false
-
     private lateinit var touchTestView: TouchTestView
     private lateinit var scoreRing: ScoreRingView
     private lateinit var txtResult: TextView
