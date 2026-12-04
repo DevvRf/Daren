@@ -171,22 +171,15 @@ class GameSettingsActivity : GameSuiteActivity() {
         val rates = DisplayController.supportedRefreshRates(this)
         val current = DisplayController.currentRefreshRate(this)
         body.addView(section("GRAFIS & DISPLAY"))
-        body.addView(info("Refresh rate layar", String.format(Locale.US, "Saat ini %.1f Hz · pilihan: %s", current, if (rates.isEmpty()) "tidak terdeteksi" else rates.joinToString { "${it.toInt()} Hz" })))
-        val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        rates.forEachIndexed { index, hz -> group.addView(RadioButton(this).apply { id = index + 1000; text = "${hz.toInt()} Hz"; setTextColor(-1) }) }
-        if (rates.isNotEmpty()) group.check(1000)
-        body.addView(group)
-        body.addView(action("TERAPKAN REFRESH RATE") {
-            val index = group.checkedRadioButtonId - 1000
-            if (index !in rates.indices) toast("Pilih refresh rate yang tersedia")
-            else if (!PrivilegedExec.isAvailable()) toast("Perubahan refresh rate sistem membutuhkan Shizuku atau root")
-            else toast(if (DisplayController.setSystemWideRefreshRate(this, rates[index])) "Refresh rate diterapkan dan diverifikasi" else "Gagal menerapkan refresh rate")
+        body.addView(info("Refresh rate layar", String.format(Locale.US, "Saat ini %.1f Hz · pilihan perangkat: %s", current, if (rates.isEmpty()) "tidak terdeteksi" else rates.joinToString { "${it.toInt()} Hz" })))
+        body.addView(action("BUKA PERFORMANCE TUNER") {
+            startActivity(Intent(this, GamePerformanceActivity::class.java).putExtra(GamePerformanceActivity.EXTRA_GAME_ID, profile.id))
         })
-        body.addView(info("FPS cap / Game Mode", "Android tidak menyediakan API publik universal untuk memaksa batas FPS atau mengubah mode internal game. Kontrol ini tidak ditampilkan sebagai toggle palsu."))
-        body.addView(action("BUKA PROFIL GAME LANJUTAN") {
+        body.addView(info("FPS cap / Game Mode", "Android tidak menyediakan API publik universal untuk memaksa batas FPS atau mengubah mode internal game. Downscale dan Game Mode intervention tersedia di Performance Tuner jika didukung perangkat."))
+        body.addView(action("BUKA PENGATURAN TAMBAHAN GAME") {
             startActivity(Intent(this, GameCustomizeActivity::class.java).putExtra(GameCustomizeActivity.EXTRA_GAME_ID, profile.id))
         })
-        body.addView(info("Pengaturan lanjutan", "Profil lanjutan berisi crosshair, preset warna, renderer, downscale resolusi, dan auto-apply. Setiap perubahan mengikuti dukungan perangkat serta akses Shizuku/root."))
+        body.addView(info("Pengaturan tambahan", "Crosshair, preset warna, auto-apply, dan Performance Tuner dikelola dari pengaturan game. Fitur tuning sistem menggunakan Shizuku saja, tanpa root fallback."))
     }
 
     private fun renderPerformance() {

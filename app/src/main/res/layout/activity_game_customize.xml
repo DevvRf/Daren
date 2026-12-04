@@ -21,6 +21,17 @@
             android:layout_marginBottom="20dp"
             tools:text="Mobile Legends" />
 
+        <Button
+            android:id="@+id/btnPerformanceTuner"
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:layout_marginBottom="14dp"
+            android:text="PERFORMANCE TUNER  ›"
+            android:textAllCaps="false"
+            android:textStyle="bold"
+            android:textColor="#F1F5FC"
+            android:backgroundTint="#24528B" />
+
         <androidx.appcompat.widget.SwitchCompat
             android:id="@+id/switchCrosshair"
             android:layout_width="wrap_content"
@@ -28,12 +39,15 @@
             android:text="@string/label_crosshair"
             android:textColor="@color/text_primary" />
 
+        <TextView android:id="@+id/txtHelpCrosshair" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan crosshair" />
+
         <Button
             android:id="@+id/btnEditCrosshair"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Edit crosshair (bentuk/warna/ukuran)" />
+        <TextView android:id="@+id/txtHelpCrosshairStyle" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan edit crosshair" />
 
         <Button
             android:id="@+id/btnEditPosition"
@@ -41,6 +55,7 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
             android:text="Atur Posisi Crosshair (drag di layar)" />
+        <TextView android:id="@+id/txtHelpCrosshairPosition" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan posisi crosshair" />
 
         <TextView
             android:layout_width="wrap_content"
@@ -48,6 +63,7 @@
             android:text="@string/label_color"
             android:textColor="@color/text_secondary"
             android:layout_marginTop="24dp" />
+        <TextView android:id="@+id/txtHelpColor" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan preset warna" />
 
         <RadioGroup
             android:id="@+id/colorGroup"
@@ -64,19 +80,23 @@
 
 
         <TextView
+            android:visibility="gone"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Rendering backend"
+            android:text="Rendering backend  (?)"
             android:textColor="@color/text_secondary"
-            android:layout_marginTop="24dp" />
+            android:layout_marginTop="24dp"
+            android:contentDescription="Rendering backend. Tekan untuk bantuan" />
         <TextView
+            android:visibility="gone"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:textColor="@color/text_secondary"
             android:textSize="11sp"
-            android:text="Perlu Shizuku/root. Berlaku penuh setelah game di-restart." />
+            android:text="Perlu Shizuku. Properti HWUI memengaruhi UI sistem, bukan otomatis mesin grafis internal game." />
 
         <RadioGroup
+            android:visibility="gone"
             android:id="@+id/rendererGroup"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -90,13 +110,15 @@
         </RadioGroup>
 
         <TextView
+            android:visibility="gone"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/label_downscale"
+            android:text="Downscale (gunakan Performance Tuner)  (?)"
             android:textColor="@color/text_secondary"
             android:layout_marginTop="24dp" />
 
         <TextView
+            android:visibility="gone"
             android:id="@+id/txtDownscaleValue"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
@@ -105,6 +127,7 @@
             tools:text="100%" />
 
         <SeekBar
+            android:visibility="gone"
             android:id="@+id/seekDownscale"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -120,6 +143,7 @@
             android:layout_marginTop="20dp"
             android:text="Auto-apply saat game dibuka"
             android:textColor="@color/text_primary" />
+        <TextView android:id="@+id/txtHelpAutoApply" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan auto apply" />
 
         <Button
             android:id="@+id/btnStartStop"

@@ -94,6 +94,12 @@
             android:theme="@style/Theme.GameSpace" />
 
         <activity
+            android:name=".GamePerformanceActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:theme="@style/Theme.GameSpace" />
+
+        <activity
             android:name=".GameCustomizeActivity"
             android:exported="false"
             android:screenOrientation="landscape"

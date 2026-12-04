@@ -4,8 +4,8 @@ import android.content.Context
 import android.content.Intent
 
 /**
- * Applies or reverts a GameProfile's gameplay settings (crosshair, color,
- * downscale, renderer) in one place, so both the manual
+ * Applies or reverts a GameProfile's overlay/gameplay settings (crosshair and
+ * color) in one place, so both the manual
  * preview and the automatic game-detection path (GameMonitorService) use
  * exactly the same logic. Also tracks which game is currently active so
  * the floating panel can (e.g.) open the Crosshair Editor for the right
@@ -39,11 +39,8 @@ object GameSessionManager {
         })
 
 
-        DisplayScaler.apply(context, profile.downscalePercent)
-
-        if (profile.rendererKey.isNotEmpty() && PrivilegedExec.isAvailable()) {
-            RenderingManager.applyRenderer(RenderingManager.rendererByKey(profile.rendererKey))
-        }
+        // Performance tuning is intentionally handled only by GamePerformanceActivity
+        // through Shizuku shell. Do not apply legacy wm-size or root-fallback tweaks here.
     }
 
     /** Reverts everything to defaults — called when the detected foreground game changes away. */
@@ -65,10 +62,8 @@ object GameSessionManager {
                 putExtra(OverlayService.EXTRA_VISIBLE, false)
             })
         }
-        DisplayScaler.reset(context)
-        if (PrivilegedExec.isAvailable()) {
-            RenderingManager.resetAll()
-        }
+        // Do not reset global performance settings here: the dedicated tuner owns
+        // its Shizuku-only state and must not silently alter another game's profile.
     }
 
 

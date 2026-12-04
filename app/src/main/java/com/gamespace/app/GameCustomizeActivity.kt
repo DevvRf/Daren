@@ -52,6 +52,18 @@ class GameCustomizeActivity : GameSuiteActivity() {
         btnStartStop = findViewById(R.id.btnStartStop)
         btnStartStop.text = "Preview (manual, di luar game)"
 
+        findViewById<Button>(R.id.btnPerformanceTuner).setOnClickListener {
+            startActivity(Intent(this, GamePerformanceActivity::class.java).putExtra(GamePerformanceActivity.EXTRA_GAME_ID, profile.id))
+        }
+        listOf(R.id.btnPerformanceTuner, R.id.btnEditCrosshair, R.id.btnEditPosition, R.id.btnStartStop, R.id.btnLaunchGame, R.id.btnDeleteGame).forEach { id ->
+            styleAdditionalSettingsButton(findViewById(id))
+        }
+        setHelp(R.id.txtHelpCrosshair, "Crosshair", "Menampilkan crosshair overlay saat bermain. Membutuhkan izin tampil di atas aplikasi lain.")
+        setHelp(R.id.txtHelpCrosshairStyle, "Edit Crosshair", "Mengubah bentuk, warna, dan ukuran crosshair yang ditampilkan sebagai overlay.")
+        setHelp(R.id.txtHelpCrosshairPosition, "Posisi Crosshair", "Mengatur lokasi crosshair dengan menggesernya di layar. Pastikan izin overlay sudah aktif.")
+        setHelp(R.id.txtHelpColor, "Preset warna", "Preset warna mengubah tampilan warna layar secara sistem-wide jika izin dan dukungan perangkat tersedia.")
+        setHelp(R.id.txtHelpAutoApply, "Auto-apply", "Jika aktif, profil game diterapkan otomatis ketika sesi game terdeteksi. Beberapa pengaturan sistem tetap membutuhkan izin dan dukungan perangkat.")
+
         restoreSelections()
 
         switchCrosshair.setOnCheckedChangeListener { _, _ -> persistAndMaybeApply() }
@@ -167,8 +179,6 @@ class GameCustomizeActivity : GameSuiteActivity() {
         profile = profile.copy(
             crosshairEnabled = switchCrosshair.isChecked,
             colorPreset = selectedColorPreset(),
-            rendererKey = selectedRendererKey(),
-            downscalePercent = currentDownscalePercent(),
             autoApply = switchAutoApply.isChecked
         )
         store.upsert(profile)
@@ -198,6 +208,30 @@ class GameCustomizeActivity : GameSuiteActivity() {
             btnStartStop.text = "Preview (manual, di luar game)"
         }
     }
+
+    private fun setHelp(id: Int, title: String, message: String) {
+        findViewById<android.widget.TextView>(id).setOnClickListener {
+            androidx.appcompat.app.AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("MENGERTI", null).show()
+        }
+    }
+
+    private fun styleAdditionalSettingsButton(button: Button) {
+        button.isAllCaps = false
+        button.textSize = 12f
+        button.setTextColor(android.graphics.Color.WHITE)
+        val shape = android.graphics.drawable.GradientDrawable().apply {
+            setColor(0xFF18263A.toInt())
+            setStroke(dp(1), 0xFF36547B.toInt())
+            cornerRadius = dp(12).toFloat()
+        }
+        button.background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x553F8CEB), shape, null
+        )
+        button.elevation = dp(2).toFloat()
+        button.minimumHeight = dp(46)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun launchGame() {
         val pkg = profile.packageName
