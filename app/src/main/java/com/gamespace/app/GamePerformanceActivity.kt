@@ -108,7 +108,14 @@ class GamePerformanceActivity : GameSuiteActivity() {
 
         addSection("RESOLUTION", "Pengaturan resolusi rendering untuk game ini.")
         addFeatureHeader("Downscale Factor", "Mengurangi ukuran rendering game melalui Game Mode intervention Android. Faktor 0.5x berarti skala rendering 50%, bukan mengubah resolusi fisik layar. Perlu Android 12+ yang mendukung Game Mode dan game mungkin perlu dimulai ulang.")
-        val downscaleGrid = optionGrid(listOf("1.0x" to "1.0", "0.9x" to "0.9", "0.8x" to "0.8", "0.7x" to "0.7", "0.6x" to "0.6", "0.5x" to "0.5"), prefs.getString("downscale", "1.0") ?: "1.0") { value ->
+        val downscaleGrid = optionGrid(
+            listOf(
+                "1.0x" to "1.0", "0.9x" to "0.9", "0.8x" to "0.8",
+                "0.7x" to "0.7", "0.6x" to "0.6", "0.5x" to "0.5",
+                "0.45x" to "0.45", "0.4x" to "0.4"
+            ),
+            prefs.getString("downscale", "1.0") ?: "1.0"
+        ) { value ->
             if (value.toFloatOrNull()?.let { it < .7f } == true) {
                 AlertDialog.Builder(this).setTitle("Faktor rendah")
                     .setMessage("Faktor di bawah 0.7x dapat menyebabkan masalah pada popup, toast, atau proses turunan di sebagian perangkat Android. Tetap terapkan?")
@@ -227,13 +234,17 @@ class GamePerformanceActivity : GameSuiteActivity() {
         return grid
     }
 
+    /** Keep fractional downscale values exact (for example 0.45 and 0.4). */
+    private fun normalizeDownscaleFactor(factor: String): String =
+        factor.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: factor
+
     private fun applyDownscale(factor: String) {
         if (factor == "1.0") { resetDownscale(); return }
         runWithLoading("Applying Downscale", "Menulis Game Mode intervention dan memverifikasi hasil…") {
         val pkg = safePackage() ?: return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "Package game tidak valid atau tidak tersedia.")
         if (Build.VERSION.SDK_INT < 31) return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "Downscale Game Mode memerlukan Android 12 atau lebih baru.")
         val set = ShizukuOnlyExecutor.execute("cmd game set --downscale $factor $pkg")
-        val normalized = factor.toFloatOrNull()?.let { String.format(Locale.US, "%.1f", it) } ?: factor
+        val normalized = normalizeDownscaleFactor(factor)
         // The source reference also uses the game_overlay DeviceConfig key. Use it
         // when the cmd game setter is unavailable or its read-back is not updated.
         var read = ShizukuOnlyExecutor.execute("device_config get game_overlay $pkg")
@@ -371,7 +382,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
             val lost = mutableListOf<String>()
             prefs.getString("downscale", null)?.let { desired ->
                 val current = ShizukuOnlyExecutor.execute("device_config get game_overlay $pkg")
-                val factor = desired.toFloatOrNull()?.let { String.format(Locale.US, "%.1f", it) } ?: desired
+                val factor = normalizeDownscaleFactor(desired)
                 if (current.ok && !current.output.contains("downscaleFactor=$factor")) lost.add("Downscale $desired x")
             }
             prefs.getString("compiler", null)?.let {
@@ -421,7 +432,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
                     if (lost.any { it.startsWith("Downscale") }) {
                         val factor = prefs.getString("downscale", null)
                         if (factor != null) {
-                            val normalized = factor.toFloatOrNull()?.let { String.format(Locale.US, "%.1f", it) } ?: factor
+                            val normalized = normalizeDownscaleFactor(factor)
                             val cmdSet = ShizukuOnlyExecutor.execute("cmd game set --downscale $factor $pkg")
                             var read = ShizukuOnlyExecutor.execute("device_config get game_overlay $pkg")
                             var overlayWriteOk = false

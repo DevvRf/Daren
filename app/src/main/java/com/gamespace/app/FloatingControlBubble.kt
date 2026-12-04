@@ -1396,15 +1396,27 @@ class FloatingControlBubble(
         content.addView(editorPositionLabel)
 
         content.addView(sectionLabel("SHAPE"))
-        val shapes = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("DOT" to CrosshairShape.DOT, "CROSS" to CrosshairShape.CROSS, "CIRCLE" to CrosshairShape.CIRCLE).forEach { (label, shape) ->
-            shapes.addView(smallActionButton(label) {
-                updateEditingStyle(editingCrosshairStyle.copy(shape = shape))
-            }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        val shapeRows = listOf(
+            listOf("DOT" to CrosshairShape.DOT, "CROSS" to CrosshairShape.CROSS, "CIRCLE" to CrosshairShape.CIRCLE),
+            listOf("MINIMAL DOT" to CrosshairShape.MINIMAL_DOT, "FOUR-LINE" to CrosshairShape.FOUR_LINE)
+        )
+        shapeRows.forEach { rowItems ->
+            val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            rowItems.forEach { (label, shape) ->
+                row.addView(smallActionButton(label) {
+                    updateEditingStyle(editingCrosshairStyle.copy(shape = shape))
+                }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
+            }
+            if (rowItems.size < 3) row.addView(View(context), LinearLayout.LayoutParams(0, dp(36), (3 - rowItems.size).toFloat()))
+            content.addView(row)
         }
-        content.addView(shapes)
 
-        content.addView(sectionLabel("NEON COLOR"))
+        content.addView(sectionLabel("NEON COLOR · RGB 0–255"))
+        val initialRgb = try { Color.parseColor(editingCrosshairStyle.colorHex) } catch (_: Exception) { Color.rgb(255, 27, 61) }
+        var red = Color.red(initialRgb)
+        var green = Color.green(initialRgb)
+        var blue = Color.blue(initialRgb)
+        var syncRgbControls: ((Int) -> Unit)? = null
         val palette = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -1416,11 +1428,33 @@ class FloatingControlBubble(
                 gravity = Gravity.CENTER
                 setTextColor(Color.parseColor(hex))
                 setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.parseColor(hex))
-                setOnClickListener { updateEditingStyle(editingCrosshairStyle.copy(colorHex = hex)) }
+                setOnClickListener {
+                    val color = Color.parseColor(hex)
+                    red = Color.red(color)
+                    green = Color.green(color)
+                    blue = Color.blue(color)
+                    updateEditingStyle(editingCrosshairStyle.copy(colorHex = hex))
+                    syncRgbControls?.invoke(color)
+                }
             }
             palette.addView(swatch, LinearLayout.LayoutParams(0, dp(38), 1f))
         }
         content.addView(palette)
+        fun applyRgb() {
+            val hex = String.format(Locale.US, "#%02X%02X%02X", red, green, blue)
+            updateEditingStyle(editingCrosshairStyle.copy(colorHex = hex))
+        }
+        val redSeek = addEditorSlider(content, "RED", 0, 255, red) { value -> red = value; applyRgb() }
+        val greenSeek = addEditorSlider(content, "GREEN", 0, 255, green) { value -> green = value; applyRgb() }
+        val blueSeek = addEditorSlider(content, "BLUE", 0, 255, blue) { value -> blue = value; applyRgb() }
+        syncRgbControls = { color ->
+            redSeek.progress = Color.red(color)
+            greenSeek.progress = Color.green(color)
+            blueSeek.progress = Color.blue(color)
+            (redSeek.tag as? TextView)?.text = "RED · ${redSeek.progress}"
+            (greenSeek.tag as? TextView)?.text = "GREEN · ${greenSeek.progress}"
+            (blueSeek.tag as? TextView)?.text = "BLUE · ${blueSeek.progress}"
+        }
 
         addEditorSlider(content, "SIZE", 6, 72, editingCrosshairStyle.sizeDp) { value -> updateEditingStyle(editingCrosshairStyle.copy(sizeDp = value)) }
         addEditorSlider(content, "THICKNESS", 1, 10, editingCrosshairStyle.thicknessDp) { value -> updateEditingStyle(editingCrosshairStyle.copy(thicknessDp = value)) }
@@ -1438,7 +1472,7 @@ class FloatingControlBubble(
             .setInterpolator(DecelerateInterpolator(1.4f)).start()
     }
 
-    private fun addEditorSlider(content: LinearLayout, label: String, minValue: Int, maxValue: Int, initialValue: Int, onChanged: (Int) -> Unit) {
+    private fun addEditorSlider(content: LinearLayout, label: String, minValue: Int, maxValue: Int, initialValue: Int, onChanged: (Int) -> Unit): SeekBar {
         val title = smallLabel("$label · $initialValue")
         content.addView(title)
         val seek = SeekBar(context).apply {
@@ -1458,6 +1492,8 @@ class FloatingControlBubble(
             })
         }
         content.addView(seek, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(34)))
+        seek.tag = title
+        return seek
     }
 
     private fun updateEditingStyle(style: CrosshairStyle) {

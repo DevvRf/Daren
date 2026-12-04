@@ -46,6 +46,22 @@ class CrosshairDrawView @JvmOverloads constructor(
                 paint.style = Paint.Style.FILL
                 canvas.drawCircle(cx, cy, sizePx / 4f, paint)
             }
+            CrosshairShape.MINIMAL_DOT -> {
+                paint.style = Paint.Style.FILL
+                val radius = maxOf(thicknessPx * 0.8f, sizePx * 0.075f)
+                canvas.drawCircle(cx, cy, radius, paint)
+            }
+            CrosshairShape.FOUR_LINE -> {
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = thicknessPx
+                paint.strokeCap = Paint.Cap.ROUND
+                val half = sizePx / 2f
+                val gap = minOf(half * 0.75f, maxOf(thicknessPx * 1.8f, sizePx * 0.18f))
+                canvas.drawLine(cx, cy - half, cx, cy - gap, paint)
+                canvas.drawLine(cx, cy + gap, cx, cy + half, paint)
+                canvas.drawLine(cx - half, cy, cx - gap, cy, paint)
+                canvas.drawLine(cx + gap, cy, cx + half, cy, paint)
+            }
             CrosshairShape.CROSS -> {
                 paint.style = Paint.Style.FILL
                 paint.strokeWidth = thicknessPx

@@ -2,7 +2,7 @@ package com.gamespace.app
 
 import org.json.JSONObject
 
-enum class CrosshairShape { DOT, CROSS, CIRCLE }
+enum class CrosshairShape { DOT, CROSS, CIRCLE, MINIMAL_DOT, FOUR_LINE }
 
 data class CrosshairStyle(
     val shape: CrosshairShape = CrosshairShape.CROSS,
