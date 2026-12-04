@@ -738,15 +738,11 @@ class MacroUserService : IMacroRemote.Stub {
         if (thread == null || !thread.isAlive) releaseAllPointers()
     }
 
-    override fun onTransact(code: Int, data: android.os.Parcel?, reply: android.os.Parcel?, flags: Int): Boolean {
-        // Shizuku's reserved UserService destroy transaction; tolerate both documented IDs.
-        if (code == 16777114 || code == 16777115) {
-            cleanup()
-            reply?.writeNoException()
-            Thread { try { Thread.sleep(80L) } catch (_: Exception) { }; System.exit(0) }.start()
-            return true
-        }
-        return super.onTransact(code, data, reply, flags)
+    /** Called by Shizuku through the reserved AIDL transaction when this UserService is removed. */
+    override fun destroy() {
+        cleanup()
+        // Shizuku requires the UserService process to exit after its resources are released.
+        System.exit(0)
     }
 
     companion object {

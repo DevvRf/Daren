@@ -31,7 +31,7 @@ object MacroShizukuClient {
                 pendingLatch = latch
                 val userServiceArgs = Shizuku.UserServiceArgs(
                     ComponentName(context.applicationContext, MacroUserService::class.java)
-                ).processNameSuffix("macro").tag("gamesuite-macro-user-service").version(1).daemon(false)
+                ).processNameSuffix("macro").tag("gamesuite-macro-user-service").version(2).daemon(false)
                 val serviceConnection = object : ServiceConnection {
                     override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
                         synchronized(lock) {

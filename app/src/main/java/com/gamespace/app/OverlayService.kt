@@ -388,7 +388,7 @@ class OverlayService : Service() {
             Notification.Builder(this)
         }
         val notification = builder
-            .setSmallIcon(android.R.drawable.ic_media_record)
+            .setSmallIcon(R.drawable.ic_macro_record_notification)
             .setContentTitle("Game Suite · Macro Recording")
             .setContentText("$deviceName · Floating Panel disembunyikan")
             .setStyle(Notification.BigTextStyle().bigText("Sentuhan sedang direkam. Tekan tombol fisik Volume Up untuk SAVE atau Volume Down untuk CANCEL. Floating Panel akan kembali setelah salah satu tindakan dipilih. Kontrol volume dikembalikan ke nilai semula setelah perekaman."))

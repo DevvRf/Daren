@@ -820,7 +820,8 @@ class FloatingControlBubble(
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
     }
 
-    private fun renderMacroPanel() = prepareAdvancedSubpanel("MACRO STUDIO") { content ->
+    private fun renderMacroPanel(): Unit {
+        prepareAdvancedSubpanel("MACRO STUDIO") { content ->
         val profileId = GameSessionManager.currentProfileId
         val enabled = macroStore.isEnabled(profileId)
         content.addView(sectionLabel("ADVANCED MACRO CONTROLS"))
@@ -943,6 +944,7 @@ class FloatingControlBubble(
             }
         }
         content.addView(smallLabel("Quick Tools hanya mengaktifkan atau menonaktifkan Macro. Semua kontrol lanjutan berada di halaman ini. Macro disimpan terpisah per game. Recording membaca event touchscreen melalui Shizuku dan Usage Access menjaga game tetap menjadi foreground; Volume Up menyimpan dan Volume Down membatalkan; playback memakai InputManager pada Shizuku UserService. Tidak memakai Accessibility Service atau libsu."))
+        }
     }
 
     private fun renderMacroRenamePanel(macro: SavedMacro) = prepareAdvancedSubpanel("RENAME MACRO") { content ->
