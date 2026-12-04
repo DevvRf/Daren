@@ -41,6 +41,12 @@ object ForegroundAppDetector {
         return Result(null, Method.NONE)
     }
 
+    /** Foreground lookup for Macro safety; never falls back to root or shell commands. */
+    fun detectUsageStatsOnly(context: Context): String? {
+        if (!hasUsageAccess(context)) return null
+        return try { detectViaUsageStats(context) } catch (_: Throwable) { null }
+    }
+
     // A foreground app only produces ONE event when it opens, so a fixed "last 10 s"
     // window loses it while the user is still playing. Remember the last known
     // foreground package and only read the events that arrived since the last poll.

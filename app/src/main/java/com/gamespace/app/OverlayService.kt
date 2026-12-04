@@ -1,5 +1,6 @@
 package com.gamespace.app
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -10,12 +11,14 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.graphics.Point
+import android.media.AudioManager
 import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.view.WindowManager
+import android.widget.Toast
 import org.json.JSONObject
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -32,6 +35,13 @@ class OverlayService : Service() {
         const val ACTION_SET_STATS_VISIBLE = "com.gamespace.app.SET_STATS_VISIBLE"
         const val ACTION_SET_MONITOR_METRICS = "com.gamespace.app.SET_MONITOR_METRICS"
         const val ACTION_SET_COLOR_PRESET = "com.gamespace.app.SET_COLOR_PRESET"
+        const val ACTION_MACRO_START_RECORDING = "com.gamespace.app.MACRO_START_RECORDING"
+        const val ACTION_MACRO_SAVE_RECORDING = "com.gamespace.app.MACRO_SAVE_RECORDING"
+        const val ACTION_MACRO_CANCEL_RECORDING = "com.gamespace.app.MACRO_CANCEL_RECORDING"
+        const val ACTION_MACRO_STOP_PLAYBACK = "com.gamespace.app.MACRO_STOP_PLAYBACK"
+
+        private const val MACRO_NOTIFICATION_CHANNEL = "gamesuite_macro_recording"
+        private const val MACRO_NOTIFICATION_ID = 1002
 
         const val EXTRA_CROSSHAIR_STYLE_JSON = "crosshair_style_json"
         const val EXTRA_VISIBLE = "visible"
@@ -58,6 +68,39 @@ class OverlayService : Service() {
     private var crosshairEditOriginalStyle: CrosshairStyle? = null
     private var crosshairEditWasOn = false
     private val profileStore by lazy { GameProfileStore(this) }
+    private val macroStore by lazy { MacroStore(this) }
+    private val macroExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-MacroControl").apply { isDaemon = true } }
+    private val macroMainHandler = Handler(Looper.getMainLooper())
+    private val macroFinalizeInProgress = AtomicBoolean(false)
+    @Volatile private var macroRecordingActive = false
+    @Volatile private var macroRecordingStartPending = false
+    @Volatile private var macroRecordingPendingFinishSave: Boolean? = null
+    @Volatile private var macroRecordingProfileId: String? = null
+    @Volatile private var macroRecordingTargetPackage: String? = null
+    @Volatile private var macroServiceDestroyed = false
+    @Volatile private var macroOriginalMusicVolume: Int? = null
+    private val macroRecordCommandPoller = object : Runnable {
+        override fun run() {
+            if (!macroRecordingActive || macroFinalizeInProgress.get()) return
+            try {
+                macroExecutor.execute {
+                    val command = MacroShizukuClient.consumeRecordingCommand(this@OverlayService)
+                    val stillRecording = MacroShizukuClient.isRecording(this@OverlayService)
+                    val foregroundPackage = ForegroundAppDetector.detectUsageStatsOnly(this@OverlayService)
+                    val gameStillForeground = foregroundPackage != null && foregroundPackage == macroRecordingTargetPackage
+                    macroMainHandler.post {
+                        if (!macroRecordingActive || macroFinalizeInProgress.get()) return@post
+                        when {
+                            !stillRecording || !gameStillForeground -> finishMacroRecording(save = false)
+                            command == 1 -> finishMacroRecording(save = true)
+                            command == -1 -> finishMacroRecording(save = false)
+                            else -> macroMainHandler.postDelayed(this, 200L)
+                        }
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { }
+        }
+    }
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             val tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
@@ -144,9 +187,219 @@ class OverlayService : Service() {
                 val preset = intent.getStringExtra(EXTRA_PRESET_NAME) ?: "off"
                 ColorFilterManager.apply(this, preset)
             }
+            ACTION_MACRO_START_RECORDING -> startMacroRecording()
+            ACTION_MACRO_SAVE_RECORDING -> finishMacroRecording(save = true)
+            ACTION_MACRO_CANCEL_RECORDING -> finishMacroRecording(save = false)
+            ACTION_MACRO_STOP_PLAYBACK -> macroExecutor.execute { MacroShizukuClient.stopPlayback(this) }
         }
         controlBubble.refreshAll()
         return START_STICKY
+    }
+
+    private fun startMacroRecording() {
+        if (macroRecordingActive || macroRecordingStartPending || macroFinalizeInProgress.get()) return
+        val profileId = GameSessionManager.currentProfileId
+        if (profileId == null) {
+            Toast.makeText(this, "Mulai sesi game dari Library sebelum merekam Macro", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!macroStore.isEnabled(profileId)) {
+            Toast.makeText(this, "Aktifkan Macro ON melalui Quick Toggles terlebih dahulu", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!ShizukuManager.hasPermission()) {
+            ShizukuManager.requestPermission()
+            Toast.makeText(this, "Berikan izin Shizuku ke Game Suite, lalu coba Record lagi", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!canShowMacroRecordingControls()) return
+        if (!ForegroundAppDetector.hasUsageAccess(this)) {
+            Toast.makeText(this, "Macro memerlukan Usage Access untuk memastikan sentuhan direkam hanya saat game aktif. Aktifkan melalui Access Manager.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val targetPackage = profileStore.loadAll().firstOrNull { it.id == profileId }?.packageName
+        if (targetPackage.isNullOrBlank()) {
+            Toast.makeText(this, "Package name game tidak tersedia di profil ini.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val foregroundPackage = ForegroundAppDetector.detectUsageStatsOnly(this)
+        if (foregroundPackage != targetPackage) {
+            Toast.makeText(this, "Buka game yang sesuai dengan profil aktif sebelum mulai merekam Macro.", Toast.LENGTH_LONG).show()
+            return
+        }
+        captureMacroControlVolume()
+        macroRecordingStartPending = true
+        macroRecordingPendingFinishSave = null
+        macroRecordingProfileId = profileId
+        macroRecordingTargetPackage = targetPackage
+        controlBubble.hideForMacroEdit()
+        Toast.makeText(this, "Macro edit mode · Floating Panel disembunyikan", Toast.LENGTH_SHORT).show()
+        macroExecutor.execute {
+            val (devices, discoveryError) = MacroShizukuClient.discoverTouchDevices(this)
+            val device = devices.firstOrNull()
+            val result = if (device == null) {
+                "ERROR: ${discoveryError ?: "Touchscreen tidak ditemukan"}"
+            } else {
+                MacroShizukuClient.startRecording(this, device)
+            }
+            val pendingFinish = macroRecordingPendingFinishSave
+            val pendingPayload = if (result == "OK" && pendingFinish != null) {
+                MacroShizukuClient.stopRecording(this)
+            } else null
+            val pendingSaved = if (pendingFinish == true && pendingPayload != null && !pendingPayload.startsWith("ERROR:")) {
+                macroRecordingProfileId?.let { macroStore.saveRecording(it, pendingPayload) }
+            } else null
+            macroMainHandler.post {
+                macroRecordingStartPending = false
+                if (macroServiceDestroyed) {
+                    macroRecordingActive = false
+                    macroRecordingPendingFinishSave = false
+                    macroRecordingProfileId = null
+                    macroRecordingTargetPackage = null
+                    hideMacroRecordingNotification()
+                    return@post
+                }
+                if (pendingFinish != null) {
+                    macroRecordingActive = false
+                    macroRecordingPendingFinishSave = null
+                    macroRecordingProfileId = null
+                    macroRecordingTargetPackage = null
+                    hideMacroRecordingNotification()
+                    macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+                    restoreMacroControlVolume()
+                    controlBubble.restoreAfterMacroEdit()
+                    val message = when {
+                        !pendingFinish -> "Perekaman Macro dibatalkan"
+                        pendingPayload == null || pendingPayload.startsWith("ERROR:") -> pendingPayload ?: "Macro gagal dihentikan."
+                        pendingSaved != null -> "Macro tersimpan: ${pendingSaved.name}"
+                        else -> "Macro tidak tersimpan. Rekaman kosong atau penyimpanan penuh."
+                    }
+                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                } else if (result == "OK") {
+                    macroRecordingActive = true
+                    val finishRequestedDuringStart = macroRecordingPendingFinishSave
+                    if (finishRequestedDuringStart != null) {
+                        finishMacroRecording(save = finishRequestedDuringStart)
+                        return@post
+                    }
+                    showMacroRecordingNotification(device?.name ?: "Touchscreen")
+                    macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+                    macroMainHandler.postDelayed(macroRecordCommandPoller, 200L)
+                    Toast.makeText(this, "Recording aktif · Volume Up = SAVE · Volume Down = CANCEL", Toast.LENGTH_LONG).show()
+                } else {
+                    macroRecordingProfileId = null
+                    macroRecordingTargetPackage = null
+                    restoreMacroControlVolume()
+                    controlBubble.restoreAfterMacroEdit()
+                    Toast.makeText(this, result, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun finishMacroRecording(save: Boolean) {
+        if (macroRecordingStartPending) {
+            macroRecordingPendingFinishSave = save
+            return
+        }
+        if (!macroRecordingActive || !macroFinalizeInProgress.compareAndSet(false, true)) return
+        val profileId = macroRecordingProfileId
+        macroExecutor.execute {
+            val payload = MacroShizukuClient.stopRecording(this)
+            val saved = if (save && !payload.startsWith("ERROR:")) {
+                if (profileId == null) null else macroStore.saveRecording(profileId, payload)
+            } else null
+            val message = when {
+                !save -> "Perekaman Macro dibatalkan"
+                payload.startsWith("ERROR:") -> payload
+                saved != null -> "Macro tersimpan: ${saved.name}"
+                else -> "Macro tidak tersimpan. Pastikan rekaman berisi sentuhan dan ruang Macro masih tersedia."
+            }
+            macroMainHandler.post {
+                macroRecordingActive = false
+                macroRecordingPendingFinishSave = null
+                macroRecordingProfileId = null
+                macroRecordingTargetPackage = null
+                macroFinalizeInProgress.set(false)
+                macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+                hideMacroRecordingNotification()
+                restoreMacroControlVolume()
+                controlBubble.restoreAfterMacroEdit()
+                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
+
+    private fun captureMacroControlVolume() {
+        macroOriginalMusicVolume = try {
+            getSystemService(AudioManager::class.java)?.getStreamVolume(AudioManager.STREAM_MUSIC)
+        } catch (_: Throwable) { null }
+    }
+
+    private fun restoreMacroControlVolume() {
+        val previous = macroOriginalMusicVolume ?: return
+        macroOriginalMusicVolume = null
+        try {
+            getSystemService(AudioManager::class.java)?.let { audio ->
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, previous, 0)
+            }
+        } catch (_: Throwable) { }
+    }
+
+    /**
+     * Recording hides every Floating Panel window. A visible notification remains available
+     * for status/instructions while hardware volume keys control Save and Cancel.
+     */
+    private fun canShowMacroRecordingControls(): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            Toast.makeText(this, "Aktifkan izin notifikasi Game Suite agar status recording tetap terlihat saat Floating Panel disembunyikan.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        val manager = getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) {
+            Toast.makeText(this, "Notifikasi Game Suite sedang diblokir. Aktifkan notifikasi sebelum merekam Macro.", Toast.LENGTH_LONG).show()
+            return false
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val existing = manager.getNotificationChannel(MACRO_NOTIFICATION_CHANNEL)
+            if (existing != null && existing.importance == NotificationManager.IMPORTANCE_NONE) {
+                Toast.makeText(this, "Channel notifikasi Macro diblokir. Aktifkan di Setelan notifikasi Game Suite.", Toast.LENGTH_LONG).show()
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun showMacroRecordingNotification(deviceName: String) {
+        val manager = getSystemService(NotificationManager::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            manager.createNotificationChannel(NotificationChannel(
+                MACRO_NOTIFICATION_CHANNEL,
+                "Macro recording",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Status for recording touch macros" })
+        }
+        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Notification.Builder(this, MACRO_NOTIFICATION_CHANNEL)
+        } else {
+            @Suppress("DEPRECATION")
+            Notification.Builder(this)
+        }
+        val notification = builder
+            .setSmallIcon(android.R.drawable.ic_media_record)
+            .setContentTitle("Game Suite · Macro Recording")
+            .setContentText("$deviceName · Floating Panel disembunyikan")
+            .setStyle(Notification.BigTextStyle().bigText("Sentuhan sedang direkam. Tekan tombol fisik Volume Up untuk SAVE atau Volume Down untuk CANCEL. Floating Panel akan kembali setelah salah satu tindakan dipilih. Kontrol volume dikembalikan ke nilai semula setelah perekaman."))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
+        manager.notify(MACRO_NOTIFICATION_ID, notification)
+    }
+
+    private fun hideMacroRecordingNotification() {
+        try { getSystemService(NotificationManager::class.java).cancel(MACRO_NOTIFICATION_ID) } catch (_: Exception) { }
     }
 
     private fun parseMonitorMetrics(json: String): MonitorMetrics? = try {
@@ -284,6 +537,11 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        macroServiceDestroyed = true
+        macroRecordingPendingFinishSave = false
+        macroRecordingTargetPackage = null
+        macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+        restoreMacroControlVolume()
         super.onDestroy()
         isRunning = false
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
@@ -296,6 +554,17 @@ class OverlayService : Service() {
         gameTimer.endSession()
         KeepAwakeController.releaseAll()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        hideMacroRecordingNotification()
+        try {
+            macroExecutor.execute {
+                if (macroRecordingActive || macroRecordingStartPending) MacroShizukuClient.stopRecording(this)
+                MacroShizukuClient.stopPlayback(this)
+                MacroShizukuClient.shutdown()
+            }
+            macroExecutor.shutdown()
+        } catch (_: Exception) {
+            try { MacroShizukuClient.shutdown() } catch (_: Exception) { }
+        }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null

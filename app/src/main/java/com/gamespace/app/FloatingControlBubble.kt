@@ -70,6 +70,7 @@ class FloatingControlBubble(
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
     private val statsReader = SystemStatsReader(context)
+    private val macroStore = MacroStore(context)
     private val prefs = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
     private val windows = linkedMapOf<String, Pair<View, WindowManager.LayoutParams>>()
 
@@ -99,6 +100,10 @@ class FloatingControlBubble(
     private var bluetoothStatusText: TextView? = null
     private var refreshRateStatusText: TextView? = null
     private var quickSystemBusy = false
+    private var macroStatusText: TextView? = null
+    private var macroTouchDevices: List<MacroTouchDevice> = emptyList()
+    private var macroEditTemporarilyHidden = false
+    private var macroRestoreExpandedPanel = false
     private var voiceStatusText: TextView? = null
     private var voiceRecordedPcm: ShortArray? = null
     private var leftFooterControl: View? = null
@@ -128,6 +133,7 @@ class FloatingControlBubble(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 handler.post {
+                    if (macroEditTemporarilyHidden) return@post
                     finishNotesEditing()
                     if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
                     val wasExpanded = expanded
@@ -172,6 +178,7 @@ class FloatingControlBubble(
         advancedContent = null
         advancedTitle = null
         quickTogglesContent = null
+        macroStatusText = null
         editorPositionLabel = null
         shortcutContainer = null
         wifiStatusText = null
@@ -706,6 +713,7 @@ class FloatingControlBubble(
         content.addView(toolRow("▤", "Monitor Settings", "Tambah metrik ke Quick Toggles") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
+        content.addView(toolRow("⌁", "Macro Studio", "Advanced controls · record · play · loop · library") { renderMacroPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
@@ -810,6 +818,232 @@ class FloatingControlBubble(
         content.alpha = 0f
         content.translationY = dp(7).toFloat()
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
+    }
+
+    private fun renderMacroPanel() = prepareAdvancedSubpanel("MACRO STUDIO") { content ->
+        val profileId = GameSessionManager.currentProfileId
+        val enabled = macroStore.isEnabled(profileId)
+        content.addView(sectionLabel("ADVANCED MACRO CONTROLS"))
+        content.addView(smallLabel(if (enabled) "MACRO · ON — recording, playback, loop, and library controls" else "MACRO · OFF — switch it ON in Quick Tools before using advanced controls"))
+        val macroStatus = smallLabel("Shizuku touch engine belum diperiksa.")
+        macroStatusText = macroStatus
+        content.addView(macroStatus)
+        content.addView(smallActionButton("CHECK SHIZUKU + TOUCH + GAME ACCESS") {
+            macroStatusText?.text = "Memeriksa UID shell dan perangkat touchscreen…"
+            ioExecutor.execute {
+                val runtime = MacroShizukuClient.runtimeInfo(context)
+                val (devices, error) = MacroShizukuClient.discoverTouchDevices(context)
+                val usageAccess = ForegroundAppDetector.hasUsageAccess(context)
+                macroTouchDevices = devices
+                handler.post {
+                    val runtimeJson = try { org.json.JSONObject(runtime) } catch (_: Exception) { org.json.JSONObject() }
+                    val label = when {
+                        runtime.startsWith("ERROR:") -> runtime
+                        !runtimeJson.optBoolean("isShell", false) -> "UNSUPPORTED · jalankan Shizuku melalui ADB/Wireless Debugging (UID 2000); Macro tidak memakai root/libsu."
+                        !usageAccess -> "USAGE ACCESS REQUIRED · aktifkan lewat Access Manager untuk mengunci recording ke game aktif."
+                        devices.isNotEmpty() -> "READY · ${devices.size} touchscreen · ${devices.first().name} · VOL+ SAVE / VOL− CANCEL · UID ${runtimeJson.optInt("uid", -1)}"
+                        else -> "TOUCHSCREEN UNAVAILABLE · ${error ?: "Tidak ditemukan"}"
+                    }
+                    macroStatusText?.text = label
+                }
+            }
+        })
+        content.addView(smallActionButton("RECORD NEW MACRO") {
+            when {
+                !macroStore.isEnabled(profileId) -> showMessage("Aktifkan Macro ON melalui Quick Toggles terlebih dahulu")
+                profileId == null -> showMessage("Mulai sesi game dari Library sebelum membuat Macro")
+                else -> context.startService(Intent(context, OverlayService::class.java).apply {
+                    action = OverlayService.ACTION_MACRO_START_RECORDING
+                })
+            }
+        })
+
+        content.addView(sectionLabel("PLAYBACK SETTINGS"))
+        val settings = macroStore.playbackSettings(profileId)
+        content.addView(macroSeekRow("Playback speed", (settings.speed * 100).toInt() - 50, 150, "${String.format(Locale.US, "%.2f", settings.speed)}×") { progress ->
+            val next = macroStore.playbackSettings(profileId).copy(speed = 0.5f + progress / 100f)
+            macroStore.savePlaybackSettings(profileId, next)
+        })
+        content.addView(macroSeekRow("Repeat count", settings.repeatCount, 20, if (settings.repeatCount == 0) "∞" else "${settings.repeatCount}×") { progress ->
+            val next = macroStore.playbackSettings(profileId).copy(repeatCount = progress)
+            macroStore.savePlaybackSettings(profileId, next)
+        })
+        content.addView(macroSeekRow("Loop delay", settings.loopDelayMs.toInt(), 2_000, "${settings.loopDelayMs} ms") { progress ->
+            val snapped = ((progress + 25) / 50) * 50
+            val next = macroStore.playbackSettings(profileId).copy(loopDelayMs = snapped.toLong())
+            macroStore.savePlaybackSettings(profileId, next)
+        })
+        val playbackActions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        playbackActions.addView(smallActionButton("PAUSE") {
+            ioExecutor.execute {
+                val error = MacroShizukuClient.pausePlayback(context)
+                handler.post { showMessage(error ?: "Macro dijeda") }
+            }
+        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        playbackActions.addView(smallActionButton("RESUME") {
+            ioExecutor.execute {
+                val error = MacroShizukuClient.resumePlayback(context)
+                handler.post { showMessage(error ?: "Macro dilanjutkan") }
+            }
+        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        playbackActions.addView(smallActionButton("STOP") {
+            ioExecutor.execute {
+                val error = MacroShizukuClient.stopPlayback(context)
+                handler.post { showMessage(error ?: "Macro playback dihentikan") }
+            }
+        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        content.addView(playbackActions)
+
+        content.addView(sectionLabel("MACRO LIBRARY · THIS GAME"))
+        val macros = macroStore.loadMacros(profileId)
+        if (macros.isEmpty()) {
+            content.addView(smallLabel("Belum ada Macro tersimpan. Tekan RECORD NEW MACRO untuk membuat urutan sentuhan pertama."))
+        } else {
+            macros.forEach { macro ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(8), dp(8), dp(8), dp(8))
+                    background = cardBackground()
+                }
+                row.addView(TextView(context).apply {
+                    text = macro.name
+                    textSize = 11f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                })
+                row.addView(smallLabel("${macro.durationMs} ms · ${macro.frameCount} touch frames"))
+                val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                actions.addView(smallActionButton("PLAY") {
+                    if (!macroStore.isEnabled(profileId)) {
+                        showMessage("Aktifkan Macro ON melalui Quick Toggles terlebih dahulu")
+                    } else {
+                        val currentSettings = macroStore.playbackSettings(profileId)
+                        ioExecutor.execute {
+                            val result = if (!macroStore.isEnabled(profileId)) {
+                                "Macro sudah OFF. Playback tidak dijalankan."
+                            } else {
+                                MacroShizukuClient.startPlayback(context, macro, currentSettings)
+                            }
+                            handler.post { showMessage(if (result == "PLAYBACK_STARTED") "Macro ${macro.name} berjalan" else result) }
+                        }
+                    }
+                }, LinearLayout.LayoutParams(0, dp(34), 1f))
+                actions.addView(smallActionButton("RENAME") { renderMacroRenamePanel(macro) }, LinearLayout.LayoutParams(0, dp(34), 1f))
+                actions.addView(smallActionButton("DELETE") {
+                    if (macroStore.delete(profileId, macro.id)) {
+                        showMessage("${macro.name} dihapus")
+                        renderMacroPanel()
+                    } else showMessage("Gagal menghapus Macro")
+                }, LinearLayout.LayoutParams(0, dp(34), 1f))
+                row.addView(actions)
+                content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
+            }
+        }
+        content.addView(smallLabel("Quick Tools hanya mengaktifkan atau menonaktifkan Macro. Semua kontrol lanjutan berada di halaman ini. Macro disimpan terpisah per game. Recording membaca event touchscreen melalui Shizuku dan Usage Access menjaga game tetap menjadi foreground; Volume Up menyimpan dan Volume Down membatalkan; playback memakai InputManager pada Shizuku UserService. Tidak memakai Accessibility Service atau libsu."))
+    }
+
+    private fun renderMacroRenamePanel(macro: SavedMacro) = prepareAdvancedSubpanel("RENAME MACRO") { content ->
+        val editor = EditText(context).apply {
+            setText(macro.name)
+            setSingleLine(true)
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            hint = "Nama Macro"
+            setPadding(dp(9), dp(8), dp(9), dp(8))
+            background = panelBackground(10)
+        }
+        content.addView(editor, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(8) })
+        content.addView(smallActionButton("SAVE NAME") {
+            finishMacroRenameKeyboard(editor)
+            if (macroStore.rename(GameSessionManager.currentProfileId, macro.id, editor.text?.toString().orEmpty())) {
+                showMessage("Nama Macro diperbarui")
+                renderMacroPanel()
+            } else showMessage("Nama Macro tidak valid")
+        })
+        content.addView(smallActionButton("CANCEL") {
+            finishMacroRenameKeyboard(editor)
+            renderMacroPanel()
+        })
+        setLeftPanelFocusable(true)
+        editor.requestFocus()
+        editor.postDelayed({
+            if (editor.isAttachedToWindow) {
+                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+            }
+        }, 120L)
+    }
+
+    private fun finishMacroRenameKeyboard(editor: EditText) {
+        try {
+            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+                .hideSoftInputFromWindow(editor.windowToken, 0)
+        } catch (_: Exception) { }
+        editor.clearFocus()
+        setLeftPanelFocusable(false)
+    }
+
+    private fun macroSeekRow(title: String, initial: Int, maxValue: Int, valueText: String, onChanged: (Int) -> Unit): View {
+        val container = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(5), dp(5), dp(5), dp(5)) }
+        val label = TextView(context).apply {
+            text = "$title · $valueText"
+            textSize = 10f
+            setTextColor(Color.WHITE)
+        }
+        val seek = SeekBar(context).apply {
+            max = maxValue
+            progress = initial.coerceIn(0, maxValue)
+            progressTintList = android.content.res.ColorStateList.valueOf(NEON)
+            thumbTintList = android.content.res.ColorStateList.valueOf(NEON)
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val formatted = when (title) {
+                    "Playback speed" -> String.format(Locale.US, "%.2f×", 0.5f + progress / 100f)
+                    "Repeat count" -> if (progress == 0) "∞" else "${progress}×"
+                    else -> "${((progress + 25) / 50) * 50} ms"
+                }
+                label.text = "$title · $formatted"
+                if (fromUser) onChanged(progress)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+        container.addView(label)
+        container.addView(seek)
+        return container
+    }
+
+    /** Hide every Game Suite floating-panel window while a Macro is being recorded/edited. */
+    fun hideForMacroEdit() {
+        if (disposed || macroEditTemporarilyHidden) return
+        macroEditTemporarilyHidden = true
+        macroRestoreExpandedPanel = expanded
+        finishNotesEditing()
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        expanded = false
+        collapseInProgress = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+    }
+
+    /** Restore the prior Floating Panel state after the user saves or cancels the recording. */
+    fun restoreAfterMacroEdit() {
+        if (disposed || !macroEditTemporarilyHidden) return
+        val reopenExpanded = macroRestoreExpandedPanel
+        macroEditTemporarilyHidden = false
+        macroRestoreExpandedPanel = false
+        if (reopenExpanded) {
+            expandPanel()
+            handler.postDelayed({ if (!disposed && expanded) renderMacroPanel() }, 180L)
+        } else {
+            showEdgeIndicator()
+        }
     }
 
     private fun renderQuickSystemPanel() = prepareAdvancedSubpanel("QUICK SYSTEM") { content ->
@@ -1122,8 +1356,17 @@ class FloatingControlBubble(
     }
 
     private fun buildQuickToggles(content: LinearLayout) {
-        addEditToggle(content, "Crosshair", { isCrosshairOn() }, { openCrosshairEditor() }) { onToggleCrosshair() }
-        addEditToggle(content, "Monitor HUD", { isStatsOn() }, { renderMonitorPanel() }) { onToggleStats() }
+        addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }) {
+            val profileId = GameSessionManager.currentProfileId
+            val next = !macroStore.isEnabled(profileId)
+            macroStore.setEnabled(profileId, next)
+            if (!next) context.startService(Intent(context, OverlayService::class.java).apply { action = OverlayService.ACTION_MACRO_STOP_PLAYBACK })
+            showMessage(if (next) "Macro ON · pengaturan lanjutan ada di Advanced Tools" else "Macro OFF · playback dihentikan")
+        }
+        // Quick Tools are deliberately limited to simple ON/OFF actions. Advanced
+        // configuration lives in Advanced Tools → Crosshair Live Editor / Monitor Settings.
+        addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
+        addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
 
         content.addView(sectionLabel("LIVE METRICS"))
         val available = MonitorMetricAvailabilityStore.load(context)
@@ -1154,41 +1397,6 @@ class FloatingControlBubble(
             val next = !RotationController.isAutoRotateOn(context)
             if (!RotationController.setAutoRotate(context, next)) showMessage("Game Suite belum memiliki izin WRITE_SETTINGS")
         }
-    }
-
-    private fun addEditToggle(content: LinearLayout, title: String, state: () -> Boolean, edit: () -> Unit, toggle: () -> Unit) {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(5), dp(7), dp(6), dp(7))
-            background = cardBackground()
-        }
-        row.addView(smallActionButton("EDIT") { edit() }, LinearLayout.LayoutParams(dp(48), dp(34)))
-        row.addView(TextView(context).apply {
-            text = title
-            textSize = 10f
-            setTextColor(Color.WHITE)
-            maxLines = 2
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(6), 0, dp(3), 0)
-        }, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
-        val status = TextView(context).apply {
-            textSize = 9f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            setPadding(dp(7), dp(5), dp(7), dp(5))
-            minWidth = dp(38)
-            background = rounded(Color.DKGRAY, dp(16).toFloat())
-            setOnClickListener {
-                animateTapFeedback(this)
-                toggle()
-                setToggleStatus(this, state())
-            }
-        }
-        row.addView(status)
-        setToggleStatus(status, state())
-        toggleLabels[title] = status
-        content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
     }
 
     private fun addToggle(
@@ -1603,6 +1811,7 @@ class FloatingControlBubble(
     }
 
     private fun refreshToggleStates() {
+        toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
         toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }
@@ -1640,6 +1849,8 @@ class FloatingControlBubble(
 
     fun hide() {
         disposed = true
+        macroEditTemporarilyHidden = false
+        macroRestoreExpandedPanel = false
         collapseInProgress = false
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)

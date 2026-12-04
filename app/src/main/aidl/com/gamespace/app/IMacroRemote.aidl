@@ -1,0 +1,19 @@
+package com.gamespace.app;
+
+/** Binder contract used only by Shizuku's privileged Macro UserService. */
+interface IMacroRemote {
+    String getRuntimeInfo();
+    String discoverTouchDevices();
+    String startRecording(String devicePath, int minX, int maxX, int minY, int maxY);
+    int consumeRecordingCommand();
+    String stopRecording();
+    String startPlayback(String macroJson, int screenWidth, int screenHeight,
+                         float speed, int repeatCount, long loopDelayMs);
+    void pausePlayback();
+    void resumePlayback();
+    void stopPlayback();
+    boolean isRecording();
+    boolean isPlaying();
+    boolean isPaused();
+    String getLastPlaybackError();
+}
