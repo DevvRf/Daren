@@ -9,6 +9,11 @@ import androidx.recyclerview.widget.RecyclerView
 class AccessManagerActivity : GameSuiteActivity() {
 
     private lateinit var adapter: AccessAdapter
+    private val shizukuStatusListener: (ShizukuManager.ConnectionStatus) -> Unit = {
+        if (::adapter.isInitialized && !isFinishing && !isDestroyed) {
+            adapter.submitList(AccessManager.allAccessItems(this))
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -18,6 +23,8 @@ class AccessManagerActivity : GameSuiteActivity() {
         recycler.layoutManager = LinearLayoutManager(this)
         adapter = AccessAdapter(AccessManager.allAccessItems(this))
         recycler.adapter = adapter
+        ShizukuManager.addStatusListener(shizukuStatusListener)
+        ShizukuManager.refreshStatus(this, autoBind = true)
 
         findViewById<Button>(R.id.btnRefresh).setOnClickListener {
             adapter.submitList(AccessManager.allAccessItems(this))
@@ -26,6 +33,12 @@ class AccessManagerActivity : GameSuiteActivity() {
 
     override fun onResume() {
         super.onResume()
+        ShizukuManager.refreshStatus(this, autoBind = true)
         adapter.submitList(AccessManager.allAccessItems(this))
+    }
+
+    override fun onDestroy() {
+        ShizukuManager.removeStatusListener(shizukuStatusListener)
+        super.onDestroy()
     }
 }

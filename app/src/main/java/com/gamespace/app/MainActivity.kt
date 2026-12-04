@@ -22,11 +22,15 @@ class MainActivity : GameSuiteActivity() {
 
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
-            refreshPrivilegeStatus()
             if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
                 ShizukuManager.ensureServiceBound(this)
             }
+            refreshPrivilegeStatus()
         }
+
+    private val shizukuStatusListener: (ShizukuManager.ConnectionStatus) -> Unit = {
+        if (::txtPrivilegeStatus.isInitialized) refreshPrivilegeStatus()
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,7 +46,8 @@ class MainActivity : GameSuiteActivity() {
         }
 
         ShizukuManager.addPermissionResultListener(shizukuPermissionListener)
-        if (ShizukuManager.hasPermission()) ShizukuManager.ensureServiceBound(this)
+        ShizukuManager.addStatusListener(shizukuStatusListener)
+        ShizukuManager.refreshStatus(this, autoBind = true)
         refreshPrivilegeStatus()
 
         btnGrantOverlay.setOnClickListener {
@@ -67,32 +72,48 @@ class MainActivity : GameSuiteActivity() {
         }
 
         btnGrantShizuku.setOnClickListener {
-            if (!ShizukuManager.isShizukuInstalled()) {
-                Toast.makeText(
+            when (ShizukuManager.refreshStatus(this, autoBind = false).state) {
+                ShizukuManager.ConnectionState.NOT_INSTALLED -> Toast.makeText(
                     this,
-                    "Shizuku isn't running. Install the Shizuku app, start it via " +
-                        "wireless debugging (Android 11+) or its root option, then come back here.",
+                    "Shizuku belum terpasang. Instal aplikasi Shizuku terlebih dahulu.",
                     Toast.LENGTH_LONG
                 ).show()
-                return@setOnClickListener
-            }
-            if (ShizukuManager.hasPermission()) {
-                ShizukuManager.ensureServiceBound(this)
-                refreshPrivilegeStatus()
-                Toast.makeText(this, "Shizuku already enabled", Toast.LENGTH_SHORT).show()
-            } else {
-                ShizukuManager.requestPermission()
+                ShizukuManager.ConnectionState.NOT_RUNNING -> {
+                    val launched = ShizukuManager.openShizukuApp(this)
+                    Toast.makeText(
+                        this,
+                        if (launched) "Mulai layanan Shizuku, lalu kembali ke Game Suite."
+                        else "Buka Shizuku dan mulai layanan melalui Wireless debugging atau root.",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+                ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> ShizukuManager.requestPermission()
+                ShizukuManager.ConnectionState.CONNECTING -> Toast.makeText(
+                    this, "Game Suite sedang menghubungkan Shizuku…", Toast.LENGTH_SHORT
+                ).show()
+                ShizukuManager.ConnectionState.READY -> Toast.makeText(
+                    this, "Shizuku dan UserService sudah terverifikasi.", Toast.LENGTH_SHORT
+                ).show()
+                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
             }
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        ShizukuManager.refreshStatus(this, autoBind = true)
+        refreshPrivilegeStatus()
+    }
+
     private fun refreshPrivilegeStatus() {
+        val status = ShizukuManager.refreshStatus(this, autoBind = true)
         val mode = PrivilegedExec.activeMode()
-        txtPrivilegeStatus.text = "Privileged mode: ${mode.name.lowercase()}"
+        txtPrivilegeStatus.text = "Shizuku: ${status.message}\nPrivileged mode: ${mode.name.lowercase()}"
     }
 
     override fun onDestroy() {
-        super.onDestroy()
+        ShizukuManager.removeStatusListener(shizukuStatusListener)
         ShizukuManager.removePermissionResultListener(shizukuPermissionListener)
+        super.onDestroy()
     }
 }

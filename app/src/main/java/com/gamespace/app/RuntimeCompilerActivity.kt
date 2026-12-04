@@ -129,15 +129,20 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
         }
 
         if (!PrivilegedExec.isAvailable()) {
-            return when {
-                !ShizukuManager.isShizukuInstalled() ->
-                    "Shizuku is not running. Start Shizuku first."
-
-                !ShizukuManager.hasPermission() ->
-                    "Game Suite has not been granted Shizuku permission."
-
-                else ->
-                    "No privileged backend available. Shizuku UserService is not ready and root is unavailable."
+            val shizukuStatus = ShizukuManager.refreshStatus(this, autoBind = false)
+            return when (shizukuStatus.state) {
+                ShizukuManager.ConnectionState.NOT_INSTALLED ->
+                    "Shizuku is not installed. Install and start Shizuku first."
+                ShizukuManager.ConnectionState.NOT_RUNNING ->
+                    "Shizuku is installed but not running. Start its service, then return to Game Suite."
+                ShizukuManager.ConnectionState.PERMISSION_REQUIRED ->
+                    "Shizuku is running, but Game Suite has not been granted permission."
+                ShizukuManager.ConnectionState.CONNECTING ->
+                    "Shizuku UserService is still connecting. Try again after the connection check completes."
+                ShizukuManager.ConnectionState.ERROR ->
+                    "Shizuku connection failed: ${shizukuStatus.message}"
+                ShizukuManager.ConnectionState.READY ->
+                    "No privileged backend available. Recheck the Shizuku or root connection."
             }
         }
 

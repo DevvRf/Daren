@@ -28,40 +28,55 @@ object AccessManager {
     }
 
     fun shizukuStatus(): CapabilityResult {
-        if (!ShizukuManager.isShizukuInstalled()) {
-            return CapabilityResult(
-                CapabilityStatus.PERMISSION_REQUIRED,
-                "Shizuku app isn't running. Install it and start it via wireless debugging or root."
+        val connection = ShizukuManager.refreshStatus(autoBind = true)
+        return when (connection.state) {
+            ShizukuManager.ConnectionState.READY -> CapabilityResult(
+                CapabilityStatus.SUPPORTED,
+                "${connection.message} Permission dan AIDL handshake berhasil."
             )
-        }
-        return if (ShizukuManager.hasPermission()) {
-            CapabilityResult(CapabilityStatus.SUPPORTED, "Shizuku running and permission granted.")
-        } else {
-            CapabilityResult(
+            ShizukuManager.ConnectionState.CONNECTING -> CapabilityResult(
+                CapabilityStatus.PARTIALLY_SUPPORTED,
+                connection.message
+            )
+            ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> CapabilityResult(
                 CapabilityStatus.PERMISSION_REQUIRED,
-                "Shizuku is running but this app hasn't been granted permission yet."
+                connection.message
+            )
+            ShizukuManager.ConnectionState.NOT_INSTALLED,
+            ShizukuManager.ConnectionState.NOT_RUNNING -> CapabilityResult(
+                CapabilityStatus.REQUIRES_SHIZUKU,
+                connection.message
+            )
+            ShizukuManager.ConnectionState.ERROR -> CapabilityResult(
+                CapabilityStatus.PARTIALLY_SUPPORTED,
+                connection.message
             )
         }
     }
 
     fun dragInputStatus(context: Context): CapabilityResult {
-        return if (ShizukuManager.hasPermission()) {
-            ShizukuManager.ensureServiceBound(context.applicationContext)
-            if (ShizukuManager.isServiceReady()) {
-                CapabilityResult(
-                    CapabilityStatus.SUPPORTED,
-                    "Shizuku UserService is ready. Drag sends one user-triggered upward swipe through Android input."
-                )
-            } else {
-                CapabilityResult(
-                    CapabilityStatus.PARTIALLY_SUPPORTED,
-                    "Shizuku permission is granted; the input service is connecting."
-                )
-            }
-        } else {
-            CapabilityResult(
+        val connection = ShizukuManager.refreshStatus(context.applicationContext, autoBind = true)
+        return when (connection.state) {
+            ShizukuManager.ConnectionState.READY -> CapabilityResult(
+                CapabilityStatus.SUPPORTED,
+                "Shizuku UserService terverifikasi (UID ${connection.serviceUid}); backend input siap menerima sesi Drag."
+            )
+            ShizukuManager.ConnectionState.CONNECTING -> CapabilityResult(
+                CapabilityStatus.PARTIALLY_SUPPORTED,
+                "${connection.message} Drag belum boleh ON sebelum handshake selesai."
+            )
+            ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> CapabilityResult(
+                CapabilityStatus.PERMISSION_REQUIRED,
+                "${connection.message} Berikan akses Game Suite dari aplikasi Shizuku."
+            )
+            ShizukuManager.ConnectionState.NOT_INSTALLED,
+            ShizukuManager.ConnectionState.NOT_RUNNING -> CapabilityResult(
                 CapabilityStatus.REQUIRES_SHIZUKU,
-                "Start Shizuku using Wireless debugging or root, then grant Game Suite permission. Accessibility is not used."
+                "${connection.message} Drag membutuhkan Shizuku yang sedang berjalan."
+            )
+            ShizukuManager.ConnectionState.ERROR -> CapabilityResult(
+                CapabilityStatus.PARTIALLY_SUPPORTED,
+                "${connection.message} Drag tetap OFF sampai koneksi pulih."
             )
         }
     }

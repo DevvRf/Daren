@@ -12,9 +12,8 @@ import android.widget.ImageView
 import android.widget.TextView
 import androidx.core.app.ActivityCompat
 
-/** Six-second full-screen galaxy descent; permission routing remains unchanged. */
+/** Six-second shared space-scene intro; permission routing remains unchanged. */
 class SplashActivity : GameSuiteActivity() {
-    override val repeatAmbientBackground: Boolean = false
     private val handler = Handler(Looper.getMainLooper())
     private var continueRunnable: Runnable? = null
 
@@ -28,12 +27,12 @@ class SplashActivity : GameSuiteActivity() {
             or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
         setContentView(R.layout.activity_splash)
+        NotificationPermissionHelper.requestOnce(this)
 
         val logo = findViewById<ImageView>(R.id.logoSplash)
         val brand = findViewById<TextView>(R.id.brandSplash)
         val subtitle = findViewById<TextView>(R.id.subtitleSplash)
         val progress = findViewById<View>(R.id.splashProgress)
-        val galaxy = findViewById<GalaxySplashView>(R.id.galaxySplash)
 
         logo.alpha = 0f
         logo.scaleX = 0.55f
@@ -50,7 +49,6 @@ class SplashActivity : GameSuiteActivity() {
         progress.animate().scaleX(1f).setDuration(SPLASH_DURATION_MS)
             .setInterpolator(LinearInterpolator()).start()
 
-        galaxy.progress = 0f
         GameSuiteSfx.play(this)
         continueRunnable = Runnable {
             if (!isFinishing && !isDestroyed) {
@@ -72,8 +70,8 @@ class SplashActivity : GameSuiteActivity() {
     }
 
     private fun hasAllFirstRunAccess(): Boolean {
-        val shizukuOk = ShizukuManager.hasPermission()
-        if (shizukuOk) ShizukuManager.ensureServiceBound(this)
+        ShizukuManager.refreshStatus(this, autoBind = true)
+        val shizukuOk = ShizukuManager.isServiceReady()
         val micOk = ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         return android.provider.Settings.canDrawOverlays(this) &&

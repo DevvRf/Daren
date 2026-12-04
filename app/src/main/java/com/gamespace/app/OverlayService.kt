@@ -72,6 +72,24 @@ class OverlayService : Service() {
     private val activeDragSessionId = AtomicLong(0L)
     private val dragActivationGeneration = AtomicLong(0L)
     @Volatile private var dragActivationPending = false
+    @Volatile private var shizukuWasReady = false
+
+    private val shizukuStatusListener: (ShizukuManager.ConnectionStatus) -> Unit = { status ->
+        val readyNow = status.state == ShizukuManager.ConnectionState.READY
+        if (shizukuWasReady && !readyNow) {
+            // Never leave Drag looking enabled after either Binder layer has died.
+            UniversalDragSettingsStore.setEnabled(this, false)
+            if (::dragBubbleOverlay.isInitialized) dragBubbleOverlay.hide()
+            stopContinuousDrag()
+            if (::controlBubble.isInitialized) controlBubble.refreshAll()
+            android.widget.Toast.makeText(
+                this,
+                "Drag dinonaktifkan: koneksi Shizuku terputus. Hubungkan ulang Shizuku untuk memakai Drag.",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+        }
+        shizukuWasReady = readyNow
+    }
 
     /** Restores bubble touchability when the shell-side physical-touch monitor ends. */
     private val dragStatePollRunnable = object : Runnable {
@@ -133,6 +151,8 @@ class OverlayService : Service() {
         notesStore = NotesStore(this)
         networkMonitor.start()
         gameTimer.startSession()
+        shizukuWasReady = ShizukuManager.isServiceReady()
+        ShizukuManager.addStatusListener(shizukuStatusListener)
         if (ShizukuManager.hasPermission()) ShizukuManager.ensureServiceBound(this)
 
         dragBubbleOverlay = UniversalDragBubbleOverlay(
@@ -285,10 +305,25 @@ class OverlayService : Service() {
         }
 
         if (dragInputBusy.get()) return
+        val shizukuStatus = ShizukuManager.refreshStatus(this, autoBind = false)
+        if (shizukuStatus.state != ShizukuManager.ConnectionState.READY &&
+            shizukuStatus.state != ShizukuManager.ConnectionState.CONNECTING
+        ) {
+            if (shizukuStatus.state == ShizukuManager.ConnectionState.NOT_RUNNING) {
+                ShizukuManager.openShizukuApp(this)
+            }
+            android.widget.Toast.makeText(
+                this,
+                "Drag belum aktif: ${shizukuStatus.message}",
+                android.widget.Toast.LENGTH_LONG
+            ).show()
+            controlBubble.refreshAll()
+            return
+        }
         if (!ShizukuManager.hasPermission()) {
             android.widget.Toast.makeText(
                 this,
-                "Jalankan Shizuku dan berikan izin ke Game Suite untuk mengaktifkan Drag.",
+                "Drag belum aktif: izinkan Game Suite dari aplikasi Shizuku.",
                 android.widget.Toast.LENGTH_LONG
             ).show()
             return
@@ -741,6 +776,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        ShizukuManager.removeStatusListener(shizukuStatusListener)
         super.onDestroy()
         isRunning = false
         dragActivationGeneration.incrementAndGet()

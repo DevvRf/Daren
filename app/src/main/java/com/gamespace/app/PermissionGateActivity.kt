@@ -16,6 +16,10 @@ class PermissionGateActivity : GameSuiteActivity() {
 
     private var navigatedToLibrary = false
 
+    private val shizukuStatusListener: (ShizukuManager.ConnectionStatus) -> Unit = {
+        if (!isFinishing && !isDestroyed) refreshAll()
+    }
+
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
             if (grantResult == PackageManager.PERMISSION_GRANTED) {
@@ -28,22 +32,31 @@ class PermissionGateActivity : GameSuiteActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_permission_gate)
         ShizukuManager.addPermissionResultListener(shizukuPermissionListener)
+        ShizukuManager.addStatusListener(shizukuStatusListener)
 
         findViewById<Button>(R.id.btnOverlay).setOnClickListener {
             startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName")))
         }
         findViewById<Button>(R.id.btnShizuku).setOnClickListener {
-            if (!ShizukuManager.isShizukuInstalled()) {
-                android.widget.Toast.makeText(
-                    this,
-                    "Install app Shizuku dulu, jalankan via wireless debugging atau root.",
-                    android.widget.Toast.LENGTH_LONG
+            when (ShizukuManager.refreshStatus(this, autoBind = false).state) {
+                ShizukuManager.ConnectionState.NOT_INSTALLED -> android.widget.Toast.makeText(
+                    this, "Install aplikasi Shizuku terlebih dahulu.", android.widget.Toast.LENGTH_LONG
                 ).show()
-            } else if (ShizukuManager.hasPermission()) {
-                ShizukuManager.ensureServiceBound(this)
-                refreshAll()
-            } else {
-                ShizukuManager.requestPermission()
+                ShizukuManager.ConnectionState.NOT_RUNNING -> {
+                    val launched = ShizukuManager.openShizukuApp(this)
+                    android.widget.Toast.makeText(
+                        this,
+                        if (launched) "Mulai layanan Shizuku, lalu kembali ke Game Suite."
+                        else "Jalankan Shizuku melalui Wireless debugging atau root.",
+                        android.widget.Toast.LENGTH_LONG
+                    ).show()
+                }
+                ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> ShizukuManager.requestPermission()
+                ShizukuManager.ConnectionState.CONNECTING -> android.widget.Toast.makeText(
+                    this, "Menghubungkan Shizuku UserService…", android.widget.Toast.LENGTH_SHORT
+                ).show()
+                ShizukuManager.ConnectionState.READY -> refreshAll()
+                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
             }
         }
         findViewById<Button>(R.id.btnUsage).setOnClickListener {
@@ -79,14 +92,20 @@ class PermissionGateActivity : GameSuiteActivity() {
 
     private fun refreshAll() {
         val overlayOk = Settings.canDrawOverlays(this)
-        val shizukuOk = ShizukuManager.hasPermission()
-        if (shizukuOk) ShizukuManager.ensureServiceBound(this)
+        val shizukuStatus = ShizukuManager.refreshStatus(this, autoBind = true)
+        val shizukuOk = ShizukuManager.isServiceReady()
         val usageOk = ForegroundAppDetector.hasUsageAccess(this)
         val dndOk = DndController.isGranted(this)
         val writeSettingsOk = BrightnessController.isGranted(this)
         val micOk = micGranted()
         setStatus(R.id.txtOverlayStatus, "Overlay", overlayOk)
-        setStatus(R.id.txtShizukuStatus, "Shizuku", shizukuOk)
+        findViewById<TextView>(R.id.txtShizukuStatus).apply {
+            text = "Shizuku - ${shizukuStatus.message}"
+            setTextColor(resources.getColor(
+                if (shizukuOk) R.color.accent else R.color.text_secondary,
+                theme
+            ))
+        }
         setStatus(R.id.txtUsageStatus, "Usage Access", usageOk)
         setStatus(R.id.txtDndStatus, "DND", dndOk)
         setStatus(R.id.txtWriteSettingsStatus, "Brightness", writeSettingsOk)
@@ -115,6 +134,7 @@ class PermissionGateActivity : GameSuiteActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
+        ShizukuManager.removeStatusListener(shizukuStatusListener)
         ShizukuManager.removePermissionResultListener(shizukuPermissionListener)
     }
 }
