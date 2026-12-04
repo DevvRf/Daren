@@ -32,7 +32,7 @@ object AccessManager {
         return when (connection.state) {
             ShizukuManager.ConnectionState.READY -> CapabilityResult(
                 CapabilityStatus.SUPPORTED,
-                "${connection.message} Koneksi UserService aktif."
+                connection.message
             )
             ShizukuManager.ConnectionState.CONNECTING -> CapabilityResult(
                 CapabilityStatus.PARTIALLY_SUPPORTED,
@@ -50,33 +50,6 @@ object AccessManager {
             ShizukuManager.ConnectionState.ERROR -> CapabilityResult(
                 CapabilityStatus.PARTIALLY_SUPPORTED,
                 connection.message
-            )
-        }
-    }
-
-    fun dragInputStatus(context: Context): CapabilityResult {
-        val connection = ShizukuManager.refreshStatus(context.applicationContext, autoBind = true)
-        return when (connection.state) {
-            ShizukuManager.ConnectionState.READY -> CapabilityResult(
-                CapabilityStatus.SUPPORTED,
-                "Shizuku UserService tersambung; pemeriksaan hak privileged dilakukan saat sesi Drag dimulai."
-            )
-            ShizukuManager.ConnectionState.CONNECTING -> CapabilityResult(
-                CapabilityStatus.PARTIALLY_SUPPORTED,
-                "${connection.message} Drag belum boleh ON sebelum UserService tersambung."
-            )
-            ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> CapabilityResult(
-                CapabilityStatus.PERMISSION_REQUIRED,
-                "${connection.message} Berikan akses Game Suite dari aplikasi Shizuku."
-            )
-            ShizukuManager.ConnectionState.NOT_INSTALLED,
-            ShizukuManager.ConnectionState.NOT_RUNNING -> CapabilityResult(
-                CapabilityStatus.REQUIRES_SHIZUKU,
-                "${connection.message} Drag membutuhkan Shizuku yang sedang berjalan."
-            )
-            ShizukuManager.ConnectionState.ERROR -> CapabilityResult(
-                CapabilityStatus.PARTIALLY_SUPPORTED,
-                "${connection.message} Drag tetap OFF sampai koneksi pulih."
             )
         }
     }
@@ -162,7 +135,6 @@ object AccessManager {
         rootStatus().let { items.add(AccessItem("Root", it.status, it.reason)) }
         shizukuStatus().let { items.add(AccessItem("Shizuku", it.status, it.reason)) }
         overlayStatus(context).let { items.add(AccessItem("Draw over other apps", it.status, it.reason)) }
-        dragInputStatus(context).let { items.add(AccessItem("Drag input (Shizuku)", it.status, it.reason)) }
         writeSecureSettingsStatus(context).let { items.add(AccessItem("WRITE_SECURE_SETTINGS (color/ANGLE)", it.status, it.reason)) }
         dndStatus(context).let { items.add(AccessItem("Notification Policy Access (DND)", it.status, it.reason)) }
         writeSettingsStatus(context).let { items.add(AccessItem("WRITE_SETTINGS (brightness)", it.status, it.reason)) }

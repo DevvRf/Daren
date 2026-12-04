@@ -1,22 +1,22 @@
 package com.gamespace.app
 
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Handler
-import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import rikka.shizuku.Shizuku
+import java.io.ByteArrayOutputStream
+import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CopyOnWriteArraySet
 
 /**
- * Legacy Game Suite Shizuku lifecycle.
- * Keep the original, direct bindUserService flow: a non-null AIDL interface returned by
- * onServiceConnected is the readiness signal. No UID/AIDL health handshake, polling monitor,
- * notification layer, or automatic retry loop is used here.
+ * Shizuku sederhana: cukup aktifkan Shizuku, beri izin Game Suite, selesai.
+ *
+ * Tidak ada UserService / AIDL / proses terpisah. Perintah shell dijalankan langsung lewat
+ * proses remote Shizuku (Shizuku.newProcess), yang berjalan dengan hak shell (adb) atau root.
+ * READY berarti: Binder Shizuku hidup DAN izin Game Suite sudah diberikan.
  */
 object ShizukuManager {
 
@@ -37,17 +37,12 @@ object ShizukuManager {
 
     private const val REQUEST_CODE = 9100
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
-    // Shizuku's server gives a new UserService process 30 seconds to start.
-    // Keep a small margin so a slow device does not get disconnected prematurely.
-    private const val USER_SERVICE_BIND_TIMEOUT_MS = 35_000L
+    private const val EXEC_TIMEOUT_MS = 5_000L
+    private const val EXEC_OUTPUT_LIMIT_BYTES = 64 * 1024
 
     @Volatile private var appContext: Context? = null
-    @Volatile private var userService: IUserService? = null
-    @Volatile private var bound = false
-    @Volatile private var binding = false
     @Volatile private var bindError: String? = null
     @Volatile private var listenersRegistered = false
-    @Volatile private var bindTimeout: Runnable? = null
 
     private val listeners = CopyOnWriteArraySet<(ConnectionStatus) -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -56,97 +51,21 @@ object ShizukuManager {
         "Shizuku belum berjalan."
     )
 
-    @Volatile private var cachedArgs: Shizuku.UserServiceArgs? = null
-
-    /**
-     * Versi UserService diturunkan dari waktu install APK (lastUpdateTime). Setiap kali APK
-     * dipasang ulang, versinya naik otomatis, sehingga Shizuku membuang proses UserService
-     * lama (yang masih memuat dex APK lama) dan memulai yang baru. Dengan versi tetap,
-     * Shizuku bisa memakai ulang proses lama sehingga Binder tidak pernah sampai.
-     */
-    private fun userServiceArgs(context: Context? = appContext): Shizuku.UserServiceArgs {
-        cachedArgs?.let { return it }
-        synchronized(this) {
-            cachedArgs?.let { return it }
-            val args = Shizuku.UserServiceArgs(
-                ComponentName(BuildConfigPackage.PACKAGE_NAME, UserServiceImpl::class.java.name)
-            )
-                .daemon(false)
-                .processNameSuffix("privileged")
-                .debuggable(false)
-                .version(installVersion(context))
-            cachedArgs = args
-            return args
-        }
-    }
-
-    private fun installVersion(context: Context?): Int {
-        val fallback = 10
-        val ctx = context ?: return fallback
-        return try {
-            val info = if (android.os.Build.VERSION.SDK_INT >= 33) {
-                ctx.packageManager.getPackageInfo(ctx.packageName, PackageManager.PackageInfoFlags.of(0))
-            } else {
-                @Suppress("DEPRECATION")
-                ctx.packageManager.getPackageInfo(ctx.packageName, 0)
-            }
-            val seconds = (info.lastUpdateTime / 1000L).toInt()
-            if (seconds > fallback) seconds else fallback
-        } catch (_: Exception) {
-            fallback
-        }
-    }
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-            cancelBindTimeout()
-            val connectedService = service?.let { IUserService.Stub.asInterface(it) }
-            userService = connectedService
-            bound = connectedService != null
-            binding = false
-            bindError = if (connectedService == null) {
-                "Shizuku connected without a valid UserService binder."
-            } else null
-
-            if (connectedService != null) {
-                publishStatus(ConnectionState.READY, "Shizuku dan UserService sudah tersambung.")
-            } else {
-                publishStatus(ConnectionState.ERROR, bindError ?: "Binder UserService tidak valid.")
-            }
-        }
-
-        override fun onServiceDisconnected(name: ComponentName?) {
-            cancelBindTimeout()
-            userService = null
-            bound = false
-            binding = false
-            bindError = "Shizuku UserService disconnected."
-            publishStatus(ConnectionState.ERROR, "Shizuku UserService terputus. Sambungkan ulang dari Game Suite.")
-        }
-    }
-
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        // A restarted Shizuku server must be allowed to start a fresh UserService.
-        // Do not let an error from the previous Binder session block auto-binding.
         bindError = null
-        appContext?.let { refreshStatus(it, autoBind = true) }
+        appContext?.let { refreshStatus(it) }
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        cancelBindTimeout()
-        userService = null
-        bound = false
-        binding = false
         bindError = null
         publishStatus(ConnectionState.NOT_RUNNING, "Shizuku berhenti atau Binder terputus.")
     }
 
-    /** Call once from GameSuiteApplication; repeated calls are safe. */
+    /** Dipanggil sekali dari GameSuiteApplication; aman dipanggil berulang. */
     fun initialize(context: Context) {
         appContext = context.applicationContext
         synchronized(this) {
             if (!listenersRegistered) {
-                // Set before sticky registration because Shizuku may invoke the callback inline.
                 listenersRegistered = true
                 try {
                     Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
@@ -157,7 +76,7 @@ object ShizukuManager {
                 }
             }
         }
-        refreshStatus(context.applicationContext, autoBind = true)
+        refreshStatus(context.applicationContext)
     }
 
     fun addStatusListener(listener: (ConnectionStatus) -> Unit) {
@@ -216,7 +135,7 @@ object ShizukuManager {
 
     fun requestPermission() {
         if (!hasBinder()) {
-            appContext?.let { refreshStatus(it, autoBind = false) }
+            appContext?.let { refreshStatus(it) }
             return
         }
         if (!hasPermission()) {
@@ -224,10 +143,10 @@ object ShizukuManager {
                 Shizuku.requestPermission(REQUEST_CODE)
             } catch (e: Exception) {
                 bindError = e.message ?: e.javaClass.simpleName
-                publishStatus(ConnectionState.ERROR, "Gagal meminta izin Shizuku: ${bindError}")
+                publishStatus(ConnectionState.ERROR, "Gagal meminta izin Shizuku: $bindError")
             }
         } else {
-            appContext?.let { ensureServiceBound(it) }
+            appContext?.let { refreshStatus(it) }
         }
     }
 
@@ -239,185 +158,51 @@ object ShizukuManager {
         Shizuku.removeRequestPermissionResultListener(listener)
     }
 
-    /** Status adapter for existing UI; actual readiness follows the legacy bound + AIDL rule. */
+    /** Menghitung status terkini dari kondisi Shizuku dan izin. Parameter autoBind dipertahankan demi kompatibilitas. */
+    @Suppress("UNUSED_PARAMETER")
     fun refreshStatus(context: Context? = null, autoBind: Boolean = true): ConnectionStatus {
         if (context != null) appContext = context.applicationContext
-        val ctx = appContext
         when {
-            !isShizukuInstalled() -> {
-                clearLocalConnection()
+            !isShizukuInstalled() ->
                 publishStatus(ConnectionState.NOT_INSTALLED, "Shizuku belum terpasang.")
-            }
-            !hasBinder() -> {
-                clearLocalConnection()
+            !hasBinder() ->
                 publishStatus(ConnectionState.NOT_RUNNING, "Shizuku terpasang tetapi belum berjalan.")
-            }
-            !hasPermission() -> {
+            !hasPermission() ->
                 publishStatus(ConnectionState.PERMISSION_REQUIRED, "Shizuku aktif, tetapi izin Game Suite belum diberikan.")
-            }
-            isServiceReady() -> {
-                publishStatus(ConnectionState.READY, "Shizuku dan UserService sudah tersambung.")
-            }
-            binding -> {
-                publishStatus(ConnectionState.CONNECTING, "Menghubungkan Game Suite ke Shizuku UserService…")
-            }
-            !bindError.isNullOrBlank() -> {
-                publishStatus(ConnectionState.ERROR, bindError ?: "Koneksi Shizuku gagal.")
-            }
-            autoBind && ctx != null -> {
-                ensureServiceBound(ctx)
-            }
-            else -> {
-                publishStatus(ConnectionState.CONNECTING, "Izin Shizuku aktif; UserService belum tersambung.")
-            }
+            else ->
+                publishStatus(ConnectionState.READY, "Shizuku aktif dan izin Game Suite sudah diberikan.")
         }
         return currentStatus
     }
 
-    /** Original direct bind path. It is called once per connection attempt, not by a poller. */
-    @Synchronized
+    /** Kompatibilitas: dulu mengikat UserService, sekarang cukup menyegarkan status. */
     fun ensureServiceBound(context: Context) {
-        appContext = context.applicationContext
-        if (isServiceReady() || binding || !hasPermission()) {
-            if (!hasPermission()) refreshStatus(context.applicationContext, autoBind = false)
-            return
-        }
-
-        binding = true
-        bindError = null
-        publishStatus(ConnectionState.CONNECTING, "Menghubungkan Game Suite ke Shizuku UserService…")
-        scheduleBindTimeout()
-        try {
-            Shizuku.bindUserService(userServiceArgs(context), connection)
-        } catch (e: Exception) {
-            cancelBindTimeout()
-            binding = false
-            bindError = e.message ?: e.javaClass.simpleName
-            publishStatus(ConnectionState.ERROR, "Gagal menghubungkan Shizuku UserService: ${bindError}")
-        }
+        refreshStatus(context.applicationContext)
     }
 
-    /** Opens the raw touchscreen reader before the bubble becomes pass-through. */
-    fun prepareContinuousDrag(
-        sessionId: Long,
-        startX: Float,
-        startY: Float,
-        bubbleLeft: Float,
-        bubbleTop: Float,
-        bubbleRight: Float,
-        bubbleBottom: Float,
-        displayWidth: Int,
-        displayHeight: Int,
-        displayRotation: Int
-    ): String {
-        if (!hasPermission()) return "ERROR: Shizuku permission is not granted."
-        val service = userService
-            ?: return "ERROR: Shizuku UserService is not ready. Turn Drag OFF and ON again."
-        return try {
-            service.prepareDrag(
-                sessionId, startX, startY,
-                bubbleLeft, bubbleTop, bubbleRight, bubbleBottom,
-                displayWidth, displayHeight, displayRotation
-            )
-        } catch (e: Exception) {
-            "ERROR: ${e.message ?: e.javaClass.simpleName}"
-        }
-    }
-
-    fun startPreparedContinuousDrag(sessionId: Long, endY: Float, durationMs: Int): String {
-        val service = userService ?: return "ERROR: Shizuku UserService is disconnected."
-        return try {
-            service.startPreparedDrag(sessionId, endY, durationMs)
-        } catch (e: Exception) {
-            "ERROR: ${e.message ?: e.javaClass.simpleName}"
-        }
-    }
-
-    fun getDragState(sessionId: Long): String {
-        val service = userService ?: return "ERROR: Shizuku UserService is disconnected."
-        return try {
-            service.getDragState(sessionId)
-        } catch (e: Exception) {
-            "ERROR: ${e.message ?: e.javaClass.simpleName}"
-        }
-    }
-
-    fun stopContinuousDrag(sessionId: Long): String {
-        val service = userService ?: return "ERROR: Shizuku UserService is disconnected."
-        return try {
-            service.stopDrag(sessionId)
-        } catch (e: Exception) {
-            "ERROR: ${e.message ?: e.javaClass.simpleName}"
-        }
-    }
-
-    /** Legacy rebind behavior, invoked only on explicit retry or a failed operation. */
+    /** Kompatibilitas: dulu mengikat ulang UserService, sekarang menyegarkan status. */
     fun rebindUserService(context: Context) {
-        cancelBindTimeout()
-        try {
-            Shizuku.unbindUserService(userServiceArgs(), connection, true)
-        } catch (e: Exception) {
-            bindError = e.message ?: "Unable to reset Shizuku UserService binding."
-        } finally {
-            userService = null
-            bound = false
-            binding = false
-            bindError = null
-        }
-        ensureServiceBound(context.applicationContext)
+        bindError = null
+        refreshStatus(context.applicationContext)
     }
 
-    fun execWhenReady(context: Context, command: String, timeoutMs: Long = 7_000L): String? {
-        if (!awaitPermissionReady(2_500L)) {
-            bindError = if (isShizukuInstalled()) {
-                "Shizuku permission is not granted to Game Suite."
-            } else {
-                "Shizuku Binder is not connected. Start Shizuku and grant Game Suite access."
-            }
-            return null
-        }
-        if (!isServiceReady()) {
-            ensureServiceBound(context.applicationContext)
-            if (!awaitServiceReady(timeoutMs)) {
-                rebindUserService(context.applicationContext)
-                if (!awaitServiceReady(timeoutMs)) {
-                    if (bindError.isNullOrBlank()) bindError = "Shizuku UserService did not connect before timeout."
-                    return null
-                }
-            }
-        }
-        val firstResult = exec(command)
-        if (firstResult != null) return firstResult
-        rebindUserService(context.applicationContext)
-        if (!awaitServiceReady(timeoutMs)) return null
-        return exec(command)
+    fun unbindService() {
+        appContext?.let { refreshStatus(it) }
     }
 
-    private fun awaitPermissionReady(timeoutMs: Long): Boolean {
-        val deadline = SystemClock.elapsedRealtime() + timeoutMs
-        while (SystemClock.elapsedRealtime() < deadline) {
-            if (hasPermission()) return true
-            if (hasBinder()) return false
-            try {
-                Thread.sleep(100L)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-                return false
-            }
-        }
-        return hasPermission()
-    }
+    fun isServiceReady(): Boolean = hasPermission()
 
-    /** Must be called from a worker thread, never the main UI thread. */
+    fun lastBindError(): String? = bindError
+
+    /** Harus dipanggil dari worker thread, bukan UI thread. */
     fun awaitServiceReady(timeoutMs: Long = 6_000L): Boolean {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline) {
             if (isServiceReady()) return true
-            if (!hasPermission()) return false
             val remaining = deadline - SystemClock.elapsedRealtime()
             try {
                 Thread.sleep(minOf(100L, remaining.coerceAtLeast(1L)))
-            } catch (e: InterruptedException) {
+            } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
                 return false
             }
@@ -425,82 +210,94 @@ object ShizukuManager {
         return isServiceReady()
     }
 
-    fun isServiceReady(): Boolean = bound && userService != null
-
-    fun lastBindError(): String? = bindError
-
-    fun exec(command: String): String? {
-        return try {
-            userService?.exec(command)
-        } catch (_: Exception) {
-            null
+    @Suppress("UNUSED_PARAMETER")
+    fun execWhenReady(context: Context, command: String, timeoutMs: Long = 7_000L): String? {
+        if (!awaitServiceReady(minOf(timeoutMs, 2_500L))) {
+            bindError = if (isShizukuInstalled()) {
+                "Izin Shizuku belum diberikan ke Game Suite, atau Shizuku belum berjalan."
+            } else {
+                "Shizuku belum terpasang."
+            }
+            return null
         }
+        return exec(command)
     }
 
-    fun unbindService() {
-        cancelBindTimeout()
-        try {
-            Shizuku.unbindUserService(userServiceArgs(), connection, true)
-        } catch (e: Exception) {
-            bindError = e.message ?: "Unable to unbind UserService."
-        }
-        userService = null
-        bound = false
-        binding = false
-        publishStatus(ConnectionState.CONNECTING, "Shizuku UserService dilepas.")
+    private val newProcessMethod by lazy {
+        // Shizuku API 13 menyembunyikan newProcess (private) tetapi masih ada dan berfungsi.
+        Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java
+        ).apply { isAccessible = true }
     }
 
     /**
-     * Shizuku's bind API reports startup failures asynchronously and may never call
-     * ServiceConnection when the privileged process fails before publishing its Binder.
-     * Bound the CONNECTING state so the UI can expose a retry instead of hanging forever.
+     * Menjalankan [command] dengan hak Shizuku (shell/root). Mengembalikan output jika exit 0,
+     * "ERROR: ..." jika gagal/timeout, atau null kalau Shizuku tidak siap. Jangan panggil dari UI thread.
      */
-    private fun scheduleBindTimeout() {
-        cancelBindTimeout()
-        val timeout = Runnable {
-            if (!binding || isServiceReady()) return@Runnable
+    fun exec(command: String): String? {
+        if (command.isBlank()) return "ERROR: command is empty"
+        if (!hasPermission()) return null
 
-            binding = false
-            val message = "UserService tidak mengirim Binder dalam 35 detik. " +
-                "Pastikan APK Game Suite sudah terpasang ulang, lalu coba sambungkan lagi. " +
-                "[${serverDiagnostics()}]"
-            bindError = message
+        var process: Process? = null
+        try {
+            process = newProcessMethod.invoke(
+                null,
+                arrayOf("sh", "-c", "($command) 2>&1"),
+                null,
+                null
+            ) as Process
 
-            // Best-effort cleanup of a process that may have started but never connected.
-            try {
-                if (hasBinder() && hasPermission()) {
-                    Shizuku.unbindUserService(userServiceArgs(), connection, true)
+            val captured = ByteArrayOutputStream()
+            var truncated = false
+            val stream = process.inputStream
+            val reader = Thread({
+                try {
+                    val buffer = ByteArray(8 * 1024)
+                    while (true) {
+                        val count = stream.read(buffer)
+                        if (count < 0) break
+                        synchronized(captured) {
+                            val remaining = EXEC_OUTPUT_LIMIT_BYTES - captured.size()
+                            if (remaining > 0) captured.write(buffer, 0, minOf(count, remaining))
+                            if (count > remaining) truncated = true
+                        }
+                    }
+                } catch (_: Exception) {
                 }
-            } catch (_: Exception) {
-                // Keep the original timeout as the visible failure; cleanup is optional.
+            }, "GameSuite-ShizukuExec").apply {
+                isDaemon = true
+                start()
             }
-            publishStatus(ConnectionState.ERROR, message)
+
+            reader.join(EXEC_TIMEOUT_MS)
+            if (reader.isAlive) {
+                try { process.destroy() } catch (_: Exception) { }
+                try { stream.close() } catch (_: Exception) { }
+                reader.join(300L)
+                return "ERROR: command timed out after ${EXEC_TIMEOUT_MS / 1000} seconds"
+            }
+
+            val exitCode = try { process.waitFor() } catch (_: Exception) { 0 }
+            val text = synchronized(captured) { String(captured.toByteArray(), Charsets.UTF_8) } +
+                if (truncated) "\n[output truncated at $EXEC_OUTPUT_LIMIT_BYTES bytes]" else ""
+            return if (exitCode == 0) {
+                text
+            } else {
+                "ERROR: ${text.take(500).trim().ifBlank { "command exited with $exitCode" }}"
+            }
+        } catch (e: InvocationTargetException) {
+            val cause = e.targetException ?: e
+            bindError = cause.message ?: cause.javaClass.simpleName
+            return null
+        } catch (e: Throwable) {
+            bindError = e.message ?: e.javaClass.simpleName
+            return null
+        } finally {
+            try { process?.destroy() } catch (_: Exception) { }
         }
-        bindTimeout = timeout
-        mainHandler.postDelayed(timeout, USER_SERVICE_BIND_TIMEOUT_MS)
-    }
-
-    /** Info singkat server Shizuku untuk membantu debug (versi, UID shell/root). */
-    private fun serverDiagnostics(): String = try {
-        if (!Shizuku.pingBinder()) "server mati" else {
-            val uid = Shizuku.getUid()
-            val mode = when (uid) { 0 -> "root"; 2000 -> "adb"; else -> "uid=$uid" }
-            "Shizuku server v${Shizuku.getVersion()}, mode $mode, versi-service ${installVersion(appContext)}"
-        }
-    } catch (e: Throwable) {
-        "diagnostik gagal: ${e.javaClass.simpleName}"
-    }
-
-    private fun cancelBindTimeout() {
-        bindTimeout?.let { mainHandler.removeCallbacks(it) }
-        bindTimeout = null
-    }
-
-    private fun clearLocalConnection() {
-        cancelBindTimeout()
-        userService = null
-        bound = false
-        binding = false
     }
 
     private fun publishStatus(state: ConnectionState, message: String) {

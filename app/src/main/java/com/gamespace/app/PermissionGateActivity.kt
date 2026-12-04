@@ -53,7 +53,7 @@ class PermissionGateActivity : GameSuiteActivity() {
                 }
                 ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> ShizukuManager.requestPermission()
                 ShizukuManager.ConnectionState.CONNECTING -> android.widget.Toast.makeText(
-                    this, "Menghubungkan Shizuku UserService…", android.widget.Toast.LENGTH_SHORT
+                    this, "Memeriksa koneksi Shizuku…", android.widget.Toast.LENGTH_SHORT
                 ).show()
                 ShizukuManager.ConnectionState.READY -> refreshAll()
                 ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
