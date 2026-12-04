@@ -67,3 +67,11 @@ device itu — hanya riset dokumentasi chipset.
 - [x] Drag input routed through Shizuku UserService using Android's `input touchscreen swipe` command (single user-triggered upward swipe).
 - [x] Quick Tools toggle and Advanced Tools editor retained; Shizuku is the explicit input backend.
 - [ ] Android Gradle build and real-device testing — pending; this development environment has no Android SDK/Gradle installation.
+
+
+## Shizuku UserService bind hotfix — 2026-12-04
+- [x] UserService identity bumped from version 8 to 9 to recreate a stale privileged process after code updates.
+- [x] Added a 35-second bind timeout so the permissions UI cannot remain in `CONNECTING` forever.
+- [x] Clearing stale bind errors on Shizuku Binder restart so the Binder-received callback can bind a fresh UserService.
+- [x] Source regression checks and mocked bind-timeout lifecycle test pass.
+- [ ] Full Android Gradle build and physical-device Shizuku verification — pending.

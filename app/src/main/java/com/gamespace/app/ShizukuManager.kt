@@ -37,6 +37,9 @@ object ShizukuManager {
 
     private const val REQUEST_CODE = 9100
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
+    // Shizuku's server gives a new UserService process 30 seconds to start.
+    // Keep a small margin so a slow device does not get disconnected prematurely.
+    private const val USER_SERVICE_BIND_TIMEOUT_MS = 35_000L
 
     @Volatile private var appContext: Context? = null
     @Volatile private var userService: IUserService? = null
@@ -44,6 +47,7 @@ object ShizukuManager {
     @Volatile private var binding = false
     @Volatile private var bindError: String? = null
     @Volatile private var listenersRegistered = false
+    @Volatile private var bindTimeout: Runnable? = null
 
     private val listeners = CopyOnWriteArraySet<(ConnectionStatus) -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -58,10 +62,13 @@ object ShizukuManager {
         .daemon(false)
         .processNameSuffix("privileged")
         .debuggable(false)
-        .version(8)
+        // Increment whenever UserServiceImpl or IUserService changes so Shizuku
+        // replaces a stale privileged process compiled from an older APK.
+        .version(9)
 
     private val connection = object : ServiceConnection {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+            cancelBindTimeout()
             val connectedService = service?.let { IUserService.Stub.asInterface(it) }
             userService = connectedService
             bound = connectedService != null
@@ -78,6 +85,7 @@ object ShizukuManager {
         }
 
         override fun onServiceDisconnected(name: ComponentName?) {
+            cancelBindTimeout()
             userService = null
             bound = false
             binding = false
@@ -87,14 +95,18 @@ object ShizukuManager {
     }
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
+        // A restarted Shizuku server must be allowed to start a fresh UserService.
+        // Do not let an error from the previous Binder session block auto-binding.
+        bindError = null
         appContext?.let { refreshStatus(it, autoBind = true) }
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
+        cancelBindTimeout()
         userService = null
         bound = false
         binding = false
-        bindError = "Shizuku Binder disconnected."
+        bindError = null
         publishStatus(ConnectionState.NOT_RUNNING, "Shizuku berhenti atau Binder terputus.")
     }
 
@@ -242,9 +254,11 @@ object ShizukuManager {
         binding = true
         bindError = null
         publishStatus(ConnectionState.CONNECTING, "Menghubungkan Game Suite ke Shizuku UserService…")
+        scheduleBindTimeout()
         try {
             Shizuku.bindUserService(userServiceArgs, connection)
         } catch (e: Exception) {
+            cancelBindTimeout()
             binding = false
             bindError = e.message ?: e.javaClass.simpleName
             publishStatus(ConnectionState.ERROR, "Gagal menghubungkan Shizuku UserService: ${bindError}")
@@ -307,6 +321,7 @@ object ShizukuManager {
 
     /** Legacy rebind behavior, invoked only on explicit retry or a failed operation. */
     fun rebindUserService(context: Context) {
+        cancelBindTimeout()
         try {
             Shizuku.unbindUserService(userServiceArgs, connection, true)
         } catch (e: Exception) {
@@ -391,6 +406,7 @@ object ShizukuManager {
     }
 
     fun unbindService() {
+        cancelBindTimeout()
         try {
             Shizuku.unbindUserService(userServiceArgs, connection, true)
         } catch (e: Exception) {
@@ -402,7 +418,42 @@ object ShizukuManager {
         publishStatus(ConnectionState.CONNECTING, "Shizuku UserService dilepas.")
     }
 
+    /**
+     * Shizuku's bind API reports startup failures asynchronously and may never call
+     * ServiceConnection when the privileged process fails before publishing its Binder.
+     * Bound the CONNECTING state so the UI can expose a retry instead of hanging forever.
+     */
+    private fun scheduleBindTimeout() {
+        cancelBindTimeout()
+        val timeout = Runnable {
+            if (!binding || isServiceReady()) return@Runnable
+
+            binding = false
+            val message = "UserService tidak mengirim Binder dalam 35 detik. " +
+                "Pastikan APK Game Suite sudah terpasang ulang, lalu coba sambungkan lagi."
+            bindError = message
+
+            // Best-effort cleanup of a process that may have started but never connected.
+            try {
+                if (hasBinder() && hasPermission()) {
+                    Shizuku.unbindUserService(userServiceArgs, connection, true)
+                }
+            } catch (_: Exception) {
+                // Keep the original timeout as the visible failure; cleanup is optional.
+            }
+            publishStatus(ConnectionState.ERROR, message)
+        }
+        bindTimeout = timeout
+        mainHandler.postDelayed(timeout, USER_SERVICE_BIND_TIMEOUT_MS)
+    }
+
+    private fun cancelBindTimeout() {
+        bindTimeout?.let { mainHandler.removeCallbacks(it) }
+        bindTimeout = null
+    }
+
     private fun clearLocalConnection() {
+        cancelBindTimeout()
         userService = null
         bound = false
         binding = false

@@ -1,50 +1,41 @@
-# Game Suite — Shizuku integration update
+# Game Suite — Shizuku integration status
 
-## What changed
+## Current implementation
 
-- `GameSuiteApplication` starts one process-wide Shizuku monitor.
-- The manager distinguishes Shizuku package installation, Shizuku Binder availability, Game Suite permission, UserService binding, and verified UserService readiness.
-- Shizuku Binder receive/death listeners handle service start and restart.
-- Each bind attempt has its own `ServiceConnection`; callbacks from an obsolete binding are ignored.
-- `READY` is published only after `IUserService.getServiceStatus()` answers over AIDL and its UID is verified as shell (`2000`) or root (`0`).
-- A bind/handshake timeout and periodic AIDL health-check detect a service that never connects or stops responding. Failed bindings are cleaned up and retried.
-- Status warnings are posted for missing Shizuku, stopped Shizuku, missing permission, or connection failure. Android 13+ notification permission is requested by the app.
-- The permissions screen, Access Manager, startup gate, and Drag activation use verified readiness rather than permission-only checks.
-- Drag is switched OFF and its bubble is hidden when a previously ready Shizuku connection is lost. A saved Drag state is not restored when permission/readiness is unavailable.
+- `GameSuiteApplication` initializes the Shizuku binder listeners once per app process.
+- The manager distinguishes Shizuku installation, Binder availability, Game Suite authorization, UserService binding, and UserService readiness.
+- The app uses the direct `Shizuku.bindUserService()` flow and the existing `IUserService` AIDL contract.
+- `READY` means the `ServiceConnection` delivered a non-null `IUserService` Binder. This legacy flow does **not** perform a second UID/health handshake.
+- UserService binding now has a 35-second client-side timeout. Shizuku's server currently allows 30 seconds for a new UserService process to start; the extra margin prevents the app from remaining in `CONNECTING` forever if the Binder is never delivered.
+- The UserService identity is version 9. Bump this value when `UserServiceImpl` or `IUserService` changes so Shizuku recreates an older privileged process.
+- Timeout and synchronous bind failures become `ERROR`; the existing UI's retry action can perform a clean rebind. There is no automatic retry loop.
+- Binder loss clears readiness and stale bind errors; when Shizuku Binder returns, the listener can start a fresh UserService bind. Drag still requires both Shizuku authorization and a connected UserService.
 
 ## Expected states
 
-- `NOT_INSTALLED`: the Shizuku app package cannot be found.
-- `NOT_RUNNING`: package exists, but Shizuku Binder is not alive.
-- `PERMISSION_REQUIRED`: Shizuku Binder is alive, but Game Suite has not been authorized.
-- `CONNECTING`: permission exists and UserService is binding or completing the handshake.
-- `READY`: both Binder layers are alive, permission remains granted, and AIDL reports a verified shell/root UID.
-- `ERROR`: bind, handshake, or health-check failed; automatic retry is scheduled.
+- `NOT_INSTALLED`: Shizuku package is not visible/installed.
+- `NOT_RUNNING`: Shizuku Binder is not alive.
+- `PERMISSION_REQUIRED`: Shizuku is active but Game Suite is not authorized.
+- `CONNECTING`: UserService binding is in progress.
+- `READY`: a non-null AIDL Binder was delivered by Shizuku.
+- `ERROR`: synchronous bind failure, invalid Binder, disconnection, or 35-second startup timeout.
 
-The word `READY` is intentionally stricter than “permission granted”.
+## Device verification
 
-## Device verification steps
+1. Build and install the updated APK over the existing Game Suite installation.
+2. Start Shizuku and confirm Game Suite remains authorized in Shizuku's Authorized applications list.
+3. Open Game Suite and wait for `READY`.
+4. If the 35-second timeout appears, capture a Shizuku/Game Suite logcat around the attempted bind; the timeout confirms the Binder was not delivered, but the server-side startup exception must be read from device logs.
+5. Stop and restart Shizuku while Game Suite is open. Confirm the status leaves `READY`, then returns to `READY` after UserService reconnects.
+6. Test Drag only after `READY` is shown.
 
-1. Install the updated Game Suite APK.
-2. Start Shizuku using the device's supported method (Wireless debugging/ADB or root).
-3. Open Game Suite and grant its permission in Shizuku when prompted.
-4. Open **Izin** or **Access Manager** and wait for `READY` with UID `2000` or `0`. A permission grant by itself is not the success condition.
-5. Stop Shizuku while Game Suite remains open. The status should move to `NOT_RUNNING`, a warning notification should appear (provided notifications are enabled), and Drag should turn OFF.
-6. Start Shizuku again and return to Game Suite. The Binder listener should detect it, UserService should bind again, and status should return to `READY` only after a fresh handshake.
-7. Test Drag only after `READY` is shown.
+## Local verification
 
-On Android 13+, allow Game Suite's notification permission. Also ensure app notifications are enabled in Android Settings.
+Run:
 
-## Verification performed in this workspace
+```sh
+python validate_shizuku_integration.py
+python validate_universal_drag.py
+```
 
-- `python validate_shizuku_integration.py`: **39** source-level Shizuku wiring and state checks passed.
-- `python validate_universal_drag.py`: **384** existing Drag regression checks passed.
-- Android manifest and touched XML layouts parse successfully.
-- `ShizukuManager.kt` compiles against a local Android/Shizuku API-signature stub harness.
-- A mocked runtime lifecycle test passed: `NOT_RUNNING` → `PERMISSION_REQUIRED` → permission grant → verified `READY`; Binder-death detection; rejection of an unprivileged UID (`1000`). This is a simulation, not a real Shizuku session.
-
-**Not verified here:** a full Android Gradle build or a real-device Shizuku session. The supplied archive does not include `gradlew`/`gradle-wrapper.jar`, and this workspace has no installed Gradle or Android SDK. Do not treat the source checks as a substitute for building and testing the APK on the target phone.
-
-## Runtime limitation
-
-The monitor runs inside the Game Suite app process. It detects Binder loss and can notify while that process is alive (including while the overlay foreground service is running). Android may kill a background process; this update does not add a permanent always-on foreground watcher solely to monitor Shizuku. If Game Suite is fully stopped by Android, it cannot deliver a new process-local notification until it starts again.
+These are source-level regression checks. They do not replace an Android Gradle build or a real-device Shizuku test.
