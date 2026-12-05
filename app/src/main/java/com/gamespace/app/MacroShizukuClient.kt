@@ -18,13 +18,18 @@ object MacroShizukuClient {
     @Volatile private var pendingLatch: CountDownLatch? = null
     @Volatile private var binding = false
 
+    private fun aliveRemote(): IMacroRemote? {
+        val r = remote ?: return null
+        return if (r.asBinder().pingBinder()) r else { remote = null; null }
+    }
+
     private fun getRemote(context: Context, timeoutMs: Long = 7_000L): IMacroRemote? {
         if (!ShizukuManager.hasPermission()) return null
         if (Shizuku.isPreV11()) return null
-        remote?.let { return it }
+        aliveRemote()?.let { return it }
         val latch: CountDownLatch
         synchronized(lock) {
-            remote?.let { return it }
+            aliveRemote()?.let { return it }
             if (!binding) {
                 binding = true
                 latch = CountDownLatch(1)
@@ -63,7 +68,11 @@ object MacroShizukuClient {
             }
         }
         try { latch.await(timeoutMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
-        return remote
+        val result = aliveRemote()
+        if (result == null) {
+            synchronized(lock) { if (pendingLatch === latch) binding = false }
+        }
+        return result
     }
 
     fun runtimeInfo(context: Context): String {
@@ -170,8 +179,16 @@ object MacroShizukuClient {
 
     private fun permissionOrBindError(): String = when {
         !ShizukuManager.hasBinder() -> "ERROR: Shizuku belum berjalan."
-        !ShizukuManager.hasPermission() -> "ERROR: Izin Shizuku untuk Game Suite belum diberikan."
+        !ShizukuManager.hasPermission() -> {
+            val detail = ShizukuManager.permissionErrorDetail()
+            if (detail != null) {
+                "ERROR: Gagal membaca izin Shizuku ($detail). Tekan CHECK lagi atau restart Shizuku."
+            } else {
+                ShizukuManager.requestPermission()
+                "ERROR: Izin Shizuku untuk Game Suite belum diberikan. Dialog izin diminta ulang; kalau tidak muncul, cek Shizuku > Authorized apps."
+            }
+        }
         Shizuku.isPreV11() -> "ERROR: UserService membutuhkan Shizuku API v11 atau lebih baru."
-        else -> "ERROR: Gagal menghubungkan Shizuku Macro UserService."
+        else -> "ERROR: Gagal menghubungkan Shizuku Macro UserService (timeout bind). Coba lagi."
     }
 }

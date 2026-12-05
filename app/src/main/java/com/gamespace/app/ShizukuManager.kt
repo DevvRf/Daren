@@ -127,11 +127,23 @@ object ShizukuManager {
         false
     }
 
-    fun hasPermission(): Boolean = try {
-        hasBinder() && Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-    } catch (_: Exception) {
-        false
+    @Volatile private var lastPermissionError: String? = null
+
+    fun hasPermission(): Boolean {
+        if (!hasBinder()) return false
+        repeat(2) {
+            try {
+                val granted = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+                lastPermissionError = null
+                return granted
+            } catch (e: Throwable) {
+                lastPermissionError = "${e.javaClass.simpleName}: ${e.message}"
+            }
+        }
+        return false
     }
+
+    fun permissionErrorDetail(): String? = lastPermissionError
 
     fun requestPermission() {
         if (!hasBinder()) {
