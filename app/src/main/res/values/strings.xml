@@ -31,7 +31,7 @@
     <string name="ambient_space_title">AMBIENT SPACE</string>
     <string name="ambient_space_subtitle">A QUIET SIGNAL FROM THE COSMOS</string>
     <string name="ambient_now_playing">NOW PLAYING</string>
-    <string name="ambient_shuffle_label">RANDOM ROTATION · 5 SOUND WORLDS</string>
+    <string name="ambient_shuffle_label">RANDOM ROTATION · 10 SOUND WORLDS</string>
     <string name="ambient_play">PLAY</string>
     <string name="ambient_pause">PAUSE</string>
     <string name="ambient_next">NEXT SOUND  ›</string>

@@ -16,7 +16,7 @@ import androidx.appcompat.app.AppCompatActivity
 /**
  * Minimal, immersive sound room. GameSuiteActivity supplies the exact shared animated
  * spaceship background used by the other screens; this Activity only adds a discreet player.
- * Five original locally bundled soundscapes rotate in a shuffled deck with no immediate repeat.
+ * Ten original locally bundled soundscapes rotate in a shuffled deck with no immediate repeat.
  */
 class AmbientSpaceActivity : GameSuiteActivity() {
 
@@ -30,9 +30,14 @@ class AmbientSpaceActivity : GameSuiteActivity() {
         listOf(
             AmbientTrack("BLACK HOLE", "Deep gravity · distant cosmic resonance", R.raw.ambient_black_hole),
             AmbientTrack("SPACE SHIP", "Quiet engine room · slow orbital travel", R.raw.ambient_space_ship),
-            AmbientTrack("SCI-FI LASER", "Distant energy pulses · soft atmospheric effects", R.raw.ambient_scifi_laser),
+            AmbientTrack("QUIET STAR SIGNALS", "Gentle distant radio tones · soft celestial ambience", R.raw.ambient_quiet_star_signals),
             AmbientTrack("NEBULA DRIFT", "Original relaxation ambience · warm drifting pads", R.raw.ambient_nebula_drift),
             AmbientTrack("STARLIGHT REVERIE", "Original relaxation ambience · gentle celestial shimmer", R.raw.ambient_starlight_reverie),
+            AmbientTrack("SOLAR WIND LULLABY", "Soft solar wind · warm drifting harmonics", R.raw.ambient_solar_wind),
+            AmbientTrack("ORBITAL RAIN", "Distant orbital glints · quiet glassy tones", R.raw.ambient_orbital_rain),
+            AmbientTrack("AURORA ENGINES", "Gentle starship hum · slow glowing pads", R.raw.ambient_aurora_engines),
+            AmbientTrack("MOONLIT SIGNALS", "Soft distant signals · calm celestial chimes", R.raw.ambient_moonlit_signals),
+            AmbientTrack("COSMIC TIDES", "Deep warm atmosphere · slow cosmic waves", R.raw.ambient_cosmic_tides),
         )
     }
 
@@ -155,7 +160,7 @@ class AmbientSpaceActivity : GameSuiteActivity() {
             // MediaPlayer.create() already configures the standard media/music audio attributes.
             created.setVolume(volume, volume)
             created.setOnCompletionListener {
-                // Every sound plays once per shuffled round; then a new random round begins.
+                // Each of the ten soundscapes plays once per shuffled round; then a new random round begins.
                 if (!isFinishing && !isDestroyed && !userPaused) playNextTrack()
             }
             created.setOnErrorListener { _, what, extra ->

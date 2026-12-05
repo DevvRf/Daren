@@ -10,7 +10,6 @@ import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
-import rikka.shizuku.Shizuku
 
 class PermissionGateActivity : GameSuiteActivity() {
 
@@ -20,18 +19,9 @@ class PermissionGateActivity : GameSuiteActivity() {
         if (!isFinishing && !isDestroyed) refreshAll()
     }
 
-    private val shizukuPermissionListener =
-        Shizuku.OnRequestPermissionResultListener { _, grantResult ->
-            if (grantResult == PackageManager.PERMISSION_GRANTED) {
-                ShizukuManager.ensureServiceBound(this)
-            }
-            refreshAll()
-        }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_permission_gate)
-        ShizukuManager.addPermissionResultListener(shizukuPermissionListener)
         ShizukuManager.addStatusListener(shizukuStatusListener)
 
         findViewById<Button>(R.id.btnOverlay).setOnClickListener {
@@ -51,12 +41,28 @@ class PermissionGateActivity : GameSuiteActivity() {
                         android.widget.Toast.LENGTH_LONG
                     ).show()
                 }
-                ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> ShizukuManager.requestPermission()
+                ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> {
+                    val requested = ShizukuManager.requestPermission()
+                    if (!requested && ShizukuManager.isPermissionRequestInFlight()) {
+                        android.widget.Toast.makeText(
+                            this, "Menunggu konfirmasi Shizuku…", android.widget.Toast.LENGTH_SHORT
+                        ).show()
+                    } else if (!requested && !ShizukuManager.hasPermission()) {
+                        android.widget.Toast.makeText(
+                            this,
+                            ShizukuManager.permissionErrorDetail() ?: "Permintaan izin belum dapat dikirim. Periksa layanan Shizuku lalu coba lagi.",
+                            android.widget.Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
                 ShizukuManager.ConnectionState.CONNECTING -> android.widget.Toast.makeText(
-                    this, "Memeriksa koneksi Shizuku…", android.widget.Toast.LENGTH_SHORT
+                    this, "Menunggu konfirmasi Shizuku…", android.widget.Toast.LENGTH_SHORT
                 ).show()
                 ShizukuManager.ConnectionState.READY -> refreshAll()
-                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
+                ShizukuManager.ConnectionState.ERROR -> {
+                    val message = ShizukuManager.lastBindError() ?: "Koneksi Shizuku perlu diperiksa."
+                    android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
         findViewById<Button>(R.id.btnUsage).setOnClickListener {
@@ -135,6 +141,5 @@ class PermissionGateActivity : GameSuiteActivity() {
     override fun onDestroy() {
         super.onDestroy()
         ShizukuManager.removeStatusListener(shizukuStatusListener)
-        ShizukuManager.removePermissionResultListener(shizukuPermissionListener)
     }
 }

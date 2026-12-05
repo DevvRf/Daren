@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
+import android.util.Log
 import rikka.shizuku.Shizuku
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.InvocationTargetException
@@ -35,14 +36,21 @@ object ShizukuManager {
         val serviceUid: Int? = null
     )
 
-    private const val REQUEST_CODE = 9100
+    private const val REQUEST_CODE_BASE = 9_100
+    private const val TAG = "GameSuite/Shizuku"
     private const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
     private const val EXEC_TIMEOUT_MS = 5_000L
     private const val EXEC_OUTPUT_LIMIT_BYTES = 64 * 1024
+    private const val PERMISSION_REQUEST_TIMEOUT_MS = 45_000L
+    private val PERMISSION_VERIFY_DELAYS_MS = longArrayOf(180L, 350L, 700L, 1_200L)
 
     @Volatile private var appContext: Context? = null
     @Volatile private var bindError: String? = null
     @Volatile private var listenersRegistered = false
+    @Volatile private var permissionListenerRegistered = false
+    @Volatile private var permissionRequestInFlight = false
+    @Volatile private var permissionRequestGeneration = 0
+    @Volatile private var activePermissionRequestCode = REQUEST_CODE_BASE
 
     private val listeners = CopyOnWriteArraySet<(ConnectionStatus) -> Unit>()
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -58,7 +66,51 @@ object ShizukuManager {
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
         bindError = null
+        synchronized(this) {
+            permissionRequestInFlight = false
+            permissionRequestGeneration += 1
+        }
+        Log.w(TAG, "Shizuku Binder disconnected")
         publishStatus(ConnectionState.NOT_RUNNING, "Shizuku berhenti atau Binder terputus.")
+    }
+
+    /**
+     * Process-lifetime listener: the Shizuku confirmation UI can outlive/recreate the Gate
+     * Activity. Keeping this listener in the Application-scoped manager prevents losing the
+     * permission result when Android recreates or backgrounds PermissionGateActivity.
+     */
+    private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
+        if (requestCode != activePermissionRequestCode || !permissionRequestInFlight) {
+            Log.d(TAG, "Ignoring stale permission callback: requestCode=$requestCode")
+            return@OnRequestPermissionResultListener
+        }
+
+        if (grantResult != PackageManager.PERMISSION_GRANTED) {
+            synchronized(this) {
+                permissionRequestInFlight = false
+                permissionRequestGeneration += 1
+            }
+            Log.w(TAG, "Shizuku permission was denied by the user/service")
+            publishStatus(ConnectionState.PERMISSION_REQUIRED, "Izin Shizuku belum diberikan ke Game Suite.")
+            return@OnRequestPermissionResultListener
+        }
+
+        // Keep the request gate in CONNECTING until checkSelfPermission confirms the grant.
+        // This prevents a fast second tap from opening another request while Shizuku updates state.
+        val verifyGeneration = synchronized(this) {
+            permissionRequestGeneration += 1 // invalidates the request timeout
+            permissionRequestGeneration
+        }
+        Log.i(TAG, "Permission callback granted; verifying app permission")
+        val context = appContext
+        if (context != null) {
+            mainHandler.post { verifyPermissionAfterGrant(context, 0, verifyGeneration) }
+        } else {
+            synchronized(this) {
+                if (permissionRequestGeneration == verifyGeneration) permissionRequestInFlight = false
+            }
+            publishStatus(ConnectionState.CONNECTING, "Izin diterima; menunggu status Shizuku.")
+        }
     }
 
     /** Dipanggil sekali dari GameSuiteApplication; aman dipanggil berulang. */
@@ -66,13 +118,20 @@ object ShizukuManager {
         appContext = context.applicationContext
         synchronized(this) {
             if (!listenersRegistered) {
-                listenersRegistered = true
                 try {
                     Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
                     Shizuku.addBinderDeadListener(binderDeadListener)
+                    listenersRegistered = true
                 } catch (e: Exception) {
-                    listenersRegistered = false
                     bindError = e.message ?: e.javaClass.simpleName
+                }
+            }
+            if (!permissionListenerRegistered) {
+                try {
+                    Shizuku.addRequestPermissionResultListener(permissionResultListener)
+                    permissionListenerRegistered = true
+                } catch (e: Exception) {
+                    bindError = "Permission listener: ${e.message ?: e.javaClass.simpleName}"
                 }
             }
         }
@@ -131,34 +190,148 @@ object ShizukuManager {
 
     fun hasPermission(): Boolean {
         if (!hasBinder()) return false
-        repeat(2) {
-            try {
-                val granted = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
-                lastPermissionError = null
-                return granted
-            } catch (e: Throwable) {
-                lastPermissionError = "${e.javaClass.simpleName}: ${e.message}"
-            }
+        return try {
+            val granted = Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED
+            lastPermissionError = null
+            granted
+        } catch (e: Throwable) {
+            lastPermissionError = "${e.javaClass.simpleName}: ${e.message}"
+            false
         }
-        return false
     }
 
     fun permissionErrorDetail(): String? = lastPermissionError
 
-    fun requestPermission() {
+    fun isPermissionRequestInFlight(): Boolean = permissionRequestInFlight
+
+    /**
+     * Requests Shizuku access once per pending dialog. The listener is registered for the whole
+     * app process in initialize(), not attached to a short-lived Activity.
+     */
+    fun requestPermission(): Boolean {
+        val context = appContext
         if (!hasBinder()) {
-            appContext?.let { refreshStatus(it) }
+            lastPermissionError = "Binder Shizuku tidak aktif. Mulai layanan Shizuku lalu coba lagi."
+            context?.let { refreshStatus(it) }
+            return false
+        }
+        if (hasPermission()) {
+            synchronized(this) {
+                permissionRequestInFlight = false
+                permissionRequestGeneration += 1
+            }
+            context?.let { refreshStatus(it) }
+            return true
+        }
+
+        try {
+            if (Shizuku.isPreV11()) {
+                bindError = "Versi layanan Shizuku terlalu lama. Perbarui Shizuku lalu mulai ulang layanannya."
+                publishStatus(ConnectionState.ERROR, bindError!!)
+                return false
+            }
+        } catch (e: Throwable) {
+            lastPermissionError = "${e.javaClass.simpleName}: ${e.message}"
+            bindError = "Binder Shizuku belum siap: ${e.message ?: e.javaClass.simpleName}"
+            context?.let { refreshStatus(it) }
+            return false
+        }
+
+        val generation: Int
+        val requestCode: Int
+        synchronized(this) {
+            if (permissionRequestInFlight) return false
+            permissionRequestInFlight = true
+            permissionRequestGeneration += 1
+            generation = permissionRequestGeneration
+            requestCode = REQUEST_CODE_BASE + (generation % 20_000)
+            activePermissionRequestCode = requestCode
+        }
+        bindError = null
+        lastPermissionError = null
+        publishStatus(ConnectionState.CONNECTING, "Menunggu konfirmasi izin dari Shizuku…")
+        Log.i(TAG, "Requesting Shizuku permission: requestCode=$requestCode")
+
+        return try {
+            Shizuku.requestPermission(requestCode)
+            mainHandler.postDelayed({
+                val isCurrent = synchronized(this) {
+                    permissionRequestInFlight && permissionRequestGeneration == generation
+                }
+                if (isCurrent) {
+                    synchronized(this) {
+                        if (permissionRequestGeneration == generation) permissionRequestInFlight = false
+                    }
+                    val current = appContext
+                    Log.w(TAG, "Permission request timed out: requestCode=$requestCode")
+                    if (current != null) {
+                        refreshStatus(current)
+                        if (!hasPermission()) {
+                            publishStatus(
+                                ConnectionState.PERMISSION_REQUIRED,
+                                "Konfirmasi Shizuku belum diterima. Tekan tombol Shizuku untuk mencoba lagi."
+                            )
+                        }
+                    }
+                }
+            }, PERMISSION_REQUEST_TIMEOUT_MS)
+            true
+        } catch (e: Throwable) {
+            synchronized(this) {
+                if (permissionRequestGeneration == generation) {
+                    permissionRequestInFlight = false
+                    permissionRequestGeneration += 1
+                }
+            }
+            lastPermissionError = "${e.javaClass.simpleName}: ${e.message}"
+            bindError = "Gagal meminta izin Shizuku: ${e.message ?: e.javaClass.simpleName}"
+            Log.e(TAG, bindError!!, e)
+            publishStatus(ConnectionState.ERROR, bindError!!)
+            false
+        }
+    }
+
+    private fun verifyPermissionAfterGrant(context: Context, attempt: Int, generation: Int) {
+        if (permissionRequestGeneration != generation || !permissionRequestInFlight) return
+        if (hasPermission()) {
+            synchronized(this) {
+                if (permissionRequestGeneration == generation) {
+                    permissionRequestInFlight = false
+                    permissionRequestGeneration += 1
+                }
+            }
+            bindError = null
+            Log.i(TAG, "Shizuku permission verified for this app")
+            publishStatus(ConnectionState.READY, "Shizuku aktif dan izin Game Suite sudah diberikan.")
             return
         }
-        if (!hasPermission()) {
-            try {
-                Shizuku.requestPermission(REQUEST_CODE)
-            } catch (e: Exception) {
-                bindError = e.message ?: e.javaClass.simpleName
-                publishStatus(ConnectionState.ERROR, "Gagal meminta izin Shizuku: $bindError")
+        if (!hasBinder()) {
+            synchronized(this) {
+                if (permissionRequestGeneration == generation) {
+                    permissionRequestInFlight = false
+                    permissionRequestGeneration += 1
+                }
             }
+            Log.w(TAG, "Binder disconnected while verifying permission")
+            refreshStatus(context)
+            return
+        }
+        if (attempt < PERMISSION_VERIFY_DELAYS_MS.size) {
+            val delay = PERMISSION_VERIFY_DELAYS_MS[attempt]
+            mainHandler.postDelayed({ verifyPermissionAfterGrant(context, attempt + 1, generation) }, delay)
         } else {
-            appContext?.let { refreshStatus(it) }
+            synchronized(this) {
+                if (permissionRequestGeneration == generation) {
+                    permissionRequestInFlight = false
+                    permissionRequestGeneration += 1
+                }
+            }
+            bindError = lastPermissionError
+            Log.e(TAG, "Shizuku callback reported grant, but app permission is still not verifiable: ${lastPermissionError ?: "no exception detail"}")
+            publishStatus(
+                ConnectionState.PERMISSION_REQUIRED,
+                "Shizuku memberi hasil izin, tetapi Game Suite belum dapat memverifikasinya. Coba ulang dari Gate."
+            )
         }
     }
 
@@ -179,8 +352,11 @@ object ShizukuManager {
                 publishStatus(ConnectionState.NOT_INSTALLED, "Shizuku belum terpasang.")
             !hasBinder() ->
                 publishStatus(ConnectionState.NOT_RUNNING, "Shizuku terpasang tetapi belum berjalan.")
-            !hasPermission() ->
+            !hasPermission() -> if (permissionRequestInFlight) {
+                publishStatus(ConnectionState.CONNECTING, "Menunggu konfirmasi izin dari Shizuku…")
+            } else {
                 publishStatus(ConnectionState.PERMISSION_REQUIRED, "Shizuku aktif, tetapi izin Game Suite belum diberikan.")
+            }
             else ->
                 publishStatus(ConnectionState.READY, "Shizuku aktif dan izin Game Suite sudah diberikan.")
         }

@@ -10,6 +10,7 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.os.Build
 import android.provider.Settings
+import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.PI
@@ -17,9 +18,10 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** Decorative fly-by scene used only by AmbientSpaceActivity. It never intercepts touch. */
-class AmbientSceneView constructor(
+class AmbientSceneView @JvmOverloads constructor(
     context: Context,
-) : View(context) {
+    attrs: AttributeSet? = null,
+) : View(context, attrs) {
 
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
@@ -86,7 +88,7 @@ class AmbientSceneView constructor(
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
 
-        // First a sleek spacecraft glides across the upper-middle field and fires short laser pulses.
+        // First a sleek spacecraft glides across the upper-middle field with a soft engine glow.
         val shipStart = 0.045f
         val shipSpan = 0.43f
         val shipT = (cycle - shipStart) / shipSpan
@@ -96,7 +98,6 @@ class AmbientSceneView constructor(
             val scale = min(w, h) * 0.046f
             val fade = (min(shipT * 7f, (1f - shipT) * 7f)).coerceIn(0f, 1f)
             drawSpaceship(canvas, x, y, scale, fade)
-            drawLaserPulses(canvas, x, y, scale, shipT)
         }
 
         // A small friendly alien drifts through a separate part of the scene later in the loop.
@@ -175,32 +176,6 @@ class AmbientSceneView constructor(
         paint.strokeCap = Paint.Cap.BUTT
         paint.strokeJoin = Paint.Join.MITER
         canvas.restore()
-    }
-
-    private fun drawLaserPulses(canvas: Canvas, x: Float, y: Float, s: Float, t: Float) {
-        val windows = arrayOf(0.235f to 0.315f, 0.535f to 0.615f)
-        windows.forEachIndexed { index, window ->
-            if (t < window.first || t > window.second) return@forEachIndexed
-            val pulse = ((t - window.first) / (window.second - window.first)).coerceIn(0f, 1f)
-            val envelope = (sin(pulse * PI.toFloat())).coerceIn(0f, 1f)
-            val startX = x + s * 1.34f
-            val startY = y + s * (if (index == 0) 0.04f else -0.04f)
-            val endX = startX + s * (5.2f + envelope * 2.1f)
-            val endY = startY + s * (if (index == 0) 1.15f else 0.82f)
-
-            paint.style = Paint.Style.STROKE
-            paint.strokeCap = Paint.Cap.ROUND
-            paint.strokeWidth = (3.3f + envelope * 2.4f) * density
-            paint.color = Color.argb((envelope * 70f).toInt(), 255, 35, 86)
-            canvas.drawLine(startX, startY, endX, endY, paint)
-            paint.strokeWidth = (0.9f + envelope * 0.65f) * density
-            paint.color = Color.argb((envelope * 235f).toInt(), 183, 244, 255)
-            canvas.drawLine(startX, startY, endX, endY, paint)
-            paint.style = Paint.Style.FILL
-            paint.color = Color.argb((envelope * 220f).toInt(), 255, 80, 125)
-            canvas.drawCircle(endX, endY, (1.1f + envelope) * density, paint)
-        }
-        paint.strokeCap = Paint.Cap.BUTT
     }
 
     private fun drawAlien(canvas: Canvas, x: Float, y: Float, s: Float, fade: Float) {
