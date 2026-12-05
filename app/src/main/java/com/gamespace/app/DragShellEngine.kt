@@ -3,7 +3,6 @@ package com.gamespace.app
 import android.os.Process
 import android.os.SystemClock
 import android.view.InputDevice
-import android.view.InputEvent
 import android.view.MotionEvent
 import androidx.annotation.Keep
 import org.json.JSONObject
@@ -23,9 +22,9 @@ private fun dragRootMessage(error: Throwable): String {
     return current.message ?: current.javaClass.simpleName
 }
 
-/** Continuous drag engine hosted inside the existing Shizuku app_process (ADB shell UID 2000). */
+/** Continuous drag engine hosted in its own Shizuku app_process (ADB shell UID 2000). */
 @Keep
-class MacroDragEngine {
+class DragShellEngine {
     companion object {
         private const val MODE_ASYNC = 0
         private const val MODE_WAIT_FOR_RESULT = 1
@@ -38,6 +37,7 @@ class MacroDragEngine {
     private val preparedSessions = ConcurrentHashMap<Long, DragSession>()
     private val cancelledSessions = ConcurrentHashMap.newKeySet<Long>()
     private val sessionStates = ConcurrentHashMap<Long, String>()
+    private val inputInjector: InputEventInjector by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { InputEventInjector() }
 
     fun handle(request: JSONObject): JSONObject {
         val id = request.optLong("id", -1L)
@@ -46,6 +46,13 @@ class MacroDragEngine {
         }
         return try {
             when (request.optString("action")) {
+                "ping" -> response(id, true, JSONObject().put("uid", Process.myUid()).put("pid", Process.myPid()))
+                "shutdown" -> {
+                    stopAll()
+                    if (hasUnreleasedPointer()) {
+                        response(id, false, error = "Drag belum dapat menutup proses karena ACTION_UP dan ACTION_CANCEL masih ditolak sistem.")
+                    } else response(id, true, "BYE").put("exit", true)
+                }
                 "checkDragSupport" -> response(id, true, checkDragSupport())
                 "prepareDrag" -> response(id, true, prepareDrag(
                     request.optLong("sessionId"), request.optDouble("startX").toFloat(), request.optDouble("startY").toFloat(),
@@ -58,7 +65,11 @@ class MacroDragEngine {
                 ))
                 "dragState" -> response(id, true, getDragState(request.optLong("sessionId")))
                 "stopDrag" -> response(id, true, stopDrag(request.optLong("sessionId")))
-                "stopAllDrag" -> { stopAll(); response(id, true, "OK:ALL_STOPPED") }
+                "stopAllDrag" -> {
+                    stopAll()
+                    if (hasUnreleasedPointer()) response(id, false, error = "Pointer Drag belum terlepas; coba hentikan lagi sebelum memulai Drag baru.")
+                    else response(id, true, "OK:ALL_STOPPED")
+                }
                 else -> response(id, false, error = "Perintah Drag tidak dikenal.")
             }
         } catch (error: Throwable) {
@@ -70,21 +81,31 @@ class MacroDragEngine {
         try {
             synchronized(dragLock) {
                 preparedSessions.values.toList().forEach { stopPreparedLocked(it, "stop-all") }
-                activeDrag?.let { stopActiveDragLocked(it.sessionId, "stop-all") }
+                activeDrag?.let { session ->
+                    val first = stopActiveDragLocked(session.sessionId, "stop-all")
+                    if (first.startsWith("ERROR:")) {
+                        // A second attempt helps on firmware where the dispatcher
+                        // is still completing the last MOVE when the physical UP arrives.
+                        SystemClock.sleep(32L)
+                        stopActiveDragLocked(session.sessionId, "stop-all-retry")
+                    }
+                }
             }
             cancelledSessions.clear()
         } catch (_: Exception) { }
     }
+
+    private fun hasUnreleasedPointer(): Boolean = activeDrag?.pointerDown == true
 
     /** Verifies the current Shizuku shell can inspect touch input and load InputManager. */
     fun checkDragSupport(): String {
         if (!isPrivilegedUid()) {
             return "ERROR: Drag memerlukan Shizuku ADB shell (UID 2000)."
         }
-        val (status, device) = TouchscreenInputMonitor.discover()
+        val (status, device) = TouchscreenInputMonitor.discoverCached()
         if (!status.startsWith("OK") || device == null) return status
         return try {
-            InputEventInjector()
+            inputInjector
             "OK:ready"
         } catch (error: Throwable) {
             "ERROR: Android menolak jalur injeksi sentuhan: ${dragRootMessage(error)}"
@@ -129,27 +150,39 @@ class MacroDragEngine {
             !bounds.containsScreenPoint(startX, startY)
         ) return fail(sessionId, "the physical touch did not begin inside the Drag bubble.")
 
-        val (discoverStatus, device) = TouchscreenInputMonitor.discover()
+        val (discoverStatus, discoveredDevice) = TouchscreenInputMonitor.discoverCached()
         if (cancelledSessions.remove(sessionId)) {
             sessionStates[sessionId] = "STOPPED"
             return "OK:CANCELLED"
         }
-        if (!discoverStatus.startsWith("OK") || device == null) {
+        if (!discoverStatus.startsWith("OK") || discoveredDevice == null) {
             return fail(sessionId, discoverStatus.removePrefix("ERROR:").trim())
         }
-        val rawStart = TouchscreenInputMonitor.screenToRaw(device, bounds, startX, startY)
-        val readerProcess = try {
+        var device = discoveredDevice
+        var readerProcess = try {
             TouchscreenInputMonitor.startReader(device)
-        } catch (e: Exception) {
-            return fail(sessionId, "cannot start touchscreen monitor: ${dragRootMessage(e)}")
+        } catch (firstError: Exception) {
+            // Touchscreen nodes can be recreated by the vendor input stack. Refresh
+            // the cached node once rather than failing this physical hold immediately.
+            val (refreshStatus, refreshedDevice) = TouchscreenInputMonitor.discoverCached(forceRefresh = true)
+            if (!refreshStatus.startsWith("OK") || refreshedDevice == null) {
+                return fail(sessionId, "cannot start touchscreen monitor: ${dragRootMessage(firstError)}; refresh: $refreshStatus")
+            }
+            device = refreshedDevice
+            try {
+                TouchscreenInputMonitor.startReader(device)
+            } catch (secondError: Exception) {
+                return fail(sessionId, "cannot start touchscreen monitor: ${dragRootMessage(secondError)}")
+            }
         }
+        val rawStart = TouchscreenInputMonitor.screenToRaw(device, bounds, startX, startY)
         if (cancelledSessions.remove(sessionId)) {
             readerProcess.destroyForcibly()
             sessionStates[sessionId] = "STOPPED"
             return "OK:CANCELLED"
         }
         val injector = try {
-            InputEventInjector()
+            inputInjector
         } catch (e: Exception) {
             readerProcess.destroyForcibly()
             return fail(sessionId, "Android refused input injection: ${dragRootMessage(e)}")
@@ -173,7 +206,14 @@ class MacroDragEngine {
                 sessionStates[sessionId] = "STOPPED"
                 return "OK:CANCELLED"
             }
-            activeDrag?.let { stopActiveDragLocked(it.sessionId, "replaced") }
+            activeDrag?.let { previous ->
+                val previousStop = stopActiveDragLocked(previous.sessionId, "replaced")
+                if (previousStop.startsWith("ERROR:")) {
+                    closeReader(session)
+                    sessionStates[sessionId] = "ERROR: prior Drag pointer could not be released: ${previousStop.removePrefix("ERROR:").trim()}"
+                    return sessionStates[sessionId]!!
+                }
+            }
             preparedSessions.values.toList().forEach { stopPreparedLocked(it, "replaced") }
             preparedSessions[sessionId] = session
             sessionStates[sessionId] = "READY"
@@ -212,7 +252,13 @@ class MacroDragEngine {
                 return fail(sessionId, "swipe endpoint must be above its start point.")
             }
 
-            activeDrag?.let { stopActiveDragLocked(it.sessionId, "replaced") }
+            activeDrag?.let { previous ->
+                val previousStop = stopActiveDragLocked(previous.sessionId, "replaced")
+                if (previousStop.startsWith("ERROR:")) {
+                    stopPreparedLocked(session, "prior-release-failed")
+                    return "ERROR: prior Drag pointer could not be released: ${previousStop.removePrefix("ERROR:").trim()}"
+                }
+            }
             val now = SystemClock.uptimeMillis()
             val downError = session.injector.send(
                 MotionEvent.ACTION_DOWN, now, now,
@@ -224,19 +270,29 @@ class MacroDragEngine {
             }
 
             session.downTime = now
+            session.pointerDown = true
             session.lastY = session.startY
             session.endY = endY
             session.durationMs = durationMs.coerceIn(150, 1800)
-            session.pointerDown = true
             preparedSessions.remove(sessionId)
             activeDrag = session
             sessionStates[sessionId] = "ACTIVE"
-            session.worker = Thread(
-                { runDragStream(session) },
-                "GameSuite-DragStream-$sessionId"
-            ).apply {
-                isDaemon = true
-                start()
+            try {
+                val worker = Thread(
+                    { runDragStream(session) },
+                    "GameSuite-DragStream-$sessionId"
+                ).apply { isDaemon = true }
+                session.worker = worker
+                worker.start()
+            } catch (error: Throwable) {
+                val releaseError = releasePointer(session)
+                closeReader(session)
+                if (releaseError == null) activeDrag = null
+                val message = "Drag worker gagal dimulai: ${dragRootMessage(error)}" +
+                    (releaseError?.let { "; pelepasan pointer gagal: $it" } ?: "")
+                session.failure = message
+                sessionStates[sessionId] = "ERROR: $message"
+                return "ERROR: $message"
             }
         }
         return "OK:started"
@@ -339,8 +395,12 @@ class MacroDragEngine {
         synchronized(dragLock) {
             if (activeDrag === session) {
                 if (reason.startsWith("ERROR:")) session.failure = reason
-                stopActiveDragLocked(session.sessionId, reason)
-                sessionStates[session.sessionId] = if (reason.startsWith("ERROR:")) reason else "STOPPED"
+                val stopResult = stopActiveDragLocked(session.sessionId, reason)
+                sessionStates[session.sessionId] = when {
+                    reason.startsWith("ERROR:") -> reason
+                    stopResult.startsWith("ERROR:") -> stopResult
+                    else -> "STOPPED"
+                }
             } else if (preparedSessions[session.sessionId] === session) {
                 if (reason.startsWith("ERROR:")) session.failure = reason
                 stopPreparedLocked(session, reason)
@@ -393,29 +453,84 @@ class MacroDragEngine {
     }
 
     private fun failAndRelease(session: DragSession, reason: String) {
-        val releaseError = synchronized(session.eventLock) {
-            session.failure = reason
-            if (!session.pointerDown) null else session.injector.send(
-                MotionEvent.ACTION_UP,
-                session.downTime,
-                SystemClock.uptimeMillis(),
-                session.startX,
-                session.lastY,
-                MODE_WAIT_FOR_RESULT
-            ).also { if (it == null) session.pointerDown = false }
-        }
+        session.failure = reason
+        val releaseError = releasePointer(session)
         val state = if (releaseError == null) "ERROR: $reason"
             else "ERROR: $reason; release failed: $releaseError"
+        if (releaseError != null) {
+            session.failure = state
+            scheduleReleaseRetry(session, "ERROR: $reason")
+        }
         finishSession(session, state)
+    }
+
+    /** Always try UP first, then CANCEL as a recovery event if the dispatcher rejects UP. */
+    private fun releasePointer(session: DragSession): String? = synchronized(session.eventLock) {
+        if (!session.pointerDown) return@synchronized null
+        val now = SystemClock.uptimeMillis()
+        val upError = session.injector.send(
+            MotionEvent.ACTION_UP, session.downTime, now,
+            session.startX, session.lastY, MODE_WAIT_FOR_RESULT
+        )
+        if (upError == null) {
+            session.pointerDown = false
+            return@synchronized null
+        }
+        val cancelError = session.injector.send(
+            MotionEvent.ACTION_CANCEL, session.downTime, SystemClock.uptimeMillis(),
+            session.startX, session.lastY, MODE_WAIT_FOR_RESULT
+        )
+        if (cancelError == null) {
+            session.pointerDown = false
+            return@synchronized null
+        }
+        "ACTION_UP ditolak: $upError; ACTION_CANCEL pemulihan juga ditolak: $cancelError"
+    }
+
+    /** Retries a rejected release off the monitor thread; never starts another DOWN meanwhile. */
+    private fun scheduleReleaseRetry(session: DragSession, stateAfterRelease: String?) {
+        if (!session.releaseRetryScheduled.compareAndSet(false, true)) return
+        Thread({
+            try {
+                val delays = longArrayOf(45L, 90L, 180L, 320L, 500L)
+                for (delay in delays) {
+                    if (!session.pointerDown) break
+                    try { Thread.sleep(delay) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                    val error = releasePointer(session)
+                    if (error == null) {
+                        synchronized(dragLock) {
+                            if (activeDrag === session) activeDrag = null
+                            session.failure = stateAfterRelease
+                            sessionStates[session.sessionId] = stateAfterRelease ?: "STOPPED"
+                        }
+                        trimSessionStates()
+                        return@Thread
+                    }
+                    sessionStates[session.sessionId] = "ERROR: release retry failed: $error"
+                }
+            } finally {
+                session.releaseRetryScheduled.set(false)
+            }
+        }, "GameSuite-DragReleaseRetry-${session.sessionId}").apply {
+            isDaemon = true
+            start()
+        }
     }
 
     private fun finishSession(session: DragSession, state: String) {
         session.stopped = true
         closeReader(session)
         synchronized(dragLock) {
-            if (activeDrag === session) activeDrag = null
+            if (activeDrag === session && !session.pointerDown) activeDrag = null
         }
-        sessionStates[session.sessionId] = session.failure?.let { "ERROR: $it" } ?: state
+        sessionStates[session.sessionId] = when {
+            session.failure?.startsWith("ERROR:") == true -> session.failure!!
+            session.failure != null -> "ERROR: ${session.failure}"
+            else -> state
+        }
         trimSessionStates()
     }
 
@@ -423,24 +538,22 @@ class MacroDragEngine {
     private fun stopActiveDragLocked(sessionId: Long, reason: String): String {
         val session = activeDrag ?: return "OK:not-active"
         if (session.sessionId != sessionId) return "OK:not-active"
-        activeDrag = null
         session.stopped = true
-        val releaseError = synchronized(session.eventLock) {
-            if (!session.pointerDown) null else session.injector.send(
-                MotionEvent.ACTION_UP,
-                session.downTime,
-                SystemClock.uptimeMillis(),
-                session.startX,
-                session.lastY,
-                MODE_WAIT_FOR_RESULT
-            ).also { if (it == null) session.pointerDown = false }
-        }
+        val releaseError = releasePointer(session)
         session.worker?.interrupt()
         session.monitorThread?.interrupt()
         closeReader(session)
-        val result = releaseError?.let { "ERROR: ACTION_UP failed: $it" } ?: "OK:$reason"
-        if (releaseError != null) session.failure = result
-        sessionStates[sessionId] = if (releaseError == null) "STOPPED" else result
+        if (releaseError == null) {
+            if (activeDrag === session) activeDrag = null
+            sessionStates[sessionId] = "STOPPED"
+            return "OK:$reason"
+        }
+        // Keep the session reference so a later stopAll/stopDrag can retry release;
+        // do not permit a new injected pointer to overlap this uncertain state.
+        val result = "ERROR: ACTION_UP failed and recovery was rejected: $releaseError"
+        session.failure = result
+        sessionStates[sessionId] = result
+        scheduleReleaseRetry(session, null)
         return result
     }
 
@@ -499,6 +612,7 @@ class MacroDragEngine {
         @Volatile var failure: String? = null
         @Volatile var worker: Thread? = null
         @Volatile var monitorThread: Thread? = null
+        val releaseRetryScheduled = AtomicBoolean(false)
     }
 
 
@@ -522,9 +636,20 @@ class MacroDragEngine {
         }
 
         fun send(action: Int, downTime: Long, eventTime: Long, x: Float, y: Float, mode: Int): String? {
-            val event = MotionEvent.obtain(downTime, eventTime, action, x, y, 0).apply {
-                setSource(SOURCE_TOUCHSCREEN)
-            }
+            val properties = arrayOf(MotionEvent.PointerProperties().apply {
+                id = 0
+                toolType = MotionEvent.TOOL_TYPE_FINGER
+            })
+            val coordinates = arrayOf(MotionEvent.PointerCoords().apply {
+                this.x = x
+                this.y = y
+                pressure = if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) 0f else 1f
+                size = 0.08f
+            })
+            val event = MotionEvent.obtain(
+                downTime, eventTime, action, 1, properties, coordinates,
+                0, 0, 1f, 1f, 0, 0, SOURCE_TOUCHSCREEN, 0
+            )
             return try {
                 val accepted = when {
                     twoArg != null -> twoArg.invoke(manager, event, mode) as? Boolean ?: false

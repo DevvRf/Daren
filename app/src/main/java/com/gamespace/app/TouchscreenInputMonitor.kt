@@ -116,6 +116,19 @@ internal object TouchscreenInputMonitor {
     }
 
     @Volatile private var lastDenied: String? = null
+    @Volatile private var cachedDevice: Device? = null
+
+    /** Reuses the device validated when Drag is enabled; refresh only if its node goes stale. */
+    fun discoverCached(forceRefresh: Boolean = false): Pair<String, Device?> {
+        if (!forceRefresh) cachedDevice?.let { return "OK" to it }
+        synchronized(this) {
+            if (!forceRefresh) cachedDevice?.let { return "OK" to it }
+            val result = discover()
+            if (result.second != null) cachedDevice = result.second
+            else if (forceRefresh) cachedDevice = null
+            return result
+        }
+    }
 
     private fun parseDeviceBlock(binary: String, block: String): Device? {
         val path = deviceStart.find(block)?.groupValues?.getOrNull(1) ?: return null

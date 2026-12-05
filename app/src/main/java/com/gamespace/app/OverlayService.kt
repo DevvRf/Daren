@@ -90,7 +90,7 @@ class OverlayService : Service() {
             if (sessionId == 0L || !dragInputBusy.get()) return
             try {
                 dragExecutor.execute {
-                    val state = try { MacroShizukuClient.dragState(this@OverlayService, sessionId) }
+                    val state = try { DragShizukuClient.dragState(this@OverlayService, sessionId) }
                     catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
                     dragMainHandler.post {
                         if (activeDragSessionId.get() != sessionId) return@post
@@ -246,11 +246,11 @@ class OverlayService : Service() {
         dragActivationPending = true
         try {
             dragExecutor.execute {
-                val runtime = try { MacroShizukuClient.runtimeInfo(this) }
+                val runtime = try { DragShizukuClient.runtimeInfo(this) }
                 catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
                 val runtimeUid = try { JSONObject(runtime).optInt("uid", -1) } catch (_: Exception) { -1 }
                 val support = if (runtimeUid == 2000 && !runtime.startsWith("ERROR:")) {
-                    try { MacroShizukuClient.checkDragSupport(this) }
+                    try { DragShizukuClient.checkDragSupport(this) }
                     catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
                 } else "ERROR: Runtime Shizuku harus berjalan sebagai ADB shell (UID 2000)."
                 dragMainHandler.post {
@@ -390,7 +390,7 @@ class OverlayService : Service() {
         }
         val sessionId = dragSessionSequence.incrementAndGet().coerceAtLeast(1L)
         activeDragSessionId.set(sessionId)
-        val screen = MacroShizukuClient.screenSize(this)
+        val screen = DragShizukuClient.screenSize(this)
         val rotation = try {
             @Suppress("DEPRECATION")
             (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
@@ -399,7 +399,7 @@ class OverlayService : Service() {
         try {
             dragExecutor.execute {
                 val prepared = try {
-                    MacroShizukuClient.prepareDrag(
+                    DragShizukuClient.prepareDrag(
                         this, sessionId, startX, startY,
                         bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(),
                         screen.x, screen.y, rotation
@@ -408,7 +408,7 @@ class OverlayService : Service() {
 
                 dragMainHandler.post {
                     if (activeDragSessionId.get() != sessionId) {
-                        try { dragExecutor.execute { MacroShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
+                        try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
                         return@post
                     }
                     if (prepared != "OK:ready") {
@@ -417,23 +417,23 @@ class OverlayService : Service() {
                     }
                     if (!dragBubbleOverlay.setInputPassThrough(true)) {
                         finishDragSession(sessionId, "Android menolak mode sentuhan tembus pada bubble.")
-                        try { dragExecutor.execute { MacroShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
+                        try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
                         return@post
                     }
                     // Let WindowManager publish FLAG_NOT_TOUCHABLE before shell injects ACTION_DOWN.
                     dragMainHandler.postDelayed({
                         if (activeDragSessionId.get() != sessionId) {
-                            try { dragExecutor.execute { MacroShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
+                            try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
                             return@postDelayed
                         }
                         try {
                             dragExecutor.execute {
                                 val result = try {
-                                    MacroShizukuClient.startDrag(this, sessionId, plan.endY, plan.durationMs)
+                                    DragShizukuClient.startDrag(this, sessionId, plan.endY, plan.durationMs)
                                 } catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
                                 dragMainHandler.post {
                                     if (activeDragSessionId.get() != sessionId) {
-                                        if (result == "OK:started") try { dragExecutor.execute { MacroShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
+                                        if (result == "OK:started") try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
                                     } else if (result == "OK:started") {
                                         dragMainHandler.removeCallbacks(dragStatePollRunnable)
                                         dragMainHandler.postDelayed(dragStatePollRunnable, 120L)
@@ -441,7 +441,7 @@ class OverlayService : Service() {
                                         finishDragSession(sessionId, null)
                                     } else {
                                         finishDragSession(sessionId, result.removePrefix("ERROR:").trim())
-                                        try { dragExecutor.execute { MacroShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
+                                        try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
                                     }
                                 }
                             }
@@ -488,7 +488,7 @@ class OverlayService : Service() {
         }
         try {
             dragExecutor.execute {
-                val result = try { MacroShizukuClient.stopDrag(this, sessionId) }
+                val result = try { DragShizukuClient.stopDrag(this, sessionId) }
                 catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
                 dragMainHandler.post {
                     restoreOverlayAndContinue()
@@ -805,15 +805,19 @@ class OverlayService : Service() {
         KeepAwakeController.releaseAll()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
         try {
-            // Use the same serial executor as Drag requests: queued stopDrag runs
-            // first, then stopAll releases every Macro/Drag pointer before shutdown.
+            // The two features own independent Shizuku app_process instances.
+            // Queue Drag cleanup after any pending stopDrag, then shut both down.
             dragExecutor.execute {
+                try { DragShizukuClient.stopAll(this) } catch (_: Throwable) { }
+                try { DragShizukuClient.shutdown(this) } catch (_: Throwable) { }
                 try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { }
                 try { MacroShizukuClient.shutdown() } catch (_: Throwable) { }
             }
             dragExecutor.shutdown()
             macroExecutor.shutdownNow()
         } catch (_: Exception) {
+            try { DragShizukuClient.stopAll(this) } catch (_: Throwable) { }
+            try { DragShizukuClient.shutdown(this) } catch (_: Throwable) { }
             try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { }
             try { MacroShizukuClient.shutdown() } catch (_: Throwable) { }
             try { dragExecutor.shutdownNow() } catch (_: Exception) { }
