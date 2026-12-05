@@ -5,67 +5,49 @@ import android.media.AudioAttributes
 import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.os.Build
 import android.os.Bundle
 import android.util.Log
-import android.widget.SeekBar
 import android.widget.TextView
-import android.widget.Toast
-import androidx.appcompat.app.AppCompatActivity
 
-/**
- * Minimal, immersive sound room. GameSuiteActivity supplies the exact shared animated
- * spaceship background used by the other screens; this Activity only adds a discreet player.
- * Ten original locally bundled soundscapes rotate in a shuffled deck with no immediate repeat.
- */
+/** Full-screen ambient experience: only the return-to-Library button remains visible. */
 class AmbientSpaceActivity : GameSuiteActivity() {
 
-    private data class AmbientTrack(
-        val title: String,
-        val description: String,
-        val resourceId: Int,
-    )
+    private data class AmbientTrack(val resourceId: Int, val label: String)
 
     private val tracks by lazy {
         listOf(
-            AmbientTrack("BLACK HOLE", "Deep gravity · distant cosmic resonance", R.raw.ambient_black_hole),
-            AmbientTrack("SPACE SHIP", "Quiet engine room · slow orbital travel", R.raw.ambient_space_ship),
-            AmbientTrack("QUIET STAR SIGNALS", "Gentle distant radio tones · soft celestial ambience", R.raw.ambient_quiet_star_signals),
-            AmbientTrack("NEBULA DRIFT", "Original relaxation ambience · warm drifting pads", R.raw.ambient_nebula_drift),
-            AmbientTrack("STARLIGHT REVERIE", "Original relaxation ambience · gentle celestial shimmer", R.raw.ambient_starlight_reverie),
-            AmbientTrack("SOLAR WIND LULLABY", "Soft solar wind · warm drifting harmonics", R.raw.ambient_solar_wind),
-            AmbientTrack("ORBITAL RAIN", "Distant orbital glints · quiet glassy tones", R.raw.ambient_orbital_rain),
-            AmbientTrack("AURORA ENGINES", "Gentle starship hum · slow glowing pads", R.raw.ambient_aurora_engines),
-            AmbientTrack("MOONLIT SIGNALS", "Soft distant signals · calm celestial chimes", R.raw.ambient_moonlit_signals),
-            AmbientTrack("COSMIC TIDES", "Deep warm atmosphere · slow cosmic waves", R.raw.ambient_cosmic_tides),
+            AmbientTrack(R.raw.ambient_black_hole, "BLACK HOLE"),
+            AmbientTrack(R.raw.ambient_space_ship, "SPACE SHIP"),
+            AmbientTrack(R.raw.ambient_quiet_star_signals, "QUIET STAR SIGNALS"),
+            AmbientTrack(R.raw.ambient_nebula_drift, "NEBULA DRIFT"),
+            AmbientTrack(R.raw.ambient_starlight_reverie, "STARLIGHT REVERIE"),
+            AmbientTrack(R.raw.ambient_solar_wind, "SOLAR WIND LULLABY"),
+            AmbientTrack(R.raw.ambient_orbital_rain, "ORBITAL RAIN"),
+            AmbientTrack(R.raw.ambient_aurora_engines, "AURORA ENGINES"),
+            AmbientTrack(R.raw.ambient_moonlit_signals, "MOONLIT SIGNALS"),
+            AmbientTrack(R.raw.ambient_cosmic_tides, "COSMIC TIDES"),
         )
     }
 
     private var player: MediaPlayer? = null
     private var shuffledDeck = mutableListOf<AmbientTrack>()
     private var currentTrack: AmbientTrack? = null
-    private var volume = 0.45f
+    private var eventAudio: AmbientEventAudio? = null
+    private var sceneView: AmbientSceneView? = null
+    private var audioManager: AudioManager? = null
+    private var focusRequest: AudioFocusRequest? = null
     private var userPaused = false
-    private var audioFocusHeld = false
-    private lateinit var audioManager: AudioManager
-    private lateinit var focusRequest: AudioFocusRequest
+    private var pageResumed = false
+    private var advancingTrack = false
 
     private val focusListener = AudioManager.OnAudioFocusChangeListener { change ->
         when (change) {
             AudioManager.AUDIOFOCUS_GAIN -> {
-                audioFocusHeld = true
-                if (!userPaused && player != null && !player!!.isPlaying) {
-                    runCatching { player?.start() }
-                    updatePlayButton()
-                }
+                if (pageResumed && !userPaused) startTrackSafely()
             }
             AudioManager.AUDIOFOCUS_LOSS,
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
-            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                audioFocusHeld = false
-                runCatching { if (player?.isPlaying == true) player?.pause() }
-                updatePlayButton()
-            }
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> pauseTrackSafely()
         }
     }
 
@@ -86,127 +68,111 @@ class AmbientSpaceActivity : GameSuiteActivity() {
             .build()
 
         findViewById<TextView>(R.id.btnAmbientBack).setOnClickListener { finish() }
-        findViewById<TextView>(R.id.btnAmbientPlayPause).setOnClickListener { togglePlayback() }
-        findViewById<TextView>(R.id.btnAmbientNext).setOnClickListener { playNextTrack() }
-        findViewById<SeekBar>(R.id.seekAmbientVolume).apply {
-            max = 100
-            progress = (volume * 100).toInt()
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    volume = progress.coerceIn(0, 100) / 100f
-                    applyVolume()
-                }
-                override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
-            })
-        }
+        sceneView = findViewById(R.id.ambientScene)
+        eventAudio = runCatching { AmbientEventAudio(this) }
+            .onFailure { Log.e(TAG, "Ambient event SFX unavailable; visual events remain active", it) }
+            .getOrNull()
+        sceneView?.setEventListener { event -> eventAudio?.play(event) }
         playNextTrack()
     }
 
     override fun onResume() {
         super.onResume()
-        if (!userPaused && player != null && !runCatching { player?.isPlaying == true }.getOrDefault(false)) {
-            if (requestAudioFocus()) runCatching { player?.start() }
-        }
-        updatePlayButton()
+        pageResumed = true
+        sceneView?.resumeScene()
+        if (!userPaused) startTrackSafely()
     }
 
     override fun onPause() {
-        if (player?.isPlaying == true) {
-            runCatching { player?.pause() }
-        }
+        pageResumed = false
+        sceneView?.pauseScene()
+        eventAudio?.pause()
+        pauseTrackSafely()
         abandonAudioFocus()
-        updatePlayButton()
         super.onPause()
     }
 
     override fun onDestroy() {
+        sceneView?.setEventListener(null)
+        sceneView = null
+        eventAudio?.release()
+        eventAudio = null
         releasePlayer()
         abandonAudioFocus()
         super.onDestroy()
     }
 
-    private fun togglePlayback() {
-        val active = player ?: run {
-            userPaused = false
-            playNextTrack()
-            return
-        }
-        if (runCatching { active.isPlaying }.getOrDefault(false)) {
-            userPaused = true
-            runCatching { active.pause() }
-            abandonAudioFocus()
-        } else {
-            userPaused = false
-            if (requestAudioFocus()) runCatching { active.start() }
-        }
-        updatePlayButton()
-    }
-
     private fun playNextTrack() {
-        if (shuffledDeck.isEmpty()) refillDeck()
-        val next = shuffledDeck.removeAt(0)
-        currentTrack = next
-        userPaused = false
-        releasePlayer()
-
-        findViewById<TextView>(R.id.txtAmbientTrackName).text = next.title
-        findViewById<TextView>(R.id.txtAmbientTrackDescription).text = next.description
-
+        if (isFinishing || isDestroyed || advancingTrack) return
+        advancingTrack = true
         try {
+            if (shuffledDeck.isEmpty()) refillDeck()
+            val next = shuffledDeck.removeAt(0)
+            currentTrack = next
+            releasePlayer()
             val created = MediaPlayer.create(this, next.resourceId)
-                ?: throw IllegalStateException("MediaPlayer.create returned null")
+                ?: throw IllegalStateException("MediaPlayer.create returned null for ${next.label}")
             player = created
-            // MediaPlayer.create() already configures the standard media/music audio attributes.
-            created.setVolume(volume, volume)
+            created.setVolume(0.45f, 0.45f)
             created.setOnCompletionListener {
-                // Each of the ten soundscapes plays once per shuffled round; then a new random round begins.
                 if (!isFinishing && !isDestroyed && !userPaused) playNextTrack()
             }
             created.setOnErrorListener { _, what, extra ->
-                Log.e(TAG, "Ambient track error: title=${next.title}, what=$what, extra=$extra")
-                if (!isFinishing && !isDestroyed) window.decorView.post { playNextTrack() }
+                Log.e(TAG, "Ambient music error: ${next.label}, what=$what extra=$extra")
+                if (!isFinishing && !isDestroyed && !userPaused) {
+                    window.decorView.post { playNextTrack() }
+                }
                 true
             }
-            if (requestAudioFocus()) created.start()
-            updatePlayButton()
         } catch (error: Exception) {
-            Log.e(TAG, "Unable to start ambient track ${next.title}", error)
-            Toast.makeText(this, R.string.ambient_audio_unavailable, Toast.LENGTH_SHORT).show()
-            window.decorView.post { if (!isFinishing && !isDestroyed) playNextTrack() }
+            Log.e(TAG, "Unable to prepare ambient music", error)
+            releasePlayer()
+            if (shuffledDeck.isNotEmpty() && !isFinishing && !isDestroyed) {
+                window.decorView.post { playNextTrack() }
+            }
+        } finally {
+            advancingTrack = false
         }
+        if (pageResumed && !userPaused) startTrackSafely()
     }
 
     private fun refillDeck() {
         val previous = currentTrack
         shuffledDeck = tracks.shuffled().toMutableList()
         if (shuffledDeck.size > 1 && shuffledDeck.first() == previous) {
-            val alternativeIndex = (1 until shuffledDeck.size).random()
+            val swap = (1 until shuffledDeck.size).random()
             val first = shuffledDeck[0]
-            shuffledDeck[0] = shuffledDeck[alternativeIndex]
-            shuffledDeck[alternativeIndex] = first
+            shuffledDeck[0] = shuffledDeck[swap]
+            shuffledDeck[swap] = first
         }
     }
 
+    private fun startTrackSafely() {
+        val active = player ?: run {
+            if (!advancingTrack && !isFinishing && !isDestroyed) playNextTrack()
+            return
+        }
+        if (runCatching { active.isPlaying }.getOrDefault(false)) return
+        if (!requestAudioFocus()) return
+        runCatching { active.start() }.onFailure { Log.w(TAG, "Ambient music start failed", it) }
+    }
+
+    private fun pauseTrackSafely() {
+        runCatching { if (player?.isPlaying == true) player?.pause() }
+    }
+
     private fun requestAudioFocus(): Boolean {
-        val result = audioManager.requestAudioFocus(focusRequest)
-        audioFocusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
-        return audioFocusHeld
+        val manager = audioManager ?: return false
+        val request = focusRequest ?: return false
+        return runCatching {
+            manager.requestAudioFocus(request) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+        }.getOrDefault(false)
     }
 
     private fun abandonAudioFocus() {
-        runCatching { audioManager.abandonAudioFocusRequest(focusRequest) }
-        audioFocusHeld = false
-    }
-
-    private fun applyVolume() {
-        runCatching { player?.setVolume(volume, volume) }
-    }
-
-    private fun updatePlayButton() {
-        val button = findViewById<TextView>(R.id.btnAmbientPlayPause) ?: return
-        val isPlaying = runCatching { player?.isPlaying == true }.getOrDefault(false)
-        button.text = if (isPlaying) getString(R.string.ambient_pause) else getString(R.string.ambient_play)
+        val manager = audioManager ?: return
+        val request = focusRequest ?: return
+        runCatching { manager.abandonAudioFocusRequest(request) }
     }
 
     private fun releasePlayer() {
