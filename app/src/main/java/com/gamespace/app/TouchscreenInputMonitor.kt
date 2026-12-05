@@ -57,6 +57,37 @@ internal object TouchscreenInputMonitor {
         val syncReport: Boolean = false
     )
 
+    /** Tracks the one physical contact that began the Drag hold. */
+    class PhysicalTouchTracker(private val device: Device) {
+        private var currentSlot = 0
+        private var selectedSlot: Int? = null
+        private var sawActiveContact = false
+        private var sawSelectedSlotCoordinates = false
+
+        /** Returns a release reason only for a credible end-of-contact event. */
+        fun onEvent(event: ParsedEvent): String? {
+            if (event.slot != null) currentSlot = event.slot
+
+            // Prefer a live tracking ID. If getevent attached after DOWN, the first
+            // coordinate report is a fallback for selecting the active slot.
+            if (event.trackingId != null && event.trackingId >= 0) {
+                if (selectedSlot == null) selectedSlot = currentSlot
+                if (selectedSlot == currentSlot) sawActiveContact = true
+            }
+            if (event.x != null || event.y != null) {
+                if (selectedSlot == null) selectedSlot = currentSlot
+                if (selectedSlot == currentSlot) sawSelectedSlotCoordinates = true
+            }
+
+            if (device.hasTouchButton && event.touchButton == false) return "BTN_TOUCH_UP"
+
+            val selectedContactReleased = event.trackingId != null && event.trackingId < 0 &&
+                selectedSlot != null && currentSlot == selectedSlot &&
+                (sawActiveContact || sawSelectedSlotCoordinates)
+            return if (selectedContactReleased) "TRACKING_ID_UP(slot=$currentSlot)" else null
+        }
+    }
+
     private val deviceStart = Regex("add device\\s+\\d+:\\s*(/dev/input/event\\d+)")
     private val axisPattern = Regex(
         "(ABS_MT_POSITION_X|ABS_MT_POSITION_Y|ABS_X|ABS_Y)(?:\\s+\\([^)]*\\))?\\s*:\\s*value\\s+(-?\\d+),\\s*min\\s+(-?\\d+),\\s*max\\s+(-?\\d+)"

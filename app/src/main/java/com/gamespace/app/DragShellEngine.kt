@@ -82,8 +82,8 @@ class DragShellEngine {
             synchronized(dragLock) {
                 preparedSessions.values.toList().forEach { stopPreparedLocked(it, "stop-all") }
                 activeDrag?.let { session ->
-                    val first = stopActiveDragLocked(session.sessionId, "stop-all")
-                    if (first.startsWith("ERROR:")) {
+                    stopActiveDragLocked(session.sessionId, "stop-all")
+                    if (session.pointerDown) {
                         // A second attempt helps on firmware where the dispatcher
                         // is still completing the last MOVE when the physical UP arrives.
                         SystemClock.sleep(32L)
@@ -175,7 +175,6 @@ class DragShellEngine {
                 return fail(sessionId, "cannot start touchscreen monitor: ${dragRootMessage(secondError)}")
             }
         }
-        val rawStart = TouchscreenInputMonitor.screenToRaw(device, bounds, startX, startY)
         if (cancelledSessions.remove(sessionId)) {
             readerProcess.destroyForcibly()
             sessionStates[sessionId] = "STOPPED"
@@ -195,9 +194,7 @@ class DragShellEngine {
             bounds = bounds,
             readerProcess = readerProcess,
             startX = startX,
-            startY = startY,
-            startRawX = rawStart.first,
-            startRawY = rawStart.second
+            startY = startY
         )
 
         synchronized(dragLock) {
@@ -208,9 +205,9 @@ class DragShellEngine {
             }
             activeDrag?.let { previous ->
                 val previousStop = stopActiveDragLocked(previous.sessionId, "replaced")
-                if (previousStop.startsWith("ERROR:")) {
+                if (previous.pointerDown) {
                     closeReader(session)
-                    sessionStates[sessionId] = "ERROR: prior Drag pointer could not be released: ${previousStop.removePrefix("ERROR:").trim()}"
+                    sessionStates[sessionId] = "ERROR: prior Drag pointer is still releasing: ${previousStop.removePrefix("RELEASING:").trim()}"
                     return sessionStates[sessionId]!!
                 }
             }
@@ -254,9 +251,9 @@ class DragShellEngine {
 
             activeDrag?.let { previous ->
                 val previousStop = stopActiveDragLocked(previous.sessionId, "replaced")
-                if (previousStop.startsWith("ERROR:")) {
-                    stopPreparedLocked(session, "prior-release-failed")
-                    return "ERROR: prior Drag pointer could not be released: ${previousStop.removePrefix("ERROR:").trim()}"
+                if (previous.pointerDown) {
+                    stopPreparedLocked(session, "prior-release-pending")
+                    return "ERROR: prior Drag pointer is still releasing: ${previousStop.removePrefix("RELEASING:").trim()}"
                 }
             }
             val now = SystemClock.uptimeMillis()
@@ -333,52 +330,14 @@ class DragShellEngine {
     private fun monitorPhysicalTouch(session: DragSession) {
         try {
             val reader = BufferedReader(InputStreamReader(session.readerProcess.inputStream))
-            var currentSlot = 0
-            var selectedSlot: Int? = null
-            var rawX = session.startRawX
-            var rawY = session.startRawY
-            var sawCoordinate = false
-
+            val tracker = TouchscreenInputMonitor.PhysicalTouchTracker(session.device)
             while (!session.stopped) {
                 val line = reader.readLine() ?: break
                 val event = TouchscreenInputMonitor.parseLine(line)
-                if (event.slot != null) {
-                    currentSlot = event.slot
-                    // getevent is attached after ACTION_DOWN, so choose the first
-                    // slot observed on the held contact rather than assuming slot 0.
-                    if (selectedSlot == null) selectedSlot = currentSlot
-                    session.activeSlot = currentSlot
-                }
-                val isActiveSlot = selectedSlot == null || currentSlot == selectedSlot
-
-                if (isActiveSlot) {
-                    if (event.x != null) {
-                        rawX = event.x
-                        sawCoordinate = true
-                    }
-                    if (event.y != null) {
-                        rawY = event.y
-                        sawCoordinate = true
-                    }
-                }
-
-                val activeSlotReleased = event.trackingId != null && event.trackingId < 0 &&
-                    (selectedSlot == null || currentSlot == selectedSlot)
-                if (event.touchButton == false || activeSlotReleased) {
-                    stopFromMonitor(session, "STOPPED")
+                val releaseReason = tracker.onEvent(event)
+                if (releaseReason != null) {
+                    stopFromMonitor(session, "physical-release:$releaseReason")
                     return
-                }
-
-                if (event.syncReport && sawCoordinate && isActiveSlot) {
-                    if (TouchscreenInputMonitor.hasMovedOutside(
-                            session.device, session.bounds,
-                            session.startX, session.startY,
-                            session.startRawX, session.startRawY,
-                            rawX, rawY
-                        )) {
-                        stopFromMonitor(session, "STOPPED")
-                        return
-                    }
                 }
             }
             if (!session.stopped) {
@@ -397,6 +356,7 @@ class DragShellEngine {
                 if (reason.startsWith("ERROR:")) session.failure = reason
                 val stopResult = stopActiveDragLocked(session.sessionId, reason)
                 sessionStates[session.sessionId] = when {
+                    stopResult.startsWith("RELEASING:") -> stopResult
                     reason.startsWith("ERROR:") -> reason
                     stopResult.startsWith("ERROR:") -> stopResult
                     else -> "STOPPED"
@@ -454,17 +414,19 @@ class DragShellEngine {
 
     private fun failAndRelease(session: DragSession, reason: String) {
         session.failure = reason
+        session.stopReason = reason
         val releaseError = releasePointer(session)
-        val state = if (releaseError == null) "ERROR: $reason"
-            else "ERROR: $reason; release failed: $releaseError"
         if (releaseError != null) {
-            session.failure = state
+            session.releaseError = releaseError
+            session.releasePending = true
             scheduleReleaseRetry(session, "ERROR: $reason")
+            finishSession(session, "RELEASING: $reason; trying to release pointer")
+        } else {
+            finishSession(session, "ERROR: $reason")
         }
-        finishSession(session, state)
     }
 
-    /** Always try UP first, then CANCEL as a recovery event if the dispatcher rejects UP. */
+    /** Always try UP first, then CANCEL only when Android rejects UP. */
     private fun releasePointer(session: DragSession): String? = synchronized(session.eventLock) {
         if (!session.pointerDown) return@synchronized null
         val now = SystemClock.uptimeMillis()
@@ -487,13 +449,19 @@ class DragShellEngine {
         "ACTION_UP ditolak: $upError; ACTION_CANCEL pemulihan juga ditolak: $cancelError"
     }
 
-    /** Retries a rejected release off the monitor thread; never starts another DOWN meanwhile. */
+    /**
+     * A release failure is a pending cleanup, not a completed stop. Keep the UI
+     * polling this state so a transient rejection does not create a fake cooldown.
+     */
     private fun scheduleReleaseRetry(session: DragSession, stateAfterRelease: String?) {
         if (!session.releaseRetryScheduled.compareAndSet(false, true)) return
+        session.releasePending = true
+        sessionStates[session.sessionId] = "RELEASING: stop=${session.stopReason ?: "unknown"}; waiting for Android to accept UP/CANCEL"
         Thread({
+            val delays = longArrayOf(45L, 90L, 180L, 320L, 500L)
+            var lastError = session.releaseError ?: "Android menolak ACTION_UP/ACTION_CANCEL"
             try {
-                val delays = longArrayOf(45L, 90L, 180L, 320L, 500L)
-                for (delay in delays) {
+                for ((index, delay) in delays.withIndex()) {
                     if (!session.pointerDown) break
                     try { Thread.sleep(delay) } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
@@ -503,16 +471,27 @@ class DragShellEngine {
                     if (error == null) {
                         synchronized(dragLock) {
                             if (activeDrag === session) activeDrag = null
-                            session.failure = stateAfterRelease
-                            sessionStates[session.sessionId] = stateAfterRelease ?: "STOPPED"
+                            session.releasePending = false
+                            session.releaseError = null
+                            sessionStates[session.sessionId] = stateAfterRelease
+                                ?: session.failure?.let { "ERROR: $it" }
+                                ?: "STOPPED"
                         }
                         trimSessionStates()
                         return@Thread
                     }
-                    sessionStates[session.sessionId] = "ERROR: release retry failed: $error"
+                    lastError = error
+                    session.releaseError = error
+                    sessionStates[session.sessionId] = "RELEASING: retry ${index + 1}/${delays.size}; $error"
                 }
             } finally {
+                session.releasePending = false
                 session.releaseRetryScheduled.set(false)
+            }
+            if (session.pointerDown) {
+                val terminal = "ERROR: release retries exhausted (${delays.size}); stop=${session.stopReason ?: "unknown"}; last=$lastError"
+                session.failure = terminal
+                sessionStates[session.sessionId] = terminal
             }
         }, "GameSuite-DragReleaseRetry-${session.sessionId}").apply {
             isDaemon = true
@@ -527,8 +506,8 @@ class DragShellEngine {
             if (activeDrag === session && !session.pointerDown) activeDrag = null
         }
         sessionStates[session.sessionId] = when {
-            session.failure?.startsWith("ERROR:") == true -> session.failure!!
-            session.failure != null -> "ERROR: ${session.failure}"
+            session.releasePending -> "RELEASING: stop=${session.stopReason ?: "unknown"}; pointer release is pending"
+            session.failure != null -> if (session.failure!!.startsWith("ERROR:")) session.failure!! else "ERROR: ${session.failure}"
             else -> state
         }
         trimSessionStates()
@@ -539,21 +518,22 @@ class DragShellEngine {
         val session = activeDrag ?: return "OK:not-active"
         if (session.sessionId != sessionId) return "OK:not-active"
         session.stopped = true
+        session.stopReason = reason
         val releaseError = releasePointer(session)
         session.worker?.interrupt()
         session.monitorThread?.interrupt()
         closeReader(session)
         if (releaseError == null) {
             if (activeDrag === session) activeDrag = null
-            sessionStates[sessionId] = "STOPPED"
+            session.releasePending = false
+            sessionStates[sessionId] = if (reason.startsWith("ERROR:")) reason else "STOPPED"
             return "OK:$reason"
         }
-        // Keep the session reference so a later stopAll/stopDrag can retry release;
-        // do not permit a new injected pointer to overlap this uncertain state.
-        val result = "ERROR: ACTION_UP failed and recovery was rejected: $releaseError"
-        session.failure = result
+        session.releaseError = releaseError
+        session.releasePending = true
+        val result = "RELEASING: stop=$reason; $releaseError"
         sessionStates[sessionId] = result
-        scheduleReleaseRetry(session, null)
+        scheduleReleaseRetry(session, if (reason.startsWith("ERROR:")) reason else null)
         return result
     }
 
@@ -597,12 +577,9 @@ class DragShellEngine {
         val bounds: TouchscreenInputMonitor.BubbleBounds,
         val readerProcess: java.lang.Process,
         val startX: Float,
-        val startY: Float,
-        val startRawX: Int,
-        val startRawY: Int
+        val startY: Float
     ) {
         val eventLock = Any()
-        @Volatile var activeSlot: Int = 0
         @Volatile var stopped = false
         @Volatile var pointerDown = false
         @Volatile var downTime = 0L
@@ -610,6 +587,9 @@ class DragShellEngine {
         @Volatile var endY = startY
         @Volatile var durationMs = 800
         @Volatile var failure: String? = null
+        @Volatile var stopReason: String? = null
+        @Volatile var releaseError: String? = null
+        @Volatile var releasePending = false
         @Volatile var worker: Thread? = null
         @Volatile var monitorThread: Thread? = null
         val releaseRetryScheduled = AtomicBoolean(false)
@@ -635,6 +615,14 @@ class DragShellEngine {
             }
         }
 
+        private fun actionName(action: Int): String = when (action) {
+            MotionEvent.ACTION_DOWN -> "DOWN"
+            MotionEvent.ACTION_MOVE -> "MOVE"
+            MotionEvent.ACTION_UP -> "UP"
+            MotionEvent.ACTION_CANCEL -> "CANCEL"
+            else -> action.toString()
+        }
+
         fun send(action: Int, downTime: Long, eventTime: Long, x: Float, y: Float, mode: Int): String? {
             val properties = arrayOf(MotionEvent.PointerProperties().apply {
                 id = 0
@@ -651,12 +639,14 @@ class DragShellEngine {
                 0, 0, 1f, 1f, 0, 0, SOURCE_TOUCHSCREEN, 0
             )
             return try {
+                // Prefer the overload with an explicit timeout. Reflection method order
+                // is unspecified, so choosing the first overload can silently bypass it.
                 val accepted = when {
-                    twoArg != null -> twoArg.invoke(manager, event, mode) as? Boolean ?: false
                     threeArg != null -> threeArg.invoke(manager, event, mode, INJECT_TIMEOUT_MS) as? Boolean ?: false
+                    twoArg != null -> twoArg.invoke(manager, event, mode) as? Boolean ?: false
                     else -> false
                 }
-                if (accepted) null else "InputManager menolak event sentuhan."
+                if (accepted) null else "injectInputEvent returned false (action=${actionName(action)}, mode=$mode, timeoutMs=${if (threeArg != null) INJECT_TIMEOUT_MS else "unsupported"})"
             } catch (error: Throwable) {
                 dragRootMessage(error)
             } finally {

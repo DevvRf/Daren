@@ -95,7 +95,7 @@ class OverlayService : Service() {
                     dragMainHandler.post {
                         if (activeDragSessionId.get() != sessionId) return@post
                         when {
-                            state == "ACTIVE" || state == "READY" || state == "PREPARING" ->
+                            state == "ACTIVE" || state == "READY" || state == "PREPARING" || state.startsWith("RELEASING:") ->
                                 dragMainHandler.postDelayed(this, 120L)
                             state == "STOPPED" || state == "UNKNOWN" || state.startsWith("OK:") ->
                                 finishDragSession(sessionId, null)

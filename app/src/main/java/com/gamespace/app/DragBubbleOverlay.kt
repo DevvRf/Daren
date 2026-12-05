@@ -178,7 +178,6 @@ class DragBubbleOverlay(
 
     private fun handleTouch(event: MotionEvent): Boolean {
         val view = bubbleView ?: return false
-        val params = layoutParams ?: return false
         if (editMode) return true
 
         if (!settings.enabled) return true
@@ -191,13 +190,8 @@ class DragBubbleOverlay(
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                // The user's finger must remain inside the configured bubble region.
-                // Leaving it terminates the injected stream immediately; it does not
-                // restart until a fresh DOWN occurs.
-                if (touchStreamActive && !isRawPointInsideBubbleCircle(view, params, event.rawX, event.rawY)) {
-                    touchStreamActive = false
-                    onTriggerStop()
-                }
+                // Do not stop on small finger drift or when the finger moves outside
+                // the bubble. A held contact remains active until its physical UP.
                 return true
             }
             MotionEvent.ACTION_UP -> {
@@ -223,15 +217,6 @@ class DragBubbleOverlay(
         val dx = x - centerX
         val dy = y - centerY
         return dx * dx + dy * dy <= radius * radius
-    }
-
-    private fun isRawPointInsideBubbleCircle(
-        view: View,
-        params: WindowManager.LayoutParams,
-        rawX: Float,
-        rawY: Float
-    ): Boolean {
-        return isInsideBubbleCircle(view, rawX - params.x, rawY - params.y)
     }
 
     private fun registerConfigurationReceiver() {
