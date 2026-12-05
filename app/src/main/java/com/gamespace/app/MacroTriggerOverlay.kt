@@ -29,6 +29,7 @@ class MacroTriggerOverlay(
     private val onTriggerEvent: (MacroTrigger, down: Boolean) -> Unit
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val themePrefs = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
     private val density = context.resources.displayMetrics.density
     private val size = MacroShizukuClient.screenSize(context)
     private val triggers = store.loadTriggers(profileId).toMutableList()
@@ -42,11 +43,35 @@ class MacroTriggerOverlay(
     private var selectedId: String? = triggers.firstOrNull()?.id
     private var settingsDraft: MacroTrigger? = null
     private var editing = false
+    private var editorMinimized = false
     private var capturingTarget = false
     private var closed = false
+    private val themeChangeListener = android.content.SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key == "theme_accent" && !closed) {
+            Handler(Looper.getMainLooper()).post {
+                if (!closed && !capturingTarget) renderBubbles(editMode = editing)
+            }
+        }
+    }
+
+    init {
+        themePrefs.registerOnSharedPreferenceChangeListener(themeChangeListener)
+    }
+
+    private fun unregisterThemeListener() {
+        try { themePrefs.unregisterOnSharedPreferenceChangeListener(themeChangeListener) } catch (_: Exception) { }
+    }
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
     private fun selected(): MacroTrigger? = triggers.firstOrNull { it.id == selectedId }
+    private fun themeAccent(): Int = try {
+        Color.parseColor(themePrefs.getString("theme_accent", "#FF1744") ?: "#FF1744")
+    } catch (_: Exception) {
+        Color.rgb(255, 23, 68)
+    }
+    private fun accentWithAlpha(alpha: Int): Int = Color.argb(
+        alpha.coerceIn(0, 255), Color.red(themeAccent()), Color.green(themeAccent()), Color.blue(themeAccent())
+    )
 
     fun showEditor() {
         if (closed || editing) return
@@ -62,7 +87,9 @@ class MacroTriggerOverlay(
     private fun failEditorOpen(error: Throwable) {
         if (closed) return
         closed = true
+        unregisterThemeListener()
         editing = false
+        editorMinimized = false
         capturingTarget = false
         settingsDraft = null
         removeEditorPanel()
@@ -82,6 +109,8 @@ class MacroTriggerOverlay(
     fun dismiss() {
         if (closed) return
         closed = true
+        unregisterThemeListener()
+        editorMinimized = false
         settingsDraft = null
         removeEditorPanel()
         removeCaptureWindow()
@@ -90,6 +119,7 @@ class MacroTriggerOverlay(
 
     private fun renderEditor() {
         if (closed || !editing || capturingTarget) return
+        editorMinimized = false
         removeEditorPanel()
         clearBubbles()
         renderBubbles(editMode = true)
@@ -102,8 +132,9 @@ class MacroTriggerOverlay(
         }
         val heading = dragHeading("⠿  MACRO  ${triggers.size}/${MacroStore.MAX_TRIGGERS}")
         header.addView(heading, LinearLayout.LayoutParams(0, dp(42), 1f))
-        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelEditor() }, LinearLayout.LayoutParams(dp(42), dp(40)).apply { rightMargin = dp(5) })
-        header.addView(actionButton("✓", Color.parseColor("#51BFE7"), darkText = true) { saveEditor() }, LinearLayout.LayoutParams(dp(48), dp(40)))
+        header.addView(actionButton("−", Color.parseColor("#102A40")) { minimizeEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
+        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
+        header.addView(actionButton("✓", themeAccent(), darkText = true) { saveEditor() }, LinearLayout.LayoutParams(dp(44), dp(40)))
         installPanelDrag(heading)
         root.addView(header)
 
@@ -157,16 +188,17 @@ class MacroTriggerOverlay(
             root.addView(seekRow("Ukuran tombol", active.sizeDp, 88, "${active.sizeDp} dp", min = 32) { v ->
                 updateSelected { it.copy(sizeDp = v.coerceIn(32, 88)) }
             })
-            root.addView(seekRow("Visibilitas tombol", active.visibilityPercent, 100, "${active.visibilityPercent}%", min = 10) { v ->
+            root.addView(seekRow("Opacity", active.visibilityPercent, 100, "${active.visibilityPercent}%", min = 10) { v ->
                 updateSelected { it.copy(visibilityPercent = v.coerceIn(10, 100)) }
             })
         }
-        installEditorWindow(root, maxWidthDp = 390, maxHeightDp = 620)
+        installEditorWindow(root, maxWidthDp = 360, maxHeightDp = 540)
     }
 
     private fun renderTriggerSettings() {
         val draft = settingsDraft ?: run { renderEditor(); return }
         if (closed || !editing || capturingTarget) return
+        editorMinimized = false
         removeEditorPanel()
         clearBubbles()
         renderBubbles(editMode = true)
@@ -183,7 +215,8 @@ class MacroTriggerOverlay(
         val heading = dragHeading("⠿  SETELAN · TRIGGER ${triggerNumber(draft)}   $targetLabel")
         heading.textSize = 10f
         header.addView(heading, LinearLayout.LayoutParams(0, dp(44), 1f))
-        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelTriggerSettings() }, LinearLayout.LayoutParams(dp(42), dp(40)))
+        header.addView(actionButton("−", Color.parseColor("#102A40")) { minimizeEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
+        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelTriggerSettings() }, LinearLayout.LayoutParams(dp(38), dp(40)))
         installPanelDrag(heading)
         root.addView(header)
 
@@ -211,15 +244,21 @@ class MacroTriggerOverlay(
             MacroTriggerMode.TAP -> controls.addView(seekRow("Durasi tekan", draft.tapPressDurationMs, 500, "${draft.tapPressDurationMs} ms", min = 1,
                 onStopTracking = { renderTriggerSettings() }) { v -> updateSettingsDraft { it.copy(tapPressDurationMs = v.coerceIn(1, 500)) } })
             MacroTriggerMode.REPEAT -> {
-                controls.addView(seekRow("Interval tap", draft.repeatIntervalMs, 1000, "${draft.repeatIntervalMs} ms", min = 10,
+                controls.addView(seekRow("Interval tap", draft.repeatIntervalMs, 1000, "${draft.repeatIntervalMs} ms", min = 80,
                     onStopTracking = { renderTriggerSettings() }) { v ->
-                    updateSettingsDraft { it.copy(repeatIntervalMs = v.coerceIn(10, 1000), repeatPressDurationMs = it.repeatPressDurationMs.coerceAtMost((v - 5).coerceAtLeast(1))) }
+                    updateSettingsDraft {
+                        val interval = v.coerceIn(80, 1000)
+                        it.copy(repeatIntervalMs = interval,
+                            repeatPressDurationMs = it.repeatPressDurationMs.coerceAtMost(minOf(65, interval - 12).coerceAtLeast(30)))
+                    }
                 })
-                controls.addView(seekRow("Durasi tekan", draft.repeatPressDurationMs, 65, "${draft.repeatPressDurationMs} ms", min = 1,
+                controls.addView(seekRow("Durasi tekan", draft.repeatPressDurationMs, 65, "${draft.repeatPressDurationMs} ms", min = 30,
                     onStopTracking = { renderTriggerSettings() }) { v ->
-                    updateSettingsDraft { it.copy(repeatPressDurationMs = v.coerceAtMost((it.repeatIntervalMs - 5).coerceAtLeast(1))) }
+                    updateSettingsDraft {
+                        it.copy(repeatPressDurationMs = v.coerceIn(30, minOf(65, it.repeatIntervalMs - 12).coerceAtLeast(30)))
+                    }
                 })
-                controls.addView(label("Durasi tekan maksimal 5 ms lebih pendek dari interval."))
+                controls.addView(label("Durasi tekan 30–65 ms agar tap lebih mudah terbaca game; interval minimal 80 ms."))
             }
             MacroTriggerMode.DOUBLE -> {
                 controls.addView(seekRow("Jeda antar ketuk", draft.doubleDelayMs, 500, "${draft.doubleDelayMs} ms", min = 30,
@@ -251,7 +290,7 @@ class MacroTriggerOverlay(
         footer.addView(actionButton("SIMPAN", Color.parseColor("#51BFE7"), darkText = true) { saveTriggerSettings() },
             LinearLayout.LayoutParams(0, dp(42), 0.85f))
         root.addView(footer)
-        installEditorWindow(root, maxWidthDp = 660, maxHeightDp = 620)
+        installEditorWindow(root, maxWidthDp = 520, maxHeightDp = 560)
     }
 
     private fun editorRoot() = LinearLayout(context).apply {
@@ -352,8 +391,8 @@ class MacroTriggerOverlay(
         settingsDraft = current.copy(
             mode = MacroTriggerMode.TAP,
             tapPressDurationMs = 40,
-            repeatPressDurationMs = 7,
-            repeatIntervalMs = 70,
+            repeatPressDurationMs = 40,
+            repeatIntervalMs = 110,
             doublePressDurationMs = 30,
             doubleDelayMs = 120,
             releasePressDurationMs = 40,
@@ -370,7 +409,7 @@ class MacroTriggerOverlay(
 
     private fun modeSummary(trigger: MacroTrigger): String = when (trigger.mode) {
         MacroTriggerMode.TAP -> "TAP · ${trigger.tapPressDurationMs} ms"
-        MacroTriggerMode.REPEAT -> "ULANG · ${trigger.repeatIntervalMs} ms / ${trigger.repeatPressDurationMs} ms"
+        MacroTriggerMode.REPEAT -> "ULANG · tiap ${trigger.repeatIntervalMs} ms · tekan ${trigger.repeatPressDurationMs} ms"
         MacroTriggerMode.DOUBLE -> "DOBEL · ${trigger.doubleDelayMs} ms / ${trigger.doublePressDurationMs} ms"
         MacroTriggerMode.RELEASE -> "LEPAS · ${trigger.releaseDelayMs} ms / ${trigger.releasePressDurationMs} ms"
     }
@@ -398,6 +437,25 @@ class MacroTriggerOverlay(
                     })
             }
         }
+    }
+
+    private fun minimizeEditor() {
+        if (closed || !editing || editorMinimized || capturingTarget) return
+        editorMinimized = true
+        removeEditorPanel()
+        clearBubbles()
+        renderBubbles(editMode = true)
+        val mini = actionButton("◉  MACRO · BUKA", themeAccent(), darkText = true) {
+            restoreEditor()
+        }
+        mini.contentDescription = "Buka kembali Macro Editor"
+        installEditorWindow(mini, maxWidthDp = 176, maxHeightDp = 46)
+    }
+
+    private fun restoreEditor() {
+        if (closed || !editing || !editorMinimized) return
+        editorMinimized = false
+        if (settingsDraft != null) renderTriggerSettings() else renderEditor()
     }
 
     private var panelX: Int = dp(18)
@@ -521,6 +579,8 @@ class MacroTriggerOverlay(
         }
         editing = false
         closed = true
+        editorMinimized = false
+        unregisterThemeListener()
         removeEditorPanel(); removeCaptureWindow(); clearBubbles()
         Toast.makeText(context, "Macro disimpan · ${triggers.size} Trigger", Toast.LENGTH_SHORT).show()
         onEditorClosed(true)
@@ -530,6 +590,8 @@ class MacroTriggerOverlay(
         editing = false
         settingsDraft = null
         closed = true
+        editorMinimized = false
+        unregisterThemeListener()
         removeEditorPanel(); removeCaptureWindow(); clearBubbles()
         onEditorClosed(false)
     }
@@ -636,22 +698,15 @@ class MacroTriggerOverlay(
     }
 
     private fun triggerBubble(number: Int, trigger: MacroTrigger): TextView = TextView(context).apply {
-        text = "T$number\n${when (trigger.mode) {
-            MacroTriggerMode.TAP -> "TAP"
-            MacroTriggerMode.REPEAT -> "ULANG"
-            MacroTriggerMode.DOUBLE -> "DOBEL"
-            MacroTriggerMode.RELEASE -> "LEPAS"
-        }}"
-        textSize = 9f
-        letterSpacing = 0.04f
-        typeface = Typeface.DEFAULT_BOLD
+        // A clean, circular bubble: no rectangular label or text over the game.
+        text = ""
+        contentDescription = "Macro Trigger $number · ${modeSummary(trigger)}"
         gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
         isClickable = true
         background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
-            setColor(Color.parseColor("#A51B5F82"))
-            setStroke(dp(2), if (selectedId == trigger.id && editing) Color.parseColor("#8CE6FF") else Color.parseColor("#49B8E9"))
+            setColor(accentWithAlpha(210))
+            setStroke(dp(2), themeAccent())
         }
     }
 
@@ -663,8 +718,8 @@ class MacroTriggerOverlay(
         setTextColor(Color.parseColor("#A5E7FF"))
         background = GradientDrawable().apply {
             cornerRadius = dp(8).toFloat()
-            setColor(Color.parseColor("#68102030"))
-            setStroke(dp(1), Color.parseColor("#4BBAE8"))
+            setColor(accentWithAlpha(74))
+            setStroke(dp(1), accentWithAlpha(220))
         }
     }
 
@@ -779,7 +834,7 @@ class MacroTriggerOverlay(
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                 val next = progress + min
-                labelView.text = "$title · ${when (title) { "Ukuran tombol" -> "$next dp"; "Visibilitas tombol" -> "$next%"; else -> "$next ms" }}"
+                labelView.text = "$title · ${when (title) { "Ukuran tombol" -> "$next dp"; "Opacity" -> "$next%"; else -> "$next ms" }}"
                 if (fromUser) onChanged(next)
             }
             override fun onStartTrackingTouch(bar: SeekBar?) = Unit

@@ -16,6 +16,7 @@ class MacroShellEngine {
     private data class RepeatTask(val running: AtomicBoolean, val thread: Thread)
 
     private val repeatTasks = ConcurrentHashMap<String, RepeatTask>()
+    private val repeatFailures = ConcurrentHashMap<String, String>()
     private val injectionLock = Any()
 
     fun handle(request: JSONObject): JSONObject {
@@ -55,8 +56,10 @@ class MacroShellEngine {
                     response(id, true, "REPEAT_STARTED")
                 }
                 "stopRepeat" -> {
-                    stopRepeat(request.optString("triggerId"))
-                    response(id, true, "REPEAT_STOPPED")
+                    val triggerId = request.optString("triggerId")
+                    val failure = stopRepeat(triggerId)
+                    if (failure == null) response(id, true, "REPEAT_STOPPED")
+                    else response(id, false, error = "Repeat gagal setelah dimulai: $failure")
                 }
                 "stopAll" -> {
                     stopAll()
@@ -77,24 +80,39 @@ class MacroShellEngine {
         require(triggerId.isNotBlank() && triggerId.length <= 80) { "ID Trigger tidak valid." }
         validateTarget(x, y)
         stopRepeat(triggerId)
-        val interval = intervalMs.coerceIn(10, 1000)
-        val duration = durationMs.coerceIn(1, minOf(65, interval - 5).coerceAtLeast(1))
+        repeatFailures.remove(triggerId)
+        // A 7 ms DOWN can be missed by a 60 Hz game touch loop. Keep a real
+        // press window and schedule each cycle against an absolute deadline so
+        // injection overhead does not accumulate as interval drift.
+        val interval = intervalMs.coerceIn(80, 1000)
+        val duration = durationMs.coerceIn(30, minOf(65, interval - 12).coerceAtLeast(30))
         val running = AtomicBoolean(true)
         val thread = Thread({
+            var nextCycleAt = SystemClock.uptimeMillis()
             try {
                 while (running.get() && !Thread.currentThread().isInterrupted) {
-                    val startedAt = SystemClock.uptimeMillis()
                     try {
                         tap(x, y, duration)
                     } catch (_: InterruptedException) {
                         break
-                    } catch (_: Throwable) {
+                    } catch (error: Throwable) {
+                        repeatFailures[triggerId] = (error.message ?: error.javaClass.simpleName).take(240)
                         running.set(false)
                         break
                     }
-                    val remaining = interval - (SystemClock.uptimeMillis() - startedAt).toInt()
-                    if (remaining > 0) {
-                        try { Thread.sleep(remaining.toLong()) } catch (_: InterruptedException) { break }
+
+                    nextCycleAt += interval
+                    val remaining = nextCycleAt - SystemClock.uptimeMillis()
+                    if (remaining > 0L) {
+                        try {
+                            Thread.sleep(remaining)
+                        } catch (_: InterruptedException) {
+                            break
+                        }
+                    } else {
+                        // If a slow device misses a deadline, do not burst a
+                        // backlog of taps; restart the cadence from now.
+                        nextCycleAt = SystemClock.uptimeMillis()
                     }
                 }
             } finally {
@@ -106,17 +124,21 @@ class MacroShellEngine {
         thread.start()
     }
 
-    private fun stopRepeat(triggerId: String) {
-        val task = repeatTasks.remove(triggerId) ?: return
-        task.running.set(false)
-        task.thread.interrupt()
-        if (task.thread !== Thread.currentThread()) {
-            try { task.thread.join(500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+    private fun stopRepeat(triggerId: String): String? {
+        val task = repeatTasks.remove(triggerId)
+        if (task != null) {
+            task.running.set(false)
+            task.thread.interrupt()
+            if (task.thread !== Thread.currentThread()) {
+                try { task.thread.join(500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+            }
         }
+        return repeatFailures.remove(triggerId)
     }
 
     private fun stopAll() {
-        repeatTasks.keys.toList().forEach(::stopRepeat)
+        repeatTasks.keys.toList().forEach { stopRepeat(it) }
+        repeatFailures.clear()
     }
 
     /** One complete DOWN → timed hold → UP gesture; UP is guaranteed after a successful DOWN. */
@@ -164,9 +186,11 @@ class MacroShellEngine {
             val threeArg = managerClass.methods.firstOrNull {
                 it.name == "injectInputEvent" && it.parameterTypes.size == 3
             }
+            // WAIT_FOR_RESULT avoids submitting very short DOWN/UP pairs faster
+            // than the system input dispatcher can accept them on slower phones.
             val accepted = when {
-                twoArg != null -> twoArg.invoke(manager, event as InputEvent, 0) as? Boolean ?: false
-                threeArg != null -> threeArg.invoke(manager, event as InputEvent, 0, -1) as? Boolean ?: false
+                twoArg != null -> twoArg.invoke(manager, event as InputEvent, INJECT_MODE_WAIT_FOR_RESULT) as? Boolean ?: false
+                threeArg != null -> threeArg.invoke(manager, event as InputEvent, INJECT_MODE_WAIT_FOR_RESULT, INJECT_TIMEOUT_MS) as? Boolean ?: false
                 else -> throw IllegalStateException("InputManager.injectInputEvent tidak tersedia pada firmware ini.")
             }
             if (!accepted) throw SecurityException("Sistem menolak injeksi sentuhan. Pastikan Shizuku berjalan sebagai ADB shell.")
@@ -185,5 +209,7 @@ class MacroShellEngine {
     companion object {
         private const val SHELL_UID = 2000
         private const val MAX_COORDINATE = 20_000
+        private const val INJECT_MODE_WAIT_FOR_RESULT = 1
+        private const val INJECT_TIMEOUT_MS = 1_000
     }
 }

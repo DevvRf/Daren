@@ -138,10 +138,12 @@ object MacroShizukuClient {
                 put("x", point.x); put("y", point.y); put("durationMs", trigger.tapPressDurationMs)
             })
             MacroTriggerMode.REPEAT -> request(context, "startRepeat", JSONObject().apply {
+                val interval = trigger.repeatIntervalMs.coerceIn(80, 1000)
+                val duration = trigger.repeatPressDurationMs.coerceIn(30, minOf(65, interval - 12).coerceAtLeast(30))
                 put("triggerId", trigger.id)
                 put("x", point.x); put("y", point.y)
-                put("intervalMs", trigger.repeatIntervalMs)
-                put("durationMs", trigger.repeatPressDurationMs.coerceAtMost((trigger.repeatIntervalMs - 5).coerceAtLeast(1)))
+                put("intervalMs", interval)
+                put("durationMs", duration)
             })
             MacroTriggerMode.DOUBLE -> request(context, "double", JSONObject().apply {
                 put("x", point.x); put("y", point.y)

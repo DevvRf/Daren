@@ -1,0 +1,38 @@
+GAME SUITE — MACRO REPEAT + EDITOR UPDATE
+========================================
+
+Patch berdasarkan GameSuite-Latest.tar.gz yang dikirim pada 5 Desember 2026.
+
+PERBAIKAN ULANG
+- Default repeat diperbaiki dari 70 ms interval / 7 ms press menjadi 110 ms / 40 ms.
+- Profil lama dengan press 7 ms otomatis dinormalisasi saat dibaca menjadi nilai aman.
+- Interval minimum 80 ms dan press minimum 30 ms agar siklus DOWN/UP lebih mungkin terbaca oleh game 60 Hz.
+- Scheduler repeat memakai deadline stabil supaya overhead tidak menumpuk menjadi drift.
+- InputManager injection memakai WAIT_FOR_RESULT.
+- Jika repeat gagal karena injeksi, error disimpan dan dikembalikan ketika Trigger dilepas, bukan berhenti diam-diam.
+
+EDITOR / VISUAL
+- Editor dan halaman mode dibuat lebih ringkas.
+- Tombol minus meminimalkan editor menjadi chip kecil; mengetuk chip membuka kembali halaman terakhir.
+- Tambah Trigger, Pasang Target, Ukuran, dan Opacity tetap tersedia pada editor utama.
+- Bubble Trigger sekarang lingkaran polos tanpa teks/label.
+- Warna bubble dan marker mengambil preference "theme_accent" yang sama dengan Theme Studio Floating Panel.
+- Perubahan Theme Studio diperbarui langsung pada bubble Macro yang aktif.
+
+SHIZUKU
+- Tetap memakai MacroShizukuClient -> Shizuku.newProcess -> app_process (UID shell 2000).
+- Tidak menambahkan UserService, AIDL, Accessibility Service, root, atau libsu.
+- Patch tidak mengubah fitur Drag terpisah; arah untuk pembaruan Drag berikutnya tetap memakai sistem Shizuku langsung yang sekarang.
+
+PEMASANGAN
+Ekstrak isi arsip ke ~/Daren, lalu jalankan:
+  cd ~/Daren
+  bash install_macro_repeat_editor_update.sh
+
+Installer membuat backup empat file source dan memeriksa integrasi patch.
+Tidak menjalankan termux-setup-storage.
+Tidak melakukan build atau git push otomatis.
+
+CATATAN VALIDASI
+- Static checks dan pemeriksaan sintaks Kotlin (tanpa Android SDK) dilakukan.
+- Build Android dan pengujian sentuhan langsung di Redmi 10 belum dilakukan.

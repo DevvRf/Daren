@@ -17,8 +17,8 @@ data class MacroTrigger(
     val targetY: Float? = null,
     val mode: MacroTriggerMode = MacroTriggerMode.TAP,
     val tapPressDurationMs: Int = 40,
-    val repeatPressDurationMs: Int = 7,
-    val repeatIntervalMs: Int = 70,
+    val repeatPressDurationMs: Int = 40,
+    val repeatIntervalMs: Int = 110,
     val doublePressDurationMs: Int = 30,
     val doubleDelayMs: Int = 120,
     val releasePressDurationMs: Int = 40,
@@ -28,21 +28,27 @@ data class MacroTrigger(
 ) {
     val hasTarget: Boolean get() = targetX != null && targetY != null
 
-    fun sanitized(): MacroTrigger = copy(
-        triggerX = triggerX.coerceIn(0f, 1f),
-        triggerY = triggerY.coerceIn(0f, 1f),
-        targetX = targetX?.coerceIn(0f, 1f),
-        targetY = targetY?.coerceIn(0f, 1f),
-        tapPressDurationMs = tapPressDurationMs.coerceIn(1, 500),
-        repeatPressDurationMs = repeatPressDurationMs.coerceIn(1, minOf(65, repeatIntervalMs.coerceIn(10, 1000) - 5).coerceAtLeast(1)),
-        repeatIntervalMs = repeatIntervalMs.coerceIn(10, 1000),
-        doublePressDurationMs = doublePressDurationMs.coerceIn(1, minOf(115, doubleDelayMs.coerceIn(30, 500) - 5).coerceAtLeast(1)),
-        doubleDelayMs = doubleDelayMs.coerceIn(30, 500),
-        releasePressDurationMs = releasePressDurationMs.coerceIn(1, 500),
-        releaseDelayMs = releaseDelayMs.coerceIn(0, 1000),
-        sizeDp = sizeDp.coerceIn(32, 88),
-        visibilityPercent = visibilityPercent.coerceIn(10, 100)
-    )
+    fun sanitized(): MacroTrigger {
+        // Repeat must stay down long enough to be sampled by a game's touch loop.
+        // Old profiles used 7 ms, which can be shorter than a 60 Hz frame.
+        val safeRepeatInterval = repeatIntervalMs.coerceIn(80, 1000)
+        val safeRepeatDurationMax = minOf(65, safeRepeatInterval - 12).coerceAtLeast(30)
+        return copy(
+            triggerX = triggerX.coerceIn(0f, 1f),
+            triggerY = triggerY.coerceIn(0f, 1f),
+            targetX = targetX?.coerceIn(0f, 1f),
+            targetY = targetY?.coerceIn(0f, 1f),
+            tapPressDurationMs = tapPressDurationMs.coerceIn(1, 500),
+            repeatPressDurationMs = repeatPressDurationMs.coerceIn(30, safeRepeatDurationMax),
+            repeatIntervalMs = safeRepeatInterval,
+            doublePressDurationMs = doublePressDurationMs.coerceIn(1, minOf(115, doubleDelayMs.coerceIn(30, 500) - 5).coerceAtLeast(1)),
+            doubleDelayMs = doubleDelayMs.coerceIn(30, 500),
+            releasePressDurationMs = releasePressDurationMs.coerceIn(1, 500),
+            releaseDelayMs = releaseDelayMs.coerceIn(0, 1000),
+            sizeDp = sizeDp.coerceIn(32, 88),
+            visibilityPercent = visibilityPercent.coerceIn(10, 100)
+        )
+    }
 
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -75,8 +81,8 @@ data class MacroTrigger(
                 targetY = ty,
                 mode = mode,
                 tapPressDurationMs = obj.optInt("tapPressDurationMs", 40),
-                repeatPressDurationMs = obj.optInt("repeatPressDurationMs", 7),
-                repeatIntervalMs = obj.optInt("repeatIntervalMs", 70),
+                repeatPressDurationMs = obj.optInt("repeatPressDurationMs", 40),
+                repeatIntervalMs = obj.optInt("repeatIntervalMs", 110),
                 doublePressDurationMs = obj.optInt("doublePressDurationMs", 30),
                 doubleDelayMs = obj.optInt("doubleDelayMs", 120),
                 releasePressDurationMs = obj.optInt("releasePressDurationMs", 40),
