@@ -129,6 +129,60 @@ object MacroShizukuClient {
         else response.optJSONObject("value")?.toString() ?: "ERROR: Runtime Macro tidak valid."
     }
 
+    /** Checks touchscreen read access and InputManager availability before showing Drag ON. */
+    fun checkDragSupport(context: Context): String {
+        val response = request(context, "checkDragSupport")
+        return if (response.optBoolean("ok", false)) response.optString("value")
+        else response.optString("error", "ERROR: Dukungan Drag tidak tersedia.")
+    }
+
+    /** Prepare a Drag hold while the indicator still receives the physical DOWN. */
+    fun prepareDrag(
+        context: Context,
+        sessionId: Long,
+        startX: Float,
+        startY: Float,
+        bubbleLeft: Float,
+        bubbleTop: Float,
+        bubbleRight: Float,
+        bubbleBottom: Float,
+        displayWidth: Int,
+        displayHeight: Int,
+        displayRotation: Int
+    ): String {
+        val response = request(context, "prepareDrag", JSONObject().apply {
+            put("sessionId", sessionId)
+            put("startX", startX); put("startY", startY)
+            put("bubbleLeft", bubbleLeft); put("bubbleTop", bubbleTop)
+            put("bubbleRight", bubbleRight); put("bubbleBottom", bubbleBottom)
+            put("displayWidth", displayWidth); put("displayHeight", displayHeight)
+            put("displayRotation", displayRotation)
+        })
+        return if (response.optBoolean("ok", false)) response.optString("value")
+        else response.optString("error", "ERROR: Drag gagal disiapkan.")
+    }
+
+    /** Begin the repeated upward gesture after the bubble window is pass-through. */
+    fun startDrag(context: Context, sessionId: Long, endY: Float, durationMs: Int): String {
+        val response = request(context, "startDrag", JSONObject().apply {
+            put("sessionId", sessionId); put("endY", endY); put("durationMs", durationMs)
+        })
+        return if (response.optBoolean("ok", false)) response.optString("value")
+        else response.optString("error", "ERROR: Drag gagal dimulai.")
+    }
+
+    fun dragState(context: Context, sessionId: Long): String {
+        val response = request(context, "dragState", JSONObject().put("sessionId", sessionId))
+        return if (response.optBoolean("ok", false)) response.optString("value")
+        else response.optString("error", "ERROR: Status Drag tidak tersedia.")
+    }
+
+    fun stopDrag(context: Context, sessionId: Long): String {
+        val response = request(context, "stopDrag", JSONObject().put("sessionId", sessionId))
+        return if (response.optBoolean("ok", false)) response.optString("value")
+        else response.optString("error", "ERROR: Drag gagal dihentikan.")
+    }
+
     /** Trigger down: TAP and DOUBLE execute immediately; REPEAT starts until Trigger up. */
     fun triggerDown(context: Context, trigger: MacroTrigger): String? {
         if (trigger.mode == MacroTriggerMode.RELEASE) return null

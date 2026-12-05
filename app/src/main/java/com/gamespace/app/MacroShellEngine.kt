@@ -18,6 +18,7 @@ class MacroShellEngine {
     private val repeatTasks = ConcurrentHashMap<String, RepeatTask>()
     private val repeatFailures = ConcurrentHashMap<String, String>()
     private val injectionLock = Any()
+    private val dragEngine = MacroDragEngine()
 
     fun handle(request: JSONObject): JSONObject {
         val id = request.optLong("id", -1L)
@@ -61,12 +62,15 @@ class MacroShellEngine {
                     if (failure == null) response(id, true, "REPEAT_STOPPED")
                     else response(id, false, error = "Repeat gagal setelah dimulai: $failure")
                 }
+                "checkDragSupport", "prepareDrag", "startDrag", "dragState", "stopDrag", "stopAllDrag" -> dragEngine.handle(request)
                 "stopAll" -> {
                     stopAll()
+                    dragEngine.stopAll()
                     response(id, true, "ALL_STOPPED")
                 }
                 "shutdown" -> {
                     stopAll()
+                    dragEngine.stopAll()
                     response(id, true, "BYE").put("exit", true)
                 }
                 else -> response(id, false, error = "Perintah Macro tidak dikenal.")

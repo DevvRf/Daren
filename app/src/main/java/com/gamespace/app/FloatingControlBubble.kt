@@ -54,6 +54,9 @@ class FloatingControlBubble(
     private val isStatsOn: () -> Boolean,
     private val onToggleCrosshair: () -> Unit,
     private val onToggleStats: () -> Unit,
+    private val isDragOn: () -> Boolean,
+    private val onToggleDrag: () -> Unit,
+    private val onEditDrag: () -> Unit,
     private val networkMonitor: NetworkMonitor,
     @Suppress("UNUSED_PARAMETER") private val statsReaderProvider: () -> StatsOverlayView,
     private val gameTimer: GameTimerManager,
@@ -103,6 +106,8 @@ class FloatingControlBubble(
     private var quickSystemBusy = false
     private var macroEditTemporarilyHidden = false
     private var macroRestoreExpandedPanel = false
+    private var dragEditTemporarilyHidden = false
+    private var dragRestoreExpandedPanel = false
     private var voiceStatusText: TextView? = null
     private var voiceRecordedPcm: ShortArray? = null
     private var leftFooterControl: View? = null
@@ -132,7 +137,7 @@ class FloatingControlBubble(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 handler.post {
-                    if (macroEditTemporarilyHidden) return@post
+                    if (macroEditTemporarilyHidden || dragEditTemporarilyHidden) return@post
                     finishNotesEditing()
                     if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
                     val wasExpanded = expanded
@@ -712,6 +717,7 @@ class FloatingControlBubble(
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
+        content.addView(toolRow("↟", "Drag Editor", "Posisi bubble · Size · Opacity · Speed") { onEditDrag() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
@@ -913,7 +919,7 @@ class FloatingControlBubble(
         // WindowManager can briefly reject an addView while the game changes orientation/activity.
         // Retry the compact edge handle so the user never has to reopen Game Suite manually.
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !macroEditTemporarilyHidden && !dragEditTemporarilyHidden && windows.isEmpty()) {
                 try {
                     expanded = false
                     showEdgeIndicator()
@@ -921,10 +927,46 @@ class FloatingControlBubble(
             }
         }, 350L)
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !macroEditTemporarilyHidden && !dragEditTemporarilyHidden && windows.isEmpty()) {
                 try { showEdgeIndicator() } catch (_: Throwable) { }
             }
         }, 1000L)
+    }
+
+    /** Hide every normal Floating Panel window while Drag Editor owns the screen. */
+    fun hideForDragEdit() {
+        if (disposed || dragEditTemporarilyHidden) return
+        dragEditTemporarilyHidden = true
+        dragRestoreExpandedPanel = expanded
+        finishNotesEditing()
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        expanded = false
+        collapseInProgress = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+    }
+
+    /** Restore the panel to its expanded or compact state after Save and Quit. */
+    fun restoreAfterDragEdit() {
+        if (disposed) return
+        val reopenExpanded = dragRestoreExpandedPanel
+        dragEditTemporarilyHidden = false
+        dragRestoreExpandedPanel = false
+        try {
+            if (reopenExpanded) expandPanel() else if (windows.isEmpty()) showEdgeIndicator()
+        } catch (_: Throwable) {
+            expanded = false
+            collapseInProgress = false
+            stopPeriodicUpdates()
+            removeAllWindows()
+            clearPanelReferences()
+        }
+        handler.postDelayed({
+            if (!disposed && !dragEditTemporarilyHidden && windows.isEmpty()) {
+                try { showEdgeIndicator() } catch (_: Throwable) { }
+            }
+        }, 350L)
     }
 
     private fun renderQuickSystemPanel() = prepareAdvancedSubpanel("QUICK SYSTEM") { content ->
@@ -1250,6 +1292,7 @@ class FloatingControlBubble(
         // configuration lives in Advanced Tools → Crosshair Live Editor / Monitor Settings.
         addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
         addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
+        addToggle(content, "Drag", { isDragOn() }) { onToggleDrag() }
 
         content.addView(sectionLabel("LIVE METRICS"))
         val available = MonitorMetricAvailabilityStore.load(context)
@@ -1697,6 +1740,7 @@ class FloatingControlBubble(
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
+        toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
         toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }
         toggleLabels["GPU CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().gpu) }
         toggleLabels["RAM"]?.let { setToggleStatus(it, monitorMetricsProvider().ram) }
@@ -1734,6 +1778,8 @@ class FloatingControlBubble(
         disposed = true
         macroEditTemporarilyHidden = false
         macroRestoreExpandedPanel = false
+        dragEditTemporarilyHidden = false
+        dragRestoreExpandedPanel = false
         collapseInProgress = false
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
