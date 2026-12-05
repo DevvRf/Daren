@@ -26,7 +26,6 @@ private fun dragRootMessage(error: Throwable): String {
 @Keep
 class DragShellEngine {
     companion object {
-        private const val MODE_ASYNC = 0
         private const val MODE_WAIT_FOR_RESULT = 1
         private const val SOURCE_TOUCHSCREEN = InputDevice.SOURCE_TOUCHSCREEN
         private const val INJECT_TIMEOUT_MS = 1_000
@@ -37,6 +36,8 @@ class DragShellEngine {
     private val preparedSessions = ConcurrentHashMap<Long, DragSession>()
     private val cancelledSessions = ConcurrentHashMap.newKeySet<Long>()
     private val sessionStates = ConcurrentHashMap<Long, String>()
+    /** New UI session IDs temporarily wait for the old shell pointer to release. */
+    private val waitingSessionAliases = ConcurrentHashMap<Long, Long>()
     private val inputInjector: InputEventInjector by lazy(LazyThreadSafetyMode.SYNCHRONIZED) { InputEventInjector() }
 
     fun handle(request: JSONObject): JSONObject {
@@ -207,8 +208,10 @@ class DragShellEngine {
                 val previousStop = stopActiveDragLocked(previous.sessionId, "replaced")
                 if (previous.pointerDown) {
                     closeReader(session)
-                    sessionStates[sessionId] = "ERROR: prior Drag pointer is still releasing: ${previousStop.removePrefix("RELEASING:").trim()}"
-                    return sessionStates[sessionId]!!
+                    waitingSessionAliases[sessionId] = previous.sessionId
+                    val pending = "RELEASING: prior Drag pointer is still releasing: ${previousStop.removePrefix("RELEASING:").trim()}"
+                    sessionStates[sessionId] = pending
+                    return pending
                 }
             }
             preparedSessions.values.toList().forEach { stopPreparedLocked(it, "replaced") }
@@ -253,7 +256,10 @@ class DragShellEngine {
                 val previousStop = stopActiveDragLocked(previous.sessionId, "replaced")
                 if (previous.pointerDown) {
                     stopPreparedLocked(session, "prior-release-pending")
-                    return "ERROR: prior Drag pointer is still releasing: ${previousStop.removePrefix("RELEASING:").trim()}"
+                    waitingSessionAliases[sessionId] = previous.sessionId
+                    val pending = "RELEASING: prior Drag pointer is still releasing: ${previousStop.removePrefix("RELEASING:").trim()}"
+                    sessionStates[sessionId] = pending
+                    return pending
                 }
             }
             val now = SystemClock.uptimeMillis()
@@ -282,43 +288,76 @@ class DragShellEngine {
                 session.worker = worker
                 worker.start()
             } catch (error: Throwable) {
+                val message = "Drag worker gagal dimulai: ${dragRootMessage(error)}"
+                session.failure = message
+                session.stopReason = message
+                session.stopped = true
                 val releaseError = releasePointer(session)
                 closeReader(session)
-                if (releaseError == null) activeDrag = null
-                val message = "Drag worker gagal dimulai: ${dragRootMessage(error)}" +
-                    (releaseError?.let { "; pelepasan pointer gagal: $it" } ?: "")
-                session.failure = message
-                sessionStates[sessionId] = "ERROR: $message"
-                return "ERROR: $message"
+                if (releaseError == null) {
+                    if (activeDrag === session) activeDrag = null
+                    sessionStates[sessionId] = "ERROR: $message"
+                    return "ERROR: $message"
+                }
+                session.releaseError = releaseError
+                session.releasePending = true
+                scheduleReleaseRetry(session, "ERROR: $message")
+                val pending = "RELEASING: $message; $releaseError"
+                sessionStates[sessionId] = pending
+                return pending
             }
         }
         return "OK:started"
     }
 
-    fun getDragState(sessionId: Long): String =
-        sessionStates[sessionId] ?: if (activeDrag?.sessionId == sessionId) "ACTIVE" else "UNKNOWN"
+    fun getDragState(sessionId: Long): String {
+        val actualId = waitingSessionAliases[sessionId] ?: sessionId
+        val state = sessionStates[actualId] ?: if (activeDrag?.sessionId == actualId) "ACTIVE" else "UNKNOWN"
+        if (state == "STOPPED" || state.startsWith("ERROR:") || state.startsWith("OK:")) {
+            waitingSessionAliases.remove(sessionId, actualId)
+        }
+        return state
+    }
 
     fun stopDrag(sessionId: Long): String {
         cancelledSessions.add(sessionId)
         val result = synchronized(dragLock) {
-            val prepared = preparedSessions.remove(sessionId)
-            if (prepared != null) {
-                stopPreparedLocked(prepared, "user-release")
+            val waitingFor = waitingSessionAliases[sessionId]
+            if (waitingFor != null) {
                 cancelledSessions.remove(sessionId)
-                "OK:prepared-stopped"
-            } else {
                 val current = activeDrag
-                if (current != null && current.sessionId == sessionId) {
-                    val stopped = stopActiveDragLocked(sessionId, "user-release")
-                    cancelledSessions.remove(sessionId)
-                    stopped
+                if (current != null && current.sessionId == waitingFor) {
+                    stopActiveDragLocked(waitingFor, "user-release-waiting-session")
                 } else {
-                    val state = sessionStates[sessionId]
-                    // Keep a cancellation token if prepareDrag has not started yet
-                    // or is currently opening getevent; the prepare call consumes it.
-                    if (state != null && state != "PREPARING") cancelledSessions.remove(sessionId)
-                    sessionStates[sessionId] = "STOPPED"
-                    "OK:not-active"
+                    val priorState = sessionStates[waitingFor]
+                    if (priorState == "STOPPED" || priorState?.startsWith("ERROR:") == true) {
+                        waitingSessionAliases.remove(sessionId, waitingFor)
+                        sessionStates[sessionId] = priorState
+                        "OK:previous-session-finished"
+                    } else {
+                        "RELEASING: waiting for previous Drag pointer to release"
+                    }
+                }
+            } else {
+                val prepared = preparedSessions.remove(sessionId)
+                if (prepared != null) {
+                    stopPreparedLocked(prepared, "user-release")
+                    cancelledSessions.remove(sessionId)
+                    "OK:prepared-stopped"
+                } else {
+                    val current = activeDrag
+                    if (current != null && current.sessionId == sessionId) {
+                        val stopped = stopActiveDragLocked(sessionId, "user-release")
+                        cancelledSessions.remove(sessionId)
+                        stopped
+                    } else {
+                        val state = sessionStates[sessionId]
+                        // Keep a cancellation token if prepareDrag has not started yet
+                        // or is currently opening getevent; the prepare call consumes it.
+                        if (state != null && state != "PREPARING") cancelledSessions.remove(sessionId)
+                        sessionStates[sessionId] = "STOPPED"
+                        "OK:not-active"
+                    }
                 }
             }
         }
@@ -389,7 +428,7 @@ class DragShellEngine {
                         now,
                         session.startX,
                         y,
-                        MODE_ASYNC
+                        MODE_WAIT_FOR_RESULT
                     ).also { if (it == null) session.lastY = y }
                 }
                 if (sendError != null) {
@@ -458,15 +497,22 @@ class DragShellEngine {
         session.releasePending = true
         sessionStates[session.sessionId] = "RELEASING: stop=${session.stopReason ?: "unknown"}; waiting for Android to accept UP/CANCEL"
         Thread({
-            val delays = longArrayOf(45L, 90L, 180L, 320L, 500L)
+            val backoffMs = longArrayOf(45L, 90L, 180L, 320L, 500L, 900L, 1_500L, 2_000L)
+            var attempt = 0L
             var lastError = session.releaseError ?: "Android menolak ACTION_UP/ACTION_CANCEL"
             try {
-                for ((index, delay) in delays.withIndex()) {
-                    if (!session.pointerDown) break
-                    try { Thread.sleep(delay) } catch (_: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        break
+                // Keep recovery alive while the synthetic pointer is still down.
+                // A finite retry budget can strand activeDrag forever and make every
+                // later DOWN fail with "prior Drag pointer is still releasing".
+                while (session.pointerDown) {
+                    val delay = backoffMs[minOf(attempt.toInt(), backoffMs.lastIndex)]
+                    try {
+                        Thread.sleep(delay)
+                    } catch (_: InterruptedException) {
+                        // A release worker must not abandon a still-down pointer.
+                        Thread.interrupted()
                     }
+                    if (!session.pointerDown) break
                     val error = releasePointer(session)
                     if (error == null) {
                         synchronized(dragLock) {
@@ -474,7 +520,7 @@ class DragShellEngine {
                             session.releasePending = false
                             session.releaseError = null
                             sessionStates[session.sessionId] = stateAfterRelease
-                                ?: session.failure?.let { "ERROR: $it" }
+                                ?: session.failure?.let { if (it.startsWith("ERROR:")) it else "ERROR: $it" }
                                 ?: "STOPPED"
                         }
                         trimSessionStates()
@@ -482,16 +528,29 @@ class DragShellEngine {
                     }
                     lastError = error
                     session.releaseError = error
-                    sessionStates[session.sessionId] = "RELEASING: retry ${index + 1}/${delays.size}; $error"
+                    attempt++
+                    sessionStates[session.sessionId] =
+                        "RELEASING: recovery attempt $attempt; stop=${session.stopReason ?: "unknown"}; last=$lastError"
                 }
             } finally {
                 session.releasePending = false
                 session.releaseRetryScheduled.set(false)
             }
-            if (session.pointerDown) {
-                val terminal = "ERROR: release retries exhausted (${delays.size}); stop=${session.stopReason ?: "unknown"}; last=$lastError"
-                session.failure = terminal
-                sessionStates[session.sessionId] = terminal
+            if (!session.pointerDown) {
+                synchronized(dragLock) {
+                    if (activeDrag === session) activeDrag = null
+                    sessionStates[session.sessionId] = stateAfterRelease
+                        ?: session.failure?.let { if (it.startsWith("ERROR:")) it else "ERROR: $it" }
+                        ?: "STOPPED"
+                }
+                trimSessionStates()
+            } else {
+                // This should only occur if the process itself is shutting down.
+                // Preserve RELEASING and the session reference rather than lying
+                // to the UI that the pointer has been released.
+                session.releasePending = true
+                sessionStates[session.sessionId] =
+                    "RELEASING: recovery worker interrupted; stop=${session.stopReason ?: "unknown"}; last=$lastError"
             }
         }, "GameSuite-DragReleaseRetry-${session.sessionId}").apply {
             isDaemon = true
@@ -566,7 +625,10 @@ class DragShellEngine {
     private fun trimSessionStates() {
         if (sessionStates.size > 64) {
             val keep = sessionStates.keys.sortedDescending().take(32).toSet()
-            sessionStates.keys.removeIf { it !in keep && it != activeDrag?.sessionId && !preparedSessions.containsKey(it) }
+            val waitingTargets = waitingSessionAliases.values.toSet()
+            sessionStates.keys.removeIf {
+                it !in keep && it != activeDrag?.sessionId && !preparedSessions.containsKey(it) && it !in waitingTargets
+            }
         }
     }
 
@@ -639,11 +701,13 @@ class DragShellEngine {
                 0, 0, 1f, 1f, 0, 0, SOURCE_TOUCHSCREEN, 0
             )
             return try {
-                // Prefer the overload with an explicit timeout. Reflection method order
-                // is unspecified, so choosing the first overload can silently bypass it.
+                // Match Macro's known-working strategy: use the two-argument
+                // WAIT_FOR_RESULT overload first, then the timeout overload only
+                // when the firmware does not expose the two-argument method.
+                // This avoids selecting an overload based on reflection order.
                 val accepted = when {
-                    threeArg != null -> threeArg.invoke(manager, event, mode, INJECT_TIMEOUT_MS) as? Boolean ?: false
                     twoArg != null -> twoArg.invoke(manager, event, mode) as? Boolean ?: false
+                    threeArg != null -> threeArg.invoke(manager, event, mode, INJECT_TIMEOUT_MS) as? Boolean ?: false
                     else -> false
                 }
                 if (accepted) null else "injectInputEvent returned false (action=${actionName(action)}, mode=$mode, timeoutMs=${if (threeArg != null) INJECT_TIMEOUT_MS else "unsupported"})"

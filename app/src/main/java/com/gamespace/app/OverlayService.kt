@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
 import android.graphics.Point
 import android.view.WindowManager
 import android.provider.Settings
@@ -78,6 +79,7 @@ class OverlayService : Service() {
     private val dragSessionSequence = AtomicLong(0L)
     private val activeDragSessionId = AtomicLong(0L)
     private val dragInputBusy = AtomicBoolean(false)
+    private val pendingDragStopCallbacks = mutableListOf<() -> Unit>()
     private val dragActivationGeneration = AtomicLong(0L)
     @Volatile private var dragActivationPending = false
     @Volatile private var dragEditorActive = false
@@ -91,17 +93,54 @@ class OverlayService : Service() {
             try {
                 dragExecutor.execute {
                     val state = try { DragShizukuClient.dragState(this@OverlayService, sessionId) }
-                    catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
+                    catch (error: Throwable) { "RPC_ERROR: ${error.message ?: error.javaClass.simpleName}" }
                     dragMainHandler.post {
                         if (activeDragSessionId.get() != sessionId) return@post
                         when {
                             state == "ACTIVE" || state == "READY" || state == "PREPARING" || state.startsWith("RELEASING:") ->
-                                dragMainHandler.postDelayed(this, 120L)
-                            state == "STOPPED" || state == "UNKNOWN" || state.startsWith("OK:") ->
+                                dragMainHandler.postDelayed(this, 140L)
+                            state == "STOPPED" || state.startsWith("OK:") ->
                                 finishDragSession(sessionId, null)
+                            state.startsWith("RPC_ERROR:") -> {
+                                Log.e("GameSuiteDrag", state)
+                                try {
+                                    dragExecutor.execute {
+                                        val stop = try { DragShizukuClient.stopDrag(this@OverlayService, sessionId) }
+                                        catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
+                                        dragMainHandler.post {
+                                            if (activeDragSessionId.get() == sessionId) {
+                                                if (stop.startsWith("OK:")) finishDragSession(sessionId, null)
+                                                else dragMainHandler.postDelayed(this, 500L)
+                                            }
+                                        }
+                                    }
+                                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                                    dragMainHandler.postDelayed(this, 500L)
+                                }
+                            }
                             state.startsWith("ERROR:") ->
+                                // DragShellEngine now exposes ERROR only after the
+                                // synthetic pointer is confirmed released. While a
+                                // pointer is down, its state remains RELEASING.
                                 finishDragSession(sessionId, state.removePrefix("ERROR:").trim())
-                            else -> dragMainHandler.postDelayed(this, 160L)
+                            state == "UNKNOWN" -> {
+                                // Ask the shell process to stop this session explicitly;
+                                // never unlock a new DOWN merely because state lookup is unknown.
+                                try {
+                                    dragExecutor.execute {
+                                        val stop = try { DragShizukuClient.stopDrag(this@OverlayService, sessionId) }
+                                        catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
+                                        dragMainHandler.post {
+                                            if (activeDragSessionId.get() != sessionId) return@post
+                                            if (stop.startsWith("OK:")) finishDragSession(sessionId, null)
+                                            else dragMainHandler.postDelayed(this, 500L)
+                                        }
+                                    }
+                                } catch (_: java.util.concurrent.RejectedExecutionException) {
+                                    dragMainHandler.postDelayed(this, 500L)
+                                }
+                            }
+                            else -> dragMainHandler.postDelayed(this, 300L)
                         }
                     }
                 }
@@ -412,7 +451,12 @@ class OverlayService : Service() {
                         return@post
                     }
                     if (prepared != "OK:ready") {
-                        finishDragSession(sessionId, prepared.removePrefix("ERROR:").removePrefix("OK:").trim())
+                        if (prepared.startsWith("RELEASING:")) {
+                            dragMainHandler.removeCallbacks(dragStatePollRunnable)
+                            dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
+                        } else {
+                            finishDragSession(sessionId, prepared.removePrefix("ERROR:").removePrefix("OK:").trim())
+                        }
                         return@post
                     }
                     if (!dragBubbleOverlay.setInputPassThrough(true)) {
@@ -439,9 +483,15 @@ class OverlayService : Service() {
                                         dragMainHandler.postDelayed(dragStatePollRunnable, 120L)
                                     } else if (result == "OK:CANCELLED") {
                                         finishDragSession(sessionId, null)
+                                    } else if (result.startsWith("RELEASING:")) {
+                                        dragMainHandler.removeCallbacks(dragStatePollRunnable)
+                                        dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
                                     } else {
-                                        finishDragSession(sessionId, result.removePrefix("ERROR:").trim())
+                                        // An error response does not prove that an
+                                        // already injected DOWN has been released.
                                         try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
+                                        dragMainHandler.removeCallbacks(dragStatePollRunnable)
+                                        dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
                                     }
                                 }
                             }
@@ -465,40 +515,80 @@ class OverlayService : Service() {
             dragBubbleOverlay.clearTouchTracking()
         }
         if (!error.isNullOrBlank()) {
-            Toast.makeText(this, "Drag berhenti: $error", Toast.LENGTH_LONG).show()
+            Log.e("GameSuiteDrag", error)
+            val concise = when {
+                error.contains("ACTION_UP", ignoreCase = true) || error.contains("ACTION_CANCEL", ignoreCase = true) ->
+                    "Input Drag gagal dilepas. Detail: log GameSuiteDrag."
+                error.contains("prior Drag pointer", ignoreCase = true) ->
+                    "Sesi Drag sebelumnya belum selesai dipulihkan."
+                error.contains("ACTION_MOVE", ignoreCase = true) ->
+                    "Gerakan Drag ditolak sistem. Detail: log GameSuiteDrag."
+                error.contains("touchscreen monitor", ignoreCase = true) ->
+                    "Pembacaan sentuhan terputus. Detail: log GameSuiteDrag."
+                error.contains("Shizuku", ignoreCase = true) ->
+                    "Koneksi Shizuku bermasalah. Periksa status Shizuku."
+                else -> "Drag gagal. Detail lengkap: log GameSuiteDrag."
+            }
+            Toast.makeText(this, concise, Toast.LENGTH_LONG).show()
+        }
+        val callbacks = pendingDragStopCallbacks.toList()
+        pendingDragStopCallbacks.clear()
+        callbacks.forEach { callback ->
+            try { callback.invoke() } catch (error: Throwable) { Log.e("GameSuiteDrag", "Stop callback failed", error) }
         }
     }
 
+    /**
+     * Requests release but keeps Drag busy and the bubble pass-through until the
+     * shell confirms that its synthetic pointer is no longer down. RELEASING is
+     * not success: it must remain polled, otherwise the next DOWN collides with
+     * the previous pointer and produces the misleading cooldown toast.
+     */
     private fun stopContinuousDrag(afterStop: (() -> Unit)? = null) {
-        val sessionId = activeDragSessionId.getAndSet(0L)
-        dragMainHandler.removeCallbacks(dragStatePollRunnable)
-        dragInputBusy.set(false)
-
-        fun restoreOverlayAndContinue() {
+        if (afterStop != null) pendingDragStopCallbacks.add(afterStop)
+        val sessionId = activeDragSessionId.get()
+        if (sessionId == 0L) {
+            dragInputBusy.set(false)
+            dragMainHandler.removeCallbacks(dragStatePollRunnable)
             if (::dragBubbleOverlay.isInitialized) {
                 dragBubbleOverlay.setInputPassThrough(false)
                 dragBubbleOverlay.clearTouchTracking()
             }
-            afterStop?.invoke()
-        }
-
-        if (sessionId == 0L) {
-            restoreOverlayAndContinue()
+            val callbacks = pendingDragStopCallbacks.toList()
+            pendingDragStopCallbacks.clear()
+            callbacks.forEach { callback -> try { callback.invoke() } catch (error: Throwable) { Log.e("GameSuiteDrag", "Stop callback failed", error) } }
             return
         }
+
+        // Do not clear activeDragSessionId/dragInputBusy here. The shell owns the
+        // authoritative pointer state and the poller unlocks only after STOPPED.
         try {
             dragExecutor.execute {
                 val result = try { DragShizukuClient.stopDrag(this, sessionId) }
                 catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
                 dragMainHandler.post {
-                    restoreOverlayAndContinue()
-                    if (result.startsWith("ERROR:")) {
-                        Toast.makeText(this, "Drag gagal melepaskan input: ${result.removePrefix("ERROR:").trim()}", Toast.LENGTH_LONG).show()
+                    if (activeDragSessionId.get() != sessionId) return@post
+                    when {
+                        result.startsWith("OK:") -> finishDragSession(sessionId, null)
+                        result.startsWith("RELEASING:") -> {
+                            dragMainHandler.removeCallbacks(dragStatePollRunnable)
+                            dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
+                        }
+                        else -> {
+                            Log.e("GameSuiteDrag", "stopDrag result: $result")
+                            // Query state rather than assuming an RPC error means
+                            // the pointer was released. Keep the gate closed.
+                            dragMainHandler.removeCallbacks(dragStatePollRunnable)
+                            dragMainHandler.postDelayed(dragStatePollRunnable, 300L)
+                            Toast.makeText(this, "Drag sedang memulihkan input. Tunggu sampai selesai.", Toast.LENGTH_SHORT).show()
+                        }
                     }
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
-            restoreOverlayAndContinue()
+            Log.e("GameSuiteDrag", "Drag control executor rejected stop request")
+            dragMainHandler.removeCallbacks(dragStatePollRunnable)
+            dragMainHandler.postDelayed(dragStatePollRunnable, 500L)
         }
     }
 

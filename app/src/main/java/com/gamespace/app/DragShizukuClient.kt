@@ -177,7 +177,7 @@ object DragShizukuClient {
     fun dragState(context: Context, sessionId: Long): String {
         val response = request(context, "dragState", JSONObject().put("sessionId", sessionId))
         return if (response.optBoolean("ok", false)) response.optString("value")
-        else response.optString("error", "ERROR: Status Drag tidak tersedia.")
+        else "RPC_ERROR: ${response.optString("error", "Status Drag tidak tersedia.").removePrefix("ERROR:").trim()}"
     }
 
     fun stopDrag(context: Context, sessionId: Long): String {

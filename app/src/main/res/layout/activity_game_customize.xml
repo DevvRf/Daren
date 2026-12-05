@@ -32,38 +32,113 @@
             android:textColor="#F1F5FC"
             android:backgroundTint="#24528B" />
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchCrosshair"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/label_crosshair"
-            android:textColor="@color/text_primary" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView android:id="@+id/txtHelpCrosshair" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan crosshair" />
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchCrosshair"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/label_crosshair"
+                android:textColor="@color/text_primary" />
 
-        <Button
-            android:id="@+id/btnEditCrosshair"
+            <TextView
+                android:id="@+id/txtHelpCrosshair"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:gravity="center"
+                android:text="?"
+                android:textStyle="bold"
+                android:textColor="#79AFFF"
+                android:background="#223F8CEB"
+                android:contentDescription="Bantuan crosshair" />
+        </LinearLayout>
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Edit crosshair (bentuk/warna/ukuran)" />
-        <TextView android:id="@+id/txtHelpCrosshairStyle" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan edit crosshair" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/btnEditPosition"
+            <Button
+                android:id="@+id/btnEditCrosshair"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Edit Crosshair (bentuk/warna/ukuran)"
+                android:textAllCaps="false" />
+
+            <TextView
+                android:id="@+id/txtHelpCrosshairStyle"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center"
+                android:text="?"
+                android:textStyle="bold"
+                android:textColor="#79AFFF"
+                android:background="#223F8CEB"
+                android:contentDescription="Bantuan edit crosshair" />
+        </LinearLayout>
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="Atur Posisi Crosshair (drag di layar)" />
-        <TextView android:id="@+id/txtHelpCrosshairPosition" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan posisi crosshair" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
 
-        <TextView
-            android:layout_width="wrap_content"
+            <Button
+                android:id="@+id/btnEditPosition"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Atur Posisi Crosshair (geser di layar)"
+                android:textAllCaps="false" />
+
+            <TextView
+                android:id="@+id/txtHelpCrosshairPosition"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:layout_marginStart="8dp"
+                android:gravity="center"
+                android:text="?"
+                android:textStyle="bold"
+                android:textColor="#79AFFF"
+                android:background="#223F8CEB"
+                android:contentDescription="Bantuan posisi crosshair" />
+        </LinearLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:text="@string/label_color"
-            android:textColor="@color/text_secondary"
-            android:layout_marginTop="24dp" />
-        <TextView android:id="@+id/txtHelpColor" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan preset warna" />
+            android:layout_marginTop="24dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <TextView
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="@string/label_color"
+                android:textColor="@color/text_secondary" />
+
+            <TextView
+                android:id="@+id/txtHelpColor"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:gravity="center"
+                android:text="?"
+                android:textStyle="bold"
+                android:textColor="#79AFFF"
+                android:background="#223F8CEB"
+                android:contentDescription="Bantuan preset warna" />
+        </LinearLayout>
 
         <RadioGroup
             android:id="@+id/colorGroup"
@@ -71,11 +146,11 @@
             android:layout_height="wrap_content"
             android:orientation="vertical">
 
-            <RadioButton android:id="@+id/radioColorOff" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Off" android:textColor="@color/text_primary" />
-            <RadioButton android:id="@+id/radioColorVivid" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Vivid" android:textColor="@color/text_primary" />
-            <RadioButton android:id="@+id/radioColorOcean" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Ocean" android:textColor="@color/text_primary" />
-            <RadioButton android:id="@+id/radioColorWarm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Warm" android:textColor="@color/text_primary" />
-            <RadioButton android:id="@+id/radioColorGrayscale" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="Grayscale" android:textColor="@color/text_primary" />
+            <RadioButton android:id="@+id/radioColorOff" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/color_preset_off" android:textColor="@color/text_primary" />
+            <RadioButton android:id="@+id/radioColorVivid" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/color_preset_vivid" android:textColor="@color/text_primary" />
+            <RadioButton android:id="@+id/radioColorOcean" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/color_preset_ocean" android:textColor="@color/text_primary" />
+            <RadioButton android:id="@+id/radioColorWarm" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/color_preset_warm" android:textColor="@color/text_primary" />
+            <RadioButton android:id="@+id/radioColorGrayscale" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/color_preset_grayscale" android:textColor="@color/text_primary" />
         </RadioGroup>
 
 
@@ -136,14 +211,32 @@
 
         <!-- Monitor indicators are managed globally from Floating Panel > Advanced Tools > Monitor Settings. -->
 
-        <androidx.appcompat.widget.SwitchCompat
-            android:id="@+id/switchAutoApply"
-            android:layout_width="wrap_content"
+        <LinearLayout
+            android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="20dp"
-            android:text="Auto-apply saat game dibuka"
-            android:textColor="@color/text_primary" />
-        <TextView android:id="@+id/txtHelpAutoApply" android:layout_width="28dp" android:layout_height="28dp" android:gravity="center" android:text="?" android:textStyle="bold" android:textColor="#79AFFF" android:background="#223F8CEB" android:contentDescription="Bantuan auto apply" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <androidx.appcompat.widget.SwitchCompat
+                android:id="@+id/switchAutoApply"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:text="Auto-apply saat game dibuka"
+                android:textColor="@color/text_primary" />
+
+            <TextView
+                android:id="@+id/txtHelpAutoApply"
+                android:layout_width="28dp"
+                android:layout_height="28dp"
+                android:gravity="center"
+                android:text="?"
+                android:textStyle="bold"
+                android:textColor="#79AFFF"
+                android:background="#223F8CEB"
+                android:contentDescription="Bantuan auto apply" />
+        </LinearLayout>
 
         <Button
             android:id="@+id/btnStartStop"

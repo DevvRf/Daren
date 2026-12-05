@@ -79,7 +79,14 @@ internal object TouchscreenInputMonitor {
                 if (selectedSlot == currentSlot) sawSelectedSlotCoordinates = true
             }
 
-            if (device.hasTouchButton && event.touchButton == false) return "BTN_TOUCH_UP"
+            // BTN_TOUCH is a device-wide contact signal and is safer than an
+            // MT slot when the reader attaches mid-gesture. If the device exposes
+            // BTN_TOUCH, do not let an idle/secondary slot's TRACKING_ID=-1 end
+            // the primary hold. Fall back to tracking IDs only on devices without
+            // the global contact key.
+            if (device.hasTouchButton) {
+                return if (event.touchButton == false) "BTN_TOUCH_UP" else null
+            }
 
             val selectedContactReleased = event.trackingId != null && event.trackingId < 0 &&
                 selectedSlot != null && currentSlot == selectedSlot &&
