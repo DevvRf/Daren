@@ -891,16 +891,40 @@ class FloatingControlBubble(
 
     /** Restore the prior Floating Panel state after the Trigger editor closes. */
     fun restoreAfterMacroEdit() {
-        if (disposed || !macroEditTemporarilyHidden) return
+        if (disposed) return
+        // Recovery is intentionally idempotent: it is safe to call after any editor failure path.
         val reopenExpanded = macroRestoreExpandedPanel
         macroEditTemporarilyHidden = false
         macroRestoreExpandedPanel = false
-        if (reopenExpanded) {
-            expandPanel()
-            handler.postDelayed({ if (!disposed && expanded) renderMacroPanel() }, 180L)
-        } else {
-            showEdgeIndicator()
+        try {
+            if (reopenExpanded) {
+                expandPanel()
+                handler.postDelayed({ if (!disposed && expanded) renderMacroPanel() }, 180L)
+            } else if (windows.isEmpty()) {
+                showEdgeIndicator()
+            }
+        } catch (_: Throwable) {
+            expanded = false
+            collapseInProgress = false
+            stopPeriodicUpdates()
+            removeAllWindows()
+            clearPanelReferences()
         }
+        // WindowManager can briefly reject an addView while the game changes orientation/activity.
+        // Retry the compact edge handle so the user never has to reopen Game Suite manually.
+        handler.postDelayed({
+            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
+                try {
+                    expanded = false
+                    showEdgeIndicator()
+                } catch (_: Throwable) { }
+            }
+        }, 350L)
+        handler.postDelayed({
+            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
+                try { showEdgeIndicator() } catch (_: Throwable) { }
+            }
+        }, 1000L)
     }
 
     private fun renderQuickSystemPanel() = prepareAdvancedSubpanel("QUICK SYSTEM") { content ->

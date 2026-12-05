@@ -51,7 +51,27 @@ class MacroTriggerOverlay(
     fun showEditor() {
         if (closed || editing) return
         editing = true
-        renderEditor()
+        try {
+            renderEditor()
+        } catch (error: Throwable) {
+            failEditorOpen(error)
+        }
+    }
+
+    /** Never let a failed WindowManager/layout operation leave the parent Floating Panel hidden. */
+    private fun failEditorOpen(error: Throwable) {
+        if (closed) return
+        closed = true
+        editing = false
+        capturingTarget = false
+        settingsDraft = null
+        removeEditorPanel()
+        removeCaptureWindow()
+        clearBubbles()
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(context, "Macro Editor gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            onEditorClosed(false)
+        }
     }
 
     fun showActive() {
@@ -673,15 +693,9 @@ class MacroTriggerOverlay(
                 "editor" -> { editorPanel = view; editorParams = params }
                 "capture" -> { captureWindow = view; captureParams = params }
             }
-        } catch (error: Exception) {
-            Toast.makeText(context, "Macro overlay gagal dibuka: ${error.message ?: "izin overlay"}", Toast.LENGTH_LONG).show()
+        } catch (error: Throwable) {
             when (key) {
-                "editor" -> {
-                    closed = true
-                    editing = false
-                    clearBubbles()
-                    Handler(Looper.getMainLooper()).post { onEditorClosed(false) }
-                }
+                "editor" -> failEditorOpen(error)
                 "capture" -> {
                     capturingTarget = false
                     Handler(Looper.getMainLooper()).post { if (!closed) renderEditor() }

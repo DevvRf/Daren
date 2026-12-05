@@ -180,44 +180,66 @@ class OverlayService : Service() {
             return
         }
 
-        macroExecutor.execute {
-            val runtime = MacroShizukuClient.runtimeInfo(this)
-            macroMainHandler.post {
-                if (macroEditorOpen) return@post
-                if (GameSessionManager.currentProfileId != profileId || !macroStore.isEnabled(profileId)) {
-                    Toast.makeText(this, "Sesi game berubah. Buka kembali editor Macro untuk game aktif.", Toast.LENGTH_SHORT).show()
-                    return@post
+        try {
+            macroExecutor.execute {
+                val runtime = try {
+                    MacroShizukuClient.runtimeInfo(this)
+                } catch (error: Throwable) {
+                    "ERROR: ${error.message ?: error.javaClass.simpleName}"
                 }
-                val runtimeInfo = try { JSONObject(runtime) } catch (_: Exception) { JSONObject() }
-                if (runtime.startsWith("ERROR:") || runtimeInfo.optInt("uid", -1) != 2000) {
-                    val message = if (runtime.startsWith("ERROR:")) runtime
-                    else "Macro memerlukan Shizuku yang berjalan sebagai ADB shell (UID 2000). Root/libsu tidak digunakan."
-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
-                    return@post
-                }
+                macroMainHandler.post {
+                    if (macroEditorOpen) return@post
+                    if (GameSessionManager.currentProfileId != profileId || !macroStore.isEnabled(profileId)) {
+                        Toast.makeText(this, "Sesi game berubah. Buka kembali editor Macro untuk game aktif.", Toast.LENGTH_SHORT).show()
+                        return@post
+                    }
+                    val runtimeInfo = try { JSONObject(runtime) } catch (_: Exception) { JSONObject() }
+                    if (runtime.startsWith("ERROR:") || runtimeInfo.optInt("uid", -1) != 2000) {
+                        val message = if (runtime.startsWith("ERROR:")) runtime
+                        else "Macro memerlukan Shizuku yang berjalan sebagai ADB shell (UID 2000). Root/libsu tidak digunakan."
+                        Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+                        return@post
+                    }
 
-                try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
-                controlBubble.hideForMacroEdit()
-                macroOverlay?.dismiss()
-                macroOverlay = null
-                activeMacroProfileId = null
-                macroEditorOpen = true
-                macroEditorProfileId = profileId
-                macroOverlay = MacroTriggerOverlay(
-                    context = this,
-                    profileId = profileId,
-                    store = macroStore,
-                    onEditorClosed = { _ ->
+                    macroOverlay?.dismiss()
+                    macroOverlay = null
+                    activeMacroProfileId = null
+                    macroEditorOpen = true
+                    macroEditorProfileId = profileId
+                    try {
+                        controlBubble.hideForMacroEdit()
+                        try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+                        val editor = MacroTriggerOverlay(
+                            context = this,
+                            profileId = profileId,
+                            store = macroStore,
+                            onEditorClosed = { _ ->
+                                macroEditorOpen = false
+                                macroEditorProfileId = null
+                                macroOverlay?.dismiss()
+                                macroOverlay = null
+                                controlBubble.restoreAfterMacroEdit()
+                                macroMainHandler.post { refreshMacroTriggerOverlay() }
+                            },
+                            onTriggerEvent = { trigger, down -> dispatchMacroTrigger(profileId, trigger, down) }
+                        )
+                        macroOverlay = editor
+                        editor.showEditor()
+                    } catch (error: Throwable) {
                         macroEditorOpen = false
                         macroEditorProfileId = null
                         macroOverlay?.dismiss()
                         macroOverlay = null
                         controlBubble.restoreAfterMacroEdit()
-                        refreshMacroTriggerOverlay()
-                    },
-                    onTriggerEvent = { trigger, down -> dispatchMacroTrigger(profileId, trigger, down) }
-                ).also { it.showEditor() }
+                        Toast.makeText(this, "Macro Editor gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+                    }
+                }
             }
+        } catch (error: Throwable) {
+            macroEditorOpen = false
+            macroEditorProfileId = null
+            controlBubble.restoreAfterMacroEdit()
+            Toast.makeText(this, "Macro tidak dapat dijalankan: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
     }
 
