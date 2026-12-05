@@ -14,6 +14,15 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
+/** Unwrap reflection wrappers consistently from both the engine and its nested injector. */
+private fun dragRootMessage(error: Throwable): String {
+    var current = error
+    while (current is InvocationTargetException && current.targetException != null) {
+        current = current.targetException
+    }
+    return current.message ?: current.javaClass.simpleName
+}
+
 /** Continuous drag engine hosted inside the existing Shizuku app_process (ADB shell UID 2000). */
 @Keep
 class MacroDragEngine {
@@ -78,7 +87,7 @@ class MacroDragEngine {
             InputEventInjector()
             "OK:ready"
         } catch (error: Throwable) {
-            "ERROR: Android menolak jalur injeksi sentuhan: ${rootMessage(error)}"
+            "ERROR: Android menolak jalur injeksi sentuhan: ${dragRootMessage(error)}"
         }
     }
 
@@ -132,7 +141,7 @@ class MacroDragEngine {
         val readerProcess = try {
             TouchscreenInputMonitor.startReader(device)
         } catch (e: Exception) {
-            return fail(sessionId, "cannot start touchscreen monitor: ${rootMessage(e)}")
+            return fail(sessionId, "cannot start touchscreen monitor: ${dragRootMessage(e)}")
         }
         if (cancelledSessions.remove(sessionId)) {
             readerProcess.destroyForcibly()
@@ -143,7 +152,7 @@ class MacroDragEngine {
             InputEventInjector()
         } catch (e: Exception) {
             readerProcess.destroyForcibly()
-            return fail(sessionId, "Android refused input injection: ${rootMessage(e)}")
+            return fail(sessionId, "Android refused input injection: ${dragRootMessage(e)}")
         }
 
         val session = DragSession(
@@ -321,7 +330,7 @@ class MacroDragEngine {
             }
         } catch (e: Exception) {
             if (!session.stopped) {
-                stopFromMonitor(session, "ERROR: touchscreen monitor failed: ${rootMessage(e)}")
+                stopFromMonitor(session, "ERROR: touchscreen monitor failed: ${dragRootMessage(e)}")
             }
         }
     }
@@ -379,7 +388,7 @@ class MacroDragEngine {
             Thread.currentThread().interrupt()
             finishSession(session, if (session.failure == null) "STOPPED" else "ERROR: ${session.failure}")
         } catch (e: Exception) {
-            failAndRelease(session, "Drag stream failed: ${rootMessage(e)}")
+            failAndRelease(session, "Drag stream failed: ${dragRootMessage(e)}")
         }
     }
 
@@ -468,14 +477,6 @@ class MacroDragEngine {
         }
     }
 
-    private fun rootMessage(error: Throwable): String {
-        var current = error
-        while (current is InvocationTargetException && current.targetException != null) {
-            current = current.targetException
-        }
-        return current.message ?: current.javaClass.simpleName
-    }
-
     private data class DragSession(
         val sessionId: Long,
         val injector: InputEventInjector,
@@ -532,7 +533,7 @@ class MacroDragEngine {
                 }
                 if (accepted) null else "InputManager menolak event sentuhan."
             } catch (error: Throwable) {
-                rootMessage(error)
+                dragRootMessage(error)
             } finally {
                 event.recycle()
             }
