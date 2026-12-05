@@ -132,6 +132,10 @@ class GameListActivity : GameSuiteActivity() {
                 .setPositiveButton("OK", null).show()
         }
 
+        findViewById<TextView>(R.id.navAmbientSpace).setOnClickListener {
+            startActivity(Intent(this, AmbientSpaceActivity::class.java))
+        }
+
         findViewById<TextView>(R.id.txtGameCount).text = "${store.loadAll().size} GAMES"
         ensureMonitorServiceRunning()
     }
