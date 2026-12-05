@@ -33,8 +33,12 @@ object MacroShizukuClient {
     }
 
     private fun ensureProcess(context: Context): String? {
-        val current = process
-        if (current != null && current.isAlive && writer != null && responses != null) return null
+        // ShizukuRemoteProcess.isAlive delegates to exitValue(); on some Shizuku
+        // versions exitValue() throws IllegalArgumentException while the process
+        // is still running. Treat the RPC channels as our local handle instead.
+        // If the remote process has died, the next write/read fails and request()
+        // tears down the stale handles safely.
+        if (process != null && writer != null && responses != null) return null
         stopProcessLocked()
         if (!ShizukuManager.hasBinder()) return "ERROR: Shizuku belum berjalan."
         if (!ShizukuManager.hasPermission()) return "ERROR: Izin Shizuku untuk Game Suite belum diberikan."
@@ -169,20 +173,25 @@ object MacroShizukuClient {
 
     fun stopAll(context: Context) {
         synchronized(lock) {
-            if (process?.isAlive != true) {
+            try {
+                if (process == null || writer == null || responses == null) {
+                    stopProcessLocked()
+                    return
+                }
+                val response = request(context, "stopAll")
+                if (!response.optBoolean("ok", false)) stopProcessLocked()
+            } catch (_: Throwable) {
+                // Cleanup must never crash OverlayService or Macro Editor.
                 stopProcessLocked()
-                return
             }
-            val response = request(context, "stopAll")
-            if (!response.optBoolean("ok", false)) stopProcessLocked()
         }
     }
 
     fun shutdown() {
         synchronized(lock) {
             try {
-                if (process?.isAlive == true) requestForShutdown()
-            } catch (_: Exception) { }
+                if (process != null && writer != null && responses != null) requestForShutdown()
+            } catch (_: Throwable) { }
             stopProcessLocked()
         }
     }
