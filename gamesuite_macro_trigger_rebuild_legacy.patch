@@ -1,0 +1,3493 @@
+diff --git a/app/build.gradle.kts b/app/build.gradle.kts
+index 95b669b..cd53943 100644
+--- a/app/build.gradle.kts
++++ b/app/build.gradle.kts
+@@ -32,7 +32,6 @@ android {
+ 
+     buildFeatures {
+         viewBinding = true
+-        aidl = true
+     }
+ }
+ 
+diff --git a/app/src/main/aidl/com/gamespace/app/IMacroRemote.aidl b/app/src/main/aidl/com/gamespace/app/IMacroRemote.aidl
+deleted file mode 100644
+index 04ee511..0000000
+--- a/app/src/main/aidl/com/gamespace/app/IMacroRemote.aidl
++++ /dev/null
+@@ -1,19 +0,0 @@
+-package com.gamespace.app;
+-
+-/** Binder contract used only by Shizuku's privileged Macro UserService. */
+-interface IMacroRemote {
+-    String getRuntimeInfo();
+-    String discoverTouchDevices();
+-    String startRecording(String devicePath, int minX, int maxX, int minY, int maxY);
+-    int consumeRecordingCommand();
+-    String stopRecording();
+-    String startPlayback(String macroJson, int screenWidth, int screenHeight,
+-                         float speed, int repeatCount, long loopDelayMs);
+-    void pausePlayback();
+-    void resumePlayback();
+-    void stopPlayback();
+-    boolean isRecording();
+-    boolean isPlaying();
+-    boolean isPaused();
+-    String getLastPlaybackError();
+-}
+diff --git a/app/src/main/java/com/gamespace/app/DisplayController.kt b/app/src/main/java/com/gamespace/app/DisplayController.kt
+index dcbdf52..7c324bf 100644
+--- a/app/src/main/java/com/gamespace/app/DisplayController.kt
++++ b/app/src/main/java/com/gamespace/app/DisplayController.kt
+@@ -5,8 +5,8 @@ import android.view.WindowManager
+ import kotlin.math.abs
+ 
+ /**
+- * Refresh-rate controls. The panel calls the Context overload so a Shizuku
+- * UserService can finish binding before settings are written and read back.
++ * Refresh-rate controls. The Context overload uses the shared Shizuku command
++ * transport before settings are written and read back.
+  */
+ object DisplayController {
+ 
+diff --git a/app/src/main/java/com/gamespace/app/FloatingControlBubble.kt b/app/src/main/java/com/gamespace/app/FloatingControlBubble.kt
+index cfcaf41..d696799 100644
+--- a/app/src/main/java/com/gamespace/app/FloatingControlBubble.kt
++++ b/app/src/main/java/com/gamespace/app/FloatingControlBubble.kt
+@@ -65,7 +65,8 @@ class FloatingControlBubble(
+     private val onSaveCrosshairEdit: (CrosshairStyle) -> Boolean,
+     private val onCancelCrosshairEdit: () -> Unit,
+     private val monitorMetricsProvider: () -> MonitorMetrics,
+-    private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit
++    private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit,
++    private val onEditMacroTriggers: () -> Unit
+ ) {
+     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+     private val handler = Handler(Looper.getMainLooper())
+@@ -101,7 +102,6 @@ class FloatingControlBubble(
+     private var refreshRateStatusText: TextView? = null
+     private var quickSystemBusy = false
+     private var macroStatusText: TextView? = null
+-    private var macroTouchDevices: List<MacroTouchDevice> = emptyList()
+     private var macroEditTemporarilyHidden = false
+     private var macroRestoreExpandedPanel = false
+     private var voiceStatusText: TextView? = null
+@@ -178,13 +178,13 @@ class FloatingControlBubble(
+         advancedContent = null
+         advancedTitle = null
+         quickTogglesContent = null
+-        macroStatusText = null
+         editorPositionLabel = null
+         shortcutContainer = null
+         wifiStatusText = null
+         bluetoothStatusText = null
+         refreshRateStatusText = null
+         quickSystemBusy = false
++        macroStatusText = null
+         voiceStatusText = null
+         voiceRecordedPcm = null
+         leftFooterControl = null
+@@ -713,7 +713,7 @@ class FloatingControlBubble(
+         content.addView(toolRow("▤", "Monitor Settings", "Tambah metrik ke Quick Toggles") { renderMonitorPanel() })
+         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
+         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
+-        content.addView(toolRow("⌁", "Macro Studio", "Advanced controls · record · play · loop · library") { renderMacroPanel() })
++        content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
+         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
+         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
+         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
+@@ -820,205 +820,61 @@ class FloatingControlBubble(
+         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
+     }
+ 
+-    private fun renderMacroPanel() = prepareAdvancedSubpanel("MACRO STUDIO") { content ->
+-        val profileId = GameSessionManager.currentProfileId
+-        val enabled = macroStore.isEnabled(profileId)
+-        content.addView(sectionLabel("ADVANCED MACRO CONTROLS"))
+-        content.addView(smallLabel(if (enabled) "MACRO · ON — recording, playback, loop, and library controls" else "MACRO · OFF — switch it ON in Quick Tools before using advanced controls"))
+-        val macroStatus = smallLabel("Shizuku touch engine belum diperiksa.")
+-        macroStatusText = macroStatus
+-        content.addView(macroStatus)
+-        content.addView(smallActionButton("CHECK SHIZUKU + TOUCH + GAME ACCESS") {
+-            macroStatusText?.text = "Memeriksa UID shell dan perangkat touchscreen…"
+-            ioExecutor.execute {
+-                val runtime = MacroShizukuClient.runtimeInfo(context)
+-                val (devices, error) = MacroShizukuClient.discoverTouchDevices(context)
+-                val usageAccess = ForegroundAppDetector.hasUsageAccess(context)
+-                macroTouchDevices = devices
+-                handler.post {
+-                    val runtimeJson = try { org.json.JSONObject(runtime) } catch (_: Exception) { org.json.JSONObject() }
+-                    val label = when {
+-                        runtime.startsWith("ERROR:") -> runtime
+-                        !runtimeJson.optBoolean("isShell", false) -> "UNSUPPORTED · jalankan Shizuku melalui ADB/Wireless Debugging (UID 2000); Macro tidak memakai root/libsu."
+-                        !usageAccess -> "USAGE ACCESS REQUIRED · aktifkan lewat Access Manager untuk mengunci recording ke game aktif."
+-                        devices.isNotEmpty() -> "READY · ${devices.size} touchscreen · ${devices.first().name} · VOL+ SAVE / VOL− CANCEL · UID ${runtimeJson.optInt("uid", -1)}"
+-                        else -> "TOUCHSCREEN UNAVAILABLE · ${error ?: "Tidak ditemukan"}"
++    private fun renderMacroPanel() {
++        prepareAdvancedSubpanel("MACRO TRIGGER") { content ->
++            val profileId = GameSessionManager.currentProfileId
++            val enabled = macroStore.isEnabled(profileId)
++            val triggers = macroStore.loadTriggers(profileId)
++            content.addView(sectionLabel("TOUCH MAPPING · THIS GAME"))
++            content.addView(smallLabel(if (enabled) {
++                "MACRO ON · ${triggers.size}/${MacroStore.MAX_TRIGGERS} Trigger tersimpan"
++            } else {
++                "MACRO OFF · aktifkan dari Quick Toggles sebelum memakai Trigger"
++            }))
++            content.addView(smallLabel("Setiap Trigger adalah tombol virtual. Target menentukan koordinat tombol game yang akan disentuh otomatis. Tidak ada perekaman gerakan jari atau kontrol Volume Up/Down."))
++            content.addView(smallActionButton("OPEN TRIGGER EDITOR") {
++                when {
++                    profileId == null -> showMessage("Mulai sesi game dari Library sebelum mengatur Macro")
++                    !macroStore.isEnabled(profileId) -> showMessage("Aktifkan Macro ON melalui Quick Toggles terlebih dahulu")
++                    else -> onEditMacroTriggers()
++                }
++            })
++            content.addView(sectionLabel("SAVED TRIGGERS"))
++            if (triggers.isEmpty()) {
++                content.addView(smallLabel("Belum ada Trigger. Buka editor untuk menambahkan tombol dan memasang Target."))
++            } else {
++                triggers.forEachIndexed { index, trigger ->
++                    val mode = when (trigger.mode) {
++                        MacroTriggerMode.TAP -> "TAP"
++                        MacroTriggerMode.REPEAT -> "ULANG"
++                        MacroTriggerMode.DOUBLE -> "DOBEL"
++                        MacroTriggerMode.RELEASE -> "LEPAS"
+                     }
+-                    macroStatusText?.text = label
++                    val target = if (trigger.hasTarget) {
++                        "Target ${(trigger.targetX!! * 100).toInt()}%, ${(trigger.targetY!! * 100).toInt()}%"
++                    } else "Target belum dipasang"
++                    content.addView(smallLabel("T${index + 1} · $mode · $target"))
+                 }
+             }
+-        })
+-        content.addView(smallActionButton("RECORD NEW MACRO") {
+-            when {
+-                !macroStore.isEnabled(profileId) -> showMessage("Aktifkan Macro ON melalui Quick Toggles terlebih dahulu")
+-                profileId == null -> showMessage("Mulai sesi game dari Library sebelum membuat Macro")
+-                else -> context.startService(Intent(context, OverlayService::class.java).apply {
+-                    action = OverlayService.ACTION_MACRO_START_RECORDING
+-                })
+-            }
+-        })
+-
+-        content.addView(sectionLabel("PLAYBACK SETTINGS"))
+-        val settings = macroStore.playbackSettings(profileId)
+-        content.addView(macroSeekRow("Playback speed", (settings.speed * 100).toInt() - 50, 150, "${String.format(Locale.US, "%.2f", settings.speed)}×") { progress ->
+-            val next = macroStore.playbackSettings(profileId).copy(speed = 0.5f + progress / 100f)
+-            macroStore.savePlaybackSettings(profileId, next)
+-        })
+-        content.addView(macroSeekRow("Repeat count", settings.repeatCount, 20, if (settings.repeatCount == 0) "∞" else "${settings.repeatCount}×") { progress ->
+-            val next = macroStore.playbackSettings(profileId).copy(repeatCount = progress)
+-            macroStore.savePlaybackSettings(profileId, next)
+-        })
+-        content.addView(macroSeekRow("Loop delay", settings.loopDelayMs.toInt(), 2_000, "${settings.loopDelayMs} ms") { progress ->
+-            val snapped = ((progress + 25) / 50) * 50
+-            val next = macroStore.playbackSettings(profileId).copy(loopDelayMs = snapped.toLong())
+-            macroStore.savePlaybackSettings(profileId, next)
+-        })
+-        val playbackActions = LinearLayout(context).apply {
+-            orientation = LinearLayout.HORIZONTAL
+-            gravity = Gravity.CENTER_VERTICAL
+-        }
+-        playbackActions.addView(smallActionButton("PAUSE") {
+-            ioExecutor.execute {
+-                val error = MacroShizukuClient.pausePlayback(context)
+-                handler.post { showMessage(error ?: "Macro dijeda") }
+-            }
+-        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+-        playbackActions.addView(smallActionButton("RESUME") {
+-            ioExecutor.execute {
+-                val error = MacroShizukuClient.resumePlayback(context)
+-                handler.post { showMessage(error ?: "Macro dilanjutkan") }
+-            }
+-        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+-        playbackActions.addView(smallActionButton("STOP") {
+-            ioExecutor.execute {
+-                val error = MacroShizukuClient.stopPlayback(context)
+-                handler.post { showMessage(error ?: "Macro playback dihentikan") }
+-            }
+-        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+-        content.addView(playbackActions)
+-
+-        content.addView(sectionLabel("MACRO LIBRARY · THIS GAME"))
+-        val macros = macroStore.loadMacros(profileId)
+-        if (macros.isEmpty()) {
+-            content.addView(smallLabel("Belum ada Macro tersimpan. Tekan RECORD NEW MACRO untuk membuat urutan sentuhan pertama."))
+-        } else {
+-            macros.forEach { macro ->
+-                val row = LinearLayout(context).apply {
+-                    orientation = LinearLayout.VERTICAL
+-                    setPadding(dp(8), dp(8), dp(8), dp(8))
+-                    background = cardBackground()
+-                }
+-                row.addView(TextView(context).apply {
+-                    text = macro.name
+-                    textSize = 11f
+-                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+-                    setTextColor(Color.WHITE)
+-                })
+-                row.addView(smallLabel("${macro.durationMs} ms · ${macro.frameCount} touch frames"))
+-                val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+-                actions.addView(smallActionButton("PLAY") {
+-                    if (!macroStore.isEnabled(profileId)) {
+-                        showMessage("Aktifkan Macro ON melalui Quick Toggles terlebih dahulu")
+-                    } else {
+-                        val currentSettings = macroStore.playbackSettings(profileId)
+-                        ioExecutor.execute {
+-                            val result = if (!macroStore.isEnabled(profileId)) {
+-                                "Macro sudah OFF. Playback tidak dijalankan."
+-                            } else {
+-                                MacroShizukuClient.startPlayback(context, macro, currentSettings)
+-                            }
+-                            handler.post { showMessage(if (result == "PLAYBACK_STARTED") "Macro ${macro.name} berjalan" else result) }
+-                        }
++            content.addView(smallActionButton("CHECK SHIZUKU APP_PROCESS") {
++                val status = smallLabel("Memeriksa proses shell UID 2000…")
++                macroStatusText = status
++                content.addView(status)
++                ioExecutor.execute {
++                    val result = MacroShizukuClient.runtimeInfo(context)
++                    handler.post {
++                        status.text = if (result.startsWith("ERROR:")) result else try {
++                            val info = org.json.JSONObject(result)
++                            "READY · UID ${info.optInt("uid", -1)} · PID ${info.optInt("pid", -1)} · app_process"
++                        } catch (_: Exception) { "Runtime Macro tidak terbaca: $result" }
+                     }
+-                }, LinearLayout.LayoutParams(0, dp(34), 1f))
+-                actions.addView(smallActionButton("RENAME") { renderMacroRenamePanel(macro) }, LinearLayout.LayoutParams(0, dp(34), 1f))
+-                actions.addView(smallActionButton("DELETE") {
+-                    if (macroStore.delete(profileId, macro.id)) {
+-                        showMessage("${macro.name} dihapus")
+-                        renderMacroPanel()
+-                    } else showMessage("Gagal menghapus Macro")
+-                }, LinearLayout.LayoutParams(0, dp(34), 1f))
+-                row.addView(actions)
+-                content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(7) })
+-            }
+-        }
+-        content.addView(smallLabel("Quick Tools hanya mengaktifkan atau menonaktifkan Macro. Semua kontrol lanjutan berada di halaman ini. Macro disimpan terpisah per game. Recording membaca event touchscreen melalui Shizuku dan Usage Access menjaga game tetap menjadi foreground; Volume Up menyimpan dan Volume Down membatalkan; playback memakai InputManager pada Shizuku UserService. Tidak memakai Accessibility Service atau libsu."))
+-    }
+-
+-    private fun renderMacroRenamePanel(macro: SavedMacro) = prepareAdvancedSubpanel("RENAME MACRO") { content ->
+-        val editor = EditText(context).apply {
+-            setText(macro.name)
+-            setSingleLine(true)
+-            textSize = 12f
+-            setTextColor(Color.WHITE)
+-            setHintTextColor(Color.GRAY)
+-            hint = "Nama Macro"
+-            setPadding(dp(9), dp(8), dp(9), dp(8))
+-            background = panelBackground(10)
+-        }
+-        content.addView(editor, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(44)).apply { bottomMargin = dp(8) })
+-        content.addView(smallActionButton("SAVE NAME") {
+-            finishMacroRenameKeyboard(editor)
+-            if (macroStore.rename(GameSessionManager.currentProfileId, macro.id, editor.text?.toString().orEmpty())) {
+-                showMessage("Nama Macro diperbarui")
+-                renderMacroPanel()
+-            } else showMessage("Nama Macro tidak valid")
+-        })
+-        content.addView(smallActionButton("CANCEL") {
+-            finishMacroRenameKeyboard(editor)
+-            renderMacroPanel()
+-        })
+-        setLeftPanelFocusable(true)
+-        editor.requestFocus()
+-        editor.postDelayed({
+-            if (editor.isAttachedToWindow) {
+-                (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+-                    .showSoftInput(editor, InputMethodManager.SHOW_IMPLICIT)
+-            }
+-        }, 120L)
+-    }
+-
+-    private fun finishMacroRenameKeyboard(editor: EditText) {
+-        try {
+-            (context.getSystemService(Context.INPUT_METHOD_SERVICE) as InputMethodManager)
+-                .hideSoftInputFromWindow(editor.windowToken, 0)
+-        } catch (_: Exception) { }
+-        editor.clearFocus()
+-        setLeftPanelFocusable(false)
+-    }
+-
+-    private fun macroSeekRow(title: String, initial: Int, maxValue: Int, valueText: String, onChanged: (Int) -> Unit): View {
+-        val container = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(5), dp(5), dp(5), dp(5)) }
+-        val label = TextView(context).apply {
+-            text = "$title · $valueText"
+-            textSize = 10f
+-            setTextColor(Color.WHITE)
+-        }
+-        val seek = SeekBar(context).apply {
+-            max = maxValue
+-            progress = initial.coerceIn(0, maxValue)
+-            progressTintList = android.content.res.ColorStateList.valueOf(NEON)
+-            thumbTintList = android.content.res.ColorStateList.valueOf(NEON)
+-        }
+-        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+-            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+-                val formatted = when (title) {
+-                    "Playback speed" -> String.format(Locale.US, "%.2f×", 0.5f + progress / 100f)
+-                    "Repeat count" -> if (progress == 0) "∞" else "${progress}×"
+-                    else -> "${((progress + 25) / 50) * 50} ms"
+                 }
+-                label.text = "$title · $formatted"
+-                if (fromUser) onChanged(progress)
+-            }
+-            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+-            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+-        })
+-        container.addView(label)
+-        container.addView(seek)
+-        return container
++            })
++            content.addView(smallLabel("Mode: Tap (sekali), Ulang (selama ditahan), Dobel (dua ketuk), Lepas (saat jari dilepas). Semua koordinat disimpan khusus untuk game ini."))
++        }
+     }
+ 
+-    /** Hide every Game Suite floating-panel window while a Macro is being recorded/edited. */
++    /** Hide every Floating Panel window while the Trigger/Target editor owns the game screen. */
+     fun hideForMacroEdit() {
+         if (disposed || macroEditTemporarilyHidden) return
+         macroEditTemporarilyHidden = true
+@@ -1032,7 +888,7 @@ class FloatingControlBubble(
+         clearPanelReferences()
+     }
+ 
+-    /** Restore the prior Floating Panel state after the user saves or cancels the recording. */
++    /** Restore the prior Floating Panel state after the Trigger editor closes. */
+     fun restoreAfterMacroEdit() {
+         if (disposed || !macroEditTemporarilyHidden) return
+         val reopenExpanded = macroRestoreExpandedPanel
+@@ -1360,8 +1216,8 @@ class FloatingControlBubble(
+             val profileId = GameSessionManager.currentProfileId
+             val next = !macroStore.isEnabled(profileId)
+             macroStore.setEnabled(profileId, next)
+-            if (!next) context.startService(Intent(context, OverlayService::class.java).apply { action = OverlayService.ACTION_MACRO_STOP_PLAYBACK })
+-            showMessage(if (next) "Macro ON · pengaturan lanjutan ada di Advanced Tools" else "Macro OFF · playback dihentikan")
++            context.startService(Intent(context, OverlayService::class.java).apply { action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS })
++            showMessage(if (next) "Macro ON · Trigger aktif" else "Macro OFF · semua Trigger dihentikan")
+         }
+         // Quick Tools are deliberately limited to simple ON/OFF actions. Advanced
+         // configuration lives in Advanced Tools → Crosshair Live Editor / Monitor Settings.
+diff --git a/app/src/main/java/com/gamespace/app/ForegroundAppDetector.kt b/app/src/main/java/com/gamespace/app/ForegroundAppDetector.kt
+index 014145e..e553be8 100644
+--- a/app/src/main/java/com/gamespace/app/ForegroundAppDetector.kt
++++ b/app/src/main/java/com/gamespace/app/ForegroundAppDetector.kt
+@@ -41,12 +41,6 @@ object ForegroundAppDetector {
+         return Result(null, Method.NONE)
+     }
+ 
+-    /** Foreground lookup for Macro safety; never falls back to root or shell commands. */
+-    fun detectUsageStatsOnly(context: Context): String? {
+-        if (!hasUsageAccess(context)) return null
+-        return try { detectViaUsageStats(context) } catch (_: Throwable) { null }
+-    }
+-
+     // A foreground app only produces ONE event when it opens, so a fixed "last 10 s"
+     // window loses it while the user is still playing. Remember the last known
+     // foreground package and only read the events that arrived since the last poll.
+diff --git a/app/src/main/java/com/gamespace/app/GameSessionManager.kt b/app/src/main/java/com/gamespace/app/GameSessionManager.kt
+index 591ede5..7c47343 100644
+--- a/app/src/main/java/com/gamespace/app/GameSessionManager.kt
++++ b/app/src/main/java/com/gamespace/app/GameSessionManager.kt
+@@ -37,7 +37,9 @@ object GameSessionManager {
+             action = OverlayService.ACTION_SET_COLOR_PRESET
+             putExtra(OverlayService.EXTRA_PRESET_NAME, profile.colorPreset)
+         })
+-
++        context.startService(Intent(context, OverlayService::class.java).apply {
++            action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
++        })
+ 
+         // Performance tuning is intentionally handled only by GamePerformanceActivity
+         // through Shizuku shell. Do not apply legacy wm-size or root-fallback tweaks here.
+@@ -50,12 +52,9 @@ object GameSessionManager {
+         // Only talk to the overlay if it is actually alive; startService() on a
+         // dead service would recreate it (and its floating bubble) just to clear it.
+         if (OverlayService.isRunning) {
+-            // Do not keep recording system-wide touch input after the active game ends.
+-            context.startService(Intent(context, OverlayService::class.java).apply {
+-                action = OverlayService.ACTION_MACRO_CANCEL_RECORDING
+-            })
++            // Stop virtual Macro Trigger bubbles and any held repeat loop when the game session ends.
+             context.startService(Intent(context, OverlayService::class.java).apply {
+-                action = OverlayService.ACTION_MACRO_STOP_PLAYBACK
++                action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
+             })
+             context.startService(Intent(context, OverlayService::class.java).apply {
+                 action = OverlayService.ACTION_CLEAR_CROSSHAIR
+diff --git a/app/src/main/java/com/gamespace/app/MacroModels.kt b/app/src/main/java/com/gamespace/app/MacroModels.kt
+index 50b39d0..1ef7010 100644
+--- a/app/src/main/java/com/gamespace/app/MacroModels.kt
++++ b/app/src/main/java/com/gamespace/app/MacroModels.kt
+@@ -3,174 +3,148 @@ package com.gamespace.app
+ import android.content.Context
+ import org.json.JSONArray
+ import org.json.JSONObject
+-import java.io.File
+-import java.io.FileOutputStream
+-import java.nio.file.AtomicMoveNotSupportedException
+-import java.nio.file.Files
+-import java.nio.file.StandardCopyOption
+ import java.util.UUID
+ 
+-/** One saved, replayable touch sequence. Payload uses compact normalized touch frames. */
+-data class SavedMacro(
+-    val id: String,
+-    val name: String,
+-    val createdAt: Long,
+-    val durationMs: Long,
+-    val frameCount: Int,
+-    val payload: String
+-)
+-
+-data class MacroPlaybackSettings(
+-    val speed: Float = 1.0f,
+-    /** 0 means repeat until the user presses Stop. */
+-    val repeatCount: Int = 1,
+-    val loopDelayMs: Long = 250L
+-)
+-
+-data class MacroTouchDevice(
+-    val path: String,
+-    val name: String,
+-    val minX: Int,
+-    val maxX: Int,
+-    val minY: Int,
+-    val maxY: Int
++/** The four touch behaviors supported by a virtual Macro Trigger. */
++enum class MacroTriggerMode { TAP, REPEAT, DOUBLE, RELEASE }
++
++/** A virtual button and the independent screen coordinate it activates. Coordinates are normalized. */
++data class MacroTrigger(
++    val id: String = UUID.randomUUID().toString(),
++    val triggerX: Float = 0.76f,
++    val triggerY: Float = 0.76f,
++    val targetX: Float? = null,
++    val targetY: Float? = null,
++    val mode: MacroTriggerMode = MacroTriggerMode.TAP,
++    val tapPressDurationMs: Int = 40,
++    val repeatPressDurationMs: Int = 7,
++    val repeatIntervalMs: Int = 70,
++    val doublePressDurationMs: Int = 30,
++    val doubleDelayMs: Int = 120,
++    val releasePressDurationMs: Int = 40,
++    val releaseDelayMs: Int = 0,
++    val sizeDp: Int = 56,
++    val visibilityPercent: Int = 20
+ ) {
++    val hasTarget: Boolean get() = targetX != null && targetY != null
++
++    fun sanitized(): MacroTrigger = copy(
++        triggerX = triggerX.coerceIn(0f, 1f),
++        triggerY = triggerY.coerceIn(0f, 1f),
++        targetX = targetX?.coerceIn(0f, 1f),
++        targetY = targetY?.coerceIn(0f, 1f),
++        tapPressDurationMs = tapPressDurationMs.coerceIn(1, 500),
++        repeatPressDurationMs = repeatPressDurationMs.coerceIn(1, minOf(65, repeatIntervalMs.coerceIn(10, 1000) - 5).coerceAtLeast(1)),
++        repeatIntervalMs = repeatIntervalMs.coerceIn(10, 1000),
++        doublePressDurationMs = doublePressDurationMs.coerceIn(1, minOf(115, doubleDelayMs.coerceIn(30, 500) - 5).coerceAtLeast(1)),
++        doubleDelayMs = doubleDelayMs.coerceIn(30, 500),
++        releasePressDurationMs = releasePressDurationMs.coerceIn(1, 500),
++        releaseDelayMs = releaseDelayMs.coerceIn(0, 1000),
++        sizeDp = sizeDp.coerceIn(32, 88),
++        visibilityPercent = visibilityPercent.coerceIn(10, 100)
++    )
++
++    fun toJson(): JSONObject = JSONObject().apply {
++        put("id", id)
++        put("triggerX", triggerX.toDouble())
++        put("triggerY", triggerY.toDouble())
++        if (targetX != null) put("targetX", targetX.toDouble()) else put("targetX", JSONObject.NULL)
++        if (targetY != null) put("targetY", targetY.toDouble()) else put("targetY", JSONObject.NULL)
++        put("mode", mode.name)
++        put("tapPressDurationMs", tapPressDurationMs)
++        put("repeatPressDurationMs", repeatPressDurationMs)
++        put("repeatIntervalMs", repeatIntervalMs)
++        put("doublePressDurationMs", doublePressDurationMs)
++        put("doubleDelayMs", doubleDelayMs)
++        put("releasePressDurationMs", releasePressDurationMs)
++        put("releaseDelayMs", releaseDelayMs)
++        put("sizeDp", sizeDp)
++        put("visibilityPercent", visibilityPercent)
++    }
++
+     companion object {
+-        fun fromJson(obj: JSONObject): MacroTouchDevice = MacroTouchDevice(
+-            path = obj.optString("path"),
+-            name = obj.optString("name", "Touchscreen"),
+-            minX = obj.optInt("minX"),
+-            maxX = obj.optInt("maxX"),
+-            minY = obj.optInt("minY"),
+-            maxY = obj.optInt("maxY")
+-        )
++        fun fromJson(obj: JSONObject): MacroTrigger {
++            val mode = try { MacroTriggerMode.valueOf(obj.optString("mode", "TAP")) } catch (_: Exception) { MacroTriggerMode.TAP }
++            val tx = if (obj.isNull("targetX")) null else obj.optDouble("targetX", Double.NaN).takeIf { it.isFinite() }?.toFloat()
++            val ty = if (obj.isNull("targetY")) null else obj.optDouble("targetY", Double.NaN).takeIf { it.isFinite() }?.toFloat()
++            return MacroTrigger(
++                id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
++                triggerX = obj.optDouble("triggerX", 0.76).toFloat(),
++                triggerY = obj.optDouble("triggerY", 0.76).toFloat(),
++                targetX = tx,
++                targetY = ty,
++                mode = mode,
++                tapPressDurationMs = obj.optInt("tapPressDurationMs", 40),
++                repeatPressDurationMs = obj.optInt("repeatPressDurationMs", 7),
++                repeatIntervalMs = obj.optInt("repeatIntervalMs", 70),
++                doublePressDurationMs = obj.optInt("doublePressDurationMs", 30),
++                doubleDelayMs = obj.optInt("doubleDelayMs", 120),
++                releasePressDurationMs = obj.optInt("releasePressDurationMs", 40),
++                releaseDelayMs = obj.optInt("releaseDelayMs", 0),
++                sizeDp = obj.optInt("sizeDp", 56),
++                visibilityPercent = obj.optInt("visibilityPercent", 20)
++            ).sanitized()
++        }
+     }
+ }
+ 
+-/**
+- * Per-game Macro library. Large frame payloads are stored as individual files rather than
+- * SharedPreferences so a long recording cannot inflate the preferences XML or main process.
+- */
++/** Per-game storage for the new Trigger → Target system. Old recording payloads are discarded. */
+ class MacroStore(context: Context) {
+     private val appContext = context.applicationContext
+     private val prefs = appContext.getSharedPreferences("gamesuite_macro_settings", Context.MODE_PRIVATE)
+-    private val root = File(appContext.filesDir, "macro_library")
++    private val legacyRecordingRoot = java.io.File(appContext.filesDir, "macro_library")
++
++    init {
++        // One-time purge of the old recorder/playback settings. Preserve only the simple Quick Toggle state.
++        if (prefs.getInt("trigger_format_version", 0) < 2) {
++            val keep = prefs.all.filterKeys { it.startsWith("enabled_") }
++            val edit = prefs.edit().clear().putInt("trigger_format_version", 2)
++            keep.forEach { (key, value) ->
++                when (value) {
++                    is Boolean -> edit.putBoolean(key, value)
++                    is String -> edit.putString(key, value)
++                    is Int -> edit.putInt(key, value)
++                    is Long -> edit.putLong(key, value)
++                    is Float -> edit.putFloat(key, value)
++                }
++            }
++            edit.apply()
++        }
++        // Discard old touch recordings from disk; they are not part of Trigger → Target Macro.
++        if (legacyRecordingRoot.exists()) legacyRecordingRoot.deleteRecursively()
++    }
+ 
+     private fun profileKey(profileId: String?): String =
+         (profileId?.takeIf { it.isNotBlank() } ?: "global").replace(Regex("[^A-Za-z0-9_-]"), "_")
+ 
+-    private fun profileDir(profileId: String?): File = File(root, profileKey(profileId))
+-
+-    @Synchronized
+     fun isEnabled(profileId: String?): Boolean = prefs.getBoolean("enabled_${profileKey(profileId)}", false)
+ 
+-    @Synchronized
+     fun setEnabled(profileId: String?, enabled: Boolean) {
+         prefs.edit().putBoolean("enabled_${profileKey(profileId)}", enabled).apply()
+     }
+ 
+     @Synchronized
+-    fun loadMacros(profileId: String?): List<SavedMacro> {
+-        val dir = profileDir(profileId)
+-        val files = dir.listFiles { file -> file.isFile && file.extension == "json" } ?: return emptyList()
+-        return files.mapNotNull { file ->
+-            try {
+-                val obj = JSONObject(file.readText(Charsets.UTF_8))
+-                SavedMacro(
+-                    id = obj.getString("id"),
+-                    name = obj.optString("name", "Macro"),
+-                    createdAt = obj.optLong("createdAt"),
+-                    durationMs = obj.optLong("durationMs"),
+-                    frameCount = obj.optInt("frameCount"),
+-                    payload = obj.getString("payload")
+-                )
+-            } catch (_: Exception) { null }
+-        }.sortedByDescending { it.createdAt }
+-    }
+-
+-    @Synchronized
+-    fun saveRecording(profileId: String?, payload: String, requestedName: String? = null): SavedMacro? {
+-        if (payload.isBlank() || payload.toByteArray(Charsets.UTF_8).size > MAX_PAYLOAD_BYTES) return null
++    fun loadTriggers(profileId: String?): List<MacroTrigger> {
++        val raw = prefs.getString("triggers_${profileKey(profileId)}", null) ?: return emptyList()
+         return try {
+-            val source = JSONObject(payload)
+-            val frames = source.optJSONArray("f") ?: return null
+-            if (frames.length() < 2) return null
+-            val duration = source.optLong("d", 0L).coerceAtLeast(0L)
+-            val dir = profileDir(profileId)
+-            if (!dir.exists() && !dir.mkdirs()) return null
+-            val current = loadMacros(profileId)
+-            if (current.size >= MAX_MACROS_PER_GAME) return null
+-            val id = UUID.randomUUID().toString()
+-            val nextNumber = current.size + 1
+-            val macro = SavedMacro(
+-                id = id,
+-                name = requestedName?.trim()?.takeIf { it.isNotEmpty() } ?: "Macro ${nextNumber.toString().padStart(2, '0')}",
+-                createdAt = System.currentTimeMillis(),
+-                durationMs = duration,
+-                frameCount = frames.length(),
+-                payload = payload
+-            )
+-            writeMacroFile(dir, macro)
+-            macro
+-        } catch (_: Exception) { null }
++            val array = JSONArray(raw)
++            (0 until array.length()).mapNotNull { index ->
++                try { MacroTrigger.fromJson(array.getJSONObject(index)) } catch (_: Exception) { null }
++            }.take(MAX_TRIGGERS)
++        } catch (_: Exception) { emptyList() }
+     }
+ 
+     @Synchronized
+-    fun rename(profileId: String?, id: String, name: String): Boolean {
+-        val clean = name.trim().take(48)
+-        if (clean.isEmpty()) return false
+-        val existing = loadMacros(profileId).firstOrNull { it.id == id } ?: return false
+-        return try { writeMacroFile(profileDir(profileId), existing.copy(name = clean)); true } catch (_: Exception) { false }
+-    }
+-
+-    @Synchronized
+-    fun delete(profileId: String?, id: String): Boolean {
+-        val file = File(profileDir(profileId), "$id.json")
+-        return !file.exists() || file.delete()
+-    }
+-
+-    fun playbackSettings(profileId: String?): MacroPlaybackSettings {
+-        val key = profileKey(profileId)
+-        return MacroPlaybackSettings(
+-            speed = prefs.getFloat("speed_$key", 1.0f).coerceIn(0.5f, 2.0f),
+-            repeatCount = prefs.getInt("repeat_$key", 1).coerceIn(0, 20),
+-            loopDelayMs = prefs.getLong("delay_$key", 250L).coerceIn(0L, 2_000L)
+-        )
+-    }
+-
+-    fun savePlaybackSettings(profileId: String?, settings: MacroPlaybackSettings) {
+-        val key = profileKey(profileId)
+-        prefs.edit()
+-            .putFloat("speed_$key", settings.speed.coerceIn(0.5f, 2.0f))
+-            .putInt("repeat_$key", settings.repeatCount.coerceIn(0, 20))
+-            .putLong("delay_$key", settings.loopDelayMs.coerceIn(0L, 2_000L))
+-            .apply()
+-    }
+-
+-    private fun writeMacroFile(dir: File, macro: SavedMacro) {
+-        val obj = JSONObject().apply {
+-            put("id", macro.id)
+-            put("name", macro.name)
+-            put("createdAt", macro.createdAt)
+-            put("durationMs", macro.durationMs)
+-            put("frameCount", macro.frameCount)
+-            put("payload", macro.payload)
+-        }
+-        val target = File(dir, "${macro.id}.json")
+-        val temp = File(dir, "${macro.id}.json.tmp")
+-        FileOutputStream(temp).use { stream ->
+-            stream.write(obj.toString().toByteArray(Charsets.UTF_8))
+-            stream.fd.sync()
+-        }
+-        try {
+-            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+-        } catch (_: AtomicMoveNotSupportedException) {
+-            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
+-        }
++    fun saveTriggers(profileId: String?, triggers: List<MacroTrigger>): Boolean {
++        return try {
++            val clean = triggers.take(MAX_TRIGGERS).map { it.sanitized() }
++            val array = JSONArray().apply { clean.forEach { put(it.toJson()) } }
++            prefs.edit().putString("triggers_${profileKey(profileId)}", array.toString()).commit()
++        } catch (_: Exception) { false }
+     }
+ 
+     companion object {
+-        const val MAX_MACROS_PER_GAME = 25
+-        const val MAX_PAYLOAD_BYTES = 760 * 1024
++        // Mirrors the reference editor counter (0/2, 1/2, 2/2).
++        const val MAX_TRIGGERS = 2
+     }
+ }
+diff --git a/app/src/main/java/com/gamespace/app/MacroShellEngine.kt b/app/src/main/java/com/gamespace/app/MacroShellEngine.kt
+new file mode 100644
+index 0000000..b9f7d78
+--- /dev/null
++++ b/app/src/main/java/com/gamespace/app/MacroShellEngine.kt
+@@ -0,0 +1,162 @@
++package com.gamespace.app
++
++import android.os.Process
++import android.os.SystemClock
++import android.view.InputDevice
++import android.view.InputEvent
++import android.view.MotionEvent
++import org.json.JSONObject
++import java.util.concurrent.ConcurrentHashMap
++import java.util.concurrent.atomic.AtomicBoolean
++
++/** Runs inside app_process launched by Shizuku. Only UID 2000 (ADB shell) is accepted. */
++class MacroShellEngine {
++    private data class RepeatTask(val running: AtomicBoolean, val thread: Thread)
++
++    private val repeatTasks = ConcurrentHashMap<String, RepeatTask>()
++    private val injectionLock = Any()
++
++    fun handle(request: JSONObject): JSONObject {
++        val id = request.optLong("id", -1L)
++        if (Process.myUid() != SHELL_UID) {
++            return response(id, false, error = "Macro memerlukan Shizuku ADB shell (UID 2000). Root/libsu tidak digunakan.")
++        }
++        return try {
++            when (request.optString("action")) {
++                "ping" -> response(id, true, JSONObject().put("uid", Process.myUid()).put("pid", Process.myPid()))
++                "tap" -> {
++                    tap(request.optInt("x"), request.optInt("y"), request.optInt("durationMs", 40))
++                    response(id, true, "TAP_OK")
++                }
++                "double" -> {
++                    val x = request.optInt("x")
++                    val y = request.optInt("y")
++                    val duration = request.optInt("durationMs", 40)
++                    val delay = request.optInt("delayMs", 120)
++                    tap(x, y, duration)
++                    Thread.sleep(delay.toLong())
++                    tap(x, y, duration)
++                    response(id, true, "DOUBLE_OK")
++                }
++                "delayedTap" -> {
++                    val delay = request.optInt("delayMs", 0).coerceIn(0, 1000)
++                    if (delay > 0) Thread.sleep(delay.toLong())
++                    tap(request.optInt("x"), request.optInt("y"), request.optInt("durationMs", 40))
++                    response(id, true, "DELAYED_TAP_OK")
++                }
++                "startRepeat" -> {
++                    startRepeat(
++                        request.optString("triggerId"),
++                        request.optInt("x"), request.optInt("y"),
++                        request.optInt("intervalMs", 70), request.optInt("durationMs", 7)
++                    )
++                    response(id, true, "REPEAT_STARTED")
++                }
++                "stopRepeat" -> {
++                    stopRepeat(request.optString("triggerId"))
++                    response(id, true, "REPEAT_STOPPED")
++                }
++                "stopAll" -> {
++                    stopAll()
++                    response(id, true, "ALL_STOPPED")
++                }
++                "shutdown" -> {
++                    stopAll()
++                    response(id, true, "BYE").put("exit", true)
++                }
++                else -> response(id, false, error = "Perintah Macro tidak dikenal.")
++            }
++        } catch (error: Throwable) {
++            response(id, false, error = error.message ?: error.javaClass.simpleName)
++        }
++    }
++
++    private fun startRepeat(triggerId: String, x: Int, y: Int, intervalMs: Int, durationMs: Int) {
++        require(triggerId.isNotBlank()) { "ID Trigger tidak valid." }
++        require(x >= 0 && y >= 0) { "Koordinat Target tidak valid." }
++        stopRepeat(triggerId)
++        val running = AtomicBoolean(true)
++        val safeInterval = intervalMs.coerceIn(10, 1000)
++        val safeDuration = durationMs.coerceIn(1, minOf(65, safeInterval - 5).coerceAtLeast(1))
++        val thread = Thread({
++            while (running.get() && !Thread.currentThread().isInterrupted) {
++                val cycleStart = SystemClock.uptimeMillis()
++                try { tap(x, y, safeDuration) } catch (_: Throwable) { running.set(false); break }
++                val remaining = safeInterval - (SystemClock.uptimeMillis() - cycleStart).toInt()
++                if (remaining > 0) {
++                    try { Thread.sleep(remaining.toLong()) } catch (_: InterruptedException) { break }
++                }
++            }
++        }, "GameSuite-MacroRepeat-${triggerId.take(8)}").apply { isDaemon = true }
++        repeatTasks[triggerId] = RepeatTask(running, thread)
++        thread.start()
++    }
++
++    private fun stopRepeat(triggerId: String) {
++        val task = repeatTasks.remove(triggerId) ?: return
++        task.running.set(false)
++        task.thread.interrupt()
++        if (task.thread !== Thread.currentThread()) {
++            try { task.thread.join(250L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
++        }
++    }
++
++    private fun stopAll() {
++        repeatTasks.keys.toList().forEach(::stopRepeat)
++    }
++
++    /** One complete DOWN → timed hold → UP gesture. UP is always sent in finally. */
++    private fun tap(x: Int, y: Int, durationMs: Int) {
++        require(x >= 0 && y >= 0) { "Koordinat Target di luar layar." }
++        synchronized(injectionLock) {
++            val downTime = SystemClock.uptimeMillis()
++            inject(MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), downTime)
++            try {
++                Thread.sleep(durationMs.coerceIn(1, 500).toLong())
++            } finally {
++                inject(MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), downTime)
++            }
++        }
++    }
++
++    private fun inject(action: Int, x: Float, y: Float, downTime: Long) {
++        val now = SystemClock.uptimeMillis()
++        val properties = arrayOf(MotionEvent.PointerProperties().apply {
++            id = 0
++            toolType = MotionEvent.TOOL_TYPE_FINGER
++        })
++        val coordinates = arrayOf(MotionEvent.PointerCoords().apply {
++            this.x = x
++            this.y = y
++            pressure = if (action == MotionEvent.ACTION_UP) 0f else 1f
++            size = 0.08f
++        })
++        val event = MotionEvent.obtain(
++            downTime, now, action, 1, properties, coordinates,
++            0, 0, 1f, 1f, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0
++        )
++        try {
++            val managerClass = Class.forName("android.hardware.input.InputManager")
++            val manager = managerClass.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
++            val twoArg = managerClass.methods.firstOrNull { it.name == "injectInputEvent" && it.parameterTypes.size == 2 }
++            val threeArg = managerClass.methods.firstOrNull { it.name == "injectInputEvent" && it.parameterTypes.size == 3 }
++            val accepted = when {
++                twoArg != null -> twoArg.invoke(manager, event as InputEvent, 0) as? Boolean ?: false
++                threeArg != null -> threeArg.invoke(manager, event as InputEvent, 0, -1) as? Boolean ?: false
++                else -> throw IllegalStateException("InputManager.injectInputEvent tidak tersedia pada firmware ini.")
++            }
++            if (!accepted) throw SecurityException("Sistem menolak injeksi sentuhan. Pastikan Shizuku berjalan sebagai ADB shell.")
++        } finally {
++            event.recycle()
++        }
++    }
++
++    private fun response(id: Long, ok: Boolean, value: Any? = null, error: String? = null): JSONObject = JSONObject().apply {
++        put("id", id)
++        put("ok", ok)
++        if (value is JSONObject) put("value", value) else if (value != null) put("value", value.toString())
++        if (error != null) put("error", error.take(500))
++    }
++
++    companion object { private const val SHELL_UID = 2000 }
++}
+diff --git a/app/src/main/java/com/gamespace/app/MacroShellMain.kt b/app/src/main/java/com/gamespace/app/MacroShellMain.kt
+new file mode 100644
+index 0000000..c91da35
+--- /dev/null
++++ b/app/src/main/java/com/gamespace/app/MacroShellMain.kt
+@@ -0,0 +1,38 @@
++package com.gamespace.app
++
++import org.json.JSONObject
++import java.io.BufferedReader
++import java.io.BufferedWriter
++import java.io.InputStreamReader
++import java.io.OutputStreamWriter
++import java.nio.charset.StandardCharsets
++
++/** app_process entry point. Stdout is reserved for the one-line JSON RPC protocol. */
++object MacroShellMain {
++    @JvmStatic
++    fun main(args: Array<String>) {
++        val engine = MacroShellEngine()
++        val input = BufferedReader(InputStreamReader(System.`in`, StandardCharsets.UTF_8))
++        val output = BufferedWriter(OutputStreamWriter(System.out, StandardCharsets.UTF_8))
++        try {
++            while (true) {
++                val line = input.readLine() ?: break
++                if (line.isBlank()) continue
++                val result = try {
++                    engine.handle(JSONObject(line))
++                } catch (error: Throwable) {
++                    JSONObject().put("id", -1).put("ok", false)
++                        .put("error", error.message ?: error.javaClass.simpleName)
++                }
++                output.write(result.toString())
++                output.newLine()
++                output.flush()
++                if (result.optBoolean("exit", false)) break
++            }
++        } finally {
++            try { engine.handle(JSONObject().put("action", "stopAll")) } catch (_: Exception) { }
++            try { input.close() } catch (_: Exception) { }
++            try { output.flush() } catch (_: Exception) { }
++        }
++    }
++}
+diff --git a/app/src/main/java/com/gamespace/app/MacroShizukuClient.kt b/app/src/main/java/com/gamespace/app/MacroShizukuClient.kt
+index fe4dcd4..205f043 100644
+--- a/app/src/main/java/com/gamespace/app/MacroShizukuClient.kt
++++ b/app/src/main/java/com/gamespace/app/MacroShizukuClient.kt
+@@ -1,177 +1,203 @@
+ package com.gamespace.app
+ 
+-import android.content.ComponentName
+ import android.content.Context
+-import android.content.ServiceConnection
+ import android.graphics.Point
+-import android.os.IBinder
+-import rikka.shizuku.Shizuku
+-import java.util.concurrent.CountDownLatch
++import android.view.WindowManager
++import org.json.JSONObject
++import java.io.BufferedReader
++import java.io.BufferedWriter
++import java.io.InputStreamReader
++import java.io.OutputStreamWriter
++import java.util.concurrent.LinkedBlockingQueue
+ import java.util.concurrent.TimeUnit
++import java.util.concurrent.atomic.AtomicLong
+ 
+-/** Binds the Macro UserService through Shizuku; no Accessibility or root fallback is used. */
++/** Persistent JSON-RPC connection to MacroShellMain hosted by Shizuku app_process. */
+ object MacroShizukuClient {
++    private const val RESPONSE_TIMEOUT_MS = 4_000L
+     private val lock = Any()
+-    @Volatile private var remote: IMacroRemote? = null
+-    @Volatile private var args: Shizuku.UserServiceArgs? = null
+-    @Volatile private var connection: ServiceConnection? = null
+-    @Volatile private var pendingLatch: CountDownLatch? = null
+-    @Volatile private var binding = false
+-
+-    private fun getRemote(context: Context, timeoutMs: Long = 7_000L): IMacroRemote? {
+-        if (!ShizukuManager.hasPermission()) return null
+-        if (Shizuku.isPreV11()) return null
+-        remote?.let { return it }
+-        val latch: CountDownLatch
+-        synchronized(lock) {
+-            remote?.let { return it }
+-            if (!binding) {
+-                binding = true
+-                latch = CountDownLatch(1)
+-                pendingLatch = latch
+-                val userServiceArgs = Shizuku.UserServiceArgs(
+-                    ComponentName(context.applicationContext, MacroUserService::class.java)
+-                ).processNameSuffix("macro").tag("gamesuite-macro-user-service").version(1).daemon(false)
+-                val serviceConnection = object : ServiceConnection {
+-                    override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
+-                        synchronized(lock) {
+-                            remote = service?.let { IMacroRemote.Stub.asInterface(it) }
+-                            binding = false
+-                            pendingLatch?.countDown()
+-                        }
++    private val ids = AtomicLong(1L)
++    @Volatile private var process: Process? = null
++    @Volatile private var writer: BufferedWriter? = null
++    @Volatile private var responses: LinkedBlockingQueue<String>? = null
++    @Volatile private var lastStderr: String = ""
++
++    private fun ensureProcess(context: Context): String? {
++        val current = process
++        if (current != null && current.isAlive && writer != null && responses != null) return null
++        stopProcessLocked()
++        if (!ShizukuManager.hasBinder()) return "ERROR: Shizuku belum berjalan."
++        if (!ShizukuManager.hasPermission()) return "ERROR: Izin Shizuku untuk Game Suite belum diberikan."
++
++        val apkPath = context.applicationContext.applicationInfo.sourceDir
++        val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.MacroShellMain"
++        val started = ShizukuManager.startProcess(arrayOf("sh", "-c", command))
++            ?: return "ERROR: Gagal menjalankan app_process melalui Shizuku: ${ShizukuManager.lastBindError() ?: "proses tidak tersedia"}"
++        val queue = LinkedBlockingQueue<String>()
++        process = started
++        writer = BufferedWriter(OutputStreamWriter(started.outputStream, Charsets.UTF_8))
++        responses = queue
++        lastStderr = ""
++
++        Thread({
++            try {
++                BufferedReader(InputStreamReader(started.inputStream, Charsets.UTF_8)).use { reader ->
++                    while (true) {
++                        val line = reader.readLine() ?: break
++                        if (line.isNotBlank()) queue.offer(line)
+                     }
+-
+-                    override fun onServiceDisconnected(name: ComponentName?) {
+-                        synchronized(lock) {
+-                            remote = null
+-                            binding = false
+-                            pendingLatch?.countDown()
+-                        }
++                }
++            } catch (_: Exception) { }
++            queue.offer(JSONObject().put("id", -1).put("ok", false)
++                .put("error", "Proses Macro app_process berhenti.").toString())
++        }, "GameSuite-Macro-RPC-stdout").apply { isDaemon = true; start() }
++
++        Thread({
++            try {
++                BufferedReader(InputStreamReader(started.errorStream, Charsets.UTF_8)).use { reader ->
++                    while (true) {
++                        val line = reader.readLine() ?: break
++                        lastStderr = line.take(300)
+                     }
+                 }
+-                args = userServiceArgs
+-                connection = serviceConnection
+-                try {
+-                    Shizuku.bindUserService(userServiceArgs, serviceConnection)
+-                } catch (_: Throwable) {
+-                    binding = false
+-                    pendingLatch?.countDown()
+-                    remote = null
++            } catch (_: Exception) { }
++        }, "GameSuite-Macro-RPC-stderr").apply { isDaemon = true; start() }
++        return null
++    }
++
++    private fun request(context: Context, action: String, fields: JSONObject = JSONObject()): JSONObject {
++        synchronized(lock) {
++            val startError = ensureProcess(context)
++            if (startError != null) return errorObject(startError)
++            val id = ids.getAndIncrement()
++            val message = JSONObject(fields.toString()).put("id", id).put("action", action)
++            return try {
++                val activeWriter = writer ?: return errorObject("ERROR: Kanal Macro belum siap.")
++                val queue = responses ?: return errorObject("ERROR: Respons Macro belum siap.")
++                activeWriter.write(message.toString())
++                activeWriter.newLine()
++                activeWriter.flush()
++                val line = queue.poll(RESPONSE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
++                if (line == null) {
++                    val message = "ERROR: app_process tidak merespons dalam ${RESPONSE_TIMEOUT_MS / 1000} detik. ${lastStderr}"
++                    stopProcessLocked()
++                    return errorObject(message)
++                }
++                val response = JSONObject(line)
++                if (response.optLong("id", -2L) != id) {
++                    stopProcessLocked()
++                    return errorObject("ERROR: Urutan respons Macro tidak cocok.")
+                 }
+-            } else {
+-                latch = pendingLatch ?: CountDownLatch(1).also { pendingLatch = it }
++                if (!response.optBoolean("ok", false)) {
++                    errorObject("ERROR: ${response.optString("error", "Input injection gagal.")}")
++                } else response
++            } catch (error: Throwable) {
++                stopProcessLocked()
++                errorObject("ERROR: ${error.message ?: "Koneksi Macro terputus."}")
+             }
+         }
+-        try { latch.await(timeoutMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        return remote
+     }
+ 
+-    fun runtimeInfo(context: Context): String {
+-        val service = getRemote(context) ?: return permissionOrBindError()
+-        return try { service.getRuntimeInfo() } catch (error: Throwable) { "ERROR: ${error.message ?: "Shizuku UserService tidak merespons"}" }
++    fun runtimeInfo(context: Context): String = request(context, "ping").let { response ->
++        if (!response.optBoolean("ok", false)) response.optString("error")
++        else response.optJSONObject("value")?.toString() ?: "ERROR: Runtime Macro tidak valid."
+     }
+ 
+-    fun discoverTouchDevices(context: Context): Pair<List<MacroTouchDevice>, String?> {
+-        val service = getRemote(context) ?: return emptyList<MacroTouchDevice>() to permissionOrBindError()
+-        return try {
+-            val response = org.json.JSONObject(service.discoverTouchDevices())
+-            val array = response.optJSONArray("devices") ?: org.json.JSONArray()
+-            val devices = (0 until array.length()).mapNotNull { index ->
+-                try { MacroTouchDevice.fromJson(array.getJSONObject(index)) } catch (_: Exception) { null }
+-            }
+-            devices to if (devices.isEmpty()) response.optString("error", "Touchscreen tidak ditemukan.") else null
+-        } catch (error: Throwable) {
+-            emptyList<MacroTouchDevice>() to (error.message ?: "Gagal memeriksa touchscreen.")
++    /** Called on physical Trigger ACTION_DOWN. TAP and DOUBLE execute immediately; RELEASE waits. */
++    fun triggerDown(context: Context, trigger: MacroTrigger): String? {
++        if (trigger.mode == MacroTriggerMode.RELEASE) return null
++        val point = targetPixels(context, trigger) ?: return "Trigger ${trigger.id.take(4)} belum memiliki Target."
++        val response = when (trigger.mode) {
++            MacroTriggerMode.TAP -> request(context, "tap", JSONObject().apply {
++                put("x", point.x); put("y", point.y); put("durationMs", trigger.tapPressDurationMs)
++            })
++            MacroTriggerMode.REPEAT -> request(context, "startRepeat", JSONObject().apply {
++                put("triggerId", trigger.id)
++                put("x", point.x); put("y", point.y)
++                put("intervalMs", trigger.repeatIntervalMs)
++                put("durationMs", trigger.repeatPressDurationMs.coerceAtMost((trigger.repeatIntervalMs - 5).coerceAtLeast(1)))
++            })
++            MacroTriggerMode.DOUBLE -> request(context, "double", JSONObject().apply {
++                put("x", point.x); put("y", point.y)
++                put("durationMs", trigger.doublePressDurationMs.coerceAtMost((trigger.doubleDelayMs - 5).coerceAtLeast(1)))
++                put("delayMs", trigger.doubleDelayMs)
++            })
++            MacroTriggerMode.RELEASE -> return null
++        }
++        return responseError(response)
++    }
++
++    /** Called on physical Trigger ACTION_UP/CANCEL. Only REPEAT stops on cancel; RELEASE fires on up. */
++    fun triggerUp(context: Context, trigger: MacroTrigger, cancelled: Boolean = false): String? {
++        if (cancelled && trigger.mode != MacroTriggerMode.REPEAT) return null
++        if (trigger.mode == MacroTriggerMode.TAP || trigger.mode == MacroTriggerMode.DOUBLE) return null
++        val point = targetPixels(context, trigger)
++        if (trigger.mode == MacroTriggerMode.RELEASE && point == null) return "Trigger belum memiliki Target."
++        val response = when (trigger.mode) {
++            MacroTriggerMode.REPEAT -> request(context, "stopRepeat", JSONObject().put("triggerId", trigger.id))
++            MacroTriggerMode.RELEASE -> request(context, "delayedTap", JSONObject().apply {
++                put("x", point!!.x); put("y", point.y)
++                put("durationMs", trigger.releasePressDurationMs); put("delayMs", trigger.releaseDelayMs)
++            })
++            MacroTriggerMode.TAP, MacroTriggerMode.DOUBLE -> return null
+         }
++        return responseError(response)
+     }
+ 
+-    fun startRecording(context: Context, device: MacroTouchDevice): String {
+-        val service = getRemote(context) ?: return permissionOrBindError()
+-        return try {
+-            service.startRecording(device.path, device.minX, device.maxX, device.minY, device.maxY)
+-        } catch (error: Throwable) { "ERROR: ${error.message ?: "Gagal memulai perekaman"}" }
++    fun stopAll(context: Context) {
++        synchronized(lock) {
++            if (process == null) return
++            val response = request(context, "stopAll")
++            if (!response.optBoolean("ok", false)) stopProcessLocked()
++        }
+     }
+ 
+-    fun consumeRecordingCommand(context: Context): Int {
+-        val service = getRemote(context) ?: return 0
+-        return try { service.consumeRecordingCommand() } catch (_: Throwable) { 0 }
++    fun shutdown() {
++        synchronized(lock) {
++            try {
++                if (process?.isAlive == true) {
++                    writer?.apply {
++                        write(JSONObject().put("id", ids.getAndIncrement()).put("action", "shutdown").toString())
++                        newLine(); flush()
++                    }
++                }
++            } catch (_: Exception) { }
++            stopProcessLocked()
++        }
+     }
+ 
+-    fun stopRecording(context: Context): String {
+-        val service = getRemote(context) ?: return permissionOrBindError()
+-        return try { service.stopRecording() } catch (error: Throwable) { "ERROR: ${error.message ?: "Gagal menghentikan perekaman"}" }
++    private fun targetPixels(context: Context, trigger: MacroTrigger): Point? {
++        val nx = trigger.targetX ?: return null
++        val ny = trigger.targetY ?: return null
++        val size = screenSize(context)
++        return Point((nx * (size.x - 1).coerceAtLeast(1)).toInt().coerceIn(0, size.x - 1),
++            (ny * (size.y - 1).coerceAtLeast(1)).toInt().coerceIn(0, size.y - 1))
+     }
+ 
+-    fun startPlayback(context: Context, macro: SavedMacro, settings: MacroPlaybackSettings): String {
+-        val service = getRemote(context) ?: return permissionOrBindError()
+-        val size = Point()
++    fun screenSize(context: Context): Point {
++        val point = Point()
+         try {
+-            val manager = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
+             @Suppress("DEPRECATION")
+-            manager.defaultDisplay.getRealSize(size)
++            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(point)
+         } catch (_: Exception) {
+-            size.x = context.resources.displayMetrics.widthPixels
+-            size.y = context.resources.displayMetrics.heightPixels
++            point.x = context.resources.displayMetrics.widthPixels
++            point.y = context.resources.displayMetrics.heightPixels
+         }
+-        return try {
+-            service.startPlayback(
+-                macro.payload,
+-                size.x.coerceAtLeast(1),
+-                size.y.coerceAtLeast(1),
+-                settings.speed,
+-                settings.repeatCount,
+-                settings.loopDelayMs
+-            )
+-        } catch (error: Throwable) { "ERROR: ${error.message ?: "Gagal menjalankan Macro"}" }
++        return Point(point.x.coerceAtLeast(1), point.y.coerceAtLeast(1))
+     }
+ 
+-    fun pausePlayback(context: Context): String? {
+-        val service = getRemote(context) ?: return permissionOrBindError()
+-        return try {
+-            if (!service.isPlaying()) return "Tidak ada Macro yang sedang berjalan."
+-            if (service.isPaused()) return "Macro sudah dijeda."
+-            service.pausePlayback()
+-            null
+-        } catch (error: Throwable) { error.message ?: "Gagal menjeda Macro" }
+-    }
++    private fun responseError(response: JSONObject): String? =
++        if (response.optBoolean("ok", false)) null else response.optString("error", "Input Macro gagal.")
+ 
+-    fun resumePlayback(context: Context): String? {
+-        val service = getRemote(context) ?: return permissionOrBindError()
+-        return try {
+-            if (!service.isPlaying()) return "Tidak ada Macro yang sedang berjalan."
+-            if (!service.isPaused()) return "Macro tidak sedang dijeda."
+-            service.resumePlayback()
+-            null
+-        } catch (error: Throwable) { error.message ?: "Gagal melanjutkan Macro" }
+-    }
++    private fun errorObject(message: String): JSONObject = JSONObject().put("ok", false).put("error", message)
+ 
+-    fun stopPlayback(context: Context): String? {
+-        val service = getRemote(context) ?: return permissionOrBindError()
+-        return try { service.stopPlayback(); null } catch (error: Throwable) { error.message ?: "Gagal menghentikan Macro" }
++    private fun stopProcessLocked() {
++        try { writer?.close() } catch (_: Exception) { }
++        try { process?.destroy() } catch (_: Exception) { }
++        writer = null
++        responses = null
++        process = null
+     }
+ 
+-    fun isRecording(context: Context): Boolean = try { getRemote(context, 900L)?.isRecording() == true } catch (_: Exception) { false }
+-    fun isPlaying(context: Context): Boolean = try { getRemote(context, 900L)?.isPlaying() == true } catch (_: Exception) { false }
+-    fun isPaused(context: Context): Boolean = try { getRemote(context, 900L)?.isPaused() == true } catch (_: Exception) { false }
+-    fun lastPlaybackError(context: Context): String = try { getRemote(context, 900L)?.getLastPlaybackError().orEmpty() } catch (_: Exception) { "" }
+-
+-    fun shutdown() {
+-        val oldArgs = args
+-        val oldConnection = connection
+-        remote = null
+-        args = null
+-        connection = null
+-        pendingLatch = null
+-        binding = false
+-        if (oldArgs != null && oldConnection != null && ShizukuManager.hasPermission()) {
+-            try { Shizuku.unbindUserService(oldArgs, oldConnection, true) } catch (_: Throwable) { }
+-        }
+-    }
+-
+-    private fun permissionOrBindError(): String = when {
+-        !ShizukuManager.hasBinder() -> "ERROR: Shizuku belum berjalan."
+-        !ShizukuManager.hasPermission() -> "ERROR: Izin Shizuku untuk Game Suite belum diberikan."
+-        Shizuku.isPreV11() -> "ERROR: UserService membutuhkan Shizuku API v11 atau lebih baru."
+-        else -> "ERROR: Gagal menghubungkan Shizuku Macro UserService."
+-    }
++    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
+ }
+diff --git a/app/src/main/java/com/gamespace/app/MacroTriggerOverlay.kt b/app/src/main/java/com/gamespace/app/MacroTriggerOverlay.kt
+new file mode 100644
+index 0000000..369acea
+--- /dev/null
++++ b/app/src/main/java/com/gamespace/app/MacroTriggerOverlay.kt
+@@ -0,0 +1,775 @@
++package com.gamespace.app
++
++import android.content.Context
++import android.graphics.Color
++import android.graphics.PixelFormat
++import android.graphics.Point
++import android.graphics.Typeface
++import android.graphics.drawable.GradientDrawable
++import android.os.Handler
++import android.os.Looper
++import android.view.Gravity
++import android.view.MotionEvent
++import android.view.View
++import android.view.WindowManager
++import android.widget.FrameLayout
++import android.widget.LinearLayout
++import android.widget.SeekBar
++import android.widget.TextView
++import android.widget.Toast
++import kotlin.math.abs
++import kotlin.math.roundToInt
++
++/** In-game editor and active Trigger bubbles. It owns only Macro windows, never the Floating Panel. */
++class MacroTriggerOverlay(
++    private val context: Context,
++    private val profileId: String,
++    private val store: MacroStore,
++    private val onEditorClosed: (saved: Boolean) -> Unit,
++    private val onTriggerEvent: (MacroTrigger, down: Boolean) -> Unit
++) {
++    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
++    private val density = context.resources.displayMetrics.density
++    private val size = MacroShizukuClient.screenSize(context)
++    private val triggers = store.loadTriggers(profileId).toMutableList()
++    private val bubbleWindows = linkedMapOf<String, Pair<TextView, WindowManager.LayoutParams>>()
++    private val targetWindows = linkedMapOf<String, Pair<TextView, WindowManager.LayoutParams>>()
++
++    private var editorPanel: View? = null
++    private var editorParams: WindowManager.LayoutParams? = null
++    private var captureWindow: View? = null
++    private var captureParams: WindowManager.LayoutParams? = null
++    private var selectedId: String? = triggers.firstOrNull()?.id
++    private var settingsDraft: MacroTrigger? = null
++    private var editing = false
++    private var capturingTarget = false
++    private var closed = false
++
++    private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
++    private fun selected(): MacroTrigger? = triggers.firstOrNull { it.id == selectedId }
++
++    fun showEditor() {
++        if (closed || editing) return
++        editing = true
++        renderEditor()
++    }
++
++    fun showActive() {
++        if (closed || editing) return
++        renderBubbles(editMode = false)
++    }
++
++    fun dismiss() {
++        if (closed) return
++        closed = true
++        settingsDraft = null
++        removeEditorPanel()
++        removeCaptureWindow()
++        clearBubbles()
++    }
++
++    private fun renderEditor() {
++        if (closed || !editing || capturingTarget) return
++        removeEditorPanel()
++        clearBubbles()
++        renderBubbles(editMode = true)
++
++        val root = editorRoot()
++        val header = LinearLayout(context).apply {
++            orientation = LinearLayout.HORIZONTAL
++            gravity = Gravity.CENTER_VERTICAL
++            setPadding(dp(2), dp(2), dp(2), dp(8))
++        }
++        val heading = dragHeading("⠿  MACRO  ${triggers.size}/${MacroStore.MAX_TRIGGERS}")
++        header.addView(heading, LinearLayout.LayoutParams(0, dp(42), 1f))
++        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelEditor() }, LinearLayout.LayoutParams(dp(42), dp(40)).apply { rightMargin = dp(5) })
++        header.addView(actionButton("✓", Color.parseColor("#51BFE7"), darkText = true) { saveEditor() }, LinearLayout.LayoutParams(dp(48), dp(40)))
++        installPanelDrag(heading)
++        root.addView(header)
++
++        val actionRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
++        actionRow.addView(actionButton("＋  TAMBAH TRIGGER", Color.parseColor("#193E59")) { addTrigger() },
++            LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(6) })
++        actionRow.addView(actionButton("◎  PASANG TARGET", Color.parseColor("#132B43")) { beginTargetPlacement() },
++            LinearLayout.LayoutParams(0, dp(52), 1f))
++        root.addView(actionRow)
++
++        if (triggers.isEmpty()) {
++            root.addView(sectionLabel("TRIGGER"))
++            root.addView(label("Belum ada Trigger. Tambahkan tombol virtual, lalu pasang Target pada tombol game yang ingin dijalankan."))
++        } else {
++            triggers.forEachIndexed { index, trigger ->
++                val row = LinearLayout(context).apply {
++                    orientation = LinearLayout.HORIZONTAL
++                    gravity = Gravity.CENTER_VERTICAL
++                    setPadding(dp(7), dp(5), dp(7), dp(5))
++                    background = GradientDrawable().apply {
++                        cornerRadius = dp(9).toFloat()
++                        setColor(if (selectedId == trigger.id) Color.parseColor("#1B3D56") else Color.parseColor("#122A40"))
++                        setStroke(dp(1), if (selectedId == trigger.id) Color.parseColor("#4DA9D4") else Color.parseColor("#203F58"))
++                    }
++                }
++                val targetLabel = if (trigger.hasTarget) {
++                    "TARGET ${(trigger.targetX!! * (size.x - 1)).roundToInt()}, ${(trigger.targetY!! * (size.y - 1)).roundToInt()}"
++                } else "TARGET BELUM DIPASANG"
++                val info = TextView(context).apply {
++                    text = "TRIGGER ${String.format("%02d", index + 1)}  ›\nMODE ${modeSummary(trigger)}\n$targetLabel"
++                    textSize = 10f
++                    letterSpacing = 0.06f
++                    typeface = Typeface.DEFAULT_BOLD
++                    setTextColor(Color.parseColor("#D9EAF5"))
++                    setPadding(dp(8), dp(5), dp(5), dp(5))
++                    isClickable = true
++                    setOnClickListener { selectedId = trigger.id; renderEditor() }
++                }
++                row.addView(info, LinearLayout.LayoutParams(0, dp(66), 1f))
++                row.addView(actionButton("🗑", Color.parseColor("#3B2638")) { deleteTrigger(trigger.id) },
++                    LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(5) })
++                row.addView(actionButton("⚙", Color.parseColor("#18364F")) { openTriggerSettings(trigger.id) },
++                    LinearLayout.LayoutParams(dp(42), dp(42)))
++                root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
++                    topMargin = dp(8)
++                })
++            }
++        }
++
++        selected()?.let { active ->
++            root.addView(seekRow("Ukuran tombol", active.sizeDp, 88, "${active.sizeDp} dp", min = 32) { v ->
++                updateSelected { it.copy(sizeDp = v.coerceIn(32, 88)) }
++            })
++            root.addView(seekRow("Visibilitas tombol", active.visibilityPercent, 100, "${active.visibilityPercent}%", min = 10) { v ->
++                updateSelected { it.copy(visibilityPercent = v.coerceIn(10, 100)) }
++            })
++        }
++        installEditorWindow(root, maxWidthDp = 390, maxHeightDp = 620)
++    }
++
++    private fun renderTriggerSettings() {
++        val draft = settingsDraft ?: run { renderEditor(); return }
++        if (closed || !editing || capturingTarget) return
++        removeEditorPanel()
++        clearBubbles()
++        renderBubbles(editMode = true)
++
++        val root = editorRoot()
++        val header = LinearLayout(context).apply {
++            orientation = LinearLayout.HORIZONTAL
++            gravity = Gravity.CENTER_VERTICAL
++            setPadding(dp(2), dp(2), dp(2), dp(8))
++        }
++        val targetLabel = if (draft.hasTarget) {
++            "TARGET ${(draft.targetX!! * (size.x - 1)).roundToInt()}, ${(draft.targetY!! * (size.y - 1)).roundToInt()}"
++        } else "TARGET BELUM DIPASANG"
++        val heading = dragHeading("⠿  SETELAN · TRIGGER ${triggerNumber(draft)}   $targetLabel")
++        heading.textSize = 10f
++        header.addView(heading, LinearLayout.LayoutParams(0, dp(44), 1f))
++        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelTriggerSettings() }, LinearLayout.LayoutParams(dp(42), dp(40)))
++        installPanelDrag(heading)
++        root.addView(header)
++
++        val body = LinearLayout(context).apply {
++            orientation = LinearLayout.HORIZONTAL
++            gravity = Gravity.TOP
++            setPadding(0, dp(4), 0, dp(5))
++        }
++        val modeColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
++        listOf(
++            Triple(MacroTriggerMode.TAP, "TAP", "Sekali ketuk"),
++            Triple(MacroTriggerMode.REPEAT, "ULANG", "Berulang selama ditahan"),
++            Triple(MacroTriggerMode.DOUBLE, "DOBEL", "Dua ketuk cepat"),
++            Triple(MacroTriggerMode.RELEASE, "LEPAS", "Ketuk saat jari dilepas")
++        ).forEach { (mode, title, subtitle) ->
++            modeColumn.addView(modeChoice(title, subtitle, draft.mode == mode) {
++                updateSettingsDraft { it.copy(mode = mode) }
++                renderTriggerSettings()
++            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)).apply { bottomMargin = dp(5) })
++        }
++        body.addView(modeColumn, LinearLayout.LayoutParams(dp(132), LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(9) })
++
++        val controls = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
++        when (draft.mode) {
++            MacroTriggerMode.TAP -> controls.addView(seekRow("Durasi tekan", draft.tapPressDurationMs, 500, "${draft.tapPressDurationMs} ms", min = 1,
++                onStopTracking = { renderTriggerSettings() }) { v -> updateSettingsDraft { it.copy(tapPressDurationMs = v.coerceIn(1, 500)) } })
++            MacroTriggerMode.REPEAT -> {
++                controls.addView(seekRow("Interval tap", draft.repeatIntervalMs, 1000, "${draft.repeatIntervalMs} ms", min = 10,
++                    onStopTracking = { renderTriggerSettings() }) { v ->
++                    updateSettingsDraft { it.copy(repeatIntervalMs = v.coerceIn(10, 1000), repeatPressDurationMs = it.repeatPressDurationMs.coerceAtMost((v - 5).coerceAtLeast(1))) }
++                })
++                controls.addView(seekRow("Durasi tekan", draft.repeatPressDurationMs, 65, "${draft.repeatPressDurationMs} ms", min = 1,
++                    onStopTracking = { renderTriggerSettings() }) { v ->
++                    updateSettingsDraft { it.copy(repeatPressDurationMs = v.coerceAtMost((it.repeatIntervalMs - 5).coerceAtLeast(1))) }
++                })
++                controls.addView(label("Durasi tekan maksimal 5 ms lebih pendek dari interval."))
++            }
++            MacroTriggerMode.DOUBLE -> {
++                controls.addView(seekRow("Jeda antar ketuk", draft.doubleDelayMs, 500, "${draft.doubleDelayMs} ms", min = 30,
++                    onStopTracking = { renderTriggerSettings() }) { v ->
++                    updateSettingsDraft { it.copy(doubleDelayMs = v.coerceIn(30, 500), doublePressDurationMs = it.doublePressDurationMs.coerceAtMost((v - 5).coerceAtLeast(1))) }
++                })
++                controls.addView(seekRow("Durasi tekan", draft.doublePressDurationMs, 115, "${draft.doublePressDurationMs} ms", min = 1,
++                    onStopTracking = { renderTriggerSettings() }) { v ->
++                    updateSettingsDraft { it.copy(doublePressDurationMs = v.coerceAtMost((it.doubleDelayMs - 5).coerceAtLeast(1))) }
++                })
++            }
++            MacroTriggerMode.RELEASE -> {
++                controls.addView(seekRow("Tunda setelah lepas", draft.releaseDelayMs, 1000, "${draft.releaseDelayMs} ms", min = 0,
++                    onStopTracking = { renderTriggerSettings() }) { v -> updateSettingsDraft { it.copy(releaseDelayMs = v.coerceIn(0, 1000)) } })
++                controls.addView(seekRow("Durasi tekan", draft.releasePressDurationMs, 500, "${draft.releasePressDurationMs} ms", min = 1,
++                    onStopTracking = { renderTriggerSettings() }) { v -> updateSettingsDraft { it.copy(releasePressDurationMs = v.coerceIn(1, 500)) } })
++            }
++        }
++        controls.addView(label(previewText(draft)))
++        controls.addView(previewTimeline(draft), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(24)))
++        body.addView(controls, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
++        root.addView(body)
++
++        val footer = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
++        footer.addView(actionButton("RESET DEFAULT", Color.parseColor("#142D43")) { resetTriggerSettings() },
++            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(5) })
++        footer.addView(actionButton("BATAL", Color.parseColor("#142D43")) { cancelTriggerSettings() },
++            LinearLayout.LayoutParams(0, dp(42), 0.75f).apply { rightMargin = dp(5) })
++        footer.addView(actionButton("SIMPAN", Color.parseColor("#51BFE7"), darkText = true) { saveTriggerSettings() },
++            LinearLayout.LayoutParams(0, dp(42), 0.85f))
++        root.addView(footer)
++        installEditorWindow(root, maxWidthDp = 660, maxHeightDp = 620)
++    }
++
++    private fun editorRoot() = LinearLayout(context).apply {
++        orientation = LinearLayout.VERTICAL
++        setPadding(dp(12), dp(10), dp(12), dp(12))
++        background = GradientDrawable().apply {
++            cornerRadius = dp(15).toFloat()
++            setColor(Color.parseColor("#F20B1828"))
++            setStroke(dp(2), Color.parseColor("#3789B6"))
++        }
++        elevation = dp(12).toFloat()
++    }
++
++    private fun dragHeading(value: String) = TextView(context).apply {
++        text = value
++        textSize = 13f
++        letterSpacing = 0.12f
++        typeface = Typeface.DEFAULT_BOLD
++        setTextColor(Color.parseColor("#C7D9E8"))
++        setPadding(dp(3), dp(8), dp(8), dp(8))
++        isClickable = true
++    }
++
++    private fun installEditorWindow(root: View, maxWidthDp: Int, maxHeightDp: Int) {
++        val scroll = android.widget.ScrollView(context).apply {
++            isFillViewport = false
++            isVerticalScrollBarEnabled = false
++            addView(root)
++        }
++        val width = minOf(dp(maxWidthDp), (size.x - dp(24)).coerceAtLeast(dp(280)))
++        val params = WindowManager.LayoutParams(
++            width, minOf(dp(maxHeightDp), (size.y - dp(48)).coerceAtLeast(dp(280))),
++            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
++            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
++            PixelFormat.TRANSLUCENT
++        ).apply {
++            gravity = Gravity.TOP or Gravity.START
++            x = panelX.coerceIn(dp(4), (size.x - width - dp(4)).coerceAtLeast(dp(4)))
++            y = panelY.coerceIn(dp(4), (size.y - dp(80)).coerceAtLeast(dp(4)))
++        }
++        addViewSafe("editor", scroll, params)
++    }
++
++    private fun modeChoice(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit): View =
++        LinearLayout(context).apply {
++            orientation = LinearLayout.VERTICAL
++            gravity = Gravity.CENTER_VERTICAL
++            setPadding(dp(10), dp(5), dp(5), dp(5))
++            background = GradientDrawable().apply {
++                cornerRadius = dp(7).toFloat()
++                setColor(if (selected) Color.parseColor("#214D6A") else Color.parseColor("#122B42"))
++                setStroke(dp(1), if (selected) Color.parseColor("#55BFEA") else Color.parseColor("#1D3E59"))
++            }
++            addView(TextView(context).apply {
++                text = title
++                textSize = 11f
++                letterSpacing = 0.12f
++                typeface = Typeface.DEFAULT_BOLD
++                setTextColor(if (selected) Color.parseColor("#86DFFF") else Color.parseColor("#C5D4E0"))
++            })
++            addView(TextView(context).apply {
++                text = subtitle
++                textSize = 8f
++                setTextColor(Color.parseColor("#8298AA"))
++            })
++            isClickable = true
++            setOnClickListener { onClick() }
++        }
++
++    private fun openTriggerSettings(id: String) {
++        selectedId = id
++        settingsDraft = selected()?.copy()
++        if (settingsDraft == null) return
++        renderTriggerSettings()
++    }
++
++    private fun updateSettingsDraft(transform: (MacroTrigger) -> MacroTrigger) {
++        val current = settingsDraft ?: return
++        settingsDraft = transform(current).sanitized()
++    }
++
++    private fun saveTriggerSettings() {
++        val draft = settingsDraft ?: return
++        replaceTrigger(draft.sanitized())
++        settingsDraft = null
++        renderEditor()
++    }
++
++    private fun cancelTriggerSettings() {
++        settingsDraft = null
++        renderEditor()
++    }
++
++    private fun resetTriggerSettings() {
++        val current = settingsDraft ?: return
++        settingsDraft = current.copy(
++            mode = MacroTriggerMode.TAP,
++            tapPressDurationMs = 40,
++            repeatPressDurationMs = 7,
++            repeatIntervalMs = 70,
++            doublePressDurationMs = 30,
++            doubleDelayMs = 120,
++            releasePressDurationMs = 40,
++            releaseDelayMs = 0
++        ).sanitized()
++        renderTriggerSettings()
++    }
++
++    private fun deleteTrigger(id: String) {
++        triggers.removeAll { it.id == id }
++        selectedId = triggers.firstOrNull()?.id
++        renderEditor()
++    }
++
++    private fun modeSummary(trigger: MacroTrigger): String = when (trigger.mode) {
++        MacroTriggerMode.TAP -> "TAP · ${trigger.tapPressDurationMs} ms"
++        MacroTriggerMode.REPEAT -> "ULANG · ${trigger.repeatIntervalMs} ms / ${trigger.repeatPressDurationMs} ms"
++        MacroTriggerMode.DOUBLE -> "DOBEL · ${trigger.doubleDelayMs} ms / ${trigger.doublePressDurationMs} ms"
++        MacroTriggerMode.RELEASE -> "LEPAS · ${trigger.releaseDelayMs} ms / ${trigger.releasePressDurationMs} ms"
++    }
++
++    private fun previewTimeline(trigger: MacroTrigger): View = FrameLayout(context).apply {
++        setBackgroundColor(Color.parseColor("#142B3F"))
++        post {
++            if (width <= 0) return@post
++            val pulseWidth = dp(8)
++            val duration = 600f
++            val positions = when (trigger.mode) {
++                MacroTriggerMode.TAP -> listOf(0.04f)
++                MacroTriggerMode.DOUBLE -> listOf(0.04f, (0.04f + trigger.doubleDelayMs / duration).coerceAtMost(0.94f))
++                MacroTriggerMode.REPEAT -> {
++                    val interval = trigger.repeatIntervalMs.coerceAtLeast(10)
++                    val count = (600 / interval).coerceAtLeast(1).coerceAtMost(24)
++                    (0 until count).map { (it * interval / duration).coerceIn(0f, 0.96f) }
++                }
++                MacroTriggerMode.RELEASE -> listOf((0.48f + trigger.releaseDelayMs / 2000f).coerceAtMost(0.94f))
++            }
++            positions.forEach { fraction ->
++                addView(View(context).apply { setBackgroundColor(Color.parseColor("#72D8FF")) },
++                    FrameLayout.LayoutParams(pulseWidth, dp(15), Gravity.START or Gravity.CENTER_VERTICAL).apply {
++                        leftMargin = (fraction * (width - pulseWidth).coerceAtLeast(0)).toInt()
++                    })
++            }
++        }
++    }
++
++    private var panelX: Int = dp(18)
++    private var panelY: Int = dp(24)
++
++    private fun installPanelDrag(handle: View) {
++        handle.setOnTouchListener { _, event ->
++            val params = editorParams ?: return@setOnTouchListener false
++            when (event.actionMasked) {
++                MotionEvent.ACTION_DOWN -> {
++                    dragStartX = params.x
++                    dragStartY = params.y
++                    dragRawX = event.rawX
++                    dragRawY = event.rawY
++                    true
++                }
++                MotionEvent.ACTION_MOVE -> {
++                    params.x = (dragStartX + event.rawX - dragRawX).toInt()
++                        .coerceIn(dp(4), (size.x - (editorParams?.width ?: dp(300)) - dp(4)).coerceAtLeast(dp(4)))
++                    params.y = (dragStartY + event.rawY - dragRawY).toInt()
++                        .coerceIn(dp(4), (size.y - dp(80)).coerceAtLeast(dp(4)))
++                    panelX = params.x; panelY = params.y
++                    editorPanel?.let { panel -> try { wm.updateViewLayout(panel, params) } catch (_: Exception) { } }
++                    true
++                }
++                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
++                else -> true
++            }
++        }
++    }
++
++    private var dragStartX = 0
++    private var dragStartY = 0
++    private var dragRawX = 0f
++    private var dragRawY = 0f
++
++    private fun addTrigger() {
++        if (triggers.size >= MacroStore.MAX_TRIGGERS) {
++            Toast.makeText(context, "Maksimal ${MacroStore.MAX_TRIGGERS} Trigger untuk satu game.", Toast.LENGTH_SHORT).show()
++            return
++        }
++        val index = triggers.size
++        val trigger = MacroTrigger(
++            triggerX = if (index == 0) 0.76f else 0.83f,
++            triggerY = if (index == 0) 0.78f else 0.64f
++        )
++        triggers.add(trigger)
++        selectedId = trigger.id
++        renderEditor()
++    }
++
++    private fun beginTargetPlacement() {
++        val trigger = selected() ?: run {
++            Toast.makeText(context, "Tambah Trigger terlebih dahulu.", Toast.LENGTH_SHORT).show()
++            return
++        }
++        capturingTarget = true
++        removeEditorPanel()
++        clearBubbles()
++
++        val capture = FrameLayout(context).apply {
++            setBackgroundColor(Color.TRANSPARENT)
++            isClickable = true // This full-screen overlay must receive the target-placement tap.
++            val banner = TextView(context).apply {
++                text = "◎  TAP LOKASI TARGET DI LAYAR GAME          BATAL ✕"
++                textSize = 12f
++                typeface = Typeface.DEFAULT_BOLD
++                setTextColor(Color.WHITE)
++                gravity = Gravity.CENTER_VERTICAL
++                setPadding(dp(16), 0, dp(12), 0)
++                background = GradientDrawable().apply {
++                    cornerRadius = dp(12).toFloat()
++                    setColor(Color.parseColor("#F20B1A2D"))
++                    setStroke(dp(1), Color.parseColor("#63CFFF"))
++                }
++            }
++            val bannerWidth = minOf(dp(350), (size.x - dp(24)).coerceAtLeast(dp(220)))
++            addView(banner, FrameLayout.LayoutParams(bannerWidth, dp(54), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply {
++                topMargin = dp(12)
++            })
++            setOnTouchListener { _, event ->
++                if (event.actionMasked == MotionEvent.ACTION_UP) {
++                    val bannerLeft = (size.x - bannerWidth) / 2f
++                    val onBanner = event.rawY <= dp(76) && event.rawX >= bannerLeft && event.rawX <= bannerLeft + bannerWidth
++                    if (onBanner && event.rawX >= bannerLeft + bannerWidth - dp(86)) {
++                        capturingTarget = false
++                        removeCaptureWindow()
++                        renderEditor()
++                    } else if (!onBanner) {
++                        val updated = trigger.copy(
++                            targetX = (event.rawX / size.x.toFloat()).coerceIn(0f, 1f),
++                            targetY = (event.rawY / size.y.toFloat()).coerceIn(0f, 1f)
++                        )
++                        replaceTrigger(updated)
++                        capturingTarget = false
++                        removeCaptureWindow()
++                        renderEditor()
++                    }
++                }
++                true
++            }
++        }
++        val params = WindowManager.LayoutParams(
++            WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT,
++            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
++            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
++            PixelFormat.TRANSLUCENT
++        ).apply { gravity = Gravity.TOP or Gravity.START }
++        addViewSafe("capture", capture, params)
++    }
++
++    private fun saveEditor() {
++        settingsDraft = null
++        if (triggers.any { !it.hasTarget }) {
++            Toast.makeText(context, "Pasang Target untuk setiap Trigger sebelum menyimpan.", Toast.LENGTH_LONG).show()
++            return
++        }
++        if (!store.saveTriggers(profileId, triggers)) {
++            Toast.makeText(context, "Gagal menyimpan konfigurasi Macro.", Toast.LENGTH_LONG).show()
++            return
++        }
++        editing = false
++        closed = true
++        removeEditorPanel(); removeCaptureWindow(); clearBubbles()
++        Toast.makeText(context, "Macro disimpan · ${triggers.size} Trigger", Toast.LENGTH_SHORT).show()
++        onEditorClosed(true)
++    }
++
++    private fun cancelEditor() {
++        editing = false
++        settingsDraft = null
++        closed = true
++        removeEditorPanel(); removeCaptureWindow(); clearBubbles()
++        onEditorClosed(false)
++    }
++
++    private fun deleteSelected() {
++        val id = selectedId ?: return
++        triggers.removeAll { it.id == id }
++        selectedId = triggers.firstOrNull()?.id
++        renderEditor()
++    }
++
++    private fun updateSelected(transform: (MacroTrigger) -> MacroTrigger) {
++        val current = selected() ?: return
++        replaceTrigger(transform(current).sanitized())
++    }
++
++    private fun replaceTrigger(next: MacroTrigger) {
++        val index = triggers.indexOfFirst { it.id == next.id }
++        if (index >= 0) triggers[index] = next.sanitized()
++        renderBubbles(editMode = editing && !capturingTarget)
++    }
++
++    private fun renderBubbles(editMode: Boolean) {
++        clearBubbles()
++        triggers.forEachIndexed { index, trigger ->
++            trigger.targetX?.let { tx ->
++                val ty = trigger.targetY ?: return@let
++                val marker = targetMarker(index + 1)
++                val w = dp(92); val h = dp(48)
++                val params = WindowManager.LayoutParams(w, h,
++                    WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
++                    WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
++                    PixelFormat.TRANSLUCENT).apply {
++                    gravity = Gravity.TOP or Gravity.START
++                    x = ((tx * size.x).toInt() - w / 2).coerceIn(0, (size.x - w).coerceAtLeast(0))
++                    y = ((ty * size.y).toInt() - h / 2).coerceIn(0, (size.y - h).coerceAtLeast(0))
++                }
++                addBubbleWindow("target-${trigger.id}", marker, params, targetWindows)
++            }
++            val bubble = triggerBubble(index + 1, trigger)
++            val diameter = dp(trigger.sizeDp)
++            val params = WindowManager.LayoutParams(diameter, diameter,
++                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
++                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
++                PixelFormat.TRANSLUCENT).apply {
++                gravity = Gravity.TOP or Gravity.START
++                x = ((trigger.triggerX * size.x).toInt() - diameter / 2).coerceIn(0, (size.x - diameter).coerceAtLeast(0))
++                y = ((trigger.triggerY * size.y).toInt() - diameter / 2).coerceIn(0, (size.y - diameter).coerceAtLeast(0))
++            }
++            bubble.alpha = trigger.visibilityPercent / 100f
++            bubble.setOnTouchListener(createBubbleTouch(trigger, params, editMode))
++            addBubbleWindow("trigger-${trigger.id}", bubble, params, bubbleWindows)
++        }
++    }
++
++    private fun createBubbleTouch(triggerAtCreation: MacroTrigger, params: WindowManager.LayoutParams, editMode: Boolean): View.OnTouchListener {
++        var downRawX = 0f
++        var downRawY = 0f
++        var startX = 0
++        var startY = 0
++        var moved = false
++        return View.OnTouchListener { view, event ->
++            when (event.actionMasked) {
++                MotionEvent.ACTION_DOWN -> {
++                    downRawX = event.rawX; downRawY = event.rawY
++                    startX = params.x; startY = params.y
++                    moved = false
++                    if (!editMode) onTriggerEvent(triggerAtCreation, true)
++                    true
++                }
++                MotionEvent.ACTION_MOVE -> {
++                    val dx = event.rawX - downRawX
++                    val dy = event.rawY - downRawY
++                    if (editMode && (abs(dx) > dp(4) || abs(dy) > dp(4))) {
++                        moved = true
++                        params.x = (startX + dx).toInt().coerceIn(0, size.x - params.width)
++                        params.y = (startY + dy).toInt().coerceIn(0, size.y - params.height)
++                        try { wm.updateViewLayout(view, params) } catch (_: Exception) { }
++                        val id = triggerAtCreation.id
++                        val index = triggers.indexOfFirst { it.id == id }
++                        if (index >= 0) triggers[index] = triggers[index].copy(
++                            triggerX = ((params.x + params.width / 2f) / size.x).coerceIn(0f, 1f),
++                            triggerY = ((params.y + params.height / 2f) / size.y).coerceIn(0f, 1f)
++                        )
++                    }
++                    true
++                }
++                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
++                    if (editMode) {
++                        if (!moved) {
++                            selectedId = triggerAtCreation.id
++                            renderEditor()
++                        } else {
++                            val current = triggers.firstOrNull { it.id == triggerAtCreation.id }
++                            if (current != null) renderBubbles(editMode = true)
++                        }
++                    } else {
++                        // ACTION_CANCEL must stop Repeat but must never activate a Release Trigger.
++                        val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
++                        if (!cancelled || triggerAtCreation.mode == MacroTriggerMode.REPEAT) {
++                            onTriggerEvent(triggerAtCreation, false)
++                        }
++                    }
++                    true
++                }
++                else -> true
++            }
++        }
++    }
++
++    private fun triggerBubble(number: Int, trigger: MacroTrigger): TextView = TextView(context).apply {
++        text = "T$number"
++        textSize = 12f
++        letterSpacing = 0.04f
++        typeface = Typeface.DEFAULT_BOLD
++        gravity = Gravity.CENTER
++        setTextColor(Color.WHITE)
++        isClickable = true
++        background = GradientDrawable().apply {
++            shape = GradientDrawable.OVAL
++            setColor(Color.parseColor("#A51B5F82"))
++            setStroke(dp(2), if (selectedId == trigger.id && editing) Color.parseColor("#8CE6FF") else Color.parseColor("#49B8E9"))
++        }
++    }
++
++    private fun targetMarker(number: Int): TextView = TextView(context).apply {
++        text = "◎\nTARGET $number"
++        textSize = 9f
++        typeface = Typeface.DEFAULT_BOLD
++        gravity = Gravity.CENTER
++        setTextColor(Color.parseColor("#A5E7FF"))
++        background = GradientDrawable().apply {
++            cornerRadius = dp(8).toFloat()
++            setColor(Color.parseColor("#68102030"))
++            setStroke(dp(1), Color.parseColor("#4BBAE8"))
++        }
++    }
++
++    private fun addBubbleWindow(
++        key: String,
++        view: TextView,
++        params: WindowManager.LayoutParams,
++        destination: MutableMap<String, Pair<TextView, WindowManager.LayoutParams>>
++    ) {
++        try {
++            wm.addView(view, params)
++            destination[key] = view to params
++        } catch (_: Exception) { }
++    }
++
++    private fun clearBubbles() {
++        bubbleWindows.values.forEach { try { wm.removeView(it.first) } catch (_: Exception) { } }
++        targetWindows.values.forEach { try { wm.removeView(it.first) } catch (_: Exception) { } }
++        bubbleWindows.clear(); targetWindows.clear()
++    }
++
++    private fun addViewSafe(key: String, view: View, params: WindowManager.LayoutParams) {
++        try {
++            wm.addView(view, params)
++            when (key) {
++                "editor" -> { editorPanel = view; editorParams = params }
++                "capture" -> { captureWindow = view; captureParams = params }
++            }
++        } catch (error: Exception) {
++            Toast.makeText(context, "Macro overlay gagal dibuka: ${error.message ?: "izin overlay"}", Toast.LENGTH_LONG).show()
++            when (key) {
++                "editor" -> {
++                    closed = true
++                    editing = false
++                    clearBubbles()
++                    Handler(Looper.getMainLooper()).post { onEditorClosed(false) }
++                }
++                "capture" -> {
++                    capturingTarget = false
++                    Handler(Looper.getMainLooper()).post { if (!closed) renderEditor() }
++                }
++            }
++        }
++    }
++
++    private fun removeEditorPanel() {
++        editorPanel?.let { try { wm.removeView(it) } catch (_: Exception) { } }
++        editorPanel = null; editorParams = null
++    }
++
++    private fun removeCaptureWindow() {
++        captureWindow?.let { try { wm.removeView(it) } catch (_: Exception) { } }
++        captureWindow = null; captureParams = null
++    }
++
++    private fun triggerNumber(trigger: MacroTrigger): Int = triggers.indexOfFirst { it.id == trigger.id } + 1
++
++    private fun previewText(trigger: MacroTrigger): String = when (trigger.mode) {
++        MacroTriggerMode.TAP -> "PRATINJAU · 1 TAP · ${trigger.tapPressDurationMs} ms"
++        MacroTriggerMode.REPEAT -> "PRATINJAU · ULANG · ${trigger.repeatIntervalMs} ms interval · ${trigger.repeatPressDurationMs} ms tekan"
++        MacroTriggerMode.DOUBLE -> "PRATINJAU · 2 TAP · ${trigger.doubleDelayMs} ms jeda · ${trigger.doublePressDurationMs} ms tekan"
++        MacroTriggerMode.RELEASE -> "PRATINJAU · 1 TAP SAAT LEPAS · ${trigger.releaseDelayMs} ms tunda · ${trigger.releasePressDurationMs} ms tekan"
++    }
++
++    private fun sectionLabel(value: String) = TextView(context).apply {
++        text = value
++        textSize = 10f
++        letterSpacing = 0.14f
++        typeface = Typeface.DEFAULT_BOLD
++        setTextColor(Color.parseColor("#75CDEF"))
++        setPadding(dp(3), dp(9), dp(3), dp(5))
++    }
++
++    private fun label(value: String) = TextView(context).apply {
++        text = value
++        textSize = 11f
++        setTextColor(Color.parseColor("#D6E3EF"))
++        setPadding(dp(3), dp(4), dp(3), dp(5))
++    }
++
++    private fun actionButton(title: String, fill: Int, darkText: Boolean = false, onClick: () -> Unit): TextView = TextView(context).apply {
++        text = title
++        textSize = 10f
++        letterSpacing = 0.08f
++        typeface = Typeface.DEFAULT_BOLD
++        gravity = Gravity.CENTER
++        setTextColor(if (darkText) Color.parseColor("#092033") else Color.parseColor("#D9F0FA"))
++        background = GradientDrawable().apply {
++            cornerRadius = dp(8).toFloat()
++            setColor(fill)
++            setStroke(dp(1), if (fill == Color.parseColor("#51BFE7")) fill else Color.parseColor("#275271"))
++        }
++        isClickable = true
++        setOnClickListener { onClick() }
++    }
++
++    private fun seekRow(
++        title: String,
++        value: Int,
++        maxValue: Int,
++        display: String,
++        min: Int = 0,
++        onStopTracking: (() -> Unit)? = null,
++        onChanged: (Int) -> Unit
++    ): View {
++        val wrap = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(5), dp(3), dp(2)) }
++        val labelView = TextView(context).apply {
++            text = "$title · $display"
++            textSize = 10f
++            setTextColor(Color.parseColor("#E2EDF5"))
++        }
++        val seek = SeekBar(context).apply {
++            max = (maxValue - min).coerceAtLeast(1)
++            progress = (value - min).coerceIn(0, max)
++            progressTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#62CFF8"))
++            thumbTintList = android.content.res.ColorStateList.valueOf(Color.parseColor("#8BE3FF"))
++        }
++        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
++            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
++                val next = progress + min
++                labelView.text = "$title · ${when (title) { "Ukuran tombol" -> "$next dp"; "Visibilitas tombol" -> "$next%"; else -> "$next ms" }}"
++                if (fromUser) onChanged(next)
++            }
++            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
++            override fun onStopTrackingTouch(bar: SeekBar?) { (onStopTracking ?: { renderEditor() }).invoke() }
++        })
++        wrap.addView(labelView); wrap.addView(seek)
++        return wrap
++    }
++}
+diff --git a/app/src/main/java/com/gamespace/app/MacroUserService.kt b/app/src/main/java/com/gamespace/app/MacroUserService.kt
+deleted file mode 100644
+index 5b49edf..0000000
+--- a/app/src/main/java/com/gamespace/app/MacroUserService.kt
++++ /dev/null
+@@ -1,764 +0,0 @@
+-package com.gamespace.app
+-
+-import android.content.Context
+-import android.view.InputDevice
+-import android.os.Process
+-import android.os.SystemClock
+-import android.view.InputEvent
+-import android.view.MotionEvent
+-import org.json.JSONArray
+-import org.json.JSONObject
+-import java.io.BufferedReader
+-import java.io.File
+-import java.io.InputStreamReader
+-import java.util.LinkedHashMap
+-import java.util.concurrent.TimeUnit
+-import java.util.concurrent.atomic.AtomicInteger
+-import kotlin.math.abs
+-
+-/**
+- * Runs inside Shizuku UserService as UID 2000 (ADB shell). It does not invoke su or libsu.
+- * It is intentionally independent of AccessibilityService and the app's overlay process.
+- */
+-class MacroUserService : IMacroRemote.Stub {
+-
+-    @Suppress("unused")
+-    constructor(context: Context) : this()
+-
+-    constructor() : super()
+-
+-    private data class TouchDevice(
+-        val path: String,
+-        val name: String,
+-        val minX: Int,
+-        val maxX: Int,
+-        val minY: Int,
+-        val maxY: Int
+-    )
+-    private data class KeyDevice(val path: String, val name: String)
+-
+-    private data class RawPointer(var trackingId: Long = -1L, var x: Int? = null, var y: Int? = null)
+-    private data class NormalPointer(val id: Int, val x: Float, val y: Float)
+-
+-    @Volatile private var recordingProcess: java.lang.Process? = null
+-    @Volatile private var recordingThread: Thread? = null
+-    @Volatile private var keyControlProcess: java.lang.Process? = null
+-    @Volatile private var keyControlThread: Thread? = null
+-    private val recordingCommand = AtomicInteger(0)
+-    @Volatile private var recording = false
+-    @Volatile private var recordingError: String? = null
+-    private val recordLock = Any()
+-    private val recordedFrames = ArrayList<JSONArray>()
+-    @Volatile private var recordStartSeconds: Double? = null
+-
+-    @Volatile private var playbackThread: Thread? = null
+-    @Volatile private var playing = false
+-    @Volatile private var playbackStopRequested = false
+-    @Volatile private var playbackPaused = false
+-    private val playbackPauseLock = java.lang.Object()
+-    @Volatile private var playbackPauseStartedAt = 0L
+-    @Volatile private var playbackPausedDurationMs = 0L
+-    @Volatile private var lastPlaybackError: String? = null
+-    @Volatile private var activePlaybackPointers: LinkedHashMap<Int, NormalPointer> = LinkedHashMap()
+-    @Volatile private var playbackDownTime = 0L
+-    @Volatile private var playbackScreenWidth = 1
+-    @Volatile private var playbackScreenHeight = 1
+-
+-    override fun getRuntimeInfo(): String = JSONObject().apply {
+-        put("uid", Process.myUid())
+-        put("pid", Process.myPid())
+-        put("isShell", Process.myUid() == 2000)
+-        put("accessibilityUsed", false)
+-    }.toString()
+-
+-    override fun discoverTouchDevices(): String {
+-        if (Process.myUid() != 2000) {
+-            return JSONObject().put("ok", false).put("devices", JSONArray())
+-                .put("error", "Macro membutuhkan Shizuku ADB shell (UID 2000); root/libsu tidak digunakan.").toString()
+-        }
+-        return try {
+-            val output = runShortCommand(listOf(geteventBinary(), "-lp"), 3_500L)
+-            val devices = parseTouchDevices(output)
+-            val keyDevice = parseVolumeKeyDevice(output)
+-            JSONObject().apply {
+-                put("ok", devices.isNotEmpty() && keyDevice != null)
+-                put("devices", JSONArray().apply {
+-                    if (keyDevice != null) devices.forEach { device -> put(JSONObject().apply {
+-                        put("path", device.path)
+-                        put("name", device.name)
+-                        put("minX", device.minX)
+-                        put("maxX", device.maxX)
+-                        put("minY", device.minY)
+-                        put("maxY", device.maxY)
+-                    }) }
+-                })
+-                if (devices.isEmpty()) put("error", explainGeteventFailure(output))
+-                else if (keyDevice == null) put("error", "Tombol Volume Up/Down tidak terdeteksi atau tidak dapat dibaca oleh Shizuku. Macro membutuhkan Volume Up untuk SAVE dan Volume Down untuk CANCEL agar sentuhan tombol kontrol tidak ikut direkam.")
+-                else put("recordControl", "${keyDevice.name} · Volume Up=SAVE · Volume Down=CANCEL")
+-            }.toString()
+-        } catch (error: Throwable) {
+-            JSONObject().put("ok", false).put("devices", JSONArray())
+-                .put("error", error.message ?: error.javaClass.simpleName).toString()
+-        }
+-    }
+-
+-    override fun startRecording(devicePath: String, minX: Int, maxX: Int, minY: Int, maxY: Int): String {
+-        if (Process.myUid() != 2000) return "ERROR: Macro membutuhkan Shizuku ADB shell (UID 2000). Root/libsu tidak digunakan."
+-        if (!DEVICE_PATH.matches(devicePath)) return "ERROR: Jalur touchscreen tidak valid."
+-        if (maxX <= minX || maxY <= minY) return "ERROR: Rentang koordinat touchscreen tidak valid."
+-        val keyDevice = try {
+-            parseVolumeKeyDevice(runShortCommand(listOf(geteventBinary(), "-lp"), 3_500L))
+-        } catch (_: Exception) { null }
+-            ?: return "ERROR: Tombol Volume Up/Down tidak dapat dibaca oleh Shizuku; recording aman tidak bisa dimulai."
+-        synchronized(recordLock) {
+-            if (recording) return "ERROR: Perekaman Macro sedang berjalan."
+-            recordedFrames.clear()
+-            recordingError = null
+-            recordStartSeconds = null
+-            recordingCommand.set(0)
+-            recording = false
+-        }
+-        return try {
+-            val process = ProcessBuilder(geteventBinary(), "-lt", devicePath)
+-                .redirectErrorStream(true)
+-                .start()
+-            recordingProcess = process
+-            recording = true
+-            val reader = Thread({ readTouchStream(process, minX, maxX, minY, maxY) }, "GameSuite-MacroRecorder")
+-                .apply { isDaemon = true; start() }
+-            recordingThread = reader
+-
+-            val keyProcess = ProcessBuilder(geteventBinary(), "-lt", keyDevice.path)
+-                .redirectErrorStream(true)
+-                .start()
+-            keyControlProcess = keyProcess
+-            val keyReader = Thread({ readRecordingControlStream(keyProcess) }, "GameSuite-MacroKeyControl")
+-                .apply { isDaemon = true; start() }
+-            keyControlThread = keyReader
+-
+-            Thread.sleep(180L)
+-            val touchExit = try { process.exitValue() } catch (_: IllegalThreadStateException) { null }
+-            val keyExit = try { keyProcess.exitValue() } catch (_: IllegalThreadStateException) { null }
+-            if (touchExit != null || keyExit != null) {
+-                recording = false
+-                try { process.destroy() } catch (_: Exception) { }
+-                try { keyProcess.destroy() } catch (_: Exception) { }
+-                reader.join(250L)
+-                keyReader.join(250L)
+-                recordingProcess = null
+-                recordingThread = null
+-                keyControlProcess = null
+-                keyControlThread = null
+-                return "ERROR: getevent gagal membuka touchscreen (exit ${touchExit ?: "OK"}) atau tombol volume (exit ${keyExit ?: "OK"}). Periksa akses input Shizuku."
+-            }
+-            "OK"
+-        } catch (error: Throwable) {
+-            recording = false
+-            try { recordingProcess?.destroy() } catch (_: Exception) { }
+-            try { keyControlProcess?.destroy() } catch (_: Exception) { }
+-            recordingProcess = null
+-            recordingThread = null
+-            keyControlProcess = null
+-            keyControlThread = null
+-            "ERROR: ${error.message ?: error.javaClass.simpleName}"
+-        }
+-    }
+-
+-    override fun consumeRecordingCommand(): Int = recordingCommand.getAndSet(0)
+-
+-    override fun stopRecording(): String {
+-        val process = recordingProcess
+-        val keyProcess = keyControlProcess
+-        recording = false
+-        try { process?.destroy() } catch (_: Exception) { }
+-        try { keyProcess?.destroy() } catch (_: Exception) { }
+-        try { process?.inputStream?.close() } catch (_: Exception) { }
+-        try { keyProcess?.inputStream?.close() } catch (_: Exception) { }
+-        try { recordingThread?.join(1_200L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        try { keyControlThread?.join(1_200L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        if (recordingThread?.isAlive == true || keyControlThread?.isAlive == true) {
+-            try { process?.destroyForcibly() } catch (_: Exception) { }
+-            try { keyProcess?.destroyForcibly() } catch (_: Exception) { }
+-            try { recordingThread?.join(500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-            try { keyControlThread?.join(500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        }
+-        val readerStillAlive = recordingThread?.isAlive == true || keyControlThread?.isAlive == true
+-        recordingProcess = null
+-        recordingThread = null
+-        keyControlProcess = null
+-        keyControlThread = null
+-        if (readerStillAlive) return "ERROR: Proses perekaman atau kontrol tombol tidak berhenti dengan aman. Coba mulai ulang Macro."
+-        val error = recordingError
+-        if (!error.isNullOrBlank()) return "ERROR: $error"
+-        val frameCopy = synchronized(recordLock) { recordedFrames.toList() }
+-        if (frameCopy.size < 2) return "ERROR: Sentuhan yang terekam belum cukup. Coba rekam tap atau swipe lagi."
+-        val duration = try { frameCopy.last().optLong(0) } catch (_: Exception) { 0L }
+-        val result = JSONObject().apply {
+-            put("v", 1)
+-            put("d", duration.coerceAtLeast(0L))
+-            put("f", JSONArray().apply { frameCopy.forEach { put(it) } })
+-        }.toString()
+-        if (result.toByteArray(Charsets.UTF_8).size > MAX_BINDER_PAYLOAD_BYTES) {
+-            return "ERROR: Rekaman terlalu besar untuk dikirim aman. Buat Macro lebih singkat."
+-        }
+-        return result
+-    }
+-
+-    override fun startPlayback(
+-        macroJson: String,
+-        screenWidth: Int,
+-        screenHeight: Int,
+-        speed: Float,
+-        repeatCount: Int,
+-        loopDelayMs: Long
+-    ): String {
+-        if (Process.myUid() != 2000) return "ERROR: Macro membutuhkan Shizuku ADB shell (UID 2000). Root/libsu tidak digunakan."
+-        if (screenWidth <= 0 || screenHeight <= 0) return "ERROR: Ukuran layar tidak valid."
+-        if (macroJson.toByteArray(Charsets.UTF_8).size > MAX_BINDER_PAYLOAD_BYTES) return "ERROR: Data Macro terlalu besar."
+-        val frames = try {
+-            JSONObject(macroJson).optJSONArray("f") ?: return "ERROR: Format Macro tidak valid."
+-        } catch (_: Exception) { return "ERROR: Data Macro rusak." }
+-        if (frames.length() < 2) return "ERROR: Macro tidak memiliki frame yang cukup."
+-        synchronized(this) {
+-            if (playing) return "ERROR: Macro lain masih berjalan."
+-            playbackStopRequested = false
+-            playbackPaused = false
+-            playbackPauseStartedAt = 0L
+-            playbackPausedDurationMs = 0L
+-            lastPlaybackError = null
+-            playbackScreenWidth = screenWidth
+-            playbackScreenHeight = screenHeight
+-            playbackDownTime = 0L
+-            playing = true
+-            val thread = Thread({
+-                try {
+-                    val safeSpeed = speed.coerceIn(0.5f, 2.0f)
+-                    val safeRepeat = repeatCount.coerceIn(0, 20)
+-                    val safeDelay = loopDelayMs.coerceIn(0L, 2_000L)
+-                    var runIndex = 0
+-                    while (!playbackStopRequested && (safeRepeat == 0 || runIndex < safeRepeat)) {
+-                        // Each loop iteration gets its own timeline origin.
+-                        synchronized(playbackPauseLock) { playbackPausedDurationMs = 0L }
+-                        playFrames(frames, screenWidth, screenHeight, safeSpeed)
+-                        if (playbackStopRequested) break
+-                        runIndex += 1
+-                        if (safeRepeat == 0 || runIndex < safeRepeat) sleepInterruptibly(safeDelay)
+-                    }
+-                } catch (error: Throwable) {
+-                    lastPlaybackError = error.cause?.message ?: error.message ?: error.javaClass.simpleName
+-                } finally {
+-                    synchronized(playbackPauseLock) {
+-                        playbackPaused = false
+-                        playbackPauseLock.notifyAll()
+-                    }
+-                    releaseAllPointers()
+-                    playing = false
+-                    playbackThread = null
+-                }
+-            }, "GameSuite-MacroPlayback").apply { isDaemon = true }
+-            playbackThread = thread
+-            thread.start()
+-        }
+-        return "PLAYBACK_STARTED"
+-    }
+-
+-    override fun pausePlayback() {
+-        synchronized(playbackPauseLock) {
+-            if (!playing || playbackPaused || playbackStopRequested) return
+-            playbackPaused = true
+-            playbackPauseStartedAt = SystemClock.uptimeMillis()
+-        }
+-    }
+-
+-    override fun resumePlayback() {
+-        synchronized(playbackPauseLock) {
+-            if (!playbackPaused) return
+-            val now = SystemClock.uptimeMillis()
+-            if (playbackPauseStartedAt > 0L) playbackPausedDurationMs += (now - playbackPauseStartedAt).coerceAtLeast(0L)
+-            playbackPauseStartedAt = 0L
+-            playbackPaused = false
+-            playbackPauseLock.notifyAll()
+-        }
+-    }
+-
+-    override fun stopPlayback() {
+-        playbackStopRequested = true
+-        synchronized(playbackPauseLock) {
+-            playbackPaused = false
+-            playbackPauseLock.notifyAll()
+-        }
+-        val thread = playbackThread
+-        thread?.interrupt()
+-        if (thread != null && thread !== Thread.currentThread()) {
+-            try { thread.join(1_500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        }
+-        // The playback thread releases its own pointers in finally. Only release here if
+-        // it has already exited; doing both concurrently can inject duplicate UP events.
+-        if (thread == null || !thread.isAlive) releaseAllPointers()
+-    }
+-
+-    override fun isRecording(): Boolean = recording
+-    override fun isPlaying(): Boolean = playing
+-    override fun isPaused(): Boolean = playbackPaused
+-    override fun getLastPlaybackError(): String = lastPlaybackError.orEmpty()
+-
+-    private fun readTouchStream(
+-        process: java.lang.Process,
+-        minX: Int,
+-        maxX: Int,
+-        minY: Int,
+-        maxY: Int
+-    ) {
+-        val slots = HashMap<Int, RawPointer>()
+-        var currentSlot = 0
+-        var lastSignature = ""
+-        try {
+-            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+-                while (recording) {
+-                    val line = reader.readLine() ?: break
+-                    val value = EVENT_VALUE.find(line)?.groupValues?.get(1) ?: continue
+-                    when {
+-                        line.contains("ABS_MT_SLOT") -> currentSlot = parseEventValue(value).toInt().coerceIn(0, 31)
+-                        line.contains("ABS_MT_TRACKING_ID") -> {
+-                            val tracking = parseEventValue(value)
+-                            if (tracking < 0L || value.equals("ffffffff", true) || value.equals("ffff", true)) {
+-                                slots.remove(currentSlot)
+-                            } else {
+-                                val pointer = slots.getOrPut(currentSlot) { RawPointer() }
+-                                pointer.trackingId = tracking
+-                            }
+-                        }
+-                        line.contains("ABS_MT_POSITION_X") -> slots.getOrPut(currentSlot) { RawPointer() }.x = parseEventValue(value).toInt()
+-                        line.contains("ABS_MT_POSITION_Y") -> slots.getOrPut(currentSlot) { RawPointer() }.y = parseEventValue(value).toInt()
+-                        line.contains("SYN_REPORT") -> {
+-                            val active = slots.entries
+-                                .filter { it.value.trackingId >= 0L && it.value.x != null && it.value.y != null }
+-                                .sortedBy { it.key }
+-                                .map { entry ->
+-                                    val x = ((entry.value.x!! - minX).toFloat() / (maxX - minX).toFloat()).coerceIn(0f, 1f)
+-                                    val y = ((entry.value.y!! - minY).toFloat() / (maxY - minY).toFloat()).coerceIn(0f, 1f)
+-                                    NormalPointer(entry.key, x, y)
+-                                }
+-                            val signature = active.joinToString(";") { "${it.id}:${(it.x * 10000).toInt()}:${(it.y * 10000).toInt()}" }
+-                            if (signature != lastSignature) {
+-                                val timestamp = EVENT_TIMESTAMP.find(line)?.groupValues?.get(1)?.toDoubleOrNull()
+-                                val origin = recordStartSeconds ?: timestamp.also { if (it != null) recordStartSeconds = it }
+-                                val timeMs = if (timestamp != null && origin != null) ((timestamp - origin) * 1000.0).toLong().coerceAtLeast(0L)
+-                                    else SystemClock.elapsedRealtime()
+-                                val frame = JSONArray().put(timeMs).put(JSONArray().apply {
+-                                    active.forEach { put(it.id); put(it.x.toDouble()); put(it.y.toDouble()) }
+-                                })
+-                                synchronized(recordLock) {
+-                                    if (recordedFrames.size < MAX_RECORDED_FRAMES) recordedFrames.add(frame)
+-                                }
+-                                if (recordedFrames.size >= MAX_RECORDED_FRAMES) {
+-                                    recordingError = "Batas frame rekaman tercapai."
+-                                    recording = false
+-                                    try { process.destroy() } catch (_: Exception) { }
+-                                    break
+-                                }
+-                            }
+-                            lastSignature = signature
+-                        }
+-                    }
+-                }
+-            }
+-        } catch (error: Throwable) {
+-            if (recording) recordingError = error.message ?: error.javaClass.simpleName
+-        } finally {
+-            recording = false
+-            try { keyControlProcess?.destroy() } catch (_: Exception) { }
+-        }
+-    }
+-
+-    private fun readRecordingControlStream(process: java.lang.Process) {
+-        try {
+-            BufferedReader(InputStreamReader(process.inputStream)).use { reader ->
+-                while (recording) {
+-                    val line = reader.readLine() ?: break
+-                    if (!line.contains("EV_KEY")) continue
+-                    // getevent versions differ: some print a numeric value (00000001),
+-                    // others render symbolic values (DOWN/UP/REPEAT).
+-                    val symbolicDown = line.trimEnd().endsWith(" DOWN", ignoreCase = true)
+-                    val numericDown = EVENT_VALUE.find(line)?.groupValues?.get(1)
+-                        ?.let { parseEventValue(it) == 1L } == true
+-                    if (!symbolicDown && !numericDown) continue // ignore key-up/repeat
+-                    when {
+-                        line.contains("KEY_VOLUMEUP") || Regex("\\b0073\\b", RegexOption.IGNORE_CASE).containsMatchIn(line) ->
+-                            recordingCommand.compareAndSet(0, COMMAND_SAVE)
+-                        line.contains("KEY_VOLUMEDOWN") || Regex("\\b0072\\b", RegexOption.IGNORE_CASE).containsMatchIn(line) ->
+-                            recordingCommand.compareAndSet(0, COMMAND_CANCEL)
+-                    }
+-                }
+-            }
+-        } catch (error: Throwable) {
+-            if (recording) {
+-                recordingError = "Kontrol Volume Up/Down terputus: ${error.message ?: error.javaClass.simpleName}"
+-                recording = false
+-                try { recordingProcess?.destroy() } catch (_: Exception) { }
+-            }
+-        } finally {
+-            if (recording && process.isAlive.not()) {
+-                recordingError = recordingError ?: "Perangkat tombol volume berhenti mengirim event."
+-                recording = false
+-                try { recordingProcess?.destroy() } catch (_: Exception) { }
+-            }
+-        }
+-    }
+-
+-    private fun playFrames(frames: JSONArray, screenWidth: Int, screenHeight: Int, speed: Float) {
+-        var active = LinkedHashMap<Int, NormalPointer>()
+-        activePlaybackPointers = active
+-        var downTime = 0L
+-        val firstFrameTime = frames.optJSONArray(0)?.optLong(0) ?: 0L
+-        val playbackStart = SystemClock.uptimeMillis()
+-        var previousFrameTime = firstFrameTime
+-
+-        for (index in 0 until frames.length()) {
+-            if (playbackStopRequested || Thread.currentThread().isInterrupted) break
+-            val frame = frames.optJSONArray(index) ?: continue
+-            val frameTime = frame.optLong(0, previousFrameTime)
+-            sleepUntil(playbackStart + ((frameTime - firstFrameTime).coerceAtLeast(0L) / speed).toLong())
+-            previousFrameTime = frameTime
+-            val flat = frame.optJSONArray(1) ?: JSONArray()
+-            val target = LinkedHashMap<Int, NormalPointer>()
+-            var offset = 0
+-            while (offset + 2 < flat.length()) {
+-                val id = flat.optInt(offset, -1)
+-                val nx = flat.optDouble(offset + 1, 0.0).toFloat().coerceIn(0f, 1f)
+-                val ny = flat.optDouble(offset + 2, 0.0).toFloat().coerceIn(0f, 1f)
+-                if (id in 0..31) target[id] = NormalPointer(id, nx, ny)
+-                offset += 3
+-            }
+-
+-            val removed = active.keys.filter { it !in target.keys }
+-            for (id in removed) {
+-                val keys = active.keys.sorted()
+-                val pointerIndex = keys.indexOf(id)
+-                val action = if (active.size == 1) MotionEvent.ACTION_UP
+-                    else MotionEvent.ACTION_POINTER_UP or (pointerIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+-                injectMotion(action, active.values.toList(), screenWidth, screenHeight, downTime)
+-                active.remove(id)
+-                if (active.isEmpty()) downTime = 0L
+-                activePlaybackPointers = LinkedHashMap(active)
+-            }
+-
+-            val added = target.values.filter { it.id !in active.keys }
+-            for (pointer in added) {
+-                if (active.isEmpty()) downTime = SystemClock.uptimeMillis()
+-                val combined = LinkedHashMap(active)
+-                combined[pointer.id] = pointer
+-                val pointerIndex = combined.keys.sorted().indexOf(pointer.id)
+-                val action = if (active.isEmpty()) MotionEvent.ACTION_DOWN
+-                    else MotionEvent.ACTION_POINTER_DOWN or (pointerIndex shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+-                injectMotion(action, combined.values.toList(), screenWidth, screenHeight, downTime)
+-                active = combined
+-                activePlaybackPointers = LinkedHashMap(active)
+-            }
+-
+-            var moved = false
+-            for ((id, newPointer) in target) {
+-                val old = active[id]
+-                if (old != null && (abs(old.x - newPointer.x) > 0.0001f || abs(old.y - newPointer.y) > 0.0001f)) moved = true
+-            }
+-            if (active.isNotEmpty() && target.isNotEmpty()) {
+-                if (moved || target.size != active.size) {
+-                    active = LinkedHashMap(target)
+-                    injectMotion(MotionEvent.ACTION_MOVE, active.values.toList(), screenWidth, screenHeight, downTime)
+-                } else {
+-                    active = LinkedHashMap(target)
+-                }
+-                activePlaybackPointers = LinkedHashMap(active)
+-            }
+-        }
+-        // The last recorded frame is expected to contain no pointers. This is a safety release.
+-        if (active.isNotEmpty()) {
+-            while (active.isNotEmpty()) {
+-                val currentKeys = active.keys.toList()
+-                val id = currentKeys.last()
+-                val index = currentKeys.indexOf(id)
+-                val action = if (active.size == 1) MotionEvent.ACTION_UP
+-                    else MotionEvent.ACTION_POINTER_UP or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+-                injectMotion(action, active.values.toList(), screenWidth, screenHeight, downTime)
+-                active.remove(id)
+-            }
+-        }
+-        activePlaybackPointers = LinkedHashMap()
+-    }
+-
+-    private fun injectMotion(
+-        action: Int,
+-        pointers: List<NormalPointer>,
+-        screenWidth: Int,
+-        screenHeight: Int,
+-        downTime: Long
+-    ) {
+-        if (pointers.isEmpty()) return
+-        val sorted = pointers.sortedBy { it.id }
+-        val properties = Array(sorted.size) { index ->
+-            MotionEvent.PointerProperties().apply {
+-                id = sorted[index].id
+-                toolType = MotionEvent.TOOL_TYPE_FINGER
+-            }
+-        }
+-        val coordinates = Array(sorted.size) { index ->
+-            MotionEvent.PointerCoords().apply {
+-                x = sorted[index].x * (screenWidth - 1).coerceAtLeast(1)
+-                y = sorted[index].y * (screenHeight - 1).coerceAtLeast(1)
+-                pressure = 1f
+-                size = 0.08f
+-            }
+-        }
+-        val now = SystemClock.uptimeMillis()
+-        if (action == MotionEvent.ACTION_DOWN) playbackDownTime = downTime
+-        val event = MotionEvent.obtain(
+-            if (downTime > 0L) downTime else now,
+-            now,
+-            action,
+-            sorted.size,
+-            properties,
+-            coordinates,
+-            0,
+-            0,
+-            1f,
+-            1f,
+-            0,
+-            0,
+-            InputDevice.SOURCE_TOUCHSCREEN,
+-            0
+-        )
+-        try {
+-            injectInputEvent(event)
+-            if (action == MotionEvent.ACTION_UP) playbackDownTime = 0L
+-        } finally {
+-            event.recycle()
+-        }
+-    }
+-
+-    private fun injectInputEvent(event: MotionEvent) {
+-        val managerClass = Class.forName("android.hardware.input.InputManager")
+-        val manager = managerClass.getDeclaredMethod("getInstance").apply { isAccessible = true }.invoke(null)
+-        // Prefer the long-standing two-argument API. Some newer frameworks expose a
+-        // three-argument overload as well, but its targetUid semantics differ by release.
+-        val twoArg = managerClass.methods.firstOrNull { method ->
+-            method.name == "injectInputEvent" && method.parameterTypes.size == 2
+-        }
+-        val threeArg = managerClass.methods.firstOrNull { method ->
+-            method.name == "injectInputEvent" && method.parameterTypes.size == 3
+-        }
+-        val accepted = when {
+-            twoArg != null -> twoArg.invoke(manager, event as InputEvent, 0) as? Boolean ?: false
+-            threeArg != null -> threeArg.invoke(manager, event as InputEvent, 0, -1) as? Boolean ?: false
+-            else -> throw IllegalStateException("InputManager.injectInputEvent tidak tersedia pada firmware ini.")
+-        }
+-        if (!accepted) throw SecurityException("Sistem menolak injeksi sentuhan. Pastikan backend Shizuku berjalan sebagai ADB shell.")
+-    }
+-
+-    private fun releaseAllPointers() {
+-        val active = LinkedHashMap(activePlaybackPointers)
+-        if (active.isEmpty()) return
+-        try {
+-            while (active.isNotEmpty()) {
+-                val keys = active.keys.sorted()
+-                val id = keys.last()
+-                val index = keys.indexOf(id)
+-                val action = if (active.size == 1) MotionEvent.ACTION_UP
+-                    else MotionEvent.ACTION_POINTER_UP or (index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT)
+-                injectMotion(action, active.values.toList(), playbackScreenWidth, playbackScreenHeight, playbackDownTime.takeIf { it > 0L } ?: SystemClock.uptimeMillis())
+-                active.remove(id)
+-            }
+-        } catch (_: Exception) { }
+-        activePlaybackPointers = LinkedHashMap()
+-    }
+-
+-    private fun sleepUntil(targetUptime: Long) {
+-        while (!playbackStopRequested) {
+-            val effectiveTarget = synchronized(playbackPauseLock) {
+-                while (playbackPaused && !playbackStopRequested) {
+-                    try { playbackPauseLock.wait(100L) } catch (_: InterruptedException) {
+-                        if (playbackStopRequested) return
+-                    }
+-                }
+-                targetUptime + playbackPausedDurationMs
+-            }
+-            val remaining = effectiveTarget - SystemClock.uptimeMillis()
+-            if (remaining <= 0L) return
+-            sleepInterruptibly(minOf(remaining, 50L))
+-        }
+-    }
+-
+-    private fun sleepInterruptibly(delayMs: Long) {
+-        var remaining = delayMs.coerceAtMost(30_000L)
+-        while (remaining > 0L && !playbackStopRequested) {
+-            val slice = minOf(remaining, 50L)
+-            try { Thread.sleep(slice) } catch (_: InterruptedException) {
+-                if (playbackStopRequested) return
+-            }
+-            remaining -= slice
+-        }
+-    }
+-
+-    private fun runShortCommand(command: List<String>, timeoutMs: Long): String {
+-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
+-        val builder = StringBuilder()
+-        val reader = Thread {
+-            try { BufferedReader(InputStreamReader(process.inputStream)).useLines { lines -> lines.forEach { builder.append(it).append('\n') } } }
+-            catch (_: Exception) { }
+-        }.apply { isDaemon = true; start() }
+-        if (!process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)) {
+-            process.destroy()
+-            reader.join(200L)
+-            return builder.toString() + "\nERROR: getevent timeout"
+-        }
+-        reader.join(350L)
+-        return builder.toString()
+-    }
+-
+-    private fun parseVolumeKeyDevice(output: String): KeyDevice? {
+-        var path: String? = null
+-        var name = "Volume keys"
+-        var hasUp = false
+-        var hasDown = false
+-        var found: KeyDevice? = null
+-        fun flush() {
+-            val devicePath = path
+-            if (found == null && devicePath != null && hasUp && hasDown) {
+-                found = KeyDevice(devicePath, name)
+-            }
+-        }
+-        output.lineSequence().forEach { line ->
+-            val match = DEVICE_PATH.find(line)
+-            if (line.contains("add device") && match != null) {
+-                flush()
+-                if (found == null) {
+-                    path = match.value
+-                    name = "Volume keys"
+-                    hasUp = false
+-                    hasDown = false
+-                }
+-            }
+-            if (path != null && line.contains("name:")) name = line.substringAfter("name:").trim().trim('"')
+-            if (path != null && line.contains("KEY (0001)")) {
+-                if (line.contains("KEY_VOLUMEUP") || Regex("\\b0073\\b", RegexOption.IGNORE_CASE).containsMatchIn(line)) hasUp = true
+-                if (line.contains("KEY_VOLUMEDOWN") || Regex("\\b0072\\b", RegexOption.IGNORE_CASE).containsMatchIn(line)) hasDown = true
+-            }
+-        }
+-        flush()
+-        return found
+-    }
+-
+-    private fun parseTouchDevices(output: String): List<TouchDevice> {
+-        val result = ArrayList<TouchDevice>()
+-        var path: String? = null
+-        var name = "Touchscreen"
+-        var minX: Int? = null
+-        var maxX: Int? = null
+-        var minY: Int? = null
+-        var maxY: Int? = null
+-        var hasSlot = false
+-        fun flush() {
+-            val p = path
+-            if (p != null && hasSlot && minX != null && maxX != null && minY != null && maxY != null &&
+-                maxX!! > minX!! && maxY!! > minY!!) {
+-                result.add(TouchDevice(p, name, minX!!, maxX!!, minY!!, maxY!!))
+-            }
+-        }
+-        output.lineSequence().forEach { line ->
+-            val deviceMatch = DEVICE_PATH.find(line)
+-            if (line.contains("add device") && deviceMatch != null) {
+-                flush()
+-                path = deviceMatch.value
+-                name = "Touchscreen"
+-                minX = null; maxX = null; minY = null; maxY = null; hasSlot = false
+-            }
+-            if (line.contains("name:")) name = line.substringAfter("name:").trim().trim('"')
+-            if (line.contains("ABS_MT_SLOT")) hasSlot = true
+-            val range = RANGE.find(line)
+-            if (range != null) {
+-                val low = range.groupValues[1].toIntOrNull()
+-                val high = range.groupValues[2].toIntOrNull()
+-                when {
+-                    line.contains("ABS_MT_POSITION_X") -> { minX = low; maxX = high }
+-                    line.contains("ABS_MT_POSITION_Y") -> { minY = low; maxY = high }
+-                }
+-            }
+-            // Numeric aliases for the standard Linux multitouch Type-B axes.
+-            if (range == null) {
+-                val numeric = NUMERIC_RANGE.find(line)
+-                if (numeric != null) {
+-                    val low = numeric.groupValues[2].toIntOrNull()
+-                    val high = numeric.groupValues[3].toIntOrNull()
+-                    when (numeric.groupValues[1].lowercase()) {
+-                        "0035" -> { minX = low; maxX = high }
+-                        "0036" -> { minY = low; maxY = high }
+-                        "002f" -> hasSlot = true
+-                    }
+-                }
+-            }
+-        }
+-        flush()
+-        return result.sortedWith(compareBy<TouchDevice>({
+-            val lower = it.name.lowercase()
+-            if (lower.contains("touch") || lower.contains("screen")) 0 else 1
+-        }, { it.path }))
+-    }
+-
+-    private fun explainGeteventFailure(output: String): String {
+-        val lower = output.lowercase()
+-        return when {
+-            lower.contains("permission denied") || lower.contains("operation not permitted") ->
+-                "Firmware menolak akses baca /dev/input untuk Shizuku. Recording tidak tersedia pada konfigurasi perangkat ini; Game Suite tidak akan meminta Accessibility atau beralih ke root."
+-            lower.contains("not found") || lower.contains("no such file") -> "Binary getevent tidak ditemukan pada firmware."
+-            else -> "Tidak ditemukan perangkat multitouch Type-B yang dapat dibaca oleh Shizuku shell."
+-        }
+-    }
+-
+-    private fun geteventBinary(): String = if (File("/system/bin/getevent").exists()) "/system/bin/getevent" else "getevent"
+-
+-    private fun parseEventValue(value: String): Long = try {
+-        if (value.startsWith("-")) value.toLong() else value.toLong(16).let { if (it and 0x80000000L != 0L) it - 0x1_0000_0000L else it }
+-    } catch (_: Exception) { -1L }
+-
+-    private fun cleanup() {
+-        recording = false
+-        try { recordingProcess?.destroy() } catch (_: Exception) { }
+-        try { keyControlProcess?.destroy() } catch (_: Exception) { }
+-        playbackStopRequested = true
+-        synchronized(playbackPauseLock) {
+-            playbackPaused = false
+-            playbackPauseLock.notifyAll()
+-        }
+-        try { recordingThread?.join(500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        try { keyControlThread?.join(500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        val thread = playbackThread
+-        try { thread?.interrupt() } catch (_: Exception) { }
+-        if (thread != null && thread !== Thread.currentThread()) {
+-            try { thread.join(1_500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+-        }
+-        if (thread == null || !thread.isAlive) releaseAllPointers()
+-    }
+-
+-    override fun onTransact(code: Int, data: android.os.Parcel?, reply: android.os.Parcel?, flags: Int): Boolean {
+-        // Shizuku's reserved UserService destroy transaction; tolerate both documented IDs.
+-        if (code == 16777114 || code == 16777115) {
+-            cleanup()
+-            reply?.writeNoException()
+-            Thread { try { Thread.sleep(80L) } catch (_: Exception) { }; System.exit(0) }.start()
+-            return true
+-        }
+-        return super.onTransact(code, data, reply, flags)
+-    }
+-
+-    companion object {
+-        private const val MAX_RECORDED_FRAMES = 9_000
+-        private const val MAX_BINDER_PAYLOAD_BYTES = 760 * 1024
+-        private const val COMMAND_SAVE = 1
+-        private const val COMMAND_CANCEL = -1
+-        private val DEVICE_PATH = Regex("/dev/input/event[0-9]+")
+-        private val PACKAGE_NAME = Regex("[A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+")
+-        private val EVENT_VALUE = Regex("(?:EV_ABS|EV_KEY|EV_SYN)\\s+[^\\s]+\\s+([0-9a-fA-F-]+)$")
+-        private val EVENT_TIMESTAMP = Regex("^\\[\\s*([0-9]+\\.[0-9]+)\\]")
+-        private val RANGE = Regex("min\\s+(-?[0-9]+),\\s*max\\s+(-?[0-9]+)")
+-        private val NUMERIC_RANGE = Regex("(?:ABS\\s*\\(0003\\):\\s*)?([0-9a-fA-F]{4})\\s*:\\s*value\\s+-?[0-9]+,\\s*min\\s+(-?[0-9]+),\\s*max\\s+(-?[0-9]+)")
+-    }
+-}
+diff --git a/app/src/main/java/com/gamespace/app/MainActivity.kt b/app/src/main/java/com/gamespace/app/MainActivity.kt
+index 7dcf85e..ab08526 100644
+--- a/app/src/main/java/com/gamespace/app/MainActivity.kt
++++ b/app/src/main/java/com/gamespace/app/MainActivity.kt
+@@ -23,7 +23,7 @@ class MainActivity : GameSuiteActivity() {
+     private val shizukuPermissionListener =
+         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+             if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+-                ShizukuManager.ensureServiceBound(this)
++                ShizukuManager.refreshStatus(this)
+             }
+             refreshPrivilegeStatus()
+         }
+@@ -94,7 +94,7 @@ class MainActivity : GameSuiteActivity() {
+                 ShizukuManager.ConnectionState.READY -> Toast.makeText(
+                     this, "Shizuku aktif dan izin sudah diberikan.", Toast.LENGTH_SHORT
+                 ).show()
+-                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
++                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.refreshStatus(this)
+             }
+         }
+     }
+diff --git a/app/src/main/java/com/gamespace/app/OverlayService.kt b/app/src/main/java/com/gamespace/app/OverlayService.kt
+index aeca789..759332d 100644
+--- a/app/src/main/java/com/gamespace/app/OverlayService.kt
++++ b/app/src/main/java/com/gamespace/app/OverlayService.kt
+@@ -1,6 +1,5 @@
+ package com.gamespace.app
+ 
+-import android.Manifest
+ import android.app.Notification
+ import android.app.NotificationChannel
+ import android.app.NotificationManager
+@@ -10,19 +9,14 @@ import android.content.BroadcastReceiver
+ import android.content.Context
+ import android.content.Intent
+ import android.content.IntentFilter
+-import android.graphics.Point
+-import android.media.AudioManager
+ import android.os.BatteryManager
+ import android.os.Build
+ import android.os.Handler
+ import android.os.IBinder
+ import android.os.Looper
+-import android.view.WindowManager
+ import android.widget.Toast
+ import org.json.JSONObject
+ import java.util.concurrent.Executors
+-import java.util.concurrent.atomic.AtomicBoolean
+-import java.util.concurrent.atomic.AtomicLong
+ 
+ class OverlayService : Service() {
+ 
+@@ -35,13 +29,8 @@ class OverlayService : Service() {
+         const val ACTION_SET_STATS_VISIBLE = "com.gamespace.app.SET_STATS_VISIBLE"
+         const val ACTION_SET_MONITOR_METRICS = "com.gamespace.app.SET_MONITOR_METRICS"
+         const val ACTION_SET_COLOR_PRESET = "com.gamespace.app.SET_COLOR_PRESET"
+-        const val ACTION_MACRO_START_RECORDING = "com.gamespace.app.MACRO_START_RECORDING"
+-        const val ACTION_MACRO_SAVE_RECORDING = "com.gamespace.app.MACRO_SAVE_RECORDING"
+-        const val ACTION_MACRO_CANCEL_RECORDING = "com.gamespace.app.MACRO_CANCEL_RECORDING"
+-        const val ACTION_MACRO_STOP_PLAYBACK = "com.gamespace.app.MACRO_STOP_PLAYBACK"
+-
+-        private const val MACRO_NOTIFICATION_CHANNEL = "gamesuite_macro_recording"
+-        private const val MACRO_NOTIFICATION_ID = 1002
++        const val ACTION_MACRO_EDIT_TRIGGERS = "com.gamespace.app.MACRO_EDIT_TRIGGERS"
++        const val ACTION_MACRO_REFRESH_TRIGGERS = "com.gamespace.app.MACRO_REFRESH_TRIGGERS"
+ 
+         const val EXTRA_CROSSHAIR_STYLE_JSON = "crosshair_style_json"
+         const val EXTRA_VISIBLE = "visible"
+@@ -71,36 +60,9 @@ class OverlayService : Service() {
+     private val macroStore by lazy { MacroStore(this) }
+     private val macroExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-MacroControl").apply { isDaemon = true } }
+     private val macroMainHandler = Handler(Looper.getMainLooper())
+-    private val macroFinalizeInProgress = AtomicBoolean(false)
+-    @Volatile private var macroRecordingActive = false
+-    @Volatile private var macroRecordingStartPending = false
+-    @Volatile private var macroRecordingPendingFinishSave: Boolean? = null
+-    @Volatile private var macroRecordingProfileId: String? = null
+-    @Volatile private var macroRecordingTargetPackage: String? = null
+-    @Volatile private var macroServiceDestroyed = false
+-    @Volatile private var macroOriginalMusicVolume: Int? = null
+-    private val macroRecordCommandPoller = object : Runnable {
+-        override fun run() {
+-            if (!macroRecordingActive || macroFinalizeInProgress.get()) return
+-            try {
+-                macroExecutor.execute {
+-                    val command = MacroShizukuClient.consumeRecordingCommand(this@OverlayService)
+-                    val stillRecording = MacroShizukuClient.isRecording(this@OverlayService)
+-                    val foregroundPackage = ForegroundAppDetector.detectUsageStatsOnly(this@OverlayService)
+-                    val gameStillForeground = foregroundPackage != null && foregroundPackage == macroRecordingTargetPackage
+-                    macroMainHandler.post {
+-                        if (!macroRecordingActive || macroFinalizeInProgress.get()) return@post
+-                        when {
+-                            !stillRecording || !gameStillForeground -> finishMacroRecording(save = false)
+-                            command == 1 -> finishMacroRecording(save = true)
+-                            command == -1 -> finishMacroRecording(save = false)
+-                            else -> macroMainHandler.postDelayed(this, 200L)
+-                        }
+-                    }
+-                }
+-            } catch (_: java.util.concurrent.RejectedExecutionException) { }
+-        }
+-    }
++    private var macroOverlay: MacroTriggerOverlay? = null
++    @Volatile private var macroEditorOpen = false
++    @Volatile private var macroEditorProfileId: String? = null
+     private val batteryReceiver = object : BroadcastReceiver() {
+         override fun onReceive(context: Context, intent: Intent) {
+             val tenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+@@ -139,7 +101,8 @@ class OverlayService : Service() {
+             onMonitorMetricsChanged = {
+                 updateMonitorMetrics(it)
+                 controlBubble.refreshAll()
+-            }
++            },
++            onEditMacroTriggers = { openMacroTriggerEditor() }
+         )
+         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+         startForeground(NOTIF_ID, buildNotification())
+@@ -187,219 +150,120 @@ class OverlayService : Service() {
+                 val preset = intent.getStringExtra(EXTRA_PRESET_NAME) ?: "off"
+                 ColorFilterManager.apply(this, preset)
+             }
+-            ACTION_MACRO_START_RECORDING -> startMacroRecording()
+-            ACTION_MACRO_SAVE_RECORDING -> finishMacroRecording(save = true)
+-            ACTION_MACRO_CANCEL_RECORDING -> finishMacroRecording(save = false)
+-            ACTION_MACRO_STOP_PLAYBACK -> macroExecutor.execute { MacroShizukuClient.stopPlayback(this) }
++            ACTION_MACRO_EDIT_TRIGGERS -> openMacroTriggerEditor()
++            ACTION_MACRO_REFRESH_TRIGGERS -> Unit // refreshed once after the action dispatch below
+         }
+         controlBubble.refreshAll()
++        if (intent?.action == ACTION_MACRO_REFRESH_TRIGGERS) refreshMacroTriggerOverlay()
+         return START_STICKY
+     }
+ 
+-    private fun startMacroRecording() {
+-        if (macroRecordingActive || macroRecordingStartPending || macroFinalizeInProgress.get()) return
++    private fun openMacroTriggerEditor() {
++        if (macroEditorOpen) return
+         val profileId = GameSessionManager.currentProfileId
+         if (profileId == null) {
+-            Toast.makeText(this, "Mulai sesi game dari Library sebelum merekam Macro", Toast.LENGTH_LONG).show()
++            Toast.makeText(this, "Mulai sesi game dari Library sebelum mengatur Macro", Toast.LENGTH_LONG).show()
+             return
+         }
+         if (!macroStore.isEnabled(profileId)) {
+             Toast.makeText(this, "Aktifkan Macro ON melalui Quick Toggles terlebih dahulu", Toast.LENGTH_LONG).show()
+             return
+         }
+-        if (!ShizukuManager.hasPermission()) {
+-            ShizukuManager.requestPermission()
+-            Toast.makeText(this, "Berikan izin Shizuku ke Game Suite, lalu coba Record lagi", Toast.LENGTH_LONG).show()
+-            return
+-        }
+-        if (!canShowMacroRecordingControls()) return
+-        if (!ForegroundAppDetector.hasUsageAccess(this)) {
+-            Toast.makeText(this, "Macro memerlukan Usage Access untuk memastikan sentuhan direkam hanya saat game aktif. Aktifkan melalui Access Manager.", Toast.LENGTH_LONG).show()
+-            return
+-        }
+-        val targetPackage = profileStore.loadAll().firstOrNull { it.id == profileId }?.packageName
+-        if (targetPackage.isNullOrBlank()) {
+-            Toast.makeText(this, "Package name game tidak tersedia di profil ini.", Toast.LENGTH_LONG).show()
++        if (!android.provider.Settings.canDrawOverlays(this)) {
++            Toast.makeText(this, "Izin overlay diperlukan untuk Macro Trigger", Toast.LENGTH_LONG).show()
+             return
+         }
+-        val foregroundPackage = ForegroundAppDetector.detectUsageStatsOnly(this)
+-        if (foregroundPackage != targetPackage) {
+-            Toast.makeText(this, "Buka game yang sesuai dengan profil aktif sebelum mulai merekam Macro.", Toast.LENGTH_LONG).show()
++        if (!ShizukuManager.hasPermission()) {
++            ShizukuManager.requestPermission()
++            Toast.makeText(this, "Berikan izin Shizuku ke Game Suite terlebih dahulu", Toast.LENGTH_LONG).show()
+             return
+         }
+-        captureMacroControlVolume()
+-        macroRecordingStartPending = true
+-        macroRecordingPendingFinishSave = null
+-        macroRecordingProfileId = profileId
+-        macroRecordingTargetPackage = targetPackage
+-        controlBubble.hideForMacroEdit()
+-        Toast.makeText(this, "Macro edit mode · Floating Panel disembunyikan", Toast.LENGTH_SHORT).show()
+         macroExecutor.execute {
+-            val (devices, discoveryError) = MacroShizukuClient.discoverTouchDevices(this)
+-            val device = devices.firstOrNull()
+-            val result = if (device == null) {
+-                "ERROR: ${discoveryError ?: "Touchscreen tidak ditemukan"}"
+-            } else {
+-                MacroShizukuClient.startRecording(this, device)
+-            }
+-            val pendingFinish = macroRecordingPendingFinishSave
+-            val pendingPayload = if (result == "OK" && pendingFinish != null) {
+-                MacroShizukuClient.stopRecording(this)
+-            } else null
+-            val pendingSaved = if (pendingFinish == true && pendingPayload != null && !pendingPayload.startsWith("ERROR:")) {
+-                macroRecordingProfileId?.let { macroStore.saveRecording(it, pendingPayload) }
+-            } else null
++            val runtime = MacroShizukuClient.runtimeInfo(this)
+             macroMainHandler.post {
+-                macroRecordingStartPending = false
+-                if (macroServiceDestroyed) {
+-                    macroRecordingActive = false
+-                    macroRecordingPendingFinishSave = false
+-                    macroRecordingProfileId = null
+-                    macroRecordingTargetPackage = null
+-                    hideMacroRecordingNotification()
++                if (runtime.startsWith("ERROR:")) {
++                    Toast.makeText(this, runtime, Toast.LENGTH_LONG).show()
+                     return@post
+                 }
+-                if (pendingFinish != null) {
+-                    macroRecordingActive = false
+-                    macroRecordingPendingFinishSave = null
+-                    macroRecordingProfileId = null
+-                    macroRecordingTargetPackage = null
+-                    hideMacroRecordingNotification()
+-                    macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+-                    restoreMacroControlVolume()
+-                    controlBubble.restoreAfterMacroEdit()
+-                    val message = when {
+-                        !pendingFinish -> "Perekaman Macro dibatalkan"
+-                        pendingPayload == null || pendingPayload.startsWith("ERROR:") -> pendingPayload ?: "Macro gagal dihentikan."
+-                        pendingSaved != null -> "Macro tersimpan: ${pendingSaved.name}"
+-                        else -> "Macro tidak tersimpan. Rekaman kosong atau penyimpanan penuh."
+-                    }
+-                    Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+-                } else if (result == "OK") {
+-                    macroRecordingActive = true
+-                    val finishRequestedDuringStart = macroRecordingPendingFinishSave
+-                    if (finishRequestedDuringStart != null) {
+-                        finishMacroRecording(save = finishRequestedDuringStart)
+-                        return@post
+-                    }
+-                    showMacroRecordingNotification(device?.name ?: "Touchscreen")
+-                    macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+-                    macroMainHandler.postDelayed(macroRecordCommandPoller, 200L)
+-                    Toast.makeText(this, "Recording aktif · Volume Up = SAVE · Volume Down = CANCEL", Toast.LENGTH_LONG).show()
+-                } else {
+-                    macroRecordingProfileId = null
+-                    macroRecordingTargetPackage = null
+-                    restoreMacroControlVolume()
+-                    controlBubble.restoreAfterMacroEdit()
+-                    Toast.makeText(this, result, Toast.LENGTH_LONG).show()
++                val uid = try { JSONObject(runtime).optInt("uid", -1) } catch (_: Exception) { -1 }
++                if (uid != 2000) {
++                    Toast.makeText(this, "Macro hanya menerima Shizuku ADB shell UID 2000. Root/libsu tidak digunakan.", Toast.LENGTH_LONG).show()
++                    return@post
+                 }
++                try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
++                controlBubble.hideForMacroEdit()
++                macroOverlay?.dismiss()
++                macroEditorOpen = true
++                macroEditorProfileId = profileId
++                macroOverlay = MacroTriggerOverlay(
++                    context = this,
++                    profileId = profileId,
++                    store = macroStore,
++                    onEditorClosed = { saved ->
++                        macroEditorOpen = false
++                        macroEditorProfileId = null
++                        macroOverlay?.dismiss()
++                        macroOverlay = null
++                        controlBubble.restoreAfterMacroEdit()
++                        refreshMacroTriggerOverlay()
++                    },
++                    onTriggerEvent = { trigger, down -> dispatchMacroTrigger(trigger, down) }
++                ).also { it.showEditor() }
+             }
+         }
+     }
+ 
+-    private fun finishMacroRecording(save: Boolean) {
+-        if (macroRecordingStartPending) {
+-            macroRecordingPendingFinishSave = save
+-            return
+-        }
+-        if (!macroRecordingActive || !macroFinalizeInProgress.compareAndSet(false, true)) return
+-        val profileId = macroRecordingProfileId
+-        macroExecutor.execute {
+-            val payload = MacroShizukuClient.stopRecording(this)
+-            val saved = if (save && !payload.startsWith("ERROR:")) {
+-                if (profileId == null) null else macroStore.saveRecording(profileId, payload)
+-            } else null
+-            val message = when {
+-                !save -> "Perekaman Macro dibatalkan"
+-                payload.startsWith("ERROR:") -> payload
+-                saved != null -> "Macro tersimpan: ${saved.name}"
+-                else -> "Macro tidak tersimpan. Pastikan rekaman berisi sentuhan dan ruang Macro masih tersedia."
+-            }
+-            macroMainHandler.post {
+-                macroRecordingActive = false
+-                macroRecordingPendingFinishSave = null
+-                macroRecordingProfileId = null
+-                macroRecordingTargetPackage = null
+-                macroFinalizeInProgress.set(false)
+-                macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+-                hideMacroRecordingNotification()
+-                restoreMacroControlVolume()
+-                controlBubble.restoreAfterMacroEdit()
+-                Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+-            }
+-        }
+-    }
+-
+-
+-    private fun captureMacroControlVolume() {
+-        macroOriginalMusicVolume = try {
+-            getSystemService(AudioManager::class.java)?.getStreamVolume(AudioManager.STREAM_MUSIC)
+-        } catch (_: Throwable) { null }
+-    }
+-
+-    private fun restoreMacroControlVolume() {
+-        val previous = macroOriginalMusicVolume ?: return
+-        macroOriginalMusicVolume = null
++    private fun dispatchMacroTrigger(trigger: MacroTrigger, down: Boolean) {
++        if (!macroStore.isEnabled(GameSessionManager.currentProfileId)) return
+         try {
+-            getSystemService(AudioManager::class.java)?.let { audio ->
+-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, previous, 0)
++            macroExecutor.execute {
++                val error = if (down) MacroShizukuClient.triggerDown(this, trigger)
++                    else MacroShizukuClient.triggerUp(this, trigger)
++                if (error != null) macroMainHandler.post {
++                    Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
++                }
+             }
+-        } catch (_: Throwable) { }
++        } catch (_: java.util.concurrent.RejectedExecutionException) { }
+     }
+ 
+-    /**
+-     * Recording hides every Floating Panel window. A visible notification remains available
+-     * for status/instructions while hardware volume keys control Save and Cancel.
+-     */
+-    private fun canShowMacroRecordingControls(): Boolean {
+-        if (Build.VERSION.SDK_INT >= 33 &&
+-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+-            Toast.makeText(this, "Aktifkan izin notifikasi Game Suite agar status recording tetap terlihat saat Floating Panel disembunyikan.", Toast.LENGTH_LONG).show()
+-            return false
+-        }
+-        val manager = getSystemService(NotificationManager::class.java)
+-        if (!manager.areNotificationsEnabled()) {
+-            Toast.makeText(this, "Notifikasi Game Suite sedang diblokir. Aktifkan notifikasi sebelum merekam Macro.", Toast.LENGTH_LONG).show()
+-            return false
++    private fun refreshMacroTriggerOverlay() {
++        if (!::controlBubble.isInitialized) return
++        val profileId = GameSessionManager.currentProfileId
++        if (macroEditorOpen && macroEditorProfileId != profileId) {
++            macroEditorOpen = false
++            macroEditorProfileId = null
++            macroOverlay?.dismiss()
++            macroOverlay = null
++            controlBubble.restoreAfterMacroEdit()
+         }
+-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+-            val existing = manager.getNotificationChannel(MACRO_NOTIFICATION_CHANNEL)
+-            if (existing != null && existing.importance == NotificationManager.IMPORTANCE_NONE) {
+-                Toast.makeText(this, "Channel notifikasi Macro diblokir. Aktifkan di Setelan notifikasi Game Suite.", Toast.LENGTH_LONG).show()
+-                return false
++        if (profileId == null || !macroStore.isEnabled(profileId)) {
++            if (macroEditorOpen) {
++                macroEditorOpen = false
++                macroEditorProfileId = null
++                macroOverlay?.dismiss()
++                macroOverlay = null
++                controlBubble.restoreAfterMacroEdit()
++            } else {
++                macroOverlay?.dismiss()
++                macroOverlay = null
+             }
++            try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
++            return
+         }
+-        return true
+-    }
+-
+-    private fun showMacroRecordingNotification(deviceName: String) {
+-        val manager = getSystemService(NotificationManager::class.java)
+-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+-            manager.createNotificationChannel(NotificationChannel(
+-                MACRO_NOTIFICATION_CHANNEL,
+-                "Macro recording",
+-                NotificationManager.IMPORTANCE_LOW
+-            ).apply { description = "Status for recording touch macros" })
+-        }
+-        val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+-            Notification.Builder(this, MACRO_NOTIFICATION_CHANNEL)
+-        } else {
+-            @Suppress("DEPRECATION")
+-            Notification.Builder(this)
++        if (macroEditorOpen) return
++        macroOverlay?.dismiss()
++        macroOverlay = null
++        if (macroStore.loadTriggers(profileId).isEmpty()) {
++            try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
++            return
+         }
+-        val notification = builder
+-            .setSmallIcon(android.R.drawable.ic_media_record)
+-            .setContentTitle("Game Suite · Macro Recording")
+-            .setContentText("$deviceName · Floating Panel disembunyikan")
+-            .setStyle(Notification.BigTextStyle().bigText("Sentuhan sedang direkam. Tekan tombol fisik Volume Up untuk SAVE atau Volume Down untuk CANCEL. Floating Panel akan kembali setelah salah satu tindakan dipilih. Kontrol volume dikembalikan ke nilai semula setelah perekaman."))
+-            .setOngoing(true)
+-            .setOnlyAlertOnce(true)
+-            .build()
+-        manager.notify(MACRO_NOTIFICATION_ID, notification)
+-    }
+-
+-    private fun hideMacroRecordingNotification() {
+-        try { getSystemService(NotificationManager::class.java).cancel(MACRO_NOTIFICATION_ID) } catch (_: Exception) { }
++        macroOverlay = MacroTriggerOverlay(
++            context = this,
++            profileId = profileId,
++            store = macroStore,
++            onEditorClosed = { },
++            onTriggerEvent = { trigger, down -> dispatchMacroTrigger(trigger, down) }
++        ).also { it.showActive() }
+     }
+ 
+     private fun parseMonitorMetrics(json: String): MonitorMetrics? = try {
+@@ -537,11 +401,10 @@ class OverlayService : Service() {
+     }
+ 
+     override fun onDestroy() {
+-        macroServiceDestroyed = true
+-        macroRecordingPendingFinishSave = false
+-        macroRecordingTargetPackage = null
+-        macroMainHandler.removeCallbacks(macroRecordCommandPoller)
+-        restoreMacroControlVolume()
++        macroEditorOpen = false
++        macroEditorProfileId = null
++        macroOverlay?.dismiss()
++        macroOverlay = null
+         super.onDestroy()
+         isRunning = false
+         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
+@@ -554,11 +417,9 @@ class OverlayService : Service() {
+         gameTimer.endSession()
+         KeepAwakeController.releaseAll()
+         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+-        hideMacroRecordingNotification()
+         try {
+             macroExecutor.execute {
+-                if (macroRecordingActive || macroRecordingStartPending) MacroShizukuClient.stopRecording(this)
+-                MacroShizukuClient.stopPlayback(this)
++                MacroShizukuClient.stopAll(this)
+                 MacroShizukuClient.shutdown()
+             }
+             macroExecutor.shutdown()
+diff --git a/app/src/main/java/com/gamespace/app/PermissionGateActivity.kt b/app/src/main/java/com/gamespace/app/PermissionGateActivity.kt
+index 49f6019..f656e91 100644
+--- a/app/src/main/java/com/gamespace/app/PermissionGateActivity.kt
++++ b/app/src/main/java/com/gamespace/app/PermissionGateActivity.kt
+@@ -23,7 +23,7 @@ class PermissionGateActivity : GameSuiteActivity() {
+     private val shizukuPermissionListener =
+         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
+             if (grantResult == PackageManager.PERMISSION_GRANTED) {
+-                ShizukuManager.ensureServiceBound(this)
++                ShizukuManager.refreshStatus(this)
+             }
+             refreshAll()
+         }
+@@ -56,7 +56,7 @@ class PermissionGateActivity : GameSuiteActivity() {
+                     this, "Memeriksa koneksi Shizuku…", android.widget.Toast.LENGTH_SHORT
+                 ).show()
+                 ShizukuManager.ConnectionState.READY -> refreshAll()
+-                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
++                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.refreshStatus(this)
+             }
+         }
+         findViewById<Button>(R.id.btnUsage).setOnClickListener {
+diff --git a/app/src/main/java/com/gamespace/app/RootUtils.kt b/app/src/main/java/com/gamespace/app/RootUtils.kt
+index 0eff230..cb95db6 100644
+--- a/app/src/main/java/com/gamespace/app/RootUtils.kt
++++ b/app/src/main/java/com/gamespace/app/RootUtils.kt
+@@ -46,7 +46,7 @@ object RootUtils {
+ /**
+  * Parsing helpers shared by both privileged backends (root and Shizuku),
+  * since the underlying shell commands are identical — only how the
+- * command gets run (su vs. the Shizuku user service) differs.
++ * command gets run (direct root `su` or Shizuku app_process with shell UID) differs.
+  */
+ fun extractForegroundPackage(dump: String?): String? {
+     dump ?: return null
+diff --git a/app/src/main/java/com/gamespace/app/RuntimeCompilerActivity.kt b/app/src/main/java/com/gamespace/app/RuntimeCompilerActivity.kt
+index 8963866..fa7cf98 100644
+--- a/app/src/main/java/com/gamespace/app/RuntimeCompilerActivity.kt
++++ b/app/src/main/java/com/gamespace/app/RuntimeCompilerActivity.kt
+@@ -21,14 +21,14 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
+ 
+         // Runtime Compiler can be opened directly from GameListActivity.
+         // Do not depend on MainActivity having been opened first.
+-        ShizukuManager.ensureServiceBound(this)
++        ShizukuManager.refreshStatus(this)
+ 
+         findViewById<Button>(R.id.btnCheckStatus).setOnClickListener {
+             val pkg = edtPackage.text.toString().trim()
+ 
+             txtOutput.text = "Checking privileged access..."
+ 
+-            ShizukuManager.ensureServiceBound(this)
++            ShizukuManager.refreshStatus(this)
+ 
+             thread {
+                 val accessError = waitForPrivilegedAccess()
+@@ -70,7 +70,7 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
+                 .setPositiveButton("Jalankan") { _, _ ->
+                     txtOutput.text = "Connecting to privileged service..."
+ 
+-                    ShizukuManager.ensureServiceBound(this)
++                    ShizukuManager.refreshStatus(this)
+ 
+                     thread {
+                         val accessError = waitForPrivilegedAccess()
+@@ -99,37 +99,11 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
+         }
+     }
+ 
+-    /**
+-     * Called only from a worker thread.
+-     * Shizuku permission and UserService readiness are different states.
+-     */
++    /** Called only from a worker thread. The current transport needs permission, not a bound service. */
+     private fun waitForPrivilegedAccess(): String? {
+ 
+-        if (ShizukuManager.hasPermission() &&
+-            !ShizukuManager.isServiceReady()
+-        ) {
+-            val ready = ShizukuManager.awaitServiceReady(6000L)
+-
+-            // Keep the existing root fallback.
+-            if (!ready && !RootUtils.isRootAvailable()) {
+-                val detail = ShizukuManager.lastBindError()
+-
+-                return buildString {
+-                    append("Shizuku permission is granted, but UserService did not connect.")
+-                    append("\nWaited 6 seconds.")
+-
+-                    if (!detail.isNullOrBlank()) {
+-                        append("\nBinding error: ")
+-                        append(detail)
+-                    }
+-
+-                    append("\nCheck that Shizuku is running, then reopen this screen.")
+-                }
+-            }
+-        }
+-
+         if (!PrivilegedExec.isAvailable()) {
+-            val shizukuStatus = ShizukuManager.refreshStatus(this, autoBind = false)
++            val shizukuStatus = ShizukuManager.refreshStatus(this)
+             return when (shizukuStatus.state) {
+                 ShizukuManager.ConnectionState.NOT_INSTALLED ->
+                     "Shizuku is not installed. Install and start Shizuku first."
+@@ -138,7 +112,7 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
+                 ShizukuManager.ConnectionState.PERMISSION_REQUIRED ->
+                     "Shizuku is running, but Game Suite has not been granted permission."
+                 ShizukuManager.ConnectionState.CONNECTING ->
+-                    "Shizuku UserService is still connecting. Try again after the connection check completes."
++                    "Shizuku is still connecting. Try again after the connection check completes."
+                 ShizukuManager.ConnectionState.ERROR ->
+                     "Shizuku connection failed: ${shizukuStatus.message}"
+                 ShizukuManager.ConnectionState.READY ->
+diff --git a/app/src/main/java/com/gamespace/app/ShizukuManager.kt b/app/src/main/java/com/gamespace/app/ShizukuManager.kt
+index c7e2a23..9f99654 100644
+--- a/app/src/main/java/com/gamespace/app/ShizukuManager.kt
++++ b/app/src/main/java/com/gamespace/app/ShizukuManager.kt
+@@ -14,8 +14,8 @@ import java.util.concurrent.CopyOnWriteArraySet
+ /**
+  * Shizuku sederhana: cukup aktifkan Shizuku, beri izin Game Suite, selesai.
+  *
+- * Tidak ada UserService / AIDL / proses terpisah. Perintah shell dijalankan langsung lewat
+- * proses remote Shizuku (Shizuku.newProcess), yang berjalan dengan hak shell (adb) atau root.
++ * Tidak ada Shizuku UserService / AIDL. Perintah shell dan Macro app_process dimulai melalui
++ * Shizuku.newProcess. Mesin Macro memvalidasi UID 2000 dan menolak root/libsu.
+  * READY berarti: Binder Shizuku hidup DAN izin Game Suite sudah diberikan.
+  */
+ object ShizukuManager {
+@@ -175,21 +175,6 @@ object ShizukuManager {
+         return currentStatus
+     }
+ 
+-    /** Kompatibilitas: dulu mengikat UserService, sekarang cukup menyegarkan status. */
+-    fun ensureServiceBound(context: Context) {
+-        refreshStatus(context.applicationContext)
+-    }
+-
+-    /** Kompatibilitas: dulu mengikat ulang UserService, sekarang menyegarkan status. */
+-    fun rebindUserService(context: Context) {
+-        bindError = null
+-        refreshStatus(context.applicationContext)
+-    }
+-
+-    fun unbindService() {
+-        appContext?.let { refreshStatus(it) }
+-    }
+-
+     fun isServiceReady(): Boolean = hasPermission()
+ 
+     fun lastBindError(): String? = bindError
+@@ -233,6 +218,24 @@ object ShizukuManager {
+         ).apply { isAccessible = true }
+     }
+ 
++    /**
++     * Starts a persistent Shizuku process. Macro uses this to host its JSON-line engine in
++     * app_process; this is not a Shizuku UserService and must run outside the UI thread.
++     */
++    fun startProcess(command: Array<String>, env: Array<String>? = null, directory: String? = null): Process? {
++        if (!hasPermission()) return null
++        return try {
++            newProcessMethod.invoke(null, command, env, directory) as? Process
++        } catch (e: InvocationTargetException) {
++            val cause = e.targetException ?: e
++            bindError = cause.message ?: cause.javaClass.simpleName
++            null
++        } catch (e: Throwable) {
++            bindError = e.message ?: e.javaClass.simpleName
++            null
++        }
++    }
++
+     /**
+      * Menjalankan [command] dengan hak Shizuku (shell/root). Mengembalikan output jika exit 0,
+      * "ERROR: ..." jika gagal/timeout, atau null kalau Shizuku tidak siap. Jangan panggil dari UI thread.
+diff --git a/validate_shizuku_integration.py b/validate_shizuku_integration.py
+index c01a55b..9623cff 100755
+--- a/validate_shizuku_integration.py
++++ b/validate_shizuku_integration.py
+@@ -1,5 +1,5 @@
+ #!/usr/bin/env python3
+-"""Source-level checks: Shizuku sederhana tanpa UserService dan tanpa fitur Drag."""
++"""Source-level checks: Macro Trigger/Target dan Shizuku app_process tanpa UserService."""
+ import pathlib, re, sys
+ 
+ root = pathlib.Path(__file__).parent
+@@ -15,14 +15,32 @@ manager = (src / "ShizukuManager.kt").read_text()
+ all_kt = "\n".join(p.read_text() for p in src.glob("*.kt"))
+ 
+ check("no AIDL directory", not (root / "app/src/main/aidl").exists())
++check("old Macro UserService removed", not (src / "MacroUserService.kt").exists() and "IMacroRemote" not in all_kt)
++macro_sources = "\n".join((src / name).read_text() for name in ["MacroModels.kt", "MacroShellEngine.kt", "MacroShellMain.kt", "MacroShizukuClient.kt", "MacroTriggerOverlay.kt"])
++check("old recorder model and getevent path removed", all(k not in macro_sources for k in ["SavedMacro", "MacroPlaybackSettings", "MacroTouchDevice", "startRecording(", "consumeRecordingCommand(", "getevent"]))
++check("new Trigger and Target model exists", all(k in (src / "MacroModels.kt").read_text() for k in ["data class MacroTrigger", "triggerX", "targetX", "enum class MacroTriggerMode { TAP, REPEAT, DOUBLE, RELEASE }"]))
++check("reference editor limit and UI exist", "MAX_TRIGGERS = 2" in (src / "MacroModels.kt").read_text() and "TAMBAH TRIGGER" in (src / "MacroTriggerOverlay.kt").read_text() and "PASANG TARGET" in (src / "MacroTriggerOverlay.kt").read_text())
++check("Macro editor headers are draggable", (src / "MacroTriggerOverlay.kt").read_text().count("installPanelDrag(heading)") >= 2 and "private fun installPanelDrag(handle: View)" in (src / "MacroTriggerOverlay.kt").read_text() and "isClickable = true" in (src / "MacroTriggerOverlay.kt").read_text())
++check("main editor lists Trigger rows with separate settings controls", all(k in (src / "MacroTriggerOverlay.kt").read_text() for k in ["TRIGGER ${String.format", "openTriggerSettings(trigger.id)", 'actionButton("🗑"', "TAMBAH TRIGGER", "PASANG TARGET"]))
++check("settings screen has four modes and Reset/Cancel/Save preview", all(k in (src / "MacroTriggerOverlay.kt").read_text() for k in ["SETELAN · TRIGGER", "modeChoice(title, subtitle", "RESET DEFAULT", "BATAL", "SIMPAN", "previewTimeline(draft)"]))
++check("target-placement overlay accepts taps", "isClickable = true // This full-screen overlay must receive the target-placement tap." in (src / "MacroTriggerOverlay.kt").read_text())
++check("Floating Panel hide/restore methods exist and are wired", all(k in (src / "FloatingControlBubble.kt").read_text() for k in ["fun hideForMacroEdit()", "fun restoreAfterMacroEdit()", "removeAllWindows()"]) and "hideForMacroEdit()" in (src / "OverlayService.kt").read_text() and "restoreAfterMacroEdit()" in (src / "OverlayService.kt").read_text())
++check("per-mode press timings are independent", all(k in (src / "MacroModels.kt").read_text() for k in ["tapPressDurationMs", "repeatPressDurationMs", "doublePressDurationMs", "releasePressDurationMs"]))
++macro_client = (src / "MacroShizukuClient.kt").read_text()
++macro_overlay = (src / "MacroTriggerOverlay.kt").read_text()
++check("Tap and Double fire on Trigger down; Release fires only on up", all(k in macro_client for k in ['MacroTriggerMode.TAP -> request(context, "tap"', 'MacroTriggerMode.DOUBLE -> request(context, "double"', 'MacroTriggerMode.RELEASE -> request(context, "delayedTap"']) and "if (!editMode) onTriggerEvent(triggerAtCreation, true)" in macro_overlay and "if (!cancelled || triggerAtCreation.mode == MacroTriggerMode.REPEAT)" in macro_overlay)
++check("legacy recordings and playback settings are purged", "macro_library" in (src / "MacroModels.kt").read_text() and "trigger_format_version" in (src / "MacroModels.kt").read_text())
++check("Macro runs through app_process JSON line entry point", "MacroShellMain" in (src / "MacroShizukuClient.kt").read_text() and "app_process" in (src / "MacroShizukuClient.kt").read_text() and "BufferedReader" in (src / "MacroShellMain.kt").read_text())
++check("Macro engine enforces shell UID 2000", "SHELL_UID = 2000" in (src / "MacroShellEngine.kt").read_text())
++check("no Macro volume-key recorder controls", "Volume Up = SAVE" not in all_kt and "Volume Down = CANCEL" not in all_kt)
+ check("no UserServiceImpl / IUserService anywhere", "UserServiceImpl" not in all_kt and "IUserService" not in all_kt)
+ check("no bindUserService / UserServiceArgs", "Shizuku.bindUserService" not in all_kt and "UserServiceArgs" not in all_kt)
+ check("drag classes removed", not any("UniversalDrag" in n.name or "RawTouchscreen" in n.name for n in src.glob("*.kt")))
+ check("no leftover drag references", not re.search(r"UniversalDrag|RawTouchscreen|stopContinuousDrag|prepareContinuousDrag|getDragState", all_kt))
+ check("READY follows permission only", "fun isServiceReady(): Boolean = hasPermission()" in manager)
+-check("exec uses Shizuku newProcess", "newProcess" in manager and "fun exec(command: String): String?" in manager)
++check("exec and persistent process use Shizuku newProcess", "newProcess" in manager and "fun exec(command: String): String?" in manager and "fun startProcess(" in manager)
+ check("exec has timeout", "EXEC_TIMEOUT_MS" in manager)
+-check("compat API kept", all(k in manager for k in ["fun ensureServiceBound", "fun rebindUserService", "fun awaitServiceReady", "fun execWhenReady", "fun lastBindError"]))
++check("Shizuku status/exec API remains available without UserService binding", all(k in manager for k in ["fun refreshStatus", "fun awaitServiceReady", "fun execWhenReady", "fun lastBindError"]) and "ensureServiceBound" not in manager and "rebindUserService" not in manager)
+ check("application initializes manager", "ShizukuManager.initialize" in (src / "GameSuiteApplication.kt").read_text())
+ check("aidl build feature off", "aidl = true" not in (root / "app/build.gradle.kts").read_text())
+ 
