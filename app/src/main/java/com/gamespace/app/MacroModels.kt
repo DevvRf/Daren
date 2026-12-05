@@ -3,174 +3,148 @@ package com.gamespace.app
 import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.File
-import java.io.FileOutputStream
-import java.nio.file.AtomicMoveNotSupportedException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.util.UUID
 
-/** One saved, replayable touch sequence. Payload uses compact normalized touch frames. */
-data class SavedMacro(
-    val id: String,
-    val name: String,
-    val createdAt: Long,
-    val durationMs: Long,
-    val frameCount: Int,
-    val payload: String
-)
+/** The four touch behaviors supported by a virtual Macro Trigger. */
+enum class MacroTriggerMode { TAP, REPEAT, DOUBLE, RELEASE }
 
-data class MacroPlaybackSettings(
-    val speed: Float = 1.0f,
-    /** 0 means repeat until the user presses Stop. */
-    val repeatCount: Int = 1,
-    val loopDelayMs: Long = 250L
-)
-
-data class MacroTouchDevice(
-    val path: String,
-    val name: String,
-    val minX: Int,
-    val maxX: Int,
-    val minY: Int,
-    val maxY: Int
+/** A virtual button and the independent screen coordinate it activates. Coordinates are normalized. */
+data class MacroTrigger(
+    val id: String = UUID.randomUUID().toString(),
+    val triggerX: Float = 0.76f,
+    val triggerY: Float = 0.76f,
+    val targetX: Float? = null,
+    val targetY: Float? = null,
+    val mode: MacroTriggerMode = MacroTriggerMode.TAP,
+    val tapPressDurationMs: Int = 40,
+    val repeatPressDurationMs: Int = 7,
+    val repeatIntervalMs: Int = 70,
+    val doublePressDurationMs: Int = 30,
+    val doubleDelayMs: Int = 120,
+    val releasePressDurationMs: Int = 40,
+    val releaseDelayMs: Int = 0,
+    val sizeDp: Int = 56,
+    val visibilityPercent: Int = 20
 ) {
+    val hasTarget: Boolean get() = targetX != null && targetY != null
+
+    fun sanitized(): MacroTrigger = copy(
+        triggerX = triggerX.coerceIn(0f, 1f),
+        triggerY = triggerY.coerceIn(0f, 1f),
+        targetX = targetX?.coerceIn(0f, 1f),
+        targetY = targetY?.coerceIn(0f, 1f),
+        tapPressDurationMs = tapPressDurationMs.coerceIn(1, 500),
+        repeatPressDurationMs = repeatPressDurationMs.coerceIn(1, minOf(65, repeatIntervalMs.coerceIn(10, 1000) - 5).coerceAtLeast(1)),
+        repeatIntervalMs = repeatIntervalMs.coerceIn(10, 1000),
+        doublePressDurationMs = doublePressDurationMs.coerceIn(1, minOf(115, doubleDelayMs.coerceIn(30, 500) - 5).coerceAtLeast(1)),
+        doubleDelayMs = doubleDelayMs.coerceIn(30, 500),
+        releasePressDurationMs = releasePressDurationMs.coerceIn(1, 500),
+        releaseDelayMs = releaseDelayMs.coerceIn(0, 1000),
+        sizeDp = sizeDp.coerceIn(32, 88),
+        visibilityPercent = visibilityPercent.coerceIn(10, 100)
+    )
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("id", id)
+        put("triggerX", triggerX.toDouble())
+        put("triggerY", triggerY.toDouble())
+        if (targetX != null) put("targetX", targetX.toDouble()) else put("targetX", JSONObject.NULL)
+        if (targetY != null) put("targetY", targetY.toDouble()) else put("targetY", JSONObject.NULL)
+        put("mode", mode.name)
+        put("tapPressDurationMs", tapPressDurationMs)
+        put("repeatPressDurationMs", repeatPressDurationMs)
+        put("repeatIntervalMs", repeatIntervalMs)
+        put("doublePressDurationMs", doublePressDurationMs)
+        put("doubleDelayMs", doubleDelayMs)
+        put("releasePressDurationMs", releasePressDurationMs)
+        put("releaseDelayMs", releaseDelayMs)
+        put("sizeDp", sizeDp)
+        put("visibilityPercent", visibilityPercent)
+    }
+
     companion object {
-        fun fromJson(obj: JSONObject): MacroTouchDevice = MacroTouchDevice(
-            path = obj.optString("path"),
-            name = obj.optString("name", "Touchscreen"),
-            minX = obj.optInt("minX"),
-            maxX = obj.optInt("maxX"),
-            minY = obj.optInt("minY"),
-            maxY = obj.optInt("maxY")
-        )
+        fun fromJson(obj: JSONObject): MacroTrigger {
+            val mode = try { MacroTriggerMode.valueOf(obj.optString("mode", "TAP")) } catch (_: Exception) { MacroTriggerMode.TAP }
+            val tx = if (obj.isNull("targetX")) null else obj.optDouble("targetX", Double.NaN).takeIf { it.isFinite() }?.toFloat()
+            val ty = if (obj.isNull("targetY")) null else obj.optDouble("targetY", Double.NaN).takeIf { it.isFinite() }?.toFloat()
+            return MacroTrigger(
+                id = obj.optString("id").ifBlank { UUID.randomUUID().toString() },
+                triggerX = obj.optDouble("triggerX", 0.76).toFloat(),
+                triggerY = obj.optDouble("triggerY", 0.76).toFloat(),
+                targetX = tx,
+                targetY = ty,
+                mode = mode,
+                tapPressDurationMs = obj.optInt("tapPressDurationMs", 40),
+                repeatPressDurationMs = obj.optInt("repeatPressDurationMs", 7),
+                repeatIntervalMs = obj.optInt("repeatIntervalMs", 70),
+                doublePressDurationMs = obj.optInt("doublePressDurationMs", 30),
+                doubleDelayMs = obj.optInt("doubleDelayMs", 120),
+                releasePressDurationMs = obj.optInt("releasePressDurationMs", 40),
+                releaseDelayMs = obj.optInt("releaseDelayMs", 0),
+                sizeDp = obj.optInt("sizeDp", 56),
+                visibilityPercent = obj.optInt("visibilityPercent", 20)
+            ).sanitized()
+        }
     }
 }
 
-/**
- * Per-game Macro library. Large frame payloads are stored as individual files rather than
- * SharedPreferences so a long recording cannot inflate the preferences XML or main process.
- */
+/** Per-game storage for the new Trigger → Target system. Old recording payloads are discarded. */
 class MacroStore(context: Context) {
     private val appContext = context.applicationContext
     private val prefs = appContext.getSharedPreferences("gamesuite_macro_settings", Context.MODE_PRIVATE)
-    private val root = File(appContext.filesDir, "macro_library")
+    private val legacyRecordingRoot = java.io.File(appContext.filesDir, "macro_library")
+
+    init {
+        // One-time purge of the old recorder/playback settings. Preserve only the simple Quick Toggle state.
+        if (prefs.getInt("trigger_format_version", 0) < 2) {
+            val keep = prefs.all.filterKeys { it.startsWith("enabled_") }
+            val edit = prefs.edit().clear().putInt("trigger_format_version", 2)
+            keep.forEach { (key, value) ->
+                when (value) {
+                    is Boolean -> edit.putBoolean(key, value)
+                    is String -> edit.putString(key, value)
+                    is Int -> edit.putInt(key, value)
+                    is Long -> edit.putLong(key, value)
+                    is Float -> edit.putFloat(key, value)
+                }
+            }
+            edit.apply()
+        }
+        // Discard old touch recordings from disk; they are not part of Trigger → Target Macro.
+        if (legacyRecordingRoot.exists()) legacyRecordingRoot.deleteRecursively()
+    }
 
     private fun profileKey(profileId: String?): String =
         (profileId?.takeIf { it.isNotBlank() } ?: "global").replace(Regex("[^A-Za-z0-9_-]"), "_")
 
-    private fun profileDir(profileId: String?): File = File(root, profileKey(profileId))
-
-    @Synchronized
     fun isEnabled(profileId: String?): Boolean = prefs.getBoolean("enabled_${profileKey(profileId)}", false)
 
-    @Synchronized
     fun setEnabled(profileId: String?, enabled: Boolean) {
         prefs.edit().putBoolean("enabled_${profileKey(profileId)}", enabled).apply()
     }
 
     @Synchronized
-    fun loadMacros(profileId: String?): List<SavedMacro> {
-        val dir = profileDir(profileId)
-        val files = dir.listFiles { file -> file.isFile && file.extension == "json" } ?: return emptyList()
-        return files.mapNotNull { file ->
-            try {
-                val obj = JSONObject(file.readText(Charsets.UTF_8))
-                SavedMacro(
-                    id = obj.getString("id"),
-                    name = obj.optString("name", "Macro"),
-                    createdAt = obj.optLong("createdAt"),
-                    durationMs = obj.optLong("durationMs"),
-                    frameCount = obj.optInt("frameCount"),
-                    payload = obj.getString("payload")
-                )
-            } catch (_: Exception) { null }
-        }.sortedByDescending { it.createdAt }
-    }
-
-    @Synchronized
-    fun saveRecording(profileId: String?, payload: String, requestedName: String? = null): SavedMacro? {
-        if (payload.isBlank() || payload.toByteArray(Charsets.UTF_8).size > MAX_PAYLOAD_BYTES) return null
+    fun loadTriggers(profileId: String?): List<MacroTrigger> {
+        val raw = prefs.getString("triggers_${profileKey(profileId)}", null) ?: return emptyList()
         return try {
-            val source = JSONObject(payload)
-            val frames = source.optJSONArray("f") ?: return null
-            if (frames.length() < 2) return null
-            val duration = source.optLong("d", 0L).coerceAtLeast(0L)
-            val dir = profileDir(profileId)
-            if (!dir.exists() && !dir.mkdirs()) return null
-            val current = loadMacros(profileId)
-            if (current.size >= MAX_MACROS_PER_GAME) return null
-            val id = UUID.randomUUID().toString()
-            val nextNumber = current.size + 1
-            val macro = SavedMacro(
-                id = id,
-                name = requestedName?.trim()?.takeIf { it.isNotEmpty() } ?: "Macro ${nextNumber.toString().padStart(2, '0')}",
-                createdAt = System.currentTimeMillis(),
-                durationMs = duration,
-                frameCount = frames.length(),
-                payload = payload
-            )
-            writeMacroFile(dir, macro)
-            macro
-        } catch (_: Exception) { null }
+            val array = JSONArray(raw)
+            (0 until array.length()).mapNotNull { index ->
+                try { MacroTrigger.fromJson(array.getJSONObject(index)) } catch (_: Exception) { null }
+            }.take(MAX_TRIGGERS)
+        } catch (_: Exception) { emptyList() }
     }
 
     @Synchronized
-    fun rename(profileId: String?, id: String, name: String): Boolean {
-        val clean = name.trim().take(48)
-        if (clean.isEmpty()) return false
-        val existing = loadMacros(profileId).firstOrNull { it.id == id } ?: return false
-        return try { writeMacroFile(profileDir(profileId), existing.copy(name = clean)); true } catch (_: Exception) { false }
-    }
-
-    @Synchronized
-    fun delete(profileId: String?, id: String): Boolean {
-        val file = File(profileDir(profileId), "$id.json")
-        return !file.exists() || file.delete()
-    }
-
-    fun playbackSettings(profileId: String?): MacroPlaybackSettings {
-        val key = profileKey(profileId)
-        return MacroPlaybackSettings(
-            speed = prefs.getFloat("speed_$key", 1.0f).coerceIn(0.5f, 2.0f),
-            repeatCount = prefs.getInt("repeat_$key", 1).coerceIn(0, 20),
-            loopDelayMs = prefs.getLong("delay_$key", 250L).coerceIn(0L, 2_000L)
-        )
-    }
-
-    fun savePlaybackSettings(profileId: String?, settings: MacroPlaybackSettings) {
-        val key = profileKey(profileId)
-        prefs.edit()
-            .putFloat("speed_$key", settings.speed.coerceIn(0.5f, 2.0f))
-            .putInt("repeat_$key", settings.repeatCount.coerceIn(0, 20))
-            .putLong("delay_$key", settings.loopDelayMs.coerceIn(0L, 2_000L))
-            .apply()
-    }
-
-    private fun writeMacroFile(dir: File, macro: SavedMacro) {
-        val obj = JSONObject().apply {
-            put("id", macro.id)
-            put("name", macro.name)
-            put("createdAt", macro.createdAt)
-            put("durationMs", macro.durationMs)
-            put("frameCount", macro.frameCount)
-            put("payload", macro.payload)
-        }
-        val target = File(dir, "${macro.id}.json")
-        val temp = File(dir, "${macro.id}.json.tmp")
-        FileOutputStream(temp).use { stream ->
-            stream.write(obj.toString().toByteArray(Charsets.UTF_8))
-            stream.fd.sync()
-        }
-        try {
-            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: AtomicMoveNotSupportedException) {
-            Files.move(temp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
-        }
+    fun saveTriggers(profileId: String?, triggers: List<MacroTrigger>): Boolean {
+        return try {
+            val clean = triggers.take(MAX_TRIGGERS).map { it.sanitized() }
+            val array = JSONArray().apply { clean.forEach { put(it.toJson()) } }
+            prefs.edit().putString("triggers_${profileKey(profileId)}", array.toString()).commit()
+        } catch (_: Exception) { false }
     }
 
     companion object {
-        const val MAX_MACROS_PER_GAME = 25
-        const val MAX_PAYLOAD_BYTES = 760 * 1024
+        // Mirrors the reference editor counter (0/2, 1/2, 2/2).
+        const val MAX_TRIGGERS = 2
     }
 }

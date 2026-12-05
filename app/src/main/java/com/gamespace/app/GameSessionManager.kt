@@ -37,7 +37,9 @@ object GameSessionManager {
             action = OverlayService.ACTION_SET_COLOR_PRESET
             putExtra(OverlayService.EXTRA_PRESET_NAME, profile.colorPreset)
         })
-
+        context.startService(Intent(context, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
+        })
 
         // Performance tuning is intentionally handled only by GamePerformanceActivity
         // through Shizuku shell. Do not apply legacy wm-size or root-fallback tweaks here.
@@ -50,12 +52,8 @@ object GameSessionManager {
         // Only talk to the overlay if it is actually alive; startService() on a
         // dead service would recreate it (and its floating bubble) just to clear it.
         if (OverlayService.isRunning) {
-            // Do not keep recording system-wide touch input after the active game ends.
             context.startService(Intent(context, OverlayService::class.java).apply {
-                action = OverlayService.ACTION_MACRO_CANCEL_RECORDING
-            })
-            context.startService(Intent(context, OverlayService::class.java).apply {
-                action = OverlayService.ACTION_MACRO_STOP_PLAYBACK
+                action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
             })
             context.startService(Intent(context, OverlayService::class.java).apply {
                 action = OverlayService.ACTION_CLEAR_CROSSHAIR

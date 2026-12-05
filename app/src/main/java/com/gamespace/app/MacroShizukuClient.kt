@@ -1,194 +1,238 @@
 package com.gamespace.app
 
-import android.content.ComponentName
 import android.content.Context
-import android.content.ServiceConnection
 import android.graphics.Point
-import android.os.IBinder
+import android.view.WindowManager
+import org.json.JSONObject
 import rikka.shizuku.Shizuku
-import java.util.concurrent.CountDownLatch
+import java.io.BufferedReader
+import java.io.BufferedWriter
+import java.io.InputStreamReader
+import java.io.OutputStreamWriter
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicLong
 
-/** Binds the Macro UserService through Shizuku; no Accessibility or root fallback is used. */
+/** Persistent JSON-RPC connection to MacroShellMain hosted by Shizuku app_process. */
 object MacroShizukuClient {
+    private const val RESPONSE_TIMEOUT_MS = 4_000L
     private val lock = Any()
-    @Volatile private var remote: IMacroRemote? = null
-    @Volatile private var args: Shizuku.UserServiceArgs? = null
-    @Volatile private var connection: ServiceConnection? = null
-    @Volatile private var pendingLatch: CountDownLatch? = null
-    @Volatile private var binding = false
+    private val ids = AtomicLong(1L)
+    @Volatile private var process: Process? = null
+    @Volatile private var writer: BufferedWriter? = null
+    @Volatile private var responses: LinkedBlockingQueue<String>? = null
+    @Volatile private var lastStderr: String = ""
 
-    private fun aliveRemote(): IMacroRemote? {
-        val r = remote ?: return null
-        return if (r.asBinder().pingBinder()) r else { remote = null; null }
+    private val newProcessMethod by lazy {
+        Shizuku::class.java.getDeclaredMethod(
+            "newProcess",
+            Array<String>::class.java,
+            Array<String>::class.java,
+            String::class.java
+        ).apply { isAccessible = true }
     }
 
-    private fun getRemote(context: Context, timeoutMs: Long = 7_000L): IMacroRemote? {
-        if (!ShizukuManager.hasPermission()) return null
-        if (Shizuku.isPreV11()) return null
-        aliveRemote()?.let { return it }
-        val latch: CountDownLatch
-        synchronized(lock) {
-            aliveRemote()?.let { return it }
-            if (!binding) {
-                binding = true
-                latch = CountDownLatch(1)
-                pendingLatch = latch
-                val userServiceArgs = Shizuku.UserServiceArgs(
-                    ComponentName(context.applicationContext, MacroUserService::class.java)
-                ).processNameSuffix("macro").tag("gamesuite-macro-user-service").version(2).daemon(false)
-                val serviceConnection = object : ServiceConnection {
-                    override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
-                        synchronized(lock) {
-                            remote = service?.let { IMacroRemote.Stub.asInterface(it) }
-                            binding = false
-                            pendingLatch?.countDown()
-                        }
-                    }
+    private fun ensureProcess(context: Context): String? {
+        val current = process
+        if (current != null && current.isAlive && writer != null && responses != null) return null
+        stopProcessLocked()
+        if (!ShizukuManager.hasBinder()) return "ERROR: Shizuku belum berjalan."
+        if (!ShizukuManager.hasPermission()) return "ERROR: Izin Shizuku untuk Game Suite belum diberikan."
 
-                    override fun onServiceDisconnected(name: ComponentName?) {
-                        synchronized(lock) {
-                            remote = null
-                            binding = false
-                            pendingLatch?.countDown()
-                        }
-                    }
-                }
-                args = userServiceArgs
-                connection = serviceConnection
+        return try {
+            val apkPath = context.applicationContext.applicationInfo.sourceDir
+            val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.MacroShellMain"
+            val started = newProcessMethod.invoke(
+                null,
+                arrayOf("sh", "-c", command),
+                null,
+                null
+            ) as? Process ?: return "ERROR: Shizuku tidak mengembalikan proses Macro."
+
+            val queue = LinkedBlockingQueue<String>()
+            process = started
+            writer = BufferedWriter(OutputStreamWriter(started.outputStream, Charsets.UTF_8))
+            responses = queue
+            lastStderr = ""
+
+            Thread({
                 try {
-                    Shizuku.bindUserService(userServiceArgs, serviceConnection)
-                } catch (_: Throwable) {
-                    binding = false
-                    pendingLatch?.countDown()
-                    remote = null
-                }
-            } else {
-                latch = pendingLatch ?: CountDownLatch(1).also { pendingLatch = it }
-            }
-        }
-        try { latch.await(timeoutMs, TimeUnit.MILLISECONDS) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
-        val result = aliveRemote()
-        if (result == null) {
-            synchronized(lock) { if (pendingLatch === latch) binding = false }
-        }
-        return result
-    }
+                    BufferedReader(InputStreamReader(started.inputStream, Charsets.UTF_8)).use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            if (line.isNotBlank()) queue.offer(line)
+                        }
+                    }
+                } catch (_: Exception) { }
+                queue.offer(JSONObject().put("id", -1).put("ok", false)
+                    .put("error", "Proses Macro app_process berhenti.").toString())
+            }, "GameSuite-Macro-RPC-stdout").apply { isDaemon = true; start() }
 
-    fun runtimeInfo(context: Context): String {
-        val service = getRemote(context) ?: return permissionOrBindError()
-        return try { service.getRuntimeInfo() } catch (error: Throwable) { "ERROR: ${error.message ?: "Shizuku UserService tidak merespons"}" }
-    }
-
-    fun discoverTouchDevices(context: Context): Pair<List<MacroTouchDevice>, String?> {
-        val service = getRemote(context) ?: return emptyList<MacroTouchDevice>() to permissionOrBindError()
-        return try {
-            val response = org.json.JSONObject(service.discoverTouchDevices())
-            val array = response.optJSONArray("devices") ?: org.json.JSONArray()
-            val devices = (0 until array.length()).mapNotNull { index ->
-                try { MacroTouchDevice.fromJson(array.getJSONObject(index)) } catch (_: Exception) { null }
-            }
-            devices to if (devices.isEmpty()) response.optString("error", "Touchscreen tidak ditemukan.") else null
+            Thread({
+                try {
+                    BufferedReader(InputStreamReader(started.errorStream, Charsets.UTF_8)).use { reader ->
+                        while (true) {
+                            val line = reader.readLine() ?: break
+                            lastStderr = line.take(300)
+                        }
+                    }
+                } catch (_: Exception) { }
+            }, "GameSuite-Macro-RPC-stderr").apply { isDaemon = true; start() }
+            null
         } catch (error: Throwable) {
-            emptyList<MacroTouchDevice>() to (error.message ?: "Gagal memeriksa touchscreen.")
+            stopProcessLocked()
+            "ERROR: Gagal menjalankan Macro melalui Shizuku: ${error.cause?.message ?: error.message ?: error.javaClass.simpleName}"
         }
     }
 
-    fun startRecording(context: Context, device: MacroTouchDevice): String {
-        val service = getRemote(context) ?: return permissionOrBindError()
-        return try {
-            service.startRecording(device.path, device.minX, device.maxX, device.minY, device.maxY)
-        } catch (error: Throwable) { "ERROR: ${error.message ?: "Gagal memulai perekaman"}" }
-    }
-
-    fun consumeRecordingCommand(context: Context): Int {
-        val service = getRemote(context) ?: return 0
-        return try { service.consumeRecordingCommand() } catch (_: Throwable) { 0 }
-    }
-
-    fun stopRecording(context: Context): String {
-        val service = getRemote(context) ?: return permissionOrBindError()
-        return try { service.stopRecording() } catch (error: Throwable) { "ERROR: ${error.message ?: "Gagal menghentikan perekaman"}" }
-    }
-
-    fun startPlayback(context: Context, macro: SavedMacro, settings: MacroPlaybackSettings): String {
-        val service = getRemote(context) ?: return permissionOrBindError()
-        val size = Point()
-        try {
-            val manager = context.getSystemService(Context.WINDOW_SERVICE) as android.view.WindowManager
-            @Suppress("DEPRECATION")
-            manager.defaultDisplay.getRealSize(size)
-        } catch (_: Exception) {
-            size.x = context.resources.displayMetrics.widthPixels
-            size.y = context.resources.displayMetrics.heightPixels
+    private fun request(context: Context, action: String, fields: JSONObject = JSONObject()): JSONObject {
+        synchronized(lock) {
+            val startError = ensureProcess(context)
+            if (startError != null) return errorObject(startError)
+            val id = ids.getAndIncrement()
+            val message = JSONObject(fields.toString()).put("id", id).put("action", action)
+            return try {
+                val activeWriter = writer ?: return errorObject("ERROR: Kanal Macro belum siap.")
+                val queue = responses ?: return errorObject("ERROR: Respons Macro belum siap.")
+                activeWriter.write(message.toString())
+                activeWriter.newLine()
+                activeWriter.flush()
+                val line = queue.poll(RESPONSE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                if (line == null) {
+                    val detail = lastStderr.takeIf { it.isNotBlank() }?.let { " · $it" }.orEmpty()
+                    val error = "ERROR: app_process tidak merespons dalam ${RESPONSE_TIMEOUT_MS / 1000} detik$detail"
+                    stopProcessLocked()
+                    return errorObject(error)
+                }
+                val response = JSONObject(line)
+                if (response.optLong("id", -2L) != id) {
+                    val error = "ERROR: Urutan respons Macro tidak cocok. ${lastStderr.take(180)}"
+                    stopProcessLocked()
+                    return errorObject(error)
+                }
+                if (!response.optBoolean("ok", false)) {
+                    errorObject("ERROR: ${response.optString("error", "Input injection gagal.")}")
+                } else response
+            } catch (error: Throwable) {
+                stopProcessLocked()
+                errorObject("ERROR: ${error.message ?: "Koneksi Macro terputus."}")
+            }
         }
-        return try {
-            service.startPlayback(
-                macro.payload,
-                size.x.coerceAtLeast(1),
-                size.y.coerceAtLeast(1),
-                settings.speed,
-                settings.repeatCount,
-                settings.loopDelayMs
-            )
-        } catch (error: Throwable) { "ERROR: ${error.message ?: "Gagal menjalankan Macro"}" }
     }
 
-    fun pausePlayback(context: Context): String? {
-        val service = getRemote(context) ?: return permissionOrBindError()
-        return try {
-            if (!service.isPlaying()) return "Tidak ada Macro yang sedang berjalan."
-            if (service.isPaused()) return "Macro sudah dijeda."
-            service.pausePlayback()
-            null
-        } catch (error: Throwable) { error.message ?: "Gagal menjeda Macro" }
+    fun runtimeInfo(context: Context): String = request(context, "ping").let { response ->
+        if (!response.optBoolean("ok", false)) response.optString("error")
+        else response.optJSONObject("value")?.toString() ?: "ERROR: Runtime Macro tidak valid."
     }
 
-    fun resumePlayback(context: Context): String? {
-        val service = getRemote(context) ?: return permissionOrBindError()
-        return try {
-            if (!service.isPlaying()) return "Tidak ada Macro yang sedang berjalan."
-            if (!service.isPaused()) return "Macro tidak sedang dijeda."
-            service.resumePlayback()
-            null
-        } catch (error: Throwable) { error.message ?: "Gagal melanjutkan Macro" }
+    /** Trigger down: TAP and DOUBLE execute immediately; REPEAT starts until Trigger up. */
+    fun triggerDown(context: Context, trigger: MacroTrigger): String? {
+        if (trigger.mode == MacroTriggerMode.RELEASE) return null
+        val point = targetPixels(context, trigger) ?: return "Trigger belum memiliki Target."
+        val response = when (trigger.mode) {
+            MacroTriggerMode.TAP -> request(context, "tap", JSONObject().apply {
+                put("x", point.x); put("y", point.y); put("durationMs", trigger.tapPressDurationMs)
+            })
+            MacroTriggerMode.REPEAT -> request(context, "startRepeat", JSONObject().apply {
+                put("triggerId", trigger.id)
+                put("x", point.x); put("y", point.y)
+                put("intervalMs", trigger.repeatIntervalMs)
+                put("durationMs", trigger.repeatPressDurationMs.coerceAtMost((trigger.repeatIntervalMs - 5).coerceAtLeast(1)))
+            })
+            MacroTriggerMode.DOUBLE -> request(context, "double", JSONObject().apply {
+                put("x", point.x); put("y", point.y)
+                put("durationMs", trigger.doublePressDurationMs.coerceAtMost((trigger.doubleDelayMs - 5).coerceAtLeast(1)))
+                put("delayMs", trigger.doubleDelayMs)
+            })
+            MacroTriggerMode.RELEASE -> return null
+        }
+        return responseError(response)
     }
 
-    fun stopPlayback(context: Context): String? {
-        val service = getRemote(context) ?: return permissionOrBindError()
-        return try { service.stopPlayback(); null } catch (error: Throwable) { error.message ?: "Gagal menghentikan Macro" }
+    /** Repeat stops on Trigger up/cancel; RELEASE fires only on a normal finger release. */
+    fun triggerUp(context: Context, trigger: MacroTrigger, cancelled: Boolean = false): String? {
+        if (cancelled && trigger.mode != MacroTriggerMode.REPEAT) return null
+        if (trigger.mode == MacroTriggerMode.TAP || trigger.mode == MacroTriggerMode.DOUBLE) return null
+        val response = when (trigger.mode) {
+            MacroTriggerMode.REPEAT -> request(context, "stopRepeat", JSONObject().put("triggerId", trigger.id))
+            MacroTriggerMode.RELEASE -> {
+                val point = targetPixels(context, trigger) ?: return "Trigger belum memiliki Target."
+                request(context, "delayedTap", JSONObject().apply {
+                    put("x", point.x); put("y", point.y)
+                    put("durationMs", trigger.releasePressDurationMs); put("delayMs", trigger.releaseDelayMs)
+                })
+            }
+            MacroTriggerMode.TAP, MacroTriggerMode.DOUBLE -> return null
+        }
+        return responseError(response)
     }
 
-    fun isRecording(context: Context): Boolean = try { getRemote(context, 900L)?.isRecording() == true } catch (_: Exception) { false }
-    fun isPlaying(context: Context): Boolean = try { getRemote(context, 900L)?.isPlaying() == true } catch (_: Exception) { false }
-    fun isPaused(context: Context): Boolean = try { getRemote(context, 900L)?.isPaused() == true } catch (_: Exception) { false }
-    fun lastPlaybackError(context: Context): String = try { getRemote(context, 900L)?.getLastPlaybackError().orEmpty() } catch (_: Exception) { "" }
+    fun stopAll(context: Context) {
+        synchronized(lock) {
+            if (process?.isAlive != true) {
+                stopProcessLocked()
+                return
+            }
+            val response = request(context, "stopAll")
+            if (!response.optBoolean("ok", false)) stopProcessLocked()
+        }
+    }
 
     fun shutdown() {
-        val oldArgs = args
-        val oldConnection = connection
-        remote = null
-        args = null
-        connection = null
-        pendingLatch = null
-        binding = false
-        if (oldArgs != null && oldConnection != null && ShizukuManager.hasPermission()) {
-            try { Shizuku.unbindUserService(oldArgs, oldConnection, true) } catch (_: Throwable) { }
+        synchronized(lock) {
+            try {
+                if (process?.isAlive == true) requestForShutdown()
+            } catch (_: Exception) { }
+            stopProcessLocked()
         }
     }
 
-    private fun permissionOrBindError(): String = when {
-        !ShizukuManager.hasBinder() -> "ERROR: Shizuku belum berjalan."
-        !ShizukuManager.hasPermission() -> {
-            val detail = ShizukuManager.permissionErrorDetail()
-            if (detail != null) {
-                "ERROR: Gagal membaca izin Shizuku ($detail). Tekan CHECK lagi atau restart Shizuku."
-            } else {
-                ShizukuManager.requestPermission()
-                "ERROR: Izin Shizuku untuk Game Suite belum diberikan. Dialog izin diminta ulang; kalau tidak muncul, cek Shizuku > Authorized apps."
-            }
-        }
-        Shizuku.isPreV11() -> "ERROR: UserService membutuhkan Shizuku API v11 atau lebih baru."
-        else -> "ERROR: Gagal menghubungkan Shizuku Macro UserService (timeout bind). Coba lagi."
+    private fun requestForShutdown() {
+        val id = ids.getAndIncrement()
+        val activeWriter = writer ?: return
+        val queue = responses ?: return
+        activeWriter.write(JSONObject().put("id", id).put("action", "shutdown").toString())
+        activeWriter.newLine()
+        activeWriter.flush()
+        val line = queue.poll(RESPONSE_TIMEOUT_MS, TimeUnit.MILLISECONDS) ?: return
+        val response = JSONObject(line)
+        if (response.optLong("id", -2L) != id || !response.optBoolean("ok", false)) return
     }
+
+    private fun targetPixels(context: Context, trigger: MacroTrigger): Point? {
+        val nx = trigger.targetX ?: return null
+        val ny = trigger.targetY ?: return null
+        val size = screenSize(context)
+        return Point(
+            (nx * (size.x - 1).coerceAtLeast(1)).toInt().coerceIn(0, size.x - 1),
+            (ny * (size.y - 1).coerceAtLeast(1)).toInt().coerceIn(0, size.y - 1)
+        )
+    }
+
+    fun screenSize(context: Context): Point {
+        val point = Point()
+        try {
+            @Suppress("DEPRECATION")
+            (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(point)
+        } catch (_: Exception) {
+            point.x = context.resources.displayMetrics.widthPixels
+            point.y = context.resources.displayMetrics.heightPixels
+        }
+        return Point(point.x.coerceAtLeast(1), point.y.coerceAtLeast(1))
+    }
+
+    private fun responseError(response: JSONObject): String? =
+        if (response.optBoolean("ok", false)) null else response.optString("error", "Input Macro gagal.")
+
+    private fun errorObject(message: String): JSONObject = JSONObject().put("ok", false).put("error", message)
+
+    private fun stopProcessLocked() {
+        try { writer?.close() } catch (_: Exception) { }
+        try { process?.destroy() } catch (_: Exception) { }
+        writer = null
+        responses = null
+        process = null
+    }
+
+    private fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 }
