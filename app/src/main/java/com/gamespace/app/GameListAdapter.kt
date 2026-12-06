@@ -11,19 +11,37 @@ import androidx.recyclerview.widget.RecyclerView
 class GameListAdapter(
     private var items: List<GameProfile>,
     private val packageManager: PackageManager,
-    private val onClick: (GameProfile) -> Unit
+    private val onClick: (GameProfile) -> Unit,
 ) : RecyclerView.Adapter<GameListAdapter.ViewHolder>() {
+
+    private var selectedPosition = if (items.isEmpty()) RecyclerView.NO_POSITION else 0
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val icon: ImageView = view.findViewById(R.id.imgGameIcon)
         val name: TextView = view.findViewById(R.id.txtGameName)
         val summary: TextView = view.findViewById(R.id.txtGameSummary)
+        val selectorState: TextView = view.findViewById(R.id.txtSelectorState)
+        val selectorLeft: TextView = view.findViewById(R.id.txtSelectorLeft)
+        val selectorRight: TextView = view.findViewById(R.id.txtSelectorRight)
+        val selectorHint: TextView = view.findViewById(R.id.txtSelectorHint)
     }
 
     fun submitList(newItems: List<GameProfile>) {
         items = newItems
+        selectedPosition = if (items.isEmpty()) RecyclerView.NO_POSITION else selectedPosition.coerceIn(0, items.lastIndex)
         notifyDataSetChanged()
     }
+
+    fun setSelectedPosition(position: Int) {
+        val next = if (position in items.indices) position else RecyclerView.NO_POSITION
+        if (next == selectedPosition) return
+        val previous = selectedPosition
+        selectedPosition = next
+        if (previous in items.indices) notifyItemChanged(previous)
+        if (next in items.indices) notifyItemChanged(next)
+    }
+
+    fun selectedPosition(): Int = selectedPosition
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): ViewHolder {
         val view = LayoutInflater.from(parent.context).inflate(R.layout.item_game, parent, false)
@@ -32,22 +50,30 @@ class GameListAdapter(
 
     override fun onBindViewHolder(holder: ViewHolder, position: Int) {
         val profile = items[position]
+        val selected = position == selectedPosition
         holder.name.text = profile.displayName
         val presetLabel = profile.colorPreset.replaceFirstChar { it.uppercase() }
-        holder.summary.text = "$presetLabel ${profile.downscalePercent}%"
+        holder.summary.text = "$presetLabel  ·  ${profile.downscalePercent}% SCALE"
+        holder.selectorState.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+        holder.selectorLeft.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+        holder.selectorRight.visibility = if (selected) View.VISIBLE else View.INVISIBLE
+        holder.selectorHint.text = if (selected) "TAP TO OPEN PROFILE" else "SWIPE TO SELECT"
+        holder.itemView.background = androidx.core.content.ContextCompat.getDrawable(
+            holder.itemView.context,
+            if (selected) R.drawable.bg_game_selector_active else R.drawable.bg_game_selector_idle
+        )
+        holder.itemView.alpha = if (selected) 1f else 0.50f
+        holder.itemView.scaleX = if (selected) 1f else 0.91f
+        holder.itemView.scaleY = if (selected) 1f else 0.91f
+        holder.itemView.isClickable = selected
+        holder.itemView.isFocusable = selected
+        holder.itemView.setOnClickListener(if (selected) View.OnClickListener { onClick(profile) } else null)
+        SmoothMotionFeedback.bind(holder.itemView)
 
         val pkg = profile.packageName
-        val realIcon = if (pkg != null) {
-            try { packageManager.getApplicationIcon(pkg) } catch (e: PackageManager.NameNotFoundException) { null }
-        } else null
-
-        if (realIcon != null) {
-            holder.icon.setImageDrawable(realIcon)
-        } else {
-            holder.icon.setImageResource(R.drawable.ic_logo_z)
-        }
-
-        holder.itemView.setOnClickListener { onClick(profile) }
+        val realIcon = if (pkg != null) runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull() else null
+        if (realIcon != null) holder.icon.setImageDrawable(realIcon)
+        else holder.icon.setImageResource(R.drawable.ic_logo_z)
     }
 
     override fun getItemCount(): Int = items.size

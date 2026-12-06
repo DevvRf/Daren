@@ -60,7 +60,7 @@ class RunDashboardActivity : GameSuiteActivity() {
             val i = Intent(this, GameSettingsActivity::class.java)
             i.putExtra(GameSettingsActivity.EXTRA_GAME_ID, profile.id)
             startActivity(i)
-            overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
+            overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
         }
 
         val launchAvailable = resolveLaunchIntent() != null

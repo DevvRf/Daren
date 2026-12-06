@@ -126,7 +126,7 @@ class PermissionGateActivity : GameSuiteActivity() {
             getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
                 .edit().putBoolean("access_setup_complete", true).apply()
             startActivity(Intent(this, GameListActivity::class.java))
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
             finish()
         }
     }

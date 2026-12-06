@@ -18,8 +18,15 @@ object GameSessionManager {
     var currentProfileId: String? = null
         private set
 
-    fun applyProfile(context: Context, profile: GameProfile) {
+    fun applyProfile(context: Context, profile: GameProfile, launchOverlay: Boolean = true) {
         currentProfileId = profile.id
+
+        // Keep game display grading active while honoring an intentional panel close.
+        if (!launchOverlay) {
+            ColorFilterManager.apply(context, profile.colorPreset)
+            return
+        }
+        OverlayRecoveryStore.allowRecoveryForCurrentGame(context)
 
         val crosshairIntent = Intent(context, OverlayService::class.java)
         if (profile.crosshairEnabled) {
@@ -66,6 +73,9 @@ object GameSessionManager {
                 action = OverlayService.ACTION_SET_STATS_VISIBLE
                 putExtra(OverlayService.EXTRA_VISIBLE, false)
             })
+        }
+        else {
+            ColorFilterManager.clear(context)
         }
         // Do not reset global performance settings here: the dedicated tuner owns
         // its Shizuku-only state and must not silently alter another game's profile.

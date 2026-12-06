@@ -9,6 +9,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.IBinder
+import android.os.SystemClock
+import android.provider.Settings
+import android.util.Log
 
 /**
  * Polls the foreground app every 3 seconds (via ForegroundAppDetector —
@@ -41,6 +44,8 @@ class GameMonitorService : Service() {
     private var currentAppliedProfileId: String? = null
     private var gameSeen = false      // a known game has been in the foreground this session
     private var missCount = 0         // consecutive polls without that game
+    private var lastOverlayRecoveryAttemptAt = 0L
+    private var overlayRecoveryBackoffMs = 3_000L
     private lateinit var store: GameProfileStore
 
     override fun onCreate() {
@@ -70,9 +75,31 @@ class GameMonitorService : Service() {
                     // One of the user's games is in front.
                     gameSeen = true
                     missCount = 0
-                    if (game.autoApply && currentAppliedProfileId != game.id) {
-                        GameSessionManager.applyProfile(this@GameMonitorService, game)
-                        currentAppliedProfileId = game.id
+                    if (game.autoApply) {
+                        if (currentAppliedProfileId != game.id) {
+                            OverlayRecoveryStore.beginGame(this@GameMonitorService, game.id)
+                            currentAppliedProfileId = game.id
+                            lastOverlayRecoveryAttemptAt = SystemClock.elapsedRealtime()
+                            overlayRecoveryBackoffMs = 3_000L
+                            val panelAllowed = OverlayRecoveryStore.shouldRecover(this@GameMonitorService, game.id)
+                            GameSessionManager.applyProfile(
+                                this@GameMonitorService,
+                                game,
+                                launchOverlay = panelAllowed,
+                            )
+                            if (!panelAllowed) {
+                                Log.i("GameSuiteOverlayRecovery", "Panel restore suppressed because the user closed it for profile=${game.id}")
+                            }
+                        } else {
+                            recoverOverlayIfNeeded(game)
+                        }
+                    } else {
+                        if (currentAppliedProfileId != null) {
+                            GameSessionManager.revertAll(this@GameMonitorService)
+                            currentAppliedProfileId = null
+                            stopService(Intent(this@GameMonitorService, OverlayService::class.java))
+                        }
+                        OverlayRecoveryStore.endGame(this@GameMonitorService)
                     }
                 }
                 pkg == null ||
@@ -92,9 +119,50 @@ class GameMonitorService : Service() {
         }
     }
 
+    /** Restart only the floating overlay when Android/OEM stopped it during an active game session. */
+    private fun recoverOverlayIfNeeded(game: GameProfile) {
+        if (!OverlayRecoveryStore.shouldRecover(this, game.id)) return
+        if (OverlayService.isRunning) {
+            if (!OverlayService.panelNeedsRecovery()) {
+                overlayRecoveryBackoffMs = 3_000L
+                return
+            }
+            val now = SystemClock.elapsedRealtime()
+            if (now - lastOverlayRecoveryAttemptAt < overlayRecoveryBackoffMs) return
+            val requested = OverlayService.recoverDetachedPanel()
+            lastOverlayRecoveryAttemptAt = now
+            overlayRecoveryBackoffMs = (overlayRecoveryBackoffMs * 2L).coerceAtMost(18_000L)
+            if (requested) Log.i("GameSuiteOverlayRecovery", "Requested main-thread recovery for detached floating panel")
+            else Log.w("GameSuiteOverlayRecovery", "Floating panel recovery request could not be queued")
+            return
+        }
+        val now = SystemClock.elapsedRealtime()
+        if (!Settings.canDrawOverlays(this)) {
+            lastOverlayRecoveryAttemptAt = now
+            overlayRecoveryBackoffMs = 60_000L
+            Log.w("GameSuiteOverlayRecovery", "Recovery deferred: overlay permission is not granted")
+            return
+        }
+        if (now - lastOverlayRecoveryAttemptAt < overlayRecoveryBackoffMs) return
+        val intent = Intent(this, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_RECOVERY_RESTORE
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
+            lastOverlayRecoveryAttemptAt = now
+            overlayRecoveryBackoffMs = (overlayRecoveryBackoffMs * 2L).coerceAtMost(18_000L)
+            Log.i("GameSuiteOverlayRecovery", "Requested panel recovery for profile=${game.id}")
+        } catch (error: Exception) {
+            lastOverlayRecoveryAttemptAt = now
+            overlayRecoveryBackoffMs = (overlayRecoveryBackoffMs * 2L).coerceAtMost(24_000L)
+            Log.w("GameSuiteOverlayRecovery", "Panel recovery start rejected; retry scheduled", error)
+        }
+    }
+
     /** Game left the foreground: revert settings AND remove the floating panel / HUD. */
     private fun endGameSession() {
         GameSessionManager.revertAll(this)
+        OverlayRecoveryStore.endGame(this)
         // OverlayService.onDestroy() hides the bubble, stats HUD and crosshair.
         stopService(Intent(this, OverlayService::class.java))
         currentAppliedProfileId = null

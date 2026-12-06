@@ -1,6 +1,7 @@
 package com.gamespace.app
 
 import android.graphics.Color
+import android.content.Intent
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
@@ -24,7 +25,10 @@ abstract class GameSuiteActivity : AppCompatActivity() {
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (hasFocus) window.decorView.post { applyImmersiveFullscreen() }
+        if (hasFocus) window.decorView.post {
+            applyImmersiveFullscreen()
+            findViewById<ViewGroup>(android.R.id.content)?.let(SmoothMotionFeedback::bindTree)
+        }
     }
 
     /** Keep every Game Suite Activity immersive; bars are transiently revealed by swipe. */
@@ -47,10 +51,19 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     /** One shared spaceship background layer, inserted beneath the existing interactive screen content. */
     override fun onContentChanged() {
         super.onContentChanged()
-        if (!repeatAmbientBackground || wrappedContent) return
         val content = findViewById<FrameLayout>(android.R.id.content) ?: return
-        if (content.childCount != 1) return
-        val original = content.getChildAt(0) as? ViewGroup ?: return
+        if (!repeatAmbientBackground || wrappedContent) {
+            SmoothMotionFeedback.bindTree(content)
+            return
+        }
+        if (content.childCount != 1) {
+            SmoothMotionFeedback.bindTree(content)
+            return
+        }
+        val original = content.getChildAt(0) as? ViewGroup ?: run {
+            SmoothMotionFeedback.bindTree(content)
+            return
+        }
 
         val originalBackground = original.background
         original.background = null
@@ -79,5 +92,24 @@ abstract class GameSuiteActivity : AppCompatActivity() {
         )
         content.addView(shell)
         wrappedContent = true
+        SmoothMotionFeedback.bindTree(shell)
+    }
+
+    override fun startActivity(intent: Intent) {
+        super.startActivity(intent)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
+    }
+
+    override fun startActivity(intent: Intent, options: Bundle?) {
+        super.startActivity(intent, options)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        overridePendingTransition(R.anim.gs_smooth_back_enter, R.anim.gs_smooth_back_exit)
     }
 }

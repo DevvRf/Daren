@@ -6,6 +6,12 @@
     android:clipChildren="false"
     android:clipToPadding="false">
 
+    <com.gamespace.app.AmbientBackdropView
+        android:id="@+id/ambientBackdrop"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:importantForAccessibility="no" />
+
     <com.gamespace.app.AmbientSceneView
         android:id="@+id/ambientScene"
         android:layout_width="match_parent"

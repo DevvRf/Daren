@@ -24,7 +24,7 @@ import kotlin.random.Random
 
 /**
  * Ambient-only event layer. The shared GameSuite background remains underneath and untouched.
- * One cinematic event is rendered at a time; event timing and paths are randomized.
+ * Up to three cinematic events may overlap; event timing, paths and variants are randomized.
  */
 class AmbientSceneView @JvmOverloads constructor(
     context: Context,
@@ -58,7 +58,7 @@ class AmbientSceneView @JvmOverloads constructor(
     private val bodyPath = Path()
     private val handler = Handler(Looper.getMainLooper())
     private var scheduler: AmbientEventScheduler? = null
-    private var activeEvent: EventRun? = null
+    private val activeEvents = mutableListOf<EventRun>()
     private var eventListener: EventListener? = null
     private var loopRunning = false
     private var pausedAt = 0L
@@ -71,15 +71,14 @@ class AmbientSceneView @JvmOverloads constructor(
         override fun run() {
             if (!loopRunning || !isAttachedToWindow) return
             val now = SystemClock.uptimeMillis()
-            if (dimensionsReady && activeEvent == null) {
-                val next = scheduler?.nextEvent(now)
-                if (next != null) {
-                    activeEvent = createEvent(next, now)
-                    runCatching { eventListener?.onEventStarted(next) }
+            activeEvents.removeAll { now - it.startedAt >= it.durationMs }
+            if (dimensionsReady && activeEvents.size < AmbientEventScheduler.MAX_OVERLAPPING_EVENTS) {
+                val slots = AmbientEventScheduler.MAX_OVERLAPPING_EVENTS - activeEvents.size
+                val readyEvents = scheduler?.nextEvents(now, slots).orEmpty()
+                readyEvents.forEach { type ->
+                    activeEvents += createEvent(type, now + random.nextLong(0L, 850L))
+                    runCatching { eventListener?.onEventStarted(type) }
                 }
-            }
-            activeEvent?.let { run ->
-                if (now - run.startedAt >= run.durationMs) activeEvent = null
             }
             invalidate()
             handler.postDelayed(this, FRAME_DELAY_MS)
@@ -112,7 +111,7 @@ class AmbientSceneView @JvmOverloads constructor(
         if (pausedAt > 0L) {
             val shift = (now - pausedAt).coerceAtLeast(0L)
             scheduler?.shiftForPause(shift)
-            activeEvent?.let { it.startedAt += shift }
+            activeEvents.forEach { it.startedAt += shift }
             pausedAt = 0L
         }
         startLoop()
@@ -162,22 +161,28 @@ class AmbientSceneView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val run = activeEvent ?: return
+        if (activeEvents.isEmpty()) return
         val w = width.toFloat()
         val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
-        val progress = ((SystemClock.uptimeMillis() - run.startedAt).toFloat() / run.durationMs).coerceIn(0f, 1f)
-        when (run.type) {
-            AmbientEventType.UFO_ABDUCTION -> drawUfoAbduction(canvas, run, progress, w, h)
-            AmbientEventType.DEEP_SPACE_FLYBY -> drawDeepSpaceFlyby(canvas, run, progress, w, h)
-            AmbientEventType.METEOR_DRIFT -> drawMeteorDrift(canvas, run, progress, w, h)
-            AmbientEventType.LOST_SATELLITE -> drawLostSatellite(canvas, run, progress, w, h)
-            AmbientEventType.COSMIC_DOGFIGHT -> drawCosmicDogfight(canvas, run, progress, w, h)
-            AmbientEventType.PLANET_AMBUSH -> drawPlanetAmbush(canvas, run, progress, w, h)
-            AmbientEventType.WORMHOLE_OPENING -> drawWormhole(canvas, run, progress, w, h)
-            AmbientEventType.ALIEN_FLEET -> drawAlienFleet(canvas, run, progress, w, h)
-            AmbientEventType.ASTEROID_COLLAPSE -> drawAsteroidCollapse(canvas, run, progress, w, h)
-            AmbientEventType.COSMIC_ENTITY -> drawCosmicEntity(canvas, run, progress, w, h)
+        val now = SystemClock.uptimeMillis()
+        // Earlier events are drawn first; later arrivals layer naturally above them.
+        activeEvents.sortedBy { it.startedAt }.forEach { run ->
+            val progress = ((now - run.startedAt).toFloat() / run.durationMs).coerceIn(0f, 1f)
+            canvas.save()
+            when (run.type) {
+                AmbientEventType.UFO_ABDUCTION -> drawUfoAbduction(canvas, run, progress, w, h)
+                AmbientEventType.DEEP_SPACE_FLYBY -> drawDeepSpaceFlyby(canvas, run, progress, w, h)
+                AmbientEventType.METEOR_DRIFT -> drawMeteorDrift(canvas, run, progress, w, h)
+                AmbientEventType.LOST_SATELLITE -> drawLostSatellite(canvas, run, progress, w, h)
+                AmbientEventType.COSMIC_DOGFIGHT -> drawCosmicDogfight(canvas, run, progress, w, h)
+                AmbientEventType.PLANET_AMBUSH -> drawPlanetAmbush(canvas, run, progress, w, h)
+                AmbientEventType.WORMHOLE_OPENING -> drawWormhole(canvas, run, progress, w, h)
+                AmbientEventType.ALIEN_FLEET -> drawAlienFleet(canvas, run, progress, w, h)
+                AmbientEventType.ASTEROID_COLLAPSE -> drawAsteroidCollapse(canvas, run, progress, w, h)
+                AmbientEventType.COSMIC_ENTITY -> drawCosmicEntity(canvas, run, progress, w, h)
+            }
+            canvas.restore()
         }
     }
 

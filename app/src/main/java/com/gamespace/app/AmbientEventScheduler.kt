@@ -22,17 +22,15 @@ enum class AmbientEventType(
 }
 
 /**
- * Random event scheduler. Cooldowns are per event type, not a fixed global playlist:
- * UFO: exactly one random choice from 30/60/120 seconds; common: >=40 seconds;
- * rare: 2..10 minutes. A quiet gap is also reserved after each full event.
+ * Independent randomized cooldowns per event type. Multiple due events may launch together,
+ * with a hard cap of three active visual events; UFO/common/rare minimum intervals are preserved.
  */
 internal class AmbientEventScheduler(
     private val random: Random = Random.Default,
     nowMs: Long,
 ) {
     private val dueAt = mutableMapOf<AmbientEventType, Long>()
-    private var globalReadyAt = nowMs
-    private var lastType: AmbientEventType? = null
+    private var lastTypes: List<AmbientEventType> = emptyList()
 
     init {
         AmbientEventType.values().forEach { type ->
@@ -40,34 +38,63 @@ internal class AmbientEventScheduler(
         }
     }
 
-    fun nextEvent(nowMs: Long): AmbientEventType? {
-        if (nowMs < globalReadyAt) return null
+    /** Returns a randomized batch of 1-3 ready event types; cooldowns remain independent per type. */
+    fun nextEvents(nowMs: Long, availableSlots: Int = MAX_OVERLAPPING_EVENTS): List<AmbientEventType> {
+        if (availableSlots <= 0) return emptyList()
         val ready = AmbientEventType.values().filter { (dueAt[it] ?: Long.MAX_VALUE) <= nowMs }
-        if (ready.isEmpty()) return null
-        val candidates = if (ready.size > 1 && lastType in ready) ready.filter { it != lastType } else ready
-        val totalWeight = candidates.sumOf { it.selectionWeight }
-        var ticket = random.nextDouble() * totalWeight
-        var selected = candidates.last()
-        for (candidate in candidates) {
-            ticket -= candidate.selectionWeight
-            if (ticket <= 0.0) {
-                selected = candidate
-                break
+        if (ready.isEmpty()) return emptyList()
+        val slots = minOf(MAX_OVERLAPPING_EVENTS, availableSlots, ready.size)
+        val desiredCount = when {
+            slots <= 1 -> 1
+            slots == 2 -> if (random.nextInt(100) < 62) 1 else 2
+            else -> when (random.nextInt(100)) {
+                in 0..43 -> 1
+                in 44..82 -> 2
+                else -> 3
+            }
+        }.coerceAtMost(slots)
+
+        val pool = ready.toMutableList()
+        if (pool.size > 1 && lastTypes.isNotEmpty()) {
+            val alternatives = pool.filterNot { it in lastTypes }
+            if (alternatives.isNotEmpty()) {
+                pool.removeAll(lastTypes.toSet())
             }
         }
-        dueAt[selected] = nowMs + nextDelay(selected)
-        lastType = selected
-        globalReadyAt = nowMs + selected.durationMs + random.nextLong(12_000L, 26_001L)
+        val selected = mutableListOf<AmbientEventType>()
+        repeat(desiredCount) {
+            if (pool.isEmpty()) return@repeat
+            val totalWeight = pool.sumOf { it.selectionWeight }
+            var ticket = random.nextDouble() * totalWeight
+            var chosen = pool.last()
+            for (candidate in pool) {
+                ticket -= candidate.selectionWeight
+                if (ticket <= 0.0) {
+                    chosen = candidate
+                    break
+                }
+            }
+            selected += chosen
+            pool.remove(chosen)
+            dueAt[chosen] = nowMs + nextDelay(chosen)
+        }
+        if (selected.isNotEmpty()) lastTypes = selected.toList()
         return selected
     }
+
+    /** Compatibility helper for single-event deterministic tests. */
+    fun nextEvent(nowMs: Long): AmbientEventType? = nextEvents(nowMs, 1).firstOrNull()
 
     fun shiftForPause(durationMs: Long) {
         if (durationMs <= 0L) return
         dueAt.keys.toList().forEach { key -> dueAt[key] = (dueAt[key] ?: 0L) + durationMs }
-        globalReadyAt += durationMs
     }
 
     internal fun scheduledTimesForTest(): Map<AmbientEventType, Long> = dueAt.toMap()
+
+    companion object {
+        const val MAX_OVERLAPPING_EVENTS = 3
+    }
 
     private fun firstDelay(type: AmbientEventType): Long = when (type) {
         AmbientEventType.UFO_ABDUCTION -> ufoDelay()

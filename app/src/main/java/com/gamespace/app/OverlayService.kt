@@ -38,6 +38,7 @@ class OverlayService : Service() {
         const val ACTION_MACRO_EDIT_TRIGGERS = "com.gamespace.app.MACRO_EDIT_TRIGGERS"
         const val ACTION_MACRO_REFRESH_TRIGGERS = "com.gamespace.app.MACRO_REFRESH_TRIGGERS"
         const val ACTION_SET_DRAG_ENABLED = "com.gamespace.app.SET_DRAG_ENABLED"
+        const val ACTION_RECOVERY_RESTORE = "com.gamespace.app.RECOVERY_RESTORE"
 
         const val EXTRA_CROSSHAIR_STYLE_JSON = "crosshair_style_json"
         const val EXTRA_VISIBLE = "visible"
@@ -47,6 +48,24 @@ class OverlayService : Service() {
         @Volatile
         var isRunning: Boolean = false
             private set
+        @Volatile
+        private var activeInstance: OverlayService? = null
+        @Volatile
+        private var panelRecoveryNeeded: Boolean = false
+
+        fun panelNeedsRecovery(): Boolean = panelRecoveryNeeded
+
+        /** Called by GameMonitorService; all WindowManager operations are posted to the UI thread. */
+        fun recoverDetachedPanel(): Boolean {
+            val service = activeInstance ?: return false
+            service.macroMainHandler.post {
+                val restored = runCatching { service.controlBubble.recoverUnexpectedDetach() }.getOrDefault(false)
+                panelRecoveryNeeded = service.controlBubble.needsUnexpectedRecovery()
+                if (restored) android.util.Log.i("GameSuiteOverlayRecovery", "Detached panel reattached on main thread")
+                else android.util.Log.w("GameSuiteOverlayRecovery", "Panel reattach attempt did not attach a window")
+            }
+            return true
+        }
     }
 
     private lateinit var crosshairOverlay: CrosshairOverlayView
@@ -198,11 +217,13 @@ class OverlayService : Service() {
                 updateMonitorMetrics(it)
                 controlBubble.refreshAll()
             },
-            onEditMacroTriggers = { openMacroTriggerEditor() }
+            onEditMacroTriggers = { openMacroTriggerEditor() },
+            onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
+        activeInstance = this
         if (DragSettingsStore.load(this).enabled) activateDrag(showToast = false, persistEnabled = true)
         macroMainHandler.post { refreshMacroTriggerOverlay() }
     }
@@ -254,9 +275,27 @@ class OverlayService : Service() {
                 if (intent.getBooleanExtra(EXTRA_VISIBLE, false)) activateDrag(showToast = true, persistEnabled = true)
                 else disableDrag(showToast = true)
             }
+            ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
         }
         controlBubble.refreshAll()
         return START_STICKY
+    }
+
+    /** Reapply non-input profile visuals after the overlay service itself is recreated. */
+    private fun restoreActiveProfileAfterRecovery() {
+        val profileId = GameSessionManager.currentProfileId ?: return
+        val profile = profileStore.loadAll().firstOrNull { it.id == profileId } ?: return
+        lastCrosshairStyle = profile.crosshairStyle
+        crosshairOn = if (profile.crosshairEnabled) {
+            crosshairOverlay.show(profile.crosshairStyle, editable = false)
+        } else {
+            crosshairOverlay.hide()
+            false
+        }
+        runCatching { ColorFilterManager.apply(this, profile.colorPreset) }
+            .onFailure { android.util.Log.w("GameSuiteOverlayRecovery", "Could not restore color preset", it) }
+        controlBubble.refreshAll()
+        android.util.Log.i("GameSuiteOverlayRecovery", "Restored overlay profile visuals for ${profile.id}")
     }
 
     private fun toggleDragFromBubble() {
@@ -880,6 +919,8 @@ class OverlayService : Service() {
         macroOverlay = null
         super.onDestroy()
         isRunning = false
+        panelRecoveryNeeded = false
+        if (activeInstance === this) activeInstance = null
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
         controlBubble.hide()
         dragEditorOverlay?.dismiss()

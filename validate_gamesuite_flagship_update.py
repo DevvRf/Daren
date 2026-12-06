@@ -1,0 +1,183 @@
+#!/usr/bin/env python3
+"""Offline source/resource validator for the Game Suite Flagship UI + Ambient + Recovery update."""
+from pathlib import Path
+import re
+import struct
+import sys
+import xml.etree.ElementTree as ET
+
+ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent
+APP = ROOT / "app/src/main"
+JAVA = APP / "java/com/gamespace/app"
+RES = APP / "res"
+checks = []
+
+def check(label, ok, detail=""):
+    checks.append((label, bool(ok), detail))
+
+def read(path):
+    p = ROOT / path
+    return p.read_text(encoding="utf-8") if p.exists() else ""
+
+# --- Floating Panel auto recovery ---
+monitor = read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
+recovery_store = read("app/src/main/java/com/gamespace/app/OverlayRecoveryStore.kt")
+recovery_policy = read("app/src/main/java/com/gamespace/app/OverlayRecoveryPolicy.kt")
+overlay = read("app/src/main/java/com/gamespace/app/OverlayService.kt")
+game_session = read("app/src/main/java/com/gamespace/app/GameSessionManager.kt")
+bubble = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
+customize = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
+check("Recovery state is persisted independently from Activity lifecycle", "getSharedPreferences(PREFS" in recovery_store and "edit.apply()" in recovery_store)
+check("Recovery policy is isolated and testable", "data class OverlayRecoveryState" in recovery_policy and "fun shouldRecover(profileId: String)" in recovery_policy)
+check("New game clears prior dismissal but same game preserves it", "activeGameId == profileId" in recovery_policy and "OverlayRecoveryState(profileId, null)" in recovery_policy)
+check("Manual panel close marks current game dismissed", "OverlayRecoveryStore.dismissForCurrentGame(context)" in bubble)
+check("Manual preview stop also marks panel dismissed", "OverlayRecoveryStore.dismissForCurrentGame(this)" in customize)
+check("Game monitor runs a bounded recovery backoff", "overlayRecoveryBackoffMs" in monitor and "coerceAtMost(18_000L)" in monitor)
+check("Recovery waits while overlay permission is absent", "Settings.canDrawOverlays(this)" in monitor and "Recovery deferred" in monitor)
+check("Recovery restarts OverlayService as foreground service on Android O+", "startForegroundService(intent)" in monitor and "ACTION_RECOVERY_RESTORE" in monitor)
+check("Leaving a game clears persisted recovery session", "OverlayRecoveryStore.endGame(this)" in monitor and "OverlayRecoveryStore.endGame(this@GameMonitorService)" in monitor)
+check("User-dismissed panel remains dismissed after process recreation", "launchOverlay = panelAllowed" in monitor and "Panel restore suppressed" in monitor)
+check("Profile display color still applies when user dismissed panel", "if (!launchOverlay)" in game_session and "ColorFilterManager.apply(context, profile.colorPreset)" in game_session)
+check("Color preset resets even if overlay is no longer running", "ColorFilterManager.clear(context)" in game_session)
+check("OverlayService recovery action restores profile visuals", "ACTION_RECOVERY_RESTORE" in overlay and "restoreActiveProfileAfterRecovery" in overlay and "crosshairOverlay.show" in overlay)
+check("Recovery detects WindowManager detachment even while service remains alive", "panelNeedsRecovery()" in overlay and "recoverDetachedPanel()" in overlay and "needsUnexpectedRecovery()" in bubble)
+check("Recovery skips intentional Macro/Drag editor hiding", "macroEditTemporarilyHidden || dragEditTemporarilyHidden || screenshotInProgress" in bubble and "recoverUnexpectedDetach()" in bubble)
+check("Recovery rebuild clears stale detached WindowManager references", "windows.values.any { it.first.isAttachedToWindow }" in bubble and "removeAllWindows()" in bubble)
+check("Recovery eligibility is published through a volatile service flag", "onRecoveryEligibilityChanged" in bubble and "panelRecoveryNeeded" in overlay and "notifyRecoveryEligibility()" in bubble)
+check("WindowManager recovery is dispatched to the main thread", "service.macroMainHandler.post" in overlay and "recoverDetachedPanel()" in monitor)
+check("Drag V3 independent Shizuku client path is preserved", "startContinuousDrag" in overlay and "stopContinuousDrag" in overlay and "ACTION_SET_DRAG_ENABLED" in overlay)
+check("Macro Shizuku path remains present", "MacroShizukuClient" in overlay)
+
+# --- Ambient background, concurrent events, and audio ---
+ambient_activity = read("app/src/main/java/com/gamespace/app/AmbientSpaceActivity.kt")
+scene = read("app/src/main/java/com/gamespace/app/AmbientSceneView.kt")
+backdrop = read("app/src/main/java/com/gamespace/app/AmbientBackdropView.kt")
+scheduler = read("app/src/main/java/com/gamespace/app/AmbientEventScheduler.kt")
+effects = read("app/src/main/java/com/gamespace/app/AmbientEventAudio.kt")
+ambient_layout = read("app/src/main/res/layout/activity_ambient_space.xml")
+shared_bg = read("app/src/main/java/com/gamespace/app/SpaceshipBackgroundView.kt")
+check("Ambient Space continues using shared animated background Activity", "class AmbientSpaceActivity : GameSuiteActivity()" in ambient_activity)
+check("New atmospheric background overlay is scoped to Ambient layout", "AmbientBackdropView" in ambient_layout and "AmbientBackdropView" not in read("app/src/main/res/layout/activity_game_list.xml"))
+check("Shared SpaceshipBackgroundView is not replaced by Ambient backdrop", "class SpaceshipBackgroundView" in shared_bg)
+check("Ambient backdrop is lifecycle-bound", "resumeBackdrop()" in ambient_activity and "pauseBackdrop()" in ambient_activity and "onDetachedFromWindow()" in backdrop)
+check("Ambient event renderer permits at most three simultaneous events", "MAX_OVERLAPPING_EVENTS = 3" in scheduler and "activeEvents.size < AmbientEventScheduler.MAX_OVERLAPPING_EVENTS" in scene)
+check("Scene batches multiple events and renders all active runs", "nextEvents(now, slots)" in scene and "activeEvents.sortedBy" in scene)
+check("Scheduler randomizes 1-3 event batches", "slots == 2" in scheduler and "slots <= 1" in scheduler and "else -> 3" in scheduler)
+check("Three common event types have 40-130 second cooldowns", "random.nextLong(40_000L, 130_001L)" in scheduler)
+check("Six rare event types have 2-10 minute cooldowns", "random.nextLong(120_000L, 600_001L)" in scheduler and all(n in scheduler for n in ["COSMIC_DOGFIGHT", "PLANET_AMBUSH", "WORMHOLE_OPENING", "ALIEN_FLEET", "ASTEROID_COLLAPSE", "COSMIC_ENTITY"]))
+check("UFO event minimum interval is 30 seconds", "listOf(30_000L, 60_000L, 120_000L)" in scheduler)
+check("Event paths and variants are randomized", "Random(random.nextInt())" in scene and "variant = r.nextInt(4)" in scene)
+check("Event schedules pause without firing overdue bursts", "scheduler?.shiftForPause(shift)" in scene and "fun shiftForPause" in scheduler)
+check("Per-event SoundPool mixing permits multiple concurrent SFX", "MAX_STREAMS = 4" in effects and "setMaxStreams(MAX_STREAMS)" in effects)
+check("SFX have smooth independent fade-in and fade-out envelopes", "FADE_IN_MS = 820L" in effects and "FADE_OUT_MS = 1_450L" in effects and "FORCED_FADE_MS = 720L" in effects and "fun volumeAt(" in effects)
+check("SFX gain varies by event type", all(f"AmbientEventType.{name} ->" in effects for name in ["UFO_ABDUCTION", "DEEP_SPACE_FLYBY", "METEOR_DRIFT", "LOST_SATELLITE", "COSMIC_DOGFIGHT", "PLANET_AMBUSH", "WORMHOLE_OPENING", "ALIEN_FLEET", "ASTEROID_COLLAPSE", "COSMIC_ENTITY"]))
+check("Event SFX streams and callbacks stop on page pause/exit", "eventAudio?.pause()" in ambient_activity and "eventAudio?.release()" in ambient_activity and "handler.removeCallbacksAndMessages(null)" in effects)
+check("Ten calm ambience tracks remain in shuffled playback", all(f"R.raw.{n}" in ambient_activity for n in ["ambient_black_hole", "ambient_space_ship", "ambient_quiet_star_signals", "ambient_nebula_drift", "ambient_starlight_reverie", "ambient_solar_wind", "ambient_orbital_rain", "ambient_aurora_engines", "ambient_moonlit_signals", "ambient_cosmic_tides"]))
+check("Ambient page only shows Back to Library control", ambient_layout.count('android:clickable="true"') == 1 and "btnAmbientBack" in ambient_layout and all(x not in ambient_layout for x in ["seekAmbientVolume", "btnAmbientNext", "btnAmbientPlayPause"]))
+
+# --- Library carousel, selector, and Add Game flagship screen ---
+game_list_layout = read("app/src/main/res/layout/activity_game_list.xml")
+game_list = read("app/src/main/java/com/gamespace/app/GameListActivity.kt")
+game_adapter = read("app/src/main/java/com/gamespace/app/GameListAdapter.kt")
+add_activity = read("app/src/main/java/com/gamespace/app/AddGameActivity.kt")
+add_adapter = read("app/src/main/java/com/gamespace/app/InstalledGameAdapter.kt")
+manifest = read("app/src/main/AndroidManifest.xml")
+check("Left-side Game Lab and upper-right permission/settings buttons removed", "navGameLab" not in game_list_layout and "btnOpenSettings" not in game_list_layout)
+check("Only requested top-right Game Lab entry remains", game_list_layout.count('android:id="@+id/btnGameLab"') == 1 and "R.id.btnGameLab" in game_list)
+check("Library contains Ambient Space entry", 'android:id="@+id/navAmbientSpace"' in game_list_layout and "R.id.navAmbientSpace" in game_list)
+check("Game carousel scrolls horizontally with snap-to-center", "RecyclerView.HORIZONTAL" in game_list and "LinearSnapHelper" in game_list)
+check("Static center arrow marks the selector position", 'android:text="▼"' in game_list_layout)
+check("Only centered game card is interactive", "holder.itemView.isClickable = selected" in game_adapter and "holder.itemView.setOnClickListener(if (selected)" in game_adapter)
+check("Game card selection is locked while carousel is moving", "RecyclerView.SCROLL_STATE_IDLE" in game_list and "adapter.setSelectedPosition(RecyclerView.NO_POSITION)" in game_list)
+check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO BROWSE" in game_list_layout)
+check("Game cards use active and idle premium selector visuals", "bg_game_selector_active" in game_adapter and "bg_game_selector_idle" in game_adapter)
+check("Add Game opens dedicated flagship app-hangar Activity", "AddGameActivity::class.java" in game_list and "class AddGameActivity : GameSuiteActivity()" in add_activity)
+check("Add Game Activity is registered as non-exported", 'android:name=".AddGameActivity"' in manifest and 'android:exported="false"' in manifest)
+check("Add Game picker lists launchable apps and excludes Game Suite", "queryIntentActivities" in add_activity and "activityInfo.packageName != packageName" in add_activity)
+check("Add Game prevents duplicate package insertion", "sudah ada di Library" in add_activity and "store.loadAll().any { it.packageName == app.packageName }" in add_activity)
+check("Add Game selection filters clear hidden selection safely", "filtered.none { it.packageName == selected?.packageName }" in add_activity)
+check("Premium app hangar screen and custom spacecraft hero exist", "AddGameHeroView" in read("app/src/main/res/layout/activity_add_game.xml") and "class AddGameHeroView" in read("app/src/main/java/com/gamespace/app/AddGameHeroView.kt"))
+
+# --- Smooth motion system ---
+base_activity = read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt")
+smooth = read("app/src/main/java/com/gamespace/app/SmoothMotionFeedback.kt")
+check("Shared Activity shell binds press feedback to clickable views", "SmoothMotionFeedback.bindTree" in base_activity)
+check("Press feedback is subtle, non-consuming, and avoids switches/sliders", "PRESS_SCALE = 0.982f" in smooth and "PRESS_IN_MS = 95L" in smooth and "PRESS_OUT_MS = 210L" in smooth and "false" in smooth and "CompoundButton" in smooth and "SeekBar" in smooth)
+check("Shared navigation and back transitions use smooth resources", "gs_smooth_enter" in base_activity and "gs_smooth_back_exit" in base_activity)
+check("All four smooth transition resources exist", all((RES / "anim" / f"gs_smooth_{n}.xml").exists() for n in ["enter", "exit", "back_enter", "back_exit"]))
+check("Legacy explicit transitions on Dashboard/Gate align with smooth transitions", "R.anim.gs_smooth_enter" in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and "R.anim.gs_smooth_enter" in read("app/src/main/java/com/gamespace/app/PermissionGateActivity.kt"))
+check("Smooth motion view-tag resource exists", 'name="gs_smooth_motion_bound"' in read("app/src/main/res/values/ids.xml"))
+
+# --- Protected subsystems and resource integrity ---
+check("Shizuku manager remains present and outside this patch scope", (JAVA / "ShizukuManager.kt").exists())
+check("Existing Drag input lifecycle entry points remain present", "startContinuousDrag" in overlay and "stopContinuousDrag" in overlay)
+check("Macro client and engine sources remain present", (JAVA / "MacroShizukuClient.kt").exists() and (JAVA / "MacroShellEngine.kt").exists())
+check("Ambient-only drawable and code are not added to shared background source", "AmbientBackdropView" not in shared_bg and "AmbientSceneView" not in shared_bg)
+
+# Every XML in the app source must parse.
+xml_paths = list(APP.rglob("*.xml"))
+xml_bad = []
+for path in xml_paths:
+    try:
+        ET.parse(path)
+    except Exception as exc:
+        xml_bad.append(f"{path.relative_to(ROOT)}: {exc}")
+check("All Android XML resource and manifest files parse", not xml_bad, "; ".join(xml_bad[:2]))
+
+# Ogg/Vorbis duration inspection without ffprobe/ffmpeg.
+def ogg_duration(path):
+    data = path.read_bytes()
+    if len(data) < 64 or data[:4] != b"OggS": raise ValueError("missing Ogg capture pattern")
+    offset = 0; max_granule = -1; sample_rate = None; serial = None; packet = bytearray()
+    while offset < len(data):
+        if offset + 27 > len(data) or data[offset:offset+4] != b"OggS": raise ValueError(f"bad page {offset}")
+        segments = data[offset+26]; lacing_start = offset+27; lacing = data[lacing_start:lacing_start+segments]
+        body_start = lacing_start + segments; body_size = sum(lacing); end = body_start + body_size
+        if len(lacing) != segments or end > len(data): raise ValueError("truncated Ogg page")
+        page_serial = struct.unpack_from("<I", data, offset+14)[0]
+        if serial is None: serial = page_serial
+        elif serial != page_serial: raise ValueError("unexpected multiplexed stream")
+        granule = struct.unpack_from("<q", data, offset+6)[0]
+        if granule >= 0: max_granule = max(max_granule, granule)
+        cursor = body_start
+        for size in lacing:
+            packet.extend(data[cursor:cursor+size]); cursor += size
+            if size < 255:
+                if sample_rate is None and packet.startswith(b"\x01vorbis"):
+                    if len(packet) < 30: raise ValueError("short Vorbis identification packet")
+                    sample_rate = struct.unpack_from("<I", packet, 12)[0]
+                packet.clear()
+        offset = end
+    if not sample_rate or max_granule < 0: raise ValueError("missing Vorbis duration metadata")
+    return max_granule / sample_rate
+
+music = ["ambient_black_hole", "ambient_space_ship", "ambient_quiet_star_signals", "ambient_nebula_drift", "ambient_starlight_reverie", "ambient_solar_wind", "ambient_orbital_rain", "ambient_aurora_engines", "ambient_moonlit_signals", "ambient_cosmic_tides"]
+events = ["ufo_abduction", "deep_space_flyby", "meteor_drift", "lost_satellite", "cosmic_dogfight", "planet_ambush", "wormhole_opening", "alien_fleet", "asteroid_collapse", "cosmic_entity"]
+all_audio_ok = True; audio_bytes = 0; audio_detail = ""
+for name in music:
+    path = RES / "raw" / f"{name}.ogg"
+    try:
+        if not path.exists() or not 20_000 <= path.stat().st_size <= 600_000: raise ValueError("missing/size out of range")
+        seconds = ogg_duration(path)
+        if not 45 <= seconds <= 60: raise ValueError(f"duration {seconds:.2f}s")
+        audio_bytes += path.stat().st_size
+    except Exception as exc:
+        all_audio_ok = False; audio_detail = f"{name}.ogg: {exc}"; break
+for name in events:
+    path = RES / "raw" / f"ambient_event_{name}.ogg"
+    try:
+        if not path.exists() or not 5_000 <= path.stat().st_size <= 100_000: raise ValueError("missing/size out of range")
+        seconds = ogg_duration(path)
+        if not 8.2 <= seconds <= 8.6: raise ValueError(f"duration {seconds:.2f}s")
+        audio_bytes += path.stat().st_size
+    except Exception as exc:
+        all_audio_ok = False; audio_detail = f"ambient_event_{name}.ogg: {exc}"; break
+check("All 20 ambient music/SFX OGG files have valid Vorbis streams and expected duration", all_audio_ok, audio_detail)
+check("All local ambient music and event SFX assets combined stay below 4 MB", audio_bytes < 4_000_000, f"{audio_bytes} bytes")
+
+failed = [item for item in checks if not item[1]]
+for i, (label, ok, detail) in enumerate(checks, 1):
+    print(f"{'PASS' if ok else 'FAIL'} {i:02d}/{len(checks):02d} {label}" + (f" — {detail}" if detail else ""))
+print(f"\nRESULT: {len(checks)-len(failed)}/{len(checks)} checks passed")
+if failed:
+    sys.exit(1)

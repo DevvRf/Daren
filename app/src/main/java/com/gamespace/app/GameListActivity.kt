@@ -12,14 +12,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.widget.TextView
 import android.widget.Button
-import android.widget.EditText
-import android.widget.LinearLayout
-import android.widget.Toast
-import androidx.appcompat.app.AlertDialog
-import androidx.appcompat.app.AppCompatActivity
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
-import java.util.UUID
 
 class GameListActivity : GameSuiteActivity() {
 
@@ -84,22 +78,19 @@ class GameListActivity : GameSuiteActivity() {
         store = GameProfileStore(this)
 
         val recycler = findViewById<RecyclerView>(R.id.recyclerGames)
-        val listManager = LinearLayoutManager(this, RecyclerView.VERTICAL, false)
+        val listManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
         recycler.layoutManager = listManager
-        androidx.recyclerview.widget.LinearSnapHelper().attachToRecyclerView(recycler)
+        val snapHelper = androidx.recyclerview.widget.LinearSnapHelper()
+        snapHelper.attachToRecyclerView(recycler)
+        fun updateCenteredSelection() {
+            val snapped = snapHelper.findSnapView(listManager) ?: return
+            val position = recycler.getChildAdapterPosition(snapped)
+            if (position != RecyclerView.NO_POSITION) adapter.setSelectedPosition(position)
+        }
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
-            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
-                val focusY = rv.height / 2f
-                for (index in 0 until rv.childCount) {
-                    val child = rv.getChildAt(index) ?: continue
-                    val childCenter = (child.top + child.bottom) / 2f
-                    val distance = kotlin.math.abs(childCenter - focusY) / (rv.height / 2f).coerceAtLeast(1f)
-                    val emphasis = (1f - distance.coerceIn(0f, 1f))
-                    val scale = 0.90f + emphasis * 0.10f
-                    child.scaleX = scale
-                    child.scaleY = scale
-                    child.alpha = 0.58f + emphasis * 0.42f
-                }
+            override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
+                if (newState == RecyclerView.SCROLL_STATE_IDLE) updateCenteredSelection()
+                else adapter.setSelectedPosition(RecyclerView.NO_POSITION)
             }
         })
         adapter = GameListAdapter(store.loadAll(), packageManager) { profile ->
@@ -108,15 +99,13 @@ class GameListActivity : GameSuiteActivity() {
             startActivity(intent)
         }
         recycler.adapter = adapter
+        recycler.post { updateCenteredSelection() }
 
-        findViewById<Button>(R.id.btnOpenSettings).setOnClickListener {
-            startActivity(Intent(this, MainActivity::class.java))
-        }
         findViewById<Button>(R.id.btnGameLab).setOnClickListener {
             startActivity(Intent(this, TouchTestActivity::class.java))
         }
         findViewById<Button>(R.id.btnAddGame).setOnClickListener {
-            showAddGameDialog()
+            startActivity(Intent(this, AddGameActivity::class.java))
         }
         findViewById<Button>(R.id.btnNetworkDetails).setOnClickListener {
             startActivity(Intent(this, NetworkDetailsActivity::class.java))
@@ -124,7 +113,6 @@ class GameListActivity : GameSuiteActivity() {
         findViewById<Button>(R.id.btnThermalDetails).setOnClickListener {
             startActivity(Intent(this, ThermalDetailsActivity::class.java))
         }
-        findViewById<TextView>(R.id.navGameLab).setOnClickListener { startActivity(Intent(this, TouchTestActivity::class.java)) }
         findViewById<TextView>(R.id.navMonitor).setOnClickListener { startActivity(Intent(this, NetworkDetailsActivity::class.java)) }
         findViewById<TextView>(R.id.navAbout).setOnClickListener {
             androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Game Suite V2")
@@ -216,56 +204,4 @@ class GameListActivity : GameSuiteActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
-    private fun showAddGameDialog() {
-        val container = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(48, 24, 48, 0)
-        }
-        val nameInput = EditText(this).apply { hint = getString(R.string.hint_game_name) }
-        val pkgInput = EditText(this).apply { hint = "Package name (wajib)" }
-        container.addView(nameInput)
-        container.addView(pkgInput)
-
-        AlertDialog.Builder(this)
-            .setTitle(R.string.dialog_add_game_title)
-            .setView(container)
-            .setPositiveButton("Tambah") { _, _ ->
-                val name = nameInput.text.toString().trim()
-                val pkg = pkgInput.text.toString().trim()
-
-                if (name.isEmpty() || pkg.isEmpty()) {
-                    Toast.makeText(this, "Nama dan package name wajib diisi", Toast.LENGTH_SHORT).show()
-                    return@setPositiveButton
-                }
-
-                val installedAppLabel = try {
-                    val appInfo = packageManager.getApplicationInfo(pkg, 0)
-                    packageManager.getApplicationLabel(appInfo).toString()
-                } catch (e: PackageManager.NameNotFoundException) {
-                    null
-                }
-
-                if (installedAppLabel == null) {
-                    Toast.makeText(
-                        this,
-                        "Aplikasi tidak tersedia — package '$pkg' tidak ditemukan di perangkat ini.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                    return@setPositiveButton
-                }
-
-                val profile = GameProfile(
-                    id = UUID.randomUUID().toString(),
-                    displayName = name,
-                    packageName = pkg
-                )
-                store.upsert(profile)
-                val games = store.loadAll()
-                adapter.submitList(games)
-                findViewById<TextView>(R.id.txtGameCount).text = "${games.size} GAMES"
-                Toast.makeText(this, "Ditambahkan: $installedAppLabel terdeteksi", Toast.LENGTH_SHORT).show()
-            }
-            .setNegativeButton("Batal", null)
-            .show()
-    }
 }

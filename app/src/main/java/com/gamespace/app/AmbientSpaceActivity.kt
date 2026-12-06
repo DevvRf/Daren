@@ -34,6 +34,7 @@ class AmbientSpaceActivity : GameSuiteActivity() {
     private var currentTrack: AmbientTrack? = null
     private var eventAudio: AmbientEventAudio? = null
     private var sceneView: AmbientSceneView? = null
+    private var backdropView: AmbientBackdropView? = null
     private var audioManager: AudioManager? = null
     private var focusRequest: AudioFocusRequest? = null
     private var userPaused = false
@@ -68,6 +69,7 @@ class AmbientSpaceActivity : GameSuiteActivity() {
             .build()
 
         findViewById<TextView>(R.id.btnAmbientBack).setOnClickListener { finish() }
+        backdropView = findViewById(R.id.ambientBackdrop)
         sceneView = findViewById(R.id.ambientScene)
         eventAudio = runCatching { AmbientEventAudio(this) }
             .onFailure { Log.e(TAG, "Ambient event SFX unavailable; visual events remain active", it) }
@@ -79,12 +81,14 @@ class AmbientSpaceActivity : GameSuiteActivity() {
     override fun onResume() {
         super.onResume()
         pageResumed = true
+        backdropView?.resumeBackdrop()
         sceneView?.resumeScene()
         if (!userPaused) startTrackSafely()
     }
 
     override fun onPause() {
         pageResumed = false
+        backdropView?.pauseBackdrop()
         sceneView?.pauseScene()
         eventAudio?.pause()
         pauseTrackSafely()
@@ -94,6 +98,8 @@ class AmbientSpaceActivity : GameSuiteActivity() {
 
     override fun onDestroy() {
         sceneView?.setEventListener(null)
+        backdropView?.pauseBackdrop()
+        backdropView = null
         sceneView = null
         eventAudio?.release()
         eventAudio = null

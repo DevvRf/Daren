@@ -69,7 +69,8 @@ class FloatingControlBubble(
     private val onCancelCrosshairEdit: () -> Unit,
     private val monitorMetricsProvider: () -> MonitorMetrics,
     private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit,
-    private val onEditMacroTriggers: () -> Unit
+    private val onEditMacroTriggers: () -> Unit,
+    private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -125,11 +126,44 @@ class FloatingControlBubble(
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
+    private fun notifyRecoveryEligibility() {
+        val eligible = !disposed && !macroEditTemporarilyHidden && !dragEditTemporarilyHidden &&
+            !screenshotInProgress && windows.values.none { it.first.isAttachedToWindow }
+        runCatching { onRecoveryEligibilityChanged(eligible) }
+    }
+
     fun show() {
         disposed = false
-        if (windows.isNotEmpty()) return
+        if (windows.values.any { it.first.isAttachedToWindow }) return
+        // A WindowManager detach can leave stale View references in the local map.
+        if (windows.isNotEmpty()) {
+            removeAllWindows()
+            clearPanelReferences()
+            expanded = false
+            collapseInProgress = false
+            stopPeriodicUpdates()
+        }
         registerConfigurationReceiver()
         showEdgeIndicator()
+    }
+
+    /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
+    fun needsUnexpectedRecovery(): Boolean {
+        if (disposed || macroEditTemporarilyHidden || dragEditTemporarilyHidden || screenshotInProgress) return false
+        return windows.values.none { it.first.isAttachedToWindow }
+    }
+
+    /** Recreate a detached WindowManager handle without disturbing active editors or Drag input. */
+    fun recoverUnexpectedDetach(): Boolean {
+        if (!needsUnexpectedRecovery()) return false
+        return try {
+            show()
+            windows.values.any { it.first.isAttachedToWindow }
+        } catch (error: Throwable) {
+            android.util.Log.w("GameSuiteOverlayRecovery", "Floating panel reattach failed", error)
+            false
+        }
     }
 
     private fun registerConfigurationReceiver() {
@@ -217,6 +251,7 @@ class FloatingControlBubble(
         return try {
             wm.addView(view, lp)
             windows[key] = view to lp
+            notifyRecoveryEligibility()
             if (key != "indicator") {
                 view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
                 view.alpha = 0f
@@ -231,6 +266,7 @@ class FloatingControlBubble(
             }
             true
         } catch (e: Exception) {
+            notifyRecoveryEligibility()
             Toast.makeText(context, "Floating Panel gagal dibuka: ${e.message ?: "overlay tidak tersedia"}", Toast.LENGTH_LONG).show()
             false
         }
@@ -238,6 +274,7 @@ class FloatingControlBubble(
 
     private fun removeWindow(key: String) {
         val entry = windows.remove(key) ?: return
+        notifyRecoveryEligibility()
         entry.first.animate().cancel()
         try { wm.removeView(entry.first) } catch (_: Exception) { }
     }
@@ -427,7 +464,7 @@ class FloatingControlBubble(
         }
         top.addView(metricsText, LinearLayout.LayoutParams(0, dp(42), 1f))
         top.addView(headerButton("⌄") { collapsePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
-        top.addView(headerButton("×") { context.stopService(Intent(context, OverlayService::class.java)) }, LinearLayout.LayoutParams(dp(32), dp(38)))
+        top.addView(headerButton("×") { OverlayRecoveryStore.dismissForCurrentGame(context); context.stopService(Intent(context, OverlayService::class.java)) }, LinearLayout.LayoutParams(dp(32), dp(38)))
         root.addView(top, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)))
 
         val shortcutBar = LinearLayout(context).apply {

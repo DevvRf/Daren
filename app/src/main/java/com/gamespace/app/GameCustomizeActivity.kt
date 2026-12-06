@@ -202,6 +202,7 @@ class GameCustomizeActivity : GameSuiteActivity() {
             btnStartStop.text = "Stop preview"
             applyToRunningOverlay()
         } else {
+            OverlayRecoveryStore.dismissForCurrentGame(this)
             GameSessionManager.revertAll(this)
             stopService(Intent(this, OverlayService::class.java))
             overlayRunning = false

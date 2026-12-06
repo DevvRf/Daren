@@ -1,74 +1,127 @@
 <?xml version="1.0" encoding="utf-8"?>
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@drawable/bg_library_pattern"
-    android:paddingStart="14dp" android:paddingEnd="14dp" android:paddingTop="10dp" android:paddingBottom="10dp">
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:background="@drawable/bg_library_pattern"
+    android:paddingStart="14dp" android:paddingEnd="14dp"
+    android:paddingTop="9dp" android:paddingBottom="9dp">
 
-    <!-- Header -->
-    <LinearLayout android:layout_width="match_parent" android:layout_height="46dp" android:gravity="center_vertical" android:orientation="horizontal">
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="GAME" android:textColor="@color/accent" android:textSize="24sp" android:textStyle="bold|italic" />
-        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text=" SUITE" android:textColor="@color/text_primary" android:textSize="24sp" android:textStyle="bold|italic" />
-        <View android:layout_width="1dp" android:layout_height="24dp" android:layout_marginStart="14dp" android:layout_marginEnd="12dp" android:background="#55FF1744" />
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="GAMING CONTROL CENTER  /  LIBRARY" android:textColor="@color/text_secondary" android:textSize="10sp" android:letterSpacing="0.12" />
-        <Button android:id="@+id/btnGameLab" android:layout_width="wrap_content" android:layout_height="36dp" android:background="@drawable/btn_neon_outline" android:textColor="@color/text_primary" android:textSize="10sp" android:paddingHorizontal="12dp" android:text="GAME LAB" />
-        <Button android:id="@+id/btnOpenSettings" android:layout_width="wrap_content" android:layout_height="36dp" android:layout_marginStart="7dp" android:background="@drawable/btn_neon_outline" android:textColor="@color/text_primary" android:textSize="10sp" android:paddingHorizontal="12dp" android:text="IZIN / SETTINGS" />
+    <LinearLayout
+        android:layout_width="match_parent" android:layout_height="48dp"
+        android:gravity="center_vertical" android:orientation="horizontal">
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="GAME" android:textColor="@color/accent" android:textSize="25sp" android:textStyle="bold|italic" />
+        <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text=" SUITE" android:textColor="#F2F6FF" android:textSize="25sp" android:textStyle="bold|italic" />
+        <View android:layout_width="1dp" android:layout_height="25dp" android:layout_marginStart="14dp" android:layout_marginEnd="12dp" android:background="#557CC9F2" />
+        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="FLAGSHIP GAMING HUB  /  LIBRARY" android:textColor="@color/text_secondary" android:textSize="9sp" android:letterSpacing="0.12" />
+        <Button android:id="@+id/btnGameLab" android:layout_width="wrap_content" android:layout_height="36dp"
+            android:background="@drawable/btn_neon_outline" android:textColor="#D9EDFF" android:textSize="10sp"
+            android:paddingHorizontal="13dp" android:text="GAME LAB" />
     </LinearLayout>
 
-    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#44FF1744" />
+    <View android:layout_width="match_parent" android:layout_height="1dp" android:background="#447CC9F2" />
 
-    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:paddingTop="10dp">
-        <!-- Sidebar -->
-        <LinearLayout android:layout_width="132dp" android:layout_height="match_parent" android:orientation="vertical" android:paddingEnd="10dp">
-            <TextView android:layout_width="match_parent" android:layout_height="40dp" android:gravity="center_vertical" android:paddingStart="12dp" android:background="@drawable/btn_neon_pill" android:text="▰  PILIH GAME" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="11sp" />
-            <TextView android:id="@+id/navGameLab" android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:paddingStart="12dp" android:layout_marginTop="5dp" android:background="?attr/selectableItemBackground" android:text="◈  GAME LAB" android:textColor="@color/text_secondary" android:textSize="11sp" android:clickable="true" android:focusable="true" />
-            <TextView android:id="@+id/navMonitor" android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:paddingStart="12dp" android:background="?attr/selectableItemBackground" android:text="◌  MONITOR" android:textColor="@color/text_secondary" android:textSize="11sp" android:clickable="true" android:focusable="true" />
-            <TextView android:id="@+id/navAbout" android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:paddingStart="12dp" android:background="?attr/selectableItemBackground" android:text="ⓘ  TENTANG" android:textColor="@color/text_secondary" android:textSize="11sp" android:clickable="true" android:focusable="true" />
-            <TextView android:id="@+id/navAmbientSpace" android:layout_width="match_parent" android:layout_height="36dp" android:gravity="center_vertical" android:paddingStart="12dp" android:background="?attr/selectableItemBackground" android:text="✧  AMBIENT SPACE" android:textColor="@color/text_secondary" android:textSize="10sp" android:clickable="true" android:focusable="true" />
+    <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+        android:orientation="horizontal" android:paddingTop="10dp">
+
+        <LinearLayout android:layout_width="116dp" android:layout_height="match_parent"
+            android:orientation="vertical" android:paddingEnd="9dp">
+            <TextView android:layout_width="match_parent" android:layout_height="42dp"
+                android:gravity="center_vertical" android:paddingStart="11dp"
+                android:background="@drawable/btn_neon_pill" android:text="▰  GAME HUB"
+                android:textColor="#FFFFFF" android:textStyle="bold" android:textSize="10sp" />
+            <TextView android:id="@+id/navMonitor" android:layout_width="match_parent" android:layout_height="38dp"
+                android:gravity="center_vertical" android:paddingStart="11dp" android:layout_marginTop="5dp"
+                android:background="?attr/selectableItemBackground" android:text="◌  MONITOR"
+                android:textColor="@color/text_secondary" android:textSize="10sp" android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/navAbout" android:layout_width="match_parent" android:layout_height="38dp"
+                android:gravity="center_vertical" android:paddingStart="11dp"
+                android:background="?attr/selectableItemBackground" android:text="ⓘ  ABOUT"
+                android:textColor="@color/text_secondary" android:textSize="10sp" android:clickable="true" android:focusable="true" />
+            <TextView android:id="@+id/navAmbientSpace" android:layout_width="match_parent" android:layout_height="38dp"
+                android:gravity="center_vertical" android:paddingStart="11dp"
+                android:background="?attr/selectableItemBackground" android:text="✧  AMBIENT"
+                android:textColor="#A9D9FF" android:textSize="10sp" android:clickable="true" android:focusable="true" />
             <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="10dp" android:layout_marginBottom="10dp" android:background="#33292930" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="10dp" android:text="SYSTEM STATUS" android:textColor="@color/accent" android:textSize="9sp" android:textStyle="bold" />
-            <TextView android:id="@+id/txtLibraryNetwork" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="9dp" android:layout_marginTop="6dp" android:background="@drawable/card_game_bg" android:text="NETWORK  •  CHECKING" android:textColor="@color/text_secondary" android:textSize="9sp" />
-            <TextView android:id="@+id/txtLibraryThermal" android:layout_width="match_parent" android:layout_height="wrap_content" android:padding="9dp" android:layout_marginTop="5dp" android:background="@drawable/card_game_bg" android:text="BATTERY TEMP  •  N/A" android:textColor="@color/text_secondary" android:textSize="9sp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingStart="8dp"
+                android:text="SYSTEM LINK" android:textColor="#80BEEB" android:textSize="8sp" android:textStyle="bold" />
+            <TextView android:id="@+id/txtLibraryNetwork" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:padding="8dp" android:layout_marginTop="6dp" android:background="@drawable/card_game_bg"
+                android:text="NETWORK  •  CHECKING" android:textColor="@color/text_secondary" android:textSize="8sp" />
+            <TextView android:id="@+id/txtLibraryThermal" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:padding="8dp" android:layout_marginTop="5dp" android:background="@drawable/card_game_bg"
+                android:text="BATTERY TEMP  •  N/A" android:textColor="@color/text_secondary" android:textSize="8sp" />
             <View android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="GAME SUITE V2" android:textColor="#55FFFFFF" android:textSize="9sp" android:gravity="center" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="GAME SUITE V2"
+                android:textColor="#55FFFFFF" android:textSize="8sp" android:gravity="center" />
         </LinearLayout>
 
-        <!-- Main library -->
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.45" android:orientation="vertical" android:paddingStart="5dp" android:paddingEnd="10dp">
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.55"
+            android:orientation="vertical" android:paddingStart="4dp" android:paddingEnd="8dp">
             <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:text="YOUR GAME LIBRARY" android:textColor="@color/text_primary" android:textSize="16sp" android:textStyle="bold" />
-                <TextView android:id="@+id/txtGameCount" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="0 GAMES" android:textColor="@color/accent" android:textSize="10sp" android:textStyle="bold" />
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+                    android:text="YOUR GAME LIBRARY" android:textColor="#F2F7FF" android:textSize="16sp" android:textStyle="bold" />
+                <TextView android:id="@+id/txtGameCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
+                    android:text="0 GAMES" android:textColor="#8ACFFF" android:textSize="10sp" android:textStyle="bold" />
             </LinearLayout>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Pilih game untuk membuka dashboard dan konfigurasi khusus game." android:textColor="@color/text_secondary" android:textSize="10sp" android:layout_marginTop="3dp" />
-            <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerGames" android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:clipToPadding="false" android:paddingTop="10dp" android:paddingBottom="5dp" />
-            <Button android:id="@+id/btnAddGame" android:layout_width="match_parent" android:layout_height="44dp" android:background="@drawable/btn_neon_outline" android:textColor="@color/accent" android:textStyle="bold" android:textSize="12sp" android:text="+  TAMBAH GAME" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="Geser kartu ke selector tengah untuk memilih game."
+                android:textColor="@color/text_secondary" android:textSize="9sp" android:layout_marginTop="3dp" />
+            <TextView android:layout_width="match_parent" android:layout_height="24dp" android:gravity="center"
+                android:text="‹  SWIPE TO BROWSE  ·  CENTER TO SELECT  ›" android:textColor="#80B9DC"
+                android:textSize="8sp" android:letterSpacing="0.09" android:layout_marginTop="2dp" />
+            <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+                <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerGames"
+                    android:layout_width="match_parent" android:layout_height="match_parent"
+                    android:clipToPadding="false" android:overScrollMode="never" android:scrollbars="none"
+                    android:paddingStart="100dp" android:paddingEnd="100dp" android:paddingTop="5dp" android:paddingBottom="5dp" />
+                <TextView android:layout_width="28dp" android:layout_height="22dp"
+                    android:layout_gravity="top|center_horizontal" android:gravity="center"
+                    android:text="▼" android:textColor="#FF8ED6FF" android:textSize="18sp"
+                    android:shadowColor="#7782DFFF" android:shadowRadius="8" android:clickable="false"
+                    android:focusable="false" android:elevation="8dp" />
+            </FrameLayout>
+            <Button android:id="@+id/btnAddGame" android:layout_width="match_parent" android:layout_height="46dp"
+                android:background="@drawable/bg_add_game_button" android:textColor="#DDF2FF"
+                android:textStyle="bold" android:textSize="11sp" android:letterSpacing="0.06"
+                android:text="✦  ADD GAME TO HANGAR" />
         </LinearLayout>
 
-        <!-- Compact dual live telemetry + repeating X emblem -->
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.9" android:orientation="vertical" android:gravity="center_horizontal" android:padding="10dp" android:background="@drawable/card_game_bg">
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="LIVE SYSTEM TELEMETRY" android:textColor="@color/text_primary" android:textStyle="bold" android:textSize="11sp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="REAL-TIME DEVICE TEMPERATURE &amp; NETWORK PING" android:textColor="@color/text_secondary" android:textSize="8sp" android:layout_marginTop="3dp" />
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="8dp" android:background="#33FF1744" />
-            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="8dp">
-                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:padding="6dp" android:background="@drawable/card_game_bg">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="TEMPERATURE" android:textColor="@color/text_secondary" android:textSize="9sp" android:gravity="center" />
+        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.9"
+            android:orientation="vertical" android:gravity="center_horizontal" android:padding="9dp" android:background="@drawable/card_game_bg">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="LIVE SYSTEM TELEMETRY"
+                android:textColor="#E8F4FF" android:textStyle="bold" android:textSize="10sp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="REAL-TIME DEVICE TEMPERATURE &amp; NETWORK PING" android:textColor="@color/text_secondary" android:textSize="7sp" android:layout_marginTop="3dp" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:background="#337CC9F2" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
+                android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="7dp">
+                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                    android:orientation="vertical" android:gravity="center" android:padding="5dp" android:background="@drawable/card_game_bg">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="TEMPERATURE" android:textColor="@color/text_secondary" android:textSize="8sp" android:gravity="center" />
                     <com.gamespace.app.ThermalStatusGaugeView android:id="@+id/thermalGauge" android:layout_width="54dp" android:layout_height="54dp" android:layout_marginTop="4dp" />
-                    <TextView android:id="@+id/txtBatteryTempValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="N/A" android:textColor="@color/text_primary" android:textSize="19sp" android:textStyle="bold" />
+                    <TextView android:id="@+id/txtBatteryTempValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="N/A" android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold" />
                     <TextView android:id="@+id/txtThermalStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="BATTERY SENSOR · N/A" android:textColor="@color/text_secondary" android:textSize="7sp" />
-                    <Button android:id="@+id/btnThermalDetails" android:layout_width="match_parent" android:layout_height="28dp" android:layout_marginTop="3dp" android:text="DETAILS" android:textSize="8sp" />
+                    <Button android:id="@+id/btnThermalDetails" android:layout_width="match_parent" android:layout_height="27dp" android:layout_marginTop="3dp" android:text="DETAILS" android:textSize="8sp" />
                 </LinearLayout>
-                <View android:layout_width="7dp" android:layout_height="1dp" />
-                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1" android:orientation="vertical" android:gravity="center" android:padding="6dp" android:background="@drawable/card_game_bg">
-                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="NETWORK PING" android:textColor="@color/text_secondary" android:textSize="9sp" android:gravity="center" />
-                    <com.gamespace.app.PingRadarView android:id="@+id/pingRadar" android:layout_width="58dp" android:layout_height="58dp" android:layout_marginTop="2dp" />
-                    <TextView android:id="@+id/txtPingValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="N/A" android:textColor="@color/text_primary" android:textSize="19sp" android:textStyle="bold" />
+                <View android:layout_width="6dp" android:layout_height="1dp" />
+                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                    android:orientation="vertical" android:gravity="center" android:padding="5dp" android:background="@drawable/card_game_bg">
+                    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="NETWORK PING" android:textColor="@color/text_secondary" android:textSize="8sp" android:gravity="center" />
+                    <com.gamespace.app.PingRadarView android:id="@+id/pingRadar" android:layout_width="56dp" android:layout_height="56dp" android:layout_marginTop="2dp" />
+                    <TextView android:id="@+id/txtPingValue" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="N/A" android:textColor="@color/text_primary" android:textSize="18sp" android:textStyle="bold" />
                     <TextView android:id="@+id/txtPingQuality" android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="WAITING FOR SAMPLE" android:textColor="@color/accent" android:textSize="7sp" />
-                    <com.gamespace.app.PingHistoryGraph android:id="@+id/libraryPingGraph" android:layout_width="match_parent" android:layout_height="30dp" />
-                    <Button android:id="@+id/btnNetworkDetails" android:layout_width="match_parent" android:layout_height="28dp" android:text="PING TEST" android:textSize="8sp" />
+                    <com.gamespace.app.PingHistoryGraph android:id="@+id/libraryPingGraph" android:layout_width="match_parent" android:layout_height="28dp" />
+                    <Button android:id="@+id/btnNetworkDetails" android:layout_width="match_parent" android:layout_height="27dp" android:text="PING TEST" android:textSize="8sp" />
                 </LinearLayout>
             </LinearLayout>
-            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="7dp" android:background="#33FFFFFF" />
-            <com.gamespace.app.GsHologramView android:id="@+id/neonX" android:layout_width="match_parent" android:layout_height="92dp" android:layout_marginTop="4dp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center" android:text="PLAY. OPTIMIZE. DOMINATE." android:textColor="#66FFFFFF" android:textSize="8sp" android:letterSpacing="0.15" />
+            <View android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginTop="6dp" android:background="#33FFFFFF" />
+            <com.gamespace.app.GsHologramView android:id="@+id/neonX" android:layout_width="match_parent" android:layout_height="84dp" android:layout_marginTop="4dp" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center"
+                android:text="PLAY. OPTIMIZE. DOMINATE." android:textColor="#66FFFFFF" android:textSize="7sp" android:letterSpacing="0.15" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>
