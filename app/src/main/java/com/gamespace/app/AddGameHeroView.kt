@@ -31,8 +31,8 @@ class AddGameHeroView @JvmOverloads constructor(context: Context, attrs: Attribu
         paint.style = Paint.Style.FILL
         path.reset(); path.moveTo(cx + size * 1.5f, cy); path.lineTo(cx - size * 0.65f, cy - size * 0.42f)
         path.lineTo(cx - size * 0.34f, cy); path.lineTo(cx - size * 0.65f, cy + size * 0.42f); path.close()
-        paint.color = 0xFFE1F5FF; canvas.drawPath(path, paint)
-        paint.color = 0xFF54BDF4; canvas.drawCircle(cx - size * 0.1f, cy, size * 0.13f, paint)
+        paint.color = 0xFFE1F5FF.toInt(); canvas.drawPath(path, paint)
+        paint.color = 0xFF54BDF4.toInt(); canvas.drawCircle(cx - size * 0.1f, cy, size * 0.13f, paint)
         paint.style = Paint.Style.STROKE; paint.strokeWidth = dp(1.4f); paint.color = 0x777DCDFB
         canvas.drawLine(cx - size * 0.65f, cy, cx - size * 2.15f, cy, paint)
         paint.style = Paint.Style.FILL
