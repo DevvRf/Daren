@@ -32,6 +32,19 @@ object MacroShizukuClient {
         ).apply { isAccessible = true }
     }
 
+    /** Synchronous Gate probe. Called only on ShizukuManager's worker thread. */
+    fun prewarmNow(context: Context): String? {
+        if (!ShizukuManager.hasBinder()) return "Shizuku Binder belum aktif."
+        if (!ShizukuManager.hasPermission()) return "Izin Shizuku Game Suite belum diberikan."
+        return try {
+            val result = request(context.applicationContext, "ping")
+            if (result.optBoolean("ok", false)) null
+            else result.optString("error").ifBlank { "Proses RPC tidak memberi respons READY." }
+        } catch (error: Throwable) {
+            error.message ?: error.javaClass.simpleName
+        }
+    }
+
     private fun ensureProcess(context: Context): String? {
         // ShizukuRemoteProcess.isAlive delegates to exitValue(); on some Shizuku
         // versions exitValue() throws IllegalArgumentException while the process
@@ -236,6 +249,11 @@ object MacroShizukuClient {
         if (response.optBoolean("ok", false)) null else response.optString("error", "Input Macro gagal.")
 
     private fun errorObject(message: String): JSONObject = JSONObject().put("ok", false).put("error", message)
+
+    /** Drop stale remote handles after Shizuku Binder/permission loss. */
+    fun invalidateSession() = synchronized(lock) {
+        stopProcessLocked()
+    }
 
     private fun stopProcessLocked() {
         try { writer?.close() } catch (_: Exception) { }

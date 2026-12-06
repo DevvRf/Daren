@@ -1,107 +1,240 @@
 package com.gamespace.app
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.RectF
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.SeekBar
+import android.widget.TextView
 import kotlin.math.hypot
 
-/** Full-screen focus-zone editor. It only edits the zone geometry; it does not inspect the screen. */
+/** Focus editor: a plain movable indicator plus only Opacity and Size controls. */
 class SensitivityFocusOverlay(
     context: Context,
     initial: SensitivitySettings,
     private val onFinish: (SensitivitySettings?) -> Unit
-) : View(context) {
+) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
-    private val initialSettings = initial
-    private val shade = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x99040A12.toInt() }
-    private val circleFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x3344D7FF }
-    private val circleStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF44D7FF.toInt(); style = Paint.Style.STROKE; strokeWidth = 3f * density }
-    private val handlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt() }
-    private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 14f * density; isFakeBoldText = true }
-    private val subTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD4E5F2.toInt(); textSize = 11f * density }
-    private val buttonPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF17283A.toInt() }
-    private val buttonText = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFFFFF.toInt(); textSize = 12f * density; isFakeBoldText = true }
-    private var centerX = initial.focusCx.toFloat()
-    private var centerY = initial.focusCy.toFloat()
-    private var radius = initial.focusRadius.toFloat()
-    private var downX = 0f
-    private var downY = 0f
-    private var initialDistance = 0f
-    private var initialRadius = radius
-    private var pinching = false
-    private var buttonPressed = 0
+    private var draft = initial.normalized()
+    private lateinit var bubble: FocusBubbleView
+    private lateinit var opacityValue: TextView
+    private lateinit var sizeValue: TextView
+    private lateinit var opacitySeek: SeekBar
+    private lateinit var sizeSeek: SeekBar
 
     init {
         isClickable = true
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
+        setBackgroundColor(0x77030B13)
+        build()
     }
 
-    override fun onDraw(canvas: Canvas) {
-        super.onDraw(canvas)
-        canvas.drawRect(0f, 0f, width.toFloat(), height.toFloat(), shade)
-        canvas.drawCircle(centerX, centerY, radius, circleFill)
-        canvas.drawCircle(centerX, centerY, radius, circleStroke)
-        canvas.drawCircle(centerX + radius * .707f, centerY + radius * .707f, 9f * density, handlePaint)
-        canvas.drawText("FOCUS ZONE", 22f * density, 42f * density, textPaint)
-        canvas.drawText("Geser lingkaran untuk memindahkan area · cubit dua jari untuk mengubah radius", 22f * density, 64f * density, subTextPaint)
-        canvas.drawText("${centerX.toInt()} px, ${centerY.toInt()} px · radius ${radius.toInt()} px", 22f * density, 86f * density, subTextPaint)
-        val top = height - 68f * density
-        val left = RectF(width / 2f - 142f * density, top, width / 2f - 8f * density, top + 46f * density)
-        val right = RectF(width / 2f + 8f * density, top, width / 2f + 142f * density, top + 46f * density)
-        canvas.drawRoundRect(left, 12f * density, 12f * density, buttonPaint)
-        canvas.drawRoundRect(right, 12f * density, 12f * density, buttonPaint)
-        canvas.drawText("BATAL", left.centerX() - 20f * density, left.centerY() + 4f * density, buttonText)
-        canvas.drawText("SELESAI", right.centerX() - 28f * density, right.centerY() + 4f * density, buttonText)
-    }
+    private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
-    override fun onTouchEvent(event: MotionEvent): Boolean {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                downX = event.x; downY = event.y; buttonPressed = buttonAt(event.x, event.y); pinching = false
-                return true
-            }
-            MotionEvent.ACTION_POINTER_DOWN -> {
-                if (event.pointerCount >= 2) {
-                    initialDistance = distance(event); initialRadius = radius; pinching = initialDistance > 1f
-                }
-                return true
-            }
-            MotionEvent.ACTION_MOVE -> {
-                if (pinching && event.pointerCount >= 2) {
-                    radius = (initialRadius * (distance(event) / initialDistance)).coerceIn(24f * density, minOf(width, height) * .48f)
-                } else if (buttonPressed == 0) {
-                    centerX = event.x.coerceIn(radius, (width - radius).coerceAtLeast(radius))
-                    centerY = event.y.coerceIn(radius, (height - radius).coerceAtLeast(radius))
-                }
-                invalidate(); return true
-            }
-            MotionEvent.ACTION_UP -> {
-                val button = buttonAt(event.x, event.y)
-                if (buttonPressed != 0 && button == buttonPressed) {
-                    if (button == 1) onFinish(null) else onFinish(initialSettings.copy(
-                        focusCx = centerX.toInt(), focusCy = centerY.toInt(), focusRadius = radius.toInt(),
-                        screenW = width.coerceAtLeast(1), screenH = height.coerceAtLeast(1)
-                    ))
-                }
-                buttonPressed = 0; pinching = false; performClick(); return true
-            }
-            MotionEvent.ACTION_CANCEL -> { buttonPressed = 0; pinching = false; return true }
+    private fun build() {
+        removeAllViews()
+        bubble = FocusBubbleView(context, draft).apply {
+            onGeometryChanged = { x, y -> draft = draft.copy(focusCx = x, focusCy = y) }
         }
-        return true
+        addView(bubble, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+
+        val controls = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(14).toFloat()
+                setColor(0xEE0A2035.toInt())
+                setStroke(dp(1), 0xFF69D7FA.toInt())
+            }
+            elevation = dp(12).toFloat()
+        }
+        val controlWidth = minOf(dp(264), (resources.displayMetrics.widthPixels * .72f).toInt())
+        val params = LayoutParams(controlWidth, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
+            setMargins(0, 0, dp(12), dp(14))
+        }
+        addView(controls, params)
+
+        val opacityHeader = headerRow("Opacity", "${(draft.focusOpacity * 100).toInt()}%")
+        opacityValue = opacityHeader.second
+        controls.addView(opacityHeader.first)
+        opacitySeek = slider(100, (draft.focusOpacity * 100).toInt()) { progress ->
+            draft = draft.copy(focusOpacity = (progress.coerceIn(10, 100) / 100f))
+            opacityValue.text = "${(draft.focusOpacity * 100).toInt()}%"
+            bubble.updateSettings(draft)
+        }
+        controls.addView(opacitySeek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
+
+        val maxSize = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * .48f).toInt().coerceAtLeast(40)
+        val sizeHeader = headerRow("Size", "${draft.focusRadius}px")
+        sizeValue = sizeHeader.second
+        controls.addView(sizeHeader.first)
+        sizeSeek = slider(maxSize, draft.focusRadius.coerceIn(20, maxSize)) { progress ->
+            draft = draft.copy(focusRadius = progress.coerceIn(20, maxSize))
+            sizeValue.text = "${draft.focusRadius}px"
+            bubble.updateSettings(draft)
+        }
+        controls.addView(sizeSeek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
+
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        actions.addView(action("BATAL", false) { onFinish(null) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(6) })
+        actions.addView(action("SIMPAN", true) {
+            draft = draft.copy(
+                focusCx = bubble.centerXValue.toInt(),
+                focusCy = bubble.centerYValue.toInt(),
+                focusRadius = bubble.radiusValue.toInt(),
+                focusOpacity = bubble.opacityValue
+            ).normalized()
+            onFinish(draft)
+        }, LinearLayout.LayoutParams(0, dp(38), 1f))
+        controls.addView(actions, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(5) })
     }
 
-    override fun performClick(): Boolean { super.performClick(); return true }
-    private fun buttonAt(x: Float, y: Float): Int {
-        val top = height - 68f * density
-        if (y !in top..(top + 46f * density)) return 0
-        return when {
-            x in (width / 2f - 142f * density)..(width / 2f - 8f * density) -> 1
-            x in (width / 2f + 8f * density)..(width / 2f + 142f * density) -> 2
-            else -> 0
+    private fun headerRow(title: String, value: String): Pair<LinearLayout, TextView> {
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val left = TextView(context).apply {
+            text = title
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }
+        val right = TextView(context).apply {
+            text = value
+            textSize = 11f
+            setTextColor(0xFF7CE1FF.toInt())
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.END
+        }
+        row.addView(left, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        row.addView(right)
+        return row to right
+    }
+
+    private fun slider(max: Int, start: Int, changed: (Int) -> Unit): SeekBar = SeekBar(context).apply {
+        this.max = max.coerceAtLeast(1)
+        progress = start.coerceIn(0, this.max)
+        progressTintList = ColorStateList.valueOf(0xFF7CE1FF.toInt())
+        thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
+                if (fromUser) changed(value)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+    }
+
+    private fun action(title: String, primary: Boolean, callback: () -> Unit): TextView = TextView(context).apply {
+        text = title
+        textSize = 10f
+        gravity = Gravity.CENTER
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(if (primary) 0xFF042033.toInt() else Color.WHITE)
+        background = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(8).toFloat()
+            setColor(if (primary) 0xFF7CE1FF.toInt() else 0xFF15364F.toInt())
+            setStroke(dp(1), if (primary) 0xFF7CE1FF.toInt() else 0xFF558BA6.toInt())
+        }
+        isClickable = true
+        setOnClickListener { callback() }
+    }
+
+    /** Only the circle itself can start a drag. Touching an empty screen position never teleports it. */
+    private class FocusBubbleView(context: Context, settings: SensitivitySettings) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x227CE1FF }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0xFF7CE1FF.toInt()
+            style = Paint.Style.STROKE
+            strokeWidth = 2.2f * density
+        }
+        private var centerX = settings.focusCx.toFloat()
+        private var centerY = settings.focusCy.toFloat()
+        private var radius = settings.focusRadius.toFloat()
+        private var opacity = settings.focusOpacity
+        private var dragging = false
+        private var offsetX = 0f
+        private var offsetY = 0f
+        var onGeometryChanged: ((Int, Int) -> Unit)? = null
+        val centerXValue: Float get() = centerX
+        val centerYValue: Float get() = centerY
+        val radiusValue: Float get() = radius
+        val opacityValue: Float get() = opacity
+
+        init {
+            isClickable = true
+            updateSettings(settings)
+        }
+
+        fun updateSettings(settings: SensitivitySettings) {
+            radius = settings.focusRadius.toFloat()
+            opacity = settings.focusOpacity.coerceIn(0.10f, 1f)
+            clampCenterIfMeasured()
+            fill.alpha = (255f * opacity * .14f).toInt().coerceIn(1, 255)
+            stroke.alpha = (255f * opacity).toInt().coerceIn(20, 255)
+            invalidate()
+        }
+
+        private fun clampCenterIfMeasured() {
+            if (width <= 0 || height <= 0) return
+            centerX = centerX.coerceIn(radius, (width - radius).coerceAtLeast(radius))
+            centerY = centerY.coerceIn(radius, (height - radius).coerceAtLeast(radius))
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            clampCenterIfMeasured()
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            // The focus bubble is intentionally plain: one circle, no icon, label, or handle.
+            canvas.drawCircle(centerX, centerY, radius, fill)
+            canvas.drawCircle(centerX, centerY, radius, stroke)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val distance = hypot(event.x - centerX, event.y - centerY)
+                    dragging = distance <= radius + 18f * density
+                    if (dragging) {
+                        offsetX = centerX - event.x
+                        offsetY = centerY - event.y
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    if (dragging) {
+                        centerX = (event.x + offsetX).coerceIn(radius, (width - radius).coerceAtLeast(radius))
+                        centerY = (event.y + offsetY).coerceIn(radius, (height - radius).coerceAtLeast(radius))
+                        onGeometryChanged?.invoke(centerX.toInt(), centerY.toInt())
+                        invalidate()
+                    }
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    performClick()
+                    return true
+                }
+            }
+            return true
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
         }
     }
-    private fun distance(event: MotionEvent): Float = hypot(event.getX(0) - event.getX(1), event.getY(0) - event.getY(1)).toFloat()
 }

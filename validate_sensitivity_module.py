@@ -1,18 +1,29 @@
 #!/usr/bin/env python3
-"""Source-level checks for the independent Sensitivity module and retired Drag removal."""
+"""Source-level regression checks for Sensitivity, Shizuku warm-up and retired Drag removal."""
 from pathlib import Path
-import re, sys
+import re
+import sys
+
 root = Path(__file__).resolve().parent
 src = root / "app/src/main/java/com/gamespace/app"
 cpp = root / "app/src/main/cpp/sensitivity_engine.cpp"
 ui = (src / "FloatingControlBubble.kt").read_text()
+advanced = (src / "SensitivityAdvancedOverlay.kt").read_text()
+focus = (src / "SensitivityFocusOverlay.kt").read_text()
 service = (src / "OverlayService.kt").read_text()
 client = (src / "SensitivityShizukuClient.kt").read_text()
 main = (src / "SensitivityShellMain.kt").read_text()
+manager = (src / "ShizukuManager.kt").read_text()
+macro = (src / "MacroShizukuClient.kt").read_text()
 engine = cpp.read_text()
 settings = (src / "SensitivitySettings.kt").read_text()
 build = (root / "app/build.gradle.kts").read_text()
-checks=[]
+workflow = (root / ".github/workflows/build-apk.yml").read_text()
+checks = []
+
+def check(name, ok):
+    checks.append((name, bool(ok)))
+
 legacy_drag_pattern = re.compile(r"Drag(Runtime|Mapping|Studio|Shizuku|Bubble|Editor|Settings|Input|Shell)|ACTION_SET_DRAG_ENABLED|TouchscreenInputMonitor")
 legacy_drag_files = sorted(src.glob("Drag*.kt"))
 legacy_drag_hits = []
@@ -20,44 +31,62 @@ for active_file in sorted(src.glob("*.kt")):
     contents = active_file.read_text()
     for match in legacy_drag_pattern.finditer(contents):
         legacy_drag_hits.append((active_file.name, match.group(0)))
-def check(name, ok):
-    checks.append((name, bool(ok)))
 
 check("Legacy Drag source files are removed", not legacy_drag_files)
 check("Legacy Drag implementation references are absent from active Kotlin", not legacy_drag_hits)
-check("Floating Panel exposes Sensitivity in Advanced Tools", '"Sensitivity"' in ui and 'renderSensitivityPanel()' in ui)
-check("Sensitivity is a simple Quick Toggle", 'addToggle(content, "Sensitivity"' in ui)
-check("X/Y sliders use 0.50-5.00 in 0.01 steps", 'max = 450' in ui and '.5f + progress / 100f' in ui)
-check("Acceleration option and help text exist", 'Touch Acceleration' in ui and 'Geser cepat = gerak lebih jauh' in ui)
-check("Left/All/Right/Focus area modes exist", all(f'"{m}"' in ui for m in ["left", "all", "right", "focus"]))
-check("Focus center and radius controls exist", all(x in ui for x in ["focusCx", "focusCy", "focusRadius"]))
-check("Full-screen draggable and pinch-resizable focus editor exists", (src/"SensitivityFocusOverlay.kt").exists() and "OPEN FULLSCREEN FOCUS EDITOR" in ui)
-check("Save and Cancel controls exist", '"SIMPAN"' in ui and '"BATAL"' in ui)
-check("Sensitivity preferences are clamped and serialized", 'coerceIn(0.5f, 5f)' in settings and 'fun toJson()' in settings)
-check("OverlayService applies settings through a dedicated executor", 'SensitivityControl' in service and 'SensitivityShizukuClient.apply' in service)
-check("Shizuku launch uses newProcess Reflection", 'getDeclaredMethod("newProcess"' in client and 'app_process' in client)
-check("No UserService or AIDL implementation/reference remains in active Kotlin", not re.search(r"UserService|IUserService|bindUserService|UserServiceArgs|IEngineService", "\n".join(p.read_text() for p in src.glob("*.kt"))))
-check("RPC uses tokenized LocalSocket and verifies app peer UID", "LocalServerSocket" in main and "MessageDigest.isEqual" in main and "peerCredentials.uid" in main and "LocalSocketAddress.Namespace.ABSTRACT" in client)
-check("Client verifies Shizuku shell UID 2000", "remoteUid != 2000" in client)
-check("Shell process validates native library path", 'canonicalFile' in main and 'com.gamespace.app' in main and 'System.load(libraryPath)' in main)
-check("Shell RPC writes config atomically and limits it to 4 KB", '4096' in main and 'renameTo' in main)
-check("Pinned Android NDK and CI install NDK/CMake", "ndkVersion = \"26.1.10909125\"" in build and "ndk;26.1.10909125" in (root/".github/workflows/build-apk.yml").read_text() and "cmake;3.22.1" in (root/".github/workflows/build-apk.yml").read_text())
-check("Native engine is configured as C++17 NDK library", 'externalNativeBuild' in build and 'CMakeLists.txt' in build and 'cxx_std_17' in (root/'app/src/main/cpp/CMakeLists.txt').read_text())
-check("Native engine maps focus and left/right zones across display rotation", "rotation" in engine and "case 1" in engine and "case 2" in engine and "case 3" in engine)
-check("Native engine selects direct multitouch devices", 'ABS_MT_POSITION_X' in engine and 'ABS_MT_POSITION_Y' in engine and 'INPUT_PROP_DIRECT' in engine)
-check("Virtual uinput device is created before source grab", engine.index('createVirtual(src') < engine.index('ioctl(src,EVIOCGRAB,1)'))
-check("Failure to create uinput occurs before source grab", 'if(virt<0)' in engine and engine.index('if(virt<0)') < engine.index('ioctl(src,EVIOCGRAB,1)'))
-check("Original input is ungrabbed and virtual device destroyed on exit", 'ioctl(src,EVIOCGRAB,0)' in engine and 'UI_DEV_DESTROY' in engine)
-check("Native event hot path uses fixed buffers rather than per-packet vectors", "std::array<input_event,512>" in engine and "std::vector" not in engine)
-check("Native engine handles per-slot state and packet SYN_REPORT", 'std::array<Slot,16>' in engine and 'SYN_REPORT' in engine)
-check("Touchdown captures settings per finger", 'slots[scanSlot].config=cfg' in engine and 'slots[i].config' in engine)
-check("Area and acceleration transformations are implemented", 'inArea(' in engine and 'std::hypot' in engine and 'accel' in engine)
-check("Config reload uses inotify with 500ms polling fallback", 'inotify_add_watch' in engine and '500000' in engine)
-check("Malformed or oversized config does not replace last valid config", 's.size()>4096' in engine and 'if(loadConfig(configPath.c_str(),fresh))cfg=fresh' in engine)
-check("Macro sources remain present and untouched by Sensitivity wiring", (src/'MacroShizukuClient.kt').exists() and (src/'MacroShellMain.kt').exists())
+check("Sensitivity remains a simple Quick Toggle", 'addToggle(content, "Sensitivity"' in ui)
+check("Advanced Sensitivity opens its own full-width design", "SensitivityAdvancedOverlay(" in ui and "openSensitivityAdvanced(initial)" in ui)
+check("Advanced UI contains three responsive columns", all(x in advanced for x in ["buildLeftColumn()", "buildMiddleColumn()", "buildRightColumn()", "landscape"]))
+check("Advanced UI includes feature/acceleration switches", "Aktifkan Sensitivitas" in advanced and "Akselerasi Sentuhan" in advanced)
+check("Advanced UI has game-area preview and four area modes", "FocusPreviewView" in advanced and all(x in advanced for x in ['"left"', '"all"', '"right"', '"focus"']))
+check("Sensitivity X/Y sliders retain 0.50-5.00 range and 0.01 steps", "max = 450" in advanced and "0.5f + progress / 100f" in advanced)
+check("Scale minus/plus buttons update the same slider value", "seek.progress = (seek.progress - 1)" in advanced and "seek.progress = (seek.progress + 1)" in advanced)
+check("Save and Cancel actions are present", 'actionButton("BATAL"' in advanced and 'actionButton("▣  SIMPAN"' in advanced)
+check("Focus editor exposes only Opacity and Size controls", 'headerRow("Opacity"' in focus and 'headerRow("Size"' in focus and '"FOCUS ZONE"' not in focus)
+check("Focus bubble is a plain circle without icon, handle or text", "canvas.drawCircle(centerX, centerY, radius, fill)" in focus and "no icon, label, or handle" in focus)
+check("Focus drag starts only when touch is inside the bubble", "distance <= radius + 18f * density" in focus)
+check("Focus drag preserves touch offset rather than jumping to touch position", "offsetX = centerX - event.x" in focus and "centerX = (event.x + offsetX)" in focus)
+check("Focus circle stays inside the screen after size or rotation changes", "clampCenterIfMeasured()" in focus and "onSizeChanged" in focus)
+check("Taps outside the focus bubble do not move it", "if (dragging)" in focus and "pinching" not in focus)
+check("Focus opacity persists separately from native radius", "focusOpacity" in settings and "putFloat(\"focusOpacity\"" in settings and '"r", s.focusRadius' in settings)
+check("Sensitivity Focus mode hides every Floating Panel window", "removeAllWindows()" in ui and '"sensitivity_focus_editor"' in ui and "sensitivityOverlayActive" in ui)
+check("Sensitivity editor lifecycle suppresses overlay recovery", "sensitivityOverlayActive" in ui and "!sensitivityOverlayActive" in ui and "return false" in ui)
+check("Quick Toggle does not persist ON before native activation succeeds", "SensitivitySettingsStore.save(this, next)" not in service and "settings.copy(enabled = false)" in service)
+check("Native errors revert Sensitivity Quick Toggle to OFF", "Activation failed" in service and "controlBubble.refreshAll()" in service)
+check("Error messages are mapped to concise user-facing details", "sensitivityErrorSummary" in service and "uinput" in service and "touchscreen" in service)
+check("Shizuku READY synchronously awaits both RPC prewarm results on a worker", "MacroShizukuClient.prewarmNow(context)" in manager and "SensitivityShizukuClient.prewarmNow(context)" in manager and "runtimePrewarmExecutor.execute" in manager)
+check("Macro Gate prewarm pings the persistent host without activating Macro", "fun prewarmNow(context: Context)" in macro and 'request(context.applicationContext, "ping")' in macro)
+check("Sensitivity Gate prewarm pings the host without starting native input", "fun prewarmNow(context: Context)" in client and 'request(context.applicationContext, "ping")' in client and '"start"' not in client[client.index("fun prewarmNow"):client.index("private fun ensureProcess")])
+check("Permission Gate waits for both RPC processes before entering the app", "ShizukuManager.areRuntimeProcessesReady()" in (src / "PermissionGateActivity.kt").read_text() and "ShizukuManager.areRuntimeProcessesReady()" in (src / "SplashActivity.kt").read_text())
+check("Gate can retry failed prewarm without re-requesting Shizuku permission", "retryRuntimePrewarm(this)" in (src / "PermissionGateActivity.kt").read_text() and "runtimePrewarmAttempted" in manager)
+check("Stale RPC process handles are invalidated when permission is lost", "MacroShizukuClient.invalidateSession()" in manager and "SensitivityShizukuClient.invalidateSession()" in manager)
+check("Sensitivity uses Shizuku newProcess Reflection", 'getDeclaredMethod(' in client and '"newProcess"' in client and 'app_process' in client)
+check("Sensitivity RPC uses stdin/stdout JSON lines", "System.`in`" in main and "System.out" in main and "System.err" in main)
+check("Sensitivity RPC no longer depends on LocalSocket", all(x not in client + main for x in ["LocalSocket", "LocalServerSocket", "LocalSocketAddress"]))
+check("Sensitivity RPC keeps stdout protocol separate from stderr diagnostics", "stderr" in client.lower() and "SENS_RPC_ERROR" in main and "SENS_INIT_ERROR" in main)
+check("Sensitivity client captures stderr and enforces response timeout", "lastStderr" in client and "RESPONSE_TIMEOUT_MS" in client and "queue.poll" in client)
+check("Shell process validates installed native library path", "canonicalFile" in main and "library.isFile" in main and "System.load(path)" in main)
+check("Shell process config is atomic and limited to 4 KB", "4096" in main and "renameTo(target)" in main)
+check("Native engine confirms status before reporting ON", "nativeStatusCode" in main and "nativeCode != 2" in main and "nativeStatusCode()" in (src / "SensitivityNative.kt").read_text())
+check("Native engine rejects missing or invalid config", "!loadConfig(configPath.c_str(),cfg)" in engine and "Konfigurasi Sensitivity tidak valid" in engine)
+check("Native engine resets stale failure status before a retry", "nativePrepare" in (src / "SensitivityNative.kt").read_text() and "nativePrepare" in engine and "nativePrepare()" in main)
+check("Native engine reports and preserves failure status after cleanup", "terminalCode" in engine and "terminalMessage" in engine and "else status(terminalMessage,terminalCode)" in engine)
+check("Native engine maps focus and left/right zones across rotation", "rotation" in engine and "case 1" in engine and "case 2" in engine and "case 3" in engine)
+check("Native engine selects direct multitouch devices", "ABS_MT_POSITION_X" in engine and "ABS_MT_POSITION_Y" in engine and "INPUT_PROP_DIRECT" in engine)
+check("Virtual uinput device is created before source grab", engine.index("createVirtual(src") < engine.index("ioctl(src,EVIOCGRAB,1)"))
+check("Failure to create uinput occurs before source grab", "if(virt<0)" in engine and engine.index("if(virt<0)") < engine.index("ioctl(src,EVIOCGRAB,1)"))
+check("Original input is ungrabbed and virtual device destroyed on exit", "ioctl(src,EVIOCGRAB,0)" in engine and "UI_DEV_DESTROY" in engine)
+check("Native event hot path uses fixed buffers", "std::array<input_event,512>" in engine and "std::vector" not in engine)
+check("Native engine handles per-slot state and packet SYN_REPORT", "std::array<Slot,16>" in engine and "SYN_REPORT" in engine)
+check("Touchdown snapshots settings per finger", "slots[scanSlot].config=cfg" in engine and "slots[i].config" in engine)
+check("Area and acceleration transformations remain implemented", "inArea(" in engine and "std::hypot" in engine and "accel" in engine)
+check("Config reload retains inotify and polling fallback", "inotify_add_watch" in engine and "500000" in engine)
+check("Malformed or oversized config does not replace last valid config", "s.size()>4096" in engine and "if(loadConfig(configPath.c_str(),fresh))cfg=fresh" in engine)
+check("NDK/CMake toolchain remains pinned", 'ndkVersion = "26.1.10909125"' in build and "ndk;26.1.10909125" in workflow and "cmake;3.22.1" in workflow)
+check("Macro client and runtime remain present", (src / "MacroShizukuClient.kt").exists() and (src / "MacroShellMain.kt").exists())
 
-failed=0
-for i,(name,ok) in enumerate(checks,1):
+failed = 0
+for i, (name, ok) in enumerate(checks, 1):
     print(f"{'PASS' if ok else 'FAIL'} {i:02d}/{len(checks)} {name}")
     failed += not ok
 print(f"RESULT: {len(checks)-failed}/{len(checks)} checks passed")

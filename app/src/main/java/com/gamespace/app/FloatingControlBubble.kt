@@ -110,6 +110,9 @@ class FloatingControlBubble(
     private var voiceStatusText: TextView? = null
     private var voiceRecordedPcm: ShortArray? = null
     private var sensitivityDraft: SensitivitySettings? = null
+    private var sensitivityOverlayActive = false
+    private var sensitivityRestoreExpandedPanel = false
+    private var sensitivityAdvancedView: SensitivityAdvancedOverlay? = null
     private var leftFooterControl: View? = null
     private var voiceEffect: String = "NORMAL"
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
@@ -125,15 +128,20 @@ class FloatingControlBubble(
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+    /** True while another full-screen editor intentionally owns the game screen. */
+    private fun isIntentionalOverlayHide(): Boolean =
+        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive
+
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
-        val eligible = !disposed && !macroEditTemporarilyHidden &&
-            !screenshotInProgress && windows.values.none { it.first.isAttachedToWindow }
+        val eligible = !disposed && !isIntentionalOverlayHide() &&
+            windows.values.none { it.first.isAttachedToWindow }
         runCatching { onRecoveryEligibilityChanged(eligible) }
     }
 
     fun show() {
         disposed = false
+        if (sensitivityOverlayActive) return
         if (windows.values.any { it.first.isAttachedToWindow }) return
         // A WindowManager detach can leave stale View references in the local map.
         if (windows.isNotEmpty()) {
@@ -149,7 +157,7 @@ class FloatingControlBubble(
 
     /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
     fun needsUnexpectedRecovery(): Boolean {
-        if (disposed || macroEditTemporarilyHidden || screenshotInProgress) return false
+        if (disposed || isIntentionalOverlayHide()) return false
         return windows.values.none { it.first.isAttachedToWindow }
     }
 
@@ -170,7 +178,7 @@ class FloatingControlBubble(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 handler.post {
-                    if (macroEditTemporarilyHidden) return@post
+                    if (isIntentionalOverlayHide()) return@post
                     finishNotesEditing()
                     if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
                     val wasExpanded = expanded
@@ -867,70 +875,104 @@ class FloatingControlBubble(
         val dm = context.resources.displayMetrics
         @Suppress("DEPRECATION")
         val displayRotation = (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
-        val original = stored.copy(
+        val initial = stored.copy(
             focusCx = (stored.focusCx.toFloat() * dm.widthPixels / stored.screenW.coerceAtLeast(1)).toInt(),
             focusCy = (stored.focusCy.toFloat() * dm.heightPixels / stored.screenH.coerceAtLeast(1)).toInt(),
             focusRadius = (stored.focusRadius.toFloat() * dm.widthPixels / stored.screenW.coerceAtLeast(1)).toInt(),
-            screenW = dm.widthPixels.coerceAtLeast(1), screenH = dm.heightPixels.coerceAtLeast(1), rotation = displayRotation.coerceIn(0,3)
+            screenW = dm.widthPixels.coerceAtLeast(1),
+            screenH = dm.heightPixels.coerceAtLeast(1),
+            rotation = displayRotation.coerceIn(0, 3)
+        ).normalized()
+        openSensitivityAdvanced(initial)
+    }
+
+    /** Replace every Floating Panel window with the full-width Sensitivity design. */
+    private fun openSensitivityAdvanced(initial: SensitivitySettings) {
+        if (disposed || sensitivityOverlayActive) return
+        sensitivityRestoreExpandedPanel = expanded
+        sensitivityOverlayActive = true
+        finishNotesEditing()
+        stopPeriodicUpdates()
+        collapseInProgress = false
+        removeAllWindows()
+        expanded = false
+        clearPanelReferences()
+
+        val view = SensitivityAdvancedOverlay(
+            context = context,
+            initial = initial,
+            onDismiss = { closeSensitivityAdvanced() },
+            onSave = { updated ->
+                onSensitivityChanged(updated)
+                closeSensitivityAdvanced()
+            },
+            onEditFocus = { focusSettings -> openSensitivityFocusEditor(focusSettings) }
         )
-        var draft = sensitivityDraft ?: original
-        sensitivityDraft = draft
-        contentResetForSubpanel("SENSITIVITY")
-        val content = advancedContent ?: return
-        content.addView(smallLabel("Mengubah skala delta geseran jari yang berasal dari sentuhan pengguna. Tidak membaca layar atau mendeteksi target."))
-        fun addScale(title: String, value: Float, update: (Float) -> Unit) {
-            val label = smallLabel("$title  ${String.format(Locale.US, "%.2f", value)}×")
-            content.addView(label)
-            val seek = SeekBar(context).apply { max = 450; progress = ((value - .5f) * 100f).toInt().coerceIn(0,450) }
-            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser) { val v = .5f + progress / 100f; label.text = "$title  ${String.format(Locale.US, "%.2f", v)}×"; update(v); sensitivityDraft = draft }
-                }
-                override fun onStartTrackingTouch(bar: SeekBar?) {}
-                override fun onStopTrackingTouch(bar: SeekBar?) {}
-            })
-            content.addView(seek)
+        sensitivityAdvancedView = view
+        if (!addSensitivityEditorWindow("sensitivity_advanced", view)) {
+            sensitivityAdvancedView = null
+            sensitivityOverlayActive = false
+            restorePanelAfterSensitivityEditor()
+            showMessage("Panel Sensitivity tidak dapat dibuka. Periksa izin overlay.")
         }
-        addScale("SENSITIVITY X", draft.sx) { draft = draft.copy(sx = it) }
-        addScale("SENSITIVITY Y", draft.sy) { draft = draft.copy(sy = it) }
-        addToggle(content, "Touch Acceleration", { draft.acceleration }, trackState = false) { draft = draft.copy(acceleration = !draft.acceleration); sensitivityDraft = draft; renderSensitivityPanel() }
-        content.addView(smallLabel("Geser cepat = gerak lebih jauh"))
-        content.addView(sectionLabel("AREA MODE"))
-        val modeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        listOf("left" to "KIRI", "all" to "SEMUA", "right" to "KANAN", "focus" to "FOKUS").forEach { (mode,label) ->
-            modeRow.addView(smallActionButton(if (draft.mode == mode) "✓ $label" else label) { draft = draft.copy(mode = mode); sensitivityDraft = draft; renderSensitivityPanel() }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(3) })
-        }
-        content.addView(modeRow)
-        if (draft.mode == "focus") {
-            content.addView(smallActionButton("OPEN FULLSCREEN FOCUS EDITOR") { openSensitivityFocusEditor(draft) })
-            content.addView(smallLabel("FOCUS CENTER X · ${draft.focusCx}px"))
-            val x = SeekBar(context).apply { max = (draft.screenW - 1).coerceAtLeast(1); progress = draft.focusCx.coerceIn(0,max) }
-            x.setOnSeekBarChangeListener(simpleSeek { draft = draft.copy(focusCx = it); sensitivityDraft = draft }); content.addView(x)
-            content.addView(smallLabel("FOCUS CENTER Y · ${draft.focusCy}px"))
-            val y = SeekBar(context).apply { max = (draft.screenH - 1).coerceAtLeast(1); progress = draft.focusCy.coerceIn(0,max) }
-            y.setOnSeekBarChangeListener(simpleSeek { draft = draft.copy(focusCy = it); sensitivityDraft = draft }); content.addView(y)
-            content.addView(smallLabel("FOCUS RADIUS · ${draft.focusRadius}px"))
-            val r = SeekBar(context).apply { max = min(draft.screenW,draft.screenH); progress = draft.focusRadius.coerceIn(20,max) }
-            r.setOnSeekBarChangeListener(simpleSeek { draft = draft.copy(focusRadius = it.coerceAtLeast(20)); sensitivityDraft = draft }); content.addView(r)
-        }
-        content.addView(smallLabel("${draft.mode.uppercase(Locale.ROOT)} · Y ${String.format(Locale.US,"%.2f",draft.sy)} · X ${String.format(Locale.US,"%.2f",draft.sx)}"))
-        val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        actions.addView(smallActionButton("BATAL") { sensitivityDraft = null; renderSensitivityPanel() }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
-        actions.addView(smallActionButton("SIMPAN") { SensitivitySettingsStore.save(context, draft); sensitivityDraft = null; onSensitivityChanged(draft); showMessage("Sensitivity tersimpan") }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        content.addView(actions)
-        content.addView(smallLabel("Engine memerlukan Shizuku (ADB shell) serta akses /dev/input dan /dev/uinput. Jika perangkat menolak akses, engine akan gagal tanpa mengambil alih sentuhan asli."))
+    }
+
+    private fun addSensitivityEditorWindow(key: String, view: View): Boolean {
+        val params = overlayParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            Gravity.TOP or Gravity.START,
+            extraFlags = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        )
+        return addWindow(key, view, params)
     }
 
     private fun openSensitivityFocusEditor(settings: SensitivitySettings) {
-        val view = SensitivityFocusOverlay(context, settings) { updated ->
+        val advanced = sensitivityAdvancedView ?: return
+        removeWindow("sensitivity_advanced")
+        val focus = SensitivityFocusOverlay(context, settings) { updated ->
             removeWindow("sensitivity_focus_editor")
-            if (updated != null) {
-                sensitivityDraft = updated
-                renderSensitivityPanel()
+            if (updated != null) advanced.updateDraft(updated)
+            if (sensitivityOverlayActive && !disposed) {
+                if (!addSensitivityEditorWindow("sensitivity_advanced", advanced)) {
+                    sensitivityAdvancedView = null
+                    sensitivityOverlayActive = false
+                    restorePanelAfterSensitivityEditor()
+                    showMessage("Panel Sensitivity gagal dipulihkan")
+                }
             }
         }
-        val params = overlayParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, Gravity.TOP or Gravity.START, extraFlags = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
-        if (!addWindow("sensitivity_focus_editor", view, params)) showMessage("Focus Editor tidak dapat dibuka. Periksa izin overlay.")
+        if (!addSensitivityEditorWindow("sensitivity_focus_editor", focus)) {
+            addSensitivityEditorWindow("sensitivity_advanced", advanced)
+            showMessage("Editor Area Fokus tidak dapat dibuka. Periksa izin overlay.")
+        }
+    }
+
+    private fun closeSensitivityAdvanced() {
+        if (!sensitivityOverlayActive) return
+        removeWindow("sensitivity_advanced")
+        removeWindow("sensitivity_focus_editor")
+        sensitivityAdvancedView = null
+        sensitivityOverlayActive = false
+        val restore = sensitivityRestoreExpandedPanel
+        if (!restore) sensitivityRestoreExpandedPanel = false
+        sensitivityDraft = null
+        expanded = false
+        clearPanelReferences()
+        if (restore) restorePanelAfterSensitivityEditor() else showEdgeIndicator()
+        notifyRecoveryEligibility()
+    }
+
+    private fun restorePanelAfterSensitivityEditor() {
+        expanded = false
+        if (disposed) return
+        if (sensitivityRestoreExpandedPanel) {
+            sensitivityRestoreExpandedPanel = false
+            expandPanel()
+        } else {
+            showEdgeIndicator()
+        }
+        notifyRecoveryEligibility()
     }
 
     private fun simpleSeek(onValue: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
@@ -1040,7 +1082,7 @@ class FloatingControlBubble(
         // WindowManager can briefly reject an addView while the game changes orientation/activity.
         // Retry the compact edge handle so the user never has to reopen Game Suite manually.
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
                 try {
                     expanded = false
                     showEdgeIndicator()
@@ -1048,7 +1090,7 @@ class FloatingControlBubble(
             }
         }, 350L)
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
                 try { showEdgeIndicator() } catch (_: Throwable) { }
             }
         }, 1000L)
@@ -1924,6 +1966,9 @@ class FloatingControlBubble(
 
     fun hide() {
         disposed = true
+        sensitivityOverlayActive = false
+        sensitivityRestoreExpandedPanel = false
+        sensitivityAdvancedView = null
         macroEditTemporarilyHidden = false
         macroRestoreExpandedPanel = false
         collapseInProgress = false

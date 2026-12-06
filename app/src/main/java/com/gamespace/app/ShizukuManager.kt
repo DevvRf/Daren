@@ -11,13 +11,14 @@ import rikka.shizuku.Shizuku
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.InvocationTargetException
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.Executors
 
 /**
  * Shizuku sederhana: cukup aktifkan Shizuku, beri izin Game Suite, selesai.
  *
  * Tidak ada service binder tambahan atau AIDL. Perintah shell dijalankan langsung lewat
  * proses remote Shizuku (Shizuku.newProcess), yang berjalan dengan hak shell (adb) atau root.
- * READY berarti: Binder Shizuku hidup DAN izin Game Suite sudah diberikan.
+ * READY berarti: Binder/izin valid dan proses RPC Macro + Sensitivity sudah menjawab ping.
  */
 object ShizukuManager {
 
@@ -58,6 +59,15 @@ object ShizukuManager {
         ConnectionState.NOT_RUNNING,
         "Shizuku belum berjalan."
     )
+    private val runtimePrewarmLock = Any()
+    private val runtimePrewarmExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "GameSuite-Shizuku-Gate-Prewarm").apply { isDaemon = true }
+    }
+    @Volatile private var runtimeProcessesReady = false
+    @Volatile private var runtimePrewarmInFlight = false
+    @Volatile private var runtimePrewarmAttempted = false
+    @Volatile private var runtimePrewarmError: String? = null
+    private var runtimePrewarmGeneration = 0
 
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
         bindError = null
@@ -368,9 +378,32 @@ object ShizukuManager {
         refreshStatus(context.applicationContext)
     }
 
+    /** Permission alone is not enough for the initial Gate: both RPC hosts must answer ping. */
+    fun areRuntimeProcessesReady(): Boolean = hasPermission() && runtimeProcessesReady
+
+    fun runtimePrewarmErrorDetail(): String? = runtimePrewarmError
+
+    /** Explicit retry action used by the Gate if either app_process failed to start. */
+    fun retryRuntimePrewarm(context: Context? = appContext): Boolean {
+        val app = context?.applicationContext ?: return false
+        if (!hasBinder() || !hasPermission()) {
+            refreshStatus(app)
+            return false
+        }
+        synchronized(runtimePrewarmLock) {
+            if (runtimePrewarmInFlight) return false
+            runtimeProcessesReady = false
+            runtimePrewarmAttempted = false
+            runtimePrewarmError = null
+        }
+        bindError = null
+        publishStatus(ConnectionState.READY, "Mengulang persiapan proses Game Suite…")
+        return true
+    }
+
     fun isReady(): Boolean = hasPermission()
 
-    fun lastError(): String? = bindError
+    fun lastError(): String? = bindError ?: runtimePrewarmError
 
     /** Harus dipanggil dari worker thread, bukan UI thread. */
     fun awaitReady(timeoutMs: Long = 6_000L): Boolean {
@@ -479,6 +512,101 @@ object ShizukuManager {
     }
 
     private fun publishStatus(state: ConnectionState, message: String) {
+        if (state == ConnectionState.READY) {
+            val context = appContext
+            var action = 0 // 1=ready, 2=preparing, 3=failed, 4=start worker
+            var generation = 0
+            var failure: String? = null
+            synchronized(runtimePrewarmLock) {
+                when {
+                    runtimeProcessesReady -> action = 1
+                    runtimePrewarmInFlight -> action = 2
+                    runtimePrewarmAttempted && runtimePrewarmError != null -> {
+                        action = 3
+                        failure = runtimePrewarmError
+                    }
+                    else -> {
+                        bindError = null
+                        runtimePrewarmAttempted = true
+                        runtimePrewarmInFlight = true
+                        runtimePrewarmGeneration += 1
+                        generation = runtimePrewarmGeneration
+                        action = 4
+                    }
+                }
+            }
+            when (action) {
+                1 -> publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro dan Sensitivity siap.")
+                2 -> publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro dan Sensitivity…")
+                3 -> publishStatusNow(ConnectionState.ERROR, "Izin Shizuku aktif, tetapi persiapan proses Game Suite gagal: ${failure ?: "error tidak diketahui"}")
+                else -> {
+                    publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro dan Sensitivity…")
+                    if (context == null) {
+                        finishRuntimePrewarm(generation, "Context aplikasi belum siap.")
+                    } else {
+                        try {
+                            runtimePrewarmExecutor.execute {
+                                val macroError = MacroShizukuClient.prewarmNow(context)
+                                val sensitivityError = SensitivityShizukuClient.prewarmNow(context)
+                                val permissionStillValid = hasBinder() && hasPermission()
+                                val error = when {
+                                    !permissionStillValid -> "Izin atau Binder Shizuku terputus saat proses disiapkan."
+                                    macroError != null && sensitivityError != null -> "Macro: $macroError · Sensitivity: $sensitivityError"
+                                    macroError != null -> "Macro: $macroError"
+                                    sensitivityError != null -> "Sensitivity: $sensitivityError"
+                                    else -> null
+                                }
+                                finishRuntimePrewarm(generation, error)
+                            }
+                        } catch (error: Throwable) {
+                            finishRuntimePrewarm(generation, error.message ?: error.javaClass.simpleName)
+                        }
+                    }
+                }
+            }
+            return
+        }
+
+        // A permission/Binder loss invalidates the previous process-ready result. A runtime
+        // prewarm failure while permission remains granted is retained until the user retries.
+        if (!hasPermission()) {
+            synchronized(runtimePrewarmLock) {
+                runtimePrewarmGeneration += 1
+                runtimeProcessesReady = false
+                runtimePrewarmInFlight = false
+                runtimePrewarmAttempted = false
+                runtimePrewarmError = null
+            }
+            MacroShizukuClient.invalidateSession()
+            SensitivityShizukuClient.invalidateSession()
+        }
+        publishStatusNow(state, message)
+    }
+
+    private fun finishRuntimePrewarm(generation: Int, error: String?) {
+        val accepted = synchronized(runtimePrewarmLock) {
+            if (generation != runtimePrewarmGeneration) {
+                false
+            } else {
+                runtimePrewarmInFlight = false
+                runtimePrewarmError = error
+                runtimeProcessesReady = error == null
+                true
+            }
+        }
+        if (!accepted) return
+        if (error == null) {
+            bindError = null
+            Log.i(TAG, "Gate RPC prewarm complete: Macro + Sensitivity READY")
+            publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro dan Sensitivity siap.")
+        } else {
+            bindError = error
+            Log.e(TAG, "Gate RPC prewarm failed: $error")
+            publishStatusNow(ConnectionState.ERROR, "Izin Shizuku aktif, tetapi persiapan proses Game Suite gagal: $error")
+        }
+    }
+
+    private fun publishStatusNow(state: ConnectionState, message: String) {
         val next = ConnectionStatus(state, message, null)
         val changed = currentStatus != next
         currentStatus = next

@@ -74,7 +74,7 @@ class SplashActivity : GameSuiteActivity() {
 
     private fun hasAllFirstRunAccess(): Boolean {
         ShizukuManager.refreshStatus(this, autoBind = true)
-        val shizukuOk = ShizukuManager.isReady()
+        val shizukuOk = ShizukuManager.areRuntimeProcessesReady()
         val micOk = ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
             PackageManager.PERMISSION_GRANTED
         return android.provider.Settings.canDrawOverlays(this) &&

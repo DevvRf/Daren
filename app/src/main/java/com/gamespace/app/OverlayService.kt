@@ -385,34 +385,77 @@ class OverlayService : Service() {
 
     private fun toggleSensitivityFromBubble() {
         val current = SensitivitySettingsStore.load(this)
-        if (!current.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission())) {
+        val next = current.copy(enabled = !current.enabled)
+        if (next.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission())) {
             if (ShizukuManager.hasBinder()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Jalankan Shizuku dan berikan izin ke Game Suite terlebih dahulu", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Berikan izin Shizuku di Gate, lalu aktifkan Sensitivity lagi", Toast.LENGTH_LONG).show()
             return
         }
-        val next = current.copy(enabled = !current.enabled)
-        SensitivitySettingsStore.save(this, next)
         applySensitivitySettings(next)
-        Toast.makeText(this, if (next.enabled) "Sensitivity ON · memulai engine" else "Sensitivity OFF · engine dihentikan", Toast.LENGTH_SHORT).show()
-        controlBubble.refreshAll()
     }
 
     private fun applySensitivitySettings(settings: SensitivitySettings) {
+        val previous = SensitivitySettingsStore.load(this)
         if (settings.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission())) {
             if (ShizukuManager.hasBinder()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Berikan izin Shizuku ke Game Suite, lalu aktifkan Sensitivity kembali", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Izin Shizuku belum siap. Aktifkan Sensitivity setelah Gate menunjukkan READY.", Toast.LENGTH_LONG).show()
             return
         }
-        SensitivitySettingsStore.save(this, settings)
+
+        // Persist settings locally when the engine is already OFF. There is no reason to
+        // create a remote process merely to save sliders while the user has not enabled it.
+        if (!settings.enabled && !previous.enabled) {
+            SensitivitySettingsStore.save(this, settings.copy(enabled = false))
+            controlBubble.refreshAll()
+            Toast.makeText(this, "Pengaturan Sensitivity tersimpan", Toast.LENGTH_SHORT).show()
+            return
+        }
+
         try {
             sensitivityExecutor.execute {
-                val error = SensitivityShizukuClient.apply(this, settings)
-                if (error != null) macroMainHandler.post {
-                    Toast.makeText(this, "Sensitivity: $error", Toast.LENGTH_LONG).show()
+                val error = try {
+                    SensitivityShizukuClient.apply(this, settings)
+                } catch (failure: Throwable) {
+                    failure.message ?: failure.javaClass.simpleName
+                }
+                if (error == null) {
+                    SensitivitySettingsStore.save(this, settings)
+                } else {
+                    // Never leave the Quick Toggle showing ON if the native engine did not
+                    // actually reach RUNNING. Keep the user's scale/area edits but fail OFF.
+                    SensitivitySettingsStore.save(this, settings.copy(enabled = false))
+                    android.util.Log.e("GameSuite/Sensitivity", "Activation failed: $error")
+                }
+                macroMainHandler.post {
+                    controlBubble.refreshAll()
+                    if (error == null) {
+                        Toast.makeText(
+                            this,
+                            if (settings.enabled) "Sensitivity ON · engine siap" else "Sensitivity OFF",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        Toast.makeText(this, sensitivityErrorSummary(error), Toast.LENGTH_LONG).show()
+                    }
                 }
             }
-        } catch (error: Exception) {
-            Toast.makeText(this, "Sensitivity tidak dapat dijalankan: ${error.message}", Toast.LENGTH_LONG).show()
+        } catch (failure: Exception) {
+            SensitivitySettingsStore.save(this, settings.copy(enabled = false))
+            controlBubble.refreshAll()
+            android.util.Log.e("GameSuite/Sensitivity", "Could not queue engine operation", failure)
+            Toast.makeText(this, "Sensitivity gagal dijalankan. Coba buka ulang Floating Panel.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun sensitivityErrorSummary(detail: String): String {
+        val lower = detail.lowercase()
+        return when {
+            "touchscreen direct" in lower -> "Sensitivity gagal: touchscreen kompatibel tidak ditemukan."
+            "uinput" in lower -> "Sensitivity gagal: akses perangkat input virtual ditolak."
+            "ev iocgrab" in lower || "eviocgrab" in lower -> "Sensitivity gagal: akses touchscreen ditolak sistem."
+            "shizuku" in lower || "app_process" in lower -> "Sensitivity gagal: proses Shizuku tidak berjalan."
+            "library" in lower || "native" in lower || "jni" in lower -> "Sensitivity gagal: mesin native tidak dapat dimuat."
+            else -> "Sensitivity gagal: ${detail.replace('\n', ' ').take(72)}"
         }
     }
 

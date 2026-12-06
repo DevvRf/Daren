@@ -1,0 +1,362 @@
+package com.gamespace.app
+
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Shader
+import android.graphics.LinearGradient
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Switch
+import android.widget.TextView
+import java.util.Locale
+import kotlin.math.max
+
+/** Full-width, three-column Sensitivity design based on the approved reference layout. */
+class SensitivityAdvancedOverlay(
+    context: Context,
+    initial: SensitivitySettings,
+    private val onDismiss: () -> Unit,
+    private val onSave: (SensitivitySettings) -> Unit,
+    private val onEditFocus: (SensitivitySettings) -> Unit
+) : FrameLayout(context) {
+    private val density = resources.displayMetrics.density
+    private var draft = initial.normalized()
+    private val landscape = resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels
+
+    private val cyan = Color.rgb(117, 220, 255)
+    private val white = Color.rgb(237, 247, 255)
+    private val muted = Color.rgb(164, 190, 209)
+    private val panel = Color.rgb(7, 25, 45)
+    private val card = Color.rgb(10, 38, 64)
+
+    init {
+        isClickable = true
+        isFocusable = false
+        setBackgroundColor(0xA9000813.toInt())
+        render()
+    }
+
+    fun updateDraft(settings: SensitivitySettings) {
+        draft = settings.normalized()
+        render()
+    }
+
+    private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+
+    private fun rounded(fill: Int, stroke: Int = 0x554F9DC4, radius: Int = 12): GradientDrawable =
+        GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(radius).toFloat()
+            setColor(fill)
+            setStroke(dp(1), stroke)
+        }
+
+    private fun label(text: String, size: Float, color: Int, bold: Boolean = false): TextView =
+        TextView(context).apply {
+            this.text = text
+            textSize = size
+            setTextColor(color)
+            if (bold) typeface = Typeface.DEFAULT_BOLD
+            includeFontPadding = true
+        }
+
+    private fun render() {
+        removeAllViews()
+        val cardRoot = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(8), dp(12), dp(10))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(11, 39, 65), Color.rgb(4, 17, 32))
+            ).apply {
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(2), 0xFF70D7F5.toInt())
+            }
+            elevation = dp(24).toFloat()
+        }
+        val params = LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT).apply {
+            setMargins(dp(14), dp(12), dp(14), dp(12))
+        }
+        addView(cardRoot, params)
+
+        val header = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42))
+        }
+        val title = label("✦   S E N S I T I V I T A S   ✦", 15f, cyan, true).apply {
+            gravity = Gravity.CENTER
+            letterSpacing = 0.12f
+        }
+        header.addView(title, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        val close = label("×", 26f, Color.rgb(255, 185, 190), true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(0x332C1825, 0xFF9C6873.toInt(), 30)
+            isClickable = true
+            setOnClickListener { onDismiss() }
+        }
+        header.addView(close, FrameLayout.LayoutParams(dp(38), dp(34), Gravity.END or Gravity.TOP))
+        cardRoot.addView(header)
+
+        val body: View = if (landscape) {
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                val left = buildLeftColumn()
+                val middle = buildMiddleColumn()
+                val right = buildRightColumn()
+                addView(left, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.05f).apply {
+                    rightMargin = dp(7)
+                })
+                addView(middle, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 0.94f).apply {
+                    leftMargin = dp(3); rightMargin = dp(7)
+                })
+                addView(right, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.12f).apply {
+                    leftMargin = dp(3)
+                })
+            }
+        } else {
+            ScrollView(context).apply {
+                isFillViewport = false
+                isVerticalScrollBarEnabled = true
+                val stack = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(buildLeftColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+                    addView(buildMiddleColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+                    addView(buildRightColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+                }
+                addView(stack)
+            }
+        }
+        cardRoot.addView(body, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply {
+            topMargin = dp(3)
+        })
+    }
+
+    private fun column(): LinearLayout = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(10), dp(7), dp(10), dp(7))
+        background = rounded(0xCC0B2742.toInt(), 0x4467BDE0, 13)
+    }
+
+    private fun buildLeftColumn(): View {
+        val box = column()
+        box.addView(label("⬡   FITUR", 10f, cyan, true))
+        box.addView(label("Pengaturan Sensitivitas", 17f, white, true).apply {
+            setPadding(0, dp(5), 0, dp(4))
+        })
+        box.addView(label(
+            "Atur sensitivitas X & Y untuk mengubah respons sentuhan. Nilai lebih tinggi membuat gerakan jari terasa lebih jauh.",
+            10f, muted
+        ).apply { setPadding(0, 0, 0, dp(12)) })
+        box.addView(toggleCard(
+            "Aktifkan Sensitivitas",
+            "Terapkan pengaturan ke sentuhan game",
+            draft.enabled
+        ) { draft = draft.copy(enabled = it) })
+        box.addView(toggleCard(
+            "Akselerasi Sentuhan",
+            "Geser cepat = gerak lebih jauh",
+            draft.acceleration
+        ) { draft = draft.copy(acceleration = it) }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(8)
+        })
+        return box
+    }
+
+    private fun toggleCard(title: String, subtitle: String, checked: Boolean, onChanged: (Boolean) -> Unit): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(8), dp(6), dp(8))
+            background = rounded(0xFF123451.toInt(), 0x557CC7E8, 10)
+        }
+        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(label(title, 11f, white, true))
+        texts.addView(label(subtitle, 9f, muted))
+        row.addView(texts, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val control = Switch(context).apply {
+            isChecked = checked
+            showText = false
+            thumbTintList = ColorStateList.valueOf(if (checked) cyan else 0xFFBCCBD6.toInt())
+            trackTintList = ColorStateList.valueOf(if (checked) 0xAA3E9FC5.toInt() else 0xFF526574.toInt())
+            setOnCheckedChangeListener { _, value -> onChanged(value) }
+        }
+        row.addView(control, LinearLayout.LayoutParams(dp(48), dp(34)))
+        return row
+    }
+
+    private fun buildMiddleColumn(): View {
+        val box = column()
+        box.addView(label("PRATINJAU AREA", 10f, cyan, true))
+        val preview = FocusPreviewView(context, draft, cyan).apply {
+            background = rounded(0xFF091522.toInt(), 0xFF315D79.toInt(), 12)
+        }
+        box.addView(preview, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, if (landscape) 1f else 0f).apply {
+            if (!landscape) height = dp(130)
+            topMargin = dp(8); bottomMargin = dp(8)
+        })
+        box.addView(label("AREA SENTUHAN", 9f, muted, true))
+        val modeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        listOf("left" to "Kiri", "all" to "Semua", "right" to "Kanan", "focus" to "Fokus").forEach { (mode, title) ->
+            val selected = draft.mode == mode
+            val chip = label(title, 9f, if (selected) Color.rgb(4, 24, 40) else white, true).apply {
+                gravity = Gravity.CENTER
+                background = rounded(if (selected) cyan else 0xFF16324B.toInt(), if (selected) cyan else 0x663E7899, 7)
+                isClickable = true
+                setOnClickListener {
+                    draft = draft.copy(mode = mode)
+                    render()
+                }
+            }
+            modeRow.addView(chip, LinearLayout.LayoutParams(0, dp(34), 1f).apply { rightMargin = dp(3) })
+        }
+        box.addView(modeRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(36)).apply { topMargin = dp(5) })
+        box.addView(label(
+            "AREA ${draft.mode.uppercase(Locale.ROOT)}  ·  Y ${format(draft.sy)}  ·  X ${format(draft.sx)}",
+            9f, muted, true
+        ).apply { gravity = Gravity.CENTER; setPadding(0, dp(6), 0, dp(5)) })
+
+        val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(actionButton("BATAL", false) { onDismiss() }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
+        actions.addView(actionButton("▣  SIMPAN", true) { onSave(draft.normalized()) }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        box.addView(actions, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(7) })
+        return box
+    }
+
+    private fun buildRightColumn(): View {
+        val box = column()
+        box.addView(label("PENGATURAN SKALA", 10f, cyan, true).apply { setPadding(0, 0, 0, dp(6)) })
+        addScaleControl(box, "Y", "Sensitivity Y", draft.sy) { draft = draft.copy(sy = it) }
+        addScaleControl(box, "X", "Sensitivity X", draft.sx) { draft = draft.copy(sx = it) }
+        val focusRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(8), dp(8))
+            background = rounded(0xFF123451.toInt(), 0x557CC7E8, 10)
+            isClickable = true
+            setOnClickListener { onEditFocus(draft.normalized()) }
+        }
+        val focusTexts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        focusTexts.addView(label("Area Fokus", 12f, white, true))
+        focusTexts.addView(label("Atur posisi & ukuran lingkaran", 9f, muted))
+        focusRow.addView(focusTexts, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        focusRow.addView(label("›", 25f, cyan, true).apply { gravity = Gravity.CENTER })
+        box.addView(focusRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(10)
+        })
+        box.addView(label("Rentang nilai: 0.50× – 5.00×", 9f, muted).apply { setPadding(dp(2), dp(7), 0, 0) })
+        return box
+    }
+
+    private fun addScaleControl(parent: LinearLayout, axis: String, title: String, initial: Float, update: (Float) -> Unit) {
+        val section = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = rounded(0xFF102E49.toInt(), 0x554F8DB2, 10)
+        }
+        val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(label("$axis  $title", 11f, white, true), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val value = label(format(initial), 18f, white, true).apply { gravity = Gravity.END }
+        header.addView(value)
+        section.addView(header)
+
+        val controls = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val minus = actionButton("−", false) { }
+        val plus = actionButton("+", false) { }
+        val seek = SeekBar(context).apply {
+            max = 450
+            progress = ((initial - 0.5f) * 100f).toInt().coerceIn(0, 450)
+            progressTintList = ColorStateList.valueOf(cyan)
+            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    val v = 0.5f + progress / 100f
+                    value.text = format(v)
+                    update(v)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+        }
+        minus.setOnClickListener {
+            seek.progress = (seek.progress - 1).coerceAtLeast(0)
+            val v = 0.5f + seek.progress / 100f
+            value.text = format(v); update(v)
+        }
+        plus.setOnClickListener {
+            seek.progress = (seek.progress + 1).coerceAtMost(450)
+            val v = 0.5f + seek.progress / 100f
+            value.text = format(v); update(v)
+        }
+        controls.addView(minus, LinearLayout.LayoutParams(dp(34), dp(34)).apply { rightMargin = dp(4) })
+        controls.addView(seek, LinearLayout.LayoutParams(0, dp(36), 1f))
+        controls.addView(plus, LinearLayout.LayoutParams(dp(34), dp(34)).apply { leftMargin = dp(4) })
+        section.addView(controls)
+        parent.addView(section, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(9)
+        })
+    }
+
+    private fun actionButton(title: String, primary: Boolean, action: () -> Unit): TextView =
+        label(title, 11f, if (primary) Color.rgb(4, 25, 43) else white, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(if (primary) cyan else 0xFF15354F.toInt(), if (primary) cyan else 0xFF5597B8.toInt(), 9)
+            isClickable = true
+            setOnClickListener { action() }
+        }
+
+    private fun format(value: Float): String = String.format(Locale.US, "%.2f×", value)
+
+    private class FocusPreviewView(
+        context: Context,
+        private val settings: SensitivitySettings,
+        private val accent: Int
+    ) : View(context) {
+        private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF214A43.toInt() }
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x668DCEE5; strokeWidth = 1.5f }
+        private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; style = Paint.Style.STROKE; strokeWidth = 3f }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x3346C8F2 }
+        private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
+        private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 11f * resources.displayMetrics.density; typeface = Typeface.DEFAULT_BOLD }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat(); val h = height.toFloat()
+            backgroundPaint.shader = LinearGradient(0f, 0f, 0f, h, 0xFF173D5C.toInt(), 0xFF0B1B2A.toInt(), Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, w, h, backgroundPaint)
+            canvas.drawRect(0f, h * .70f, w, h, groundPaint)
+            canvas.drawLine(0f, h * .70f, w, h * .70f, linePaint)
+            canvas.drawLine(w * .18f, h * .70f, w * .18f, h, linePaint)
+            canvas.drawLine(w * .82f, h * .70f, w * .82f, h, linePaint)
+            canvas.drawText("AREA FOKUS", 10f * resources.displayMetrics.density, 19f * resources.displayMetrics.density, textPaint)
+            val cx = settings.focusCx.toFloat() / settings.screenW.coerceAtLeast(1) * w
+            val cy = settings.focusCy.toFloat() / settings.screenH.coerceAtLeast(1) * h
+            val radius = settings.focusRadius.toFloat() / settings.screenW.coerceAtLeast(1) * w
+            if (settings.mode == "focus") {
+                canvas.drawCircle(cx.coerceIn(0f, w), cy.coerceIn(0f, h), radius.coerceAtMost(minOf(w, h) * .48f), fillPaint)
+                canvas.drawCircle(cx.coerceIn(0f, w), cy.coerceIn(0f, h), radius.coerceAtMost(minOf(w, h) * .48f), circlePaint)
+                canvas.drawCircle(cx.coerceIn(0f, w), cy.coerceIn(0f, h), 3.5f * resources.displayMetrics.density, markerPaint)
+            } else {
+                when (settings.mode) {
+                    "left" -> canvas.drawRect(0f, 0f, w / 2f, h, fillPaint)
+                    "right" -> canvas.drawRect(w / 2f, 0f, w, h, fillPaint)
+                    else -> canvas.drawRect(0f, 0f, w, h, fillPaint)
+                }
+            }
+        }
+    }
+}

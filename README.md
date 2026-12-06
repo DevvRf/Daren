@@ -94,8 +94,9 @@ panel can be repositioned without triggering a tap.
 
 **Sensitivity:** open **Advanced Tools → Sensitivity** to configure
 horizontal/vertical touch scaling (0.50×–5.00×), speed-based touch
-acceleration, and the Left / All / Right / Focus area. The full-screen
-Focus editor lets you move the zone and resize it with a two-finger pinch.
+acceleration, and the Left / All / Right / Focus area. The Focus editor temporarily hides the Floating Panel and shows a plain
+circular indicator with Opacity and Size controls. The circle moves only when
+the drag starts on the circle itself; tapping elsewhere does not teleport it.
 Use the Sensitivity Quick Toggle to enable or stop the engine. It only
 transforms movement deltas from the user's own fingers; it does not analyze
 the game screen or generate aiming/firing input. It requires Shizuku running
@@ -111,11 +112,11 @@ test in offline games/apps first.
 2. **Enable Shizuku** (recommended privilege mode) — install the
    [Shizuku app](https://shizuku.rikka.app/) separately (Play Store or
    GitHub release). Start it via wireless debugging or Shizuku's own
-   "start via root" option, then grant Game Suite its one-time permission.
-   Current privileged helpers are launched with Shizuku `newProcess()` via
-   Reflection; the app does not use Shizuku UserService or AIDL. Sensitivity
-   additionally checks the LocalSocket peer UID and requires the helper to
-   run as ADB shell (UID 2000).
+   "start via root" option, then grant Game Suite its one-time permission at
+   the initial Gate. Before entering the main app, Gate starts persistent Macro
+   and Sensitivity `newProcess()` RPC hosts and waits for both to answer ping.
+   Sensitivity communicates over stdin/stdout JSON lines. The app does not use
+   Shizuku UserService, AIDL, or a separate LocalSocket handshake.
 3. **Allow color presets (adb/root)** — only needed if you're *not* using
    Shizuku. Either:
    ```
@@ -179,10 +180,11 @@ app/src/main/java/com/gamespace/app/
   ShizukuManager.kt         Shizuku binder/permission + newProcess Reflection
   MacroShizukuClient.kt     Macro app_process shell runtime
   SensitivitySettings.kt    X/Y, acceleration, area and focus settings
-  SensitivityShizukuClient.kt tokenized LocalSocket + newProcess launcher
+  SensitivityShizukuClient.kt persistent stdin/stdout JSON-RPC over newProcess
   SensitivityShellMain.kt   privileged app_process RPC host
   SensitivityNative.kt      JNI bridge to native touch engine
-  SensitivityFocusOverlay.kt full-screen draggable/pinch Focus editor
+  SensitivityAdvancedOverlay.kt three-column Advanced Tools redesign
+  SensitivityFocusOverlay.kt plain-circle Focus editor with Opacity/Size controls
   app/src/main/cpp/         C++17 uinput touchscreen scaling engine
   PrivilegedExec.kt         picks Shizuku, falls back to root, exposes exec()
   ColorFilterManager.kt     applies the color-matrix presets

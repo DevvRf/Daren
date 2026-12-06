@@ -5,4 +5,6 @@ object SensitivityNative {
     @JvmStatic external fun nativeRun(configPath: String): Int
     @JvmStatic external fun nativeStop()
     @JvmStatic external fun nativeStatus(): String
+    @JvmStatic external fun nativeStatusCode(): Int
+    @JvmStatic external fun nativePrepare()
 }

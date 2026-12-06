@@ -77,16 +77,16 @@ bool inArea(const Config& c,int x,int y,int minX,int maxX,int minY,int maxY){
 
 extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env,jclass,jstring pathJ){
  const char* path=env->GetStringUTFChars(pathJ,nullptr); if(!path)return -1; std::string configPath(path); env->ReleaseStringUTFChars(pathJ,path); g_stop=false; status("searching touchscreen",1);
- Config cfg; loadConfig(configPath.c_str(),cfg); int minX=0,maxX=0,minY=0,maxY=0,minSlot=0,maxSlot=9; int src=findTouch(cfg.sw,cfg.sh,cfg.rotation,minX,maxX,minY,maxY,minSlot,maxSlot); if(src<0){status("Tidak menemukan touchscreen direct dengan ABS_MT_POSITION_X/Y",-2);return -2;}
+ Config cfg; if(!loadConfig(configPath.c_str(),cfg)){status("Konfigurasi Sensitivity tidak valid atau belum tersimpan",-8);return -8;} int minX=0,maxX=0,minY=0,maxY=0,minSlot=0,maxSlot=9; int src=findTouch(cfg.sw,cfg.sh,cfg.rotation,minX,maxX,minY,maxY,minSlot,maxSlot); if(src<0){status("Tidak menemukan touchscreen direct dengan ABS_MT_POSITION_X/Y",-2);return -2;}
  int virt=createVirtual(src); if(virt<0){close(src);status("/dev/uinput tidak tersedia/ditolak; perangkat asli tidak di-grab",-3);return -3;}
  std::string configDir=configPath.substr(0,configPath.find_last_of('/')); int notifyFd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC); int watchFd=notifyFd>=0?inotify_add_watch(notifyFd,configDir.c_str(),IN_CLOSE_WRITE|IN_MOVED_TO|IN_CREATE):-1;
  if(ioctl(src,EVIOCGRAB,1)<0){ioctl(virt,UI_DEV_DESTROY);close(virt);close(src);status("EVIOCGRAB ditolak; input asli tidak diambil alih",-4);return -4;}
- status("running",2); std::array<Slot,16> slots{}; int current=0; std::array<input_event,512> packet{}; size_t packetCount=0; uint64_t lastReload=0; bool reloadPending=false;
+ status("running",2); int terminalCode=0; std::string terminalMessage="stopped"; std::array<Slot,16> slots{}; int current=0; std::array<input_event,512> packet{}; size_t packetCount=0; uint64_t lastReload=0; bool reloadPending=false;
  while(!g_stop.load()){
   if(notifyFd>=0){char events[512];ssize_t count=read(notifyFd,events,sizeof(events));if(count>0)reloadPending=true;}
-  input_event ev{}; ssize_t n=read(src,&ev,sizeof(ev)); if(n<0){if(errno==EAGAIN||errno==EINTR){usleep(1000);continue;} if(errno==ENODEV)status("Touchscreen terputus",-5); else status(std::string("read input gagal: ")+strerror(errno),-5); break;} if(n==0){usleep(1000);continue;} if(n!=(ssize_t)sizeof(ev))continue;
+  input_event ev{}; ssize_t n=read(src,&ev,sizeof(ev)); if(n<0){if(errno==EAGAIN||errno==EINTR){usleep(1000);continue;} terminalCode=-5; terminalMessage=(errno==ENODEV)?"Touchscreen terputus":(std::string("read input gagal: ")+strerror(errno)); status(terminalMessage,terminalCode); break;} if(n==0){usleep(1000);continue;} if(n!=(ssize_t)sizeof(ev))continue;
   if(ev.type==EV_ABS&&ev.code==ABS_MT_SLOT) current=std::clamp(ev.value-minSlot,0,(int)slots.size()-1);
-  if(packetCount>=packet.size()){status("Touch packet terlalu besar; melepas touchscreen",-7);break;} packet[packetCount++]=ev; if(ev.type!=EV_SYN||ev.code!=SYN_REPORT)continue;
+  if(packetCount>=packet.size()){terminalCode=-7;terminalMessage="Touch packet terlalu besar; melepas touchscreen";status(terminalMessage,terminalCode);break;} packet[packetCount++]=ev; if(ev.type!=EV_SYN||ev.code!=SYN_REPORT)continue;
   uint64_t now=(uint64_t)ev.time.tv_sec*1000000ULL+(uint64_t)ev.time.tv_usec; if(reloadPending||now-lastReload>500000){Config fresh; if(loadConfig(configPath.c_str(),fresh))cfg=fresh; lastReload=now;reloadPending=false;}
   std::array<int,16> newX{},newY{}; std::array<bool,16> hasX{},hasY{}; int scanSlot=current;
   for(size_t pi=0;pi<packetCount;pi++){const auto& p=packet[pi]; if(p.type==EV_ABS&&p.code==ABS_MT_SLOT)scanSlot=std::clamp(p.value-minSlot,0,(int)slots.size()-1); else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_X){newX[scanSlot]=p.value;hasX[scanSlot]=true;} else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_Y){newY[scanSlot]=p.value;hasY[scanSlot]=true;} else if(p.type==EV_ABS&&p.code==ABS_MT_TRACKING_ID){if(p.value<0){slots[scanSlot]=Slot{};}else{slots[scanSlot]=Slot{};slots[scanSlot].active=true;slots[scanSlot].pending=true;slots[scanSlot].tracking=p.value;slots[scanSlot].config=cfg;}}}
@@ -114,11 +114,14 @@ extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativ
    if(p.type==EV_ABS&&p.code==ABS_MT_SLOT) scanSlot=std::clamp(p.value-minSlot,0,(int)slots.size()-1);
    else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_X&&slots[scanSlot].active&&!slots[scanSlot].pending&&slots[scanSlot].config.enabled&&slots[scanSlot].inArea) p.value=std::clamp((int)std::lround(slots[scanSlot].vx),minX,maxX);
    else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_Y&&slots[scanSlot].active&&!slots[scanSlot].pending&&slots[scanSlot].config.enabled&&slots[scanSlot].inArea) p.value=std::clamp((int)std::lround(slots[scanSlot].vy),minY,maxY);
-   if(write(virt,&p,sizeof(p))!=(ssize_t)sizeof(p)){g_stop=true;status("write uinput gagal",-6);break;}
+   if(write(virt,&p,sizeof(p))!=(ssize_t)sizeof(p)){g_stop=true;terminalCode=-6;terminalMessage="write uinput gagal";status(terminalMessage,terminalCode);break;}
   }
   packetCount=0;
  }
- ioctl(src,EVIOCGRAB,0); if(watchFd>=0)inotify_rm_watch(notifyFd,watchFd);if(notifyFd>=0)close(notifyFd); ioctl(virt,UI_DEV_DESTROY); close(virt); close(src); status("stopped",0); return 0;
+ ioctl(src,EVIOCGRAB,0); if(watchFd>=0)inotify_rm_watch(notifyFd,watchFd);if(notifyFd>=0)close(notifyFd); ioctl(virt,UI_DEV_DESTROY); close(virt); close(src); if(terminalCode==0)status("stopped",0);else status(terminalMessage,terminalCode); return terminalCode;
 }
 extern "C" JNIEXPORT void JNICALL Java_com_gamespace_app_SensitivityNative_nativeStop(JNIEnv*,jclass){g_stop=true;}
 extern "C" JNIEXPORT jstring JNICALL Java_com_gamespace_app_SensitivityNative_nativeStatus(JNIEnv* env,jclass){std::lock_guard<std::mutex> l(g_error_mutex);return env->NewStringUTF(g_error.c_str());}
+
+extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativeStatusCode(JNIEnv*,jclass){return g_status.load();}
+extern "C" JNIEXPORT void JNICALL Java_com_gamespace_app_SensitivityNative_nativePrepare(JNIEnv*,jclass){g_stop=false;status("starting",0);}

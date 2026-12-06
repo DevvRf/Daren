@@ -13,6 +13,7 @@ data class SensitivitySettings(
     val focusCx: Int = 540,
     val focusCy: Int = 1200,
     val focusRadius: Int = 300,
+    val focusOpacity: Float = 0.72f,
     val screenW: Int = 1080,
     val screenH: Int = 2400,
     val rotation: Int = 0
@@ -22,6 +23,7 @@ data class SensitivitySettings(
         mode = mode.takeIf { it in setOf("left", "right", "all", "focus") } ?: "all",
         focusCx = focusCx.coerceAtLeast(0), focusCy = focusCy.coerceAtLeast(0),
         focusRadius = focusRadius.coerceIn(20, 10000),
+        focusOpacity = focusOpacity.coerceIn(0.10f, 1.00f),
         screenW = screenW.coerceIn(1, 20000), screenH = screenH.coerceIn(1, 20000), rotation = rotation.coerceIn(0, 3)
     )
 
@@ -41,7 +43,7 @@ object SensitivitySettingsStore {
             enabled = p.getBoolean("enabled", false), sx = p.getFloat("sx", 1f), sy = p.getFloat("sy", 1f),
             acceleration = p.getBoolean("acceleration", false), mode = p.getString("mode", "all") ?: "all",
             focusCx = p.getInt("focusCx", 540), focusCy = p.getInt("focusCy", 1200),
-            focusRadius = p.getInt("focusRadius", 300), screenW = p.getInt("screenW", 1080), screenH = p.getInt("screenH", 2400), rotation = p.getInt("rotation", 0)
+            focusRadius = p.getInt("focusRadius", 300), focusOpacity = p.getFloat("focusOpacity", 0.72f), screenW = p.getInt("screenW", 1080), screenH = p.getInt("screenH", 2400), rotation = p.getInt("rotation", 0)
         ).normalized()
     }
     fun save(context: Context, settings: SensitivitySettings) {
@@ -49,7 +51,7 @@ object SensitivitySettingsStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .putBoolean("enabled", s.enabled).putFloat("sx", s.sx).putFloat("sy", s.sy)
             .putBoolean("acceleration", s.acceleration).putString("mode", s.mode)
-            .putInt("focusCx", s.focusCx).putInt("focusCy", s.focusCy).putInt("focusRadius", s.focusRadius)
+            .putInt("focusCx", s.focusCx).putInt("focusCy", s.focusCy).putInt("focusRadius", s.focusRadius).putFloat("focusOpacity", s.focusOpacity)
             .putInt("screenW", s.screenW).putInt("screenH", s.screenH).putInt("rotation", s.rotation).apply()
     }
 }
