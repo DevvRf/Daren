@@ -21,6 +21,16 @@ import android.widget.TextView
 import java.util.Locale
 import kotlin.math.max
 
+// Top-level color mixer is also available to the nested FocusPreviewView.
+private fun mixSensitivityColors(base: Int, overlay: Int, amount: Float): Int {
+    val t = amount.coerceIn(0f, 1f)
+    return Color.rgb(
+        (Color.red(base) * (1f - t) + Color.red(overlay) * t).toInt(),
+        (Color.green(base) * (1f - t) + Color.green(overlay) * t).toInt(),
+        (Color.blue(base) * (1f - t) + Color.blue(overlay) * t).toInt()
+    )
+}
+
 /** Full-width, three-column Sensitivity design based on the approved reference layout. */
 class SensitivityAdvancedOverlay(
     context: Context,
@@ -351,7 +361,7 @@ class SensitivityAdvancedOverlay(
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat(); val h = height.toFloat()
-            backgroundPaint.shader = LinearGradient(0f, 0f, 0f, h, mix(Color.rgb(19, 24, 35), accent, 0.28f), mix(Color.rgb(7, 9, 15), accent, 0.12f), Shader.TileMode.CLAMP)
+            backgroundPaint.shader = LinearGradient(0f, 0f, 0f, h, mixSensitivityColors(Color.rgb(19, 24, 35), accent, 0.28f), mixSensitivityColors(Color.rgb(7, 9, 15), accent, 0.12f), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, backgroundPaint)
             canvas.drawRect(0f, h * .70f, w, h, groundPaint)
             canvas.drawLine(0f, h * .70f, w, h * .70f, linePaint)
