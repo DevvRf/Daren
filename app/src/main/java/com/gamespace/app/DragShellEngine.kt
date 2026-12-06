@@ -26,9 +26,11 @@ private fun dragRootMessage(error: Throwable): String {
 @Keep
 class DragShellEngine {
     companion object {
+        private const val MODE_ASYNC = 0
         private const val MODE_WAIT_FOR_RESULT = 1
         private const val SOURCE_TOUCHSCREEN = InputDevice.SOURCE_TOUCHSCREEN
         private const val INJECT_TIMEOUT_MS = 1_000
+        private const val HOLD_KEEPALIVE_INTERVAL_MS = 48L
     }
 
     private val dragLock = Any()
@@ -428,7 +430,10 @@ class DragShellEngine {
                         now,
                         session.startX,
                         y,
-                        MODE_WAIT_FOR_RESULT
+                        // MOVE events are queued asynchronously. A blocking
+                        // WAIT_FOR_RESULT here can hold eventLock for up to the
+                        // injector timeout and delay the physical finger's UP.
+                        MODE_ASYNC
                     ).also { if (it == null) session.lastY = y }
                 }
                 if (sendError != null) {
@@ -439,9 +444,28 @@ class DragShellEngine {
                 Thread.sleep(16L)
             }
 
-            // Do not auto-release at the endpoint. The raw touchscreen monitor
-            // ends the session only when the real finger lifts or leaves the bubble.
-            while (!session.stopped) Thread.sleep(24L)
+            // Do not auto-release at the endpoint. Keep the contact stream alive
+            // while the physical trigger finger is still down. Some game input
+            // loops drop a stationary drag when no MOVE packets arrive for a while.
+            while (!session.stopped && session.pointerDown) {
+                val now = SystemClock.uptimeMillis()
+                val keepaliveError = synchronized(session.eventLock) {
+                    if (session.stopped || !session.pointerDown) return@synchronized null
+                    session.injector.send(
+                        MotionEvent.ACTION_MOVE,
+                        session.downTime,
+                        now,
+                        session.startX,
+                        session.lastY,
+                        MODE_ASYNC
+                    )
+                }
+                if (keepaliveError != null) {
+                    failAndRelease(session, "Drag hold keepalive failed: $keepaliveError")
+                    return
+                }
+                Thread.sleep(HOLD_KEEPALIVE_INTERVAL_MS)
+            }
             finishSession(session, if (session.failure == null) "STOPPED" else "ERROR: ${session.failure}")
         } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()

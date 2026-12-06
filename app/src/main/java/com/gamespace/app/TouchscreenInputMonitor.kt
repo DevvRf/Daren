@@ -57,41 +57,36 @@ internal object TouchscreenInputMonitor {
         val syncReport: Boolean = false
     )
 
-    /** Tracks the one physical contact that began the Drag hold. */
+    /** Tracks the physical contact that began the Drag hold, not the whole touchscreen. */
     class PhysicalTouchTracker(private val device: Device) {
         private var currentSlot = 0
-        private var selectedSlot: Int? = null
-        private var sawActiveContact = false
-        private var sawSelectedSlotCoordinates = false
 
-        /** Returns a release reason only for a credible end-of-contact event. */
+        /**
+         * The bubble is the first physical contact that starts this session. On
+         * protocol-B Android touchscreens the first contact is assigned slot 0.
+         * Pinning that slot is essential: BTN_TOUCH is device-wide and remains
+         * DOWN while a different finger is still using the game's joystick/camera.
+         */
+        private val triggerSlot = 0
+
+        /** Returns a release reason only when the original bubble finger is lifted. */
         fun onEvent(event: ParsedEvent): String? {
             if (event.slot != null) currentSlot = event.slot
 
-            // Prefer a live tracking ID. If getevent attached after DOWN, the first
-            // coordinate report is a fallback for selecting the active slot.
-            if (event.trackingId != null && event.trackingId >= 0) {
-                if (selectedSlot == null) selectedSlot = currentSlot
-                if (selectedSlot == currentSlot) sawActiveContact = true
-            }
-            if (event.x != null || event.y != null) {
-                if (selectedSlot == null) selectedSlot = currentSlot
-                if (selectedSlot == currentSlot) sawSelectedSlotCoordinates = true
-            }
-
-            // BTN_TOUCH is a device-wide contact signal and is safer than an
-            // MT slot when the reader attaches mid-gesture. If the device exposes
-            // BTN_TOUCH, do not let an idle/secondary slot's TRACKING_ID=-1 end
-            // the primary hold. Fall back to tracking IDs only on devices without
-            // the global contact key.
-            if (device.hasTouchButton) {
-                return if (event.touchButton == false) "BTN_TOUCH_UP" else null
+            if (device.hasTrackingId) {
+                // Ignore all secondary slots. In particular, do not treat their
+                // TRACKING_ID=-1 or the global BTN_TOUCH state as the trigger release.
+                val triggerReleased = currentSlot == triggerSlot &&
+                    event.trackingId != null && event.trackingId < 0
+                if (triggerReleased) return "TRACKING_ID_UP(slot=$triggerSlot)"
+                // Device-wide fallback for firmware that advertises MT tracking
+                // but omits the selected-slot release event in its live stream.
+                return if (event.touchButton == false) "BTN_TOUCH_UP_FALLBACK" else null
             }
 
-            val selectedContactReleased = event.trackingId != null && event.trackingId < 0 &&
-                selectedSlot != null && currentSlot == selectedSlot &&
-                (sawActiveContact || sawSelectedSlotCoordinates)
-            return if (selectedContactReleased) "TRACKING_ID_UP(slot=$currentSlot)" else null
+            // Single-touch/legacy devices have no per-pointer tracking ID. Their
+            // only available release signal is BTN_TOUCH, so use it as a fallback.
+            return if (device.hasTouchButton && event.touchButton == false) "BTN_TOUCH_UP" else null
         }
     }
 

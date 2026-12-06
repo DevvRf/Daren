@@ -279,7 +279,11 @@ class DragBubbleOverlay(
     }
 
     private fun baseFlags(): Int = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+        // The Drag bubble must not make the whole display touch-modal. This lets
+        // other fingers reach the game while the first finger is on the bubble.
+        WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+        WindowManager.LayoutParams.FLAG_SPLIT_TOUCH
 
     private fun windowFlags(): Int = baseFlags() or
         if (editMode || inputPassThrough) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0
