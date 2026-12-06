@@ -15,78 +15,137 @@ import android.widget.SeekBar
 import android.widget.TextView
 import kotlin.math.hypot
 
-/** Focus editor: a plain movable indicator plus only Opacity and Size controls. */
+/** Focus editor: a plain movable indicator and a separately draggable Opacity/Size panel. */
 class SensitivityFocusOverlay(
     context: Context,
     initial: SensitivitySettings,
     private val onFinish: (SensitivitySettings?) -> Unit
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
+    private val accent = GameSuiteTheme.color(context)
+    private val onAccent = if ((Color.red(accent) * 299 + Color.green(accent) * 587 + Color.blue(accent) * 114) / 1000 > 150) Color.rgb(12, 14, 18) else Color.WHITE
+    private val surface = mix(Color.rgb(8, 10, 16), accent, 0.17f)
+    private val surfaceRaised = mix(Color.rgb(13, 16, 24), accent, 0.23f)
+    private val textPrimary = Color.rgb(245, 247, 252)
+    private val textMuted = mix(Color.rgb(158, 166, 180), accent, 0.20f)
     private var draft = initial.normalized()
     private lateinit var bubble: FocusBubbleView
     private lateinit var opacityValue: TextView
     private lateinit var sizeValue: TextView
-    private lateinit var opacitySeek: SeekBar
-    private lateinit var sizeSeek: SeekBar
+    private lateinit var controlsPanel: LinearLayout
 
     init {
         isClickable = true
-        setBackgroundColor(0x77030B13)
+        setBackgroundColor(Color.argb(158, Color.red(surface), Color.green(surface), Color.blue(surface)))
         build()
     }
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
+    private fun mix(base: Int, overlay: Int, amount: Float): Int {
+        val t = amount.coerceIn(0f, 1f)
+        return Color.rgb(
+            (Color.red(base) * (1f - t) + Color.red(overlay) * t).toInt(),
+            (Color.green(base) * (1f - t) + Color.green(overlay) * t).toInt(),
+            (Color.blue(base) * (1f - t) + Color.blue(overlay) * t).toInt()
+        )
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int = Color.argb(
+        alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color)
+    )
+
+    private fun panelBackground(): GradientDrawable = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(16).toFloat()
+        setColor(surfaceRaised)
+        setStroke(dp(1), withAlpha(accent, 220))
+    }
+
     private fun build() {
         removeAllViews()
-        bubble = FocusBubbleView(context, draft).apply {
+        bubble = FocusBubbleView(context, draft, accent).apply {
             onGeometryChanged = { x, y -> draft = draft.copy(focusCx = x, focusCy = y) }
         }
         addView(bubble, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
 
-        val controls = LinearLayout(context).apply {
+        controlsPanel = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = dp(14).toFloat()
-                setColor(0xEE0A2035.toInt())
-                setStroke(dp(1), 0xFF69D7FA.toInt())
-            }
-            elevation = dp(12).toFloat()
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+            background = panelBackground()
+            elevation = dp(14).toFloat()
         }
-        val controlWidth = minOf(dp(264), (resources.displayMetrics.widthPixels * .72f).toInt())
+        val controlWidth = minOf(dp(276), (resources.displayMetrics.widthPixels * .78f).toInt())
         val params = LayoutParams(controlWidth, LayoutParams.WRAP_CONTENT, Gravity.BOTTOM or Gravity.END).apply {
             setMargins(0, 0, dp(12), dp(14))
         }
-        addView(controls, params)
+        addView(controlsPanel, params)
+
+        // This header is the only drag handle for the settings panel. The focus bubble
+        // remains untouched while the panel is moved around the screen.
+        val dragHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), dp(1), dp(2), dp(9))
+            isClickable = true
+            contentDescription = "Geser panel pengaturan Opacity dan Size"
+        }
+        val titleBlock = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        titleBlock.addView(TextView(context).apply {
+            text = "AREA FOKUS"
+            textSize = 12f
+            setTextColor(textPrimary)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            letterSpacing = 0.08f
+        })
+        titleBlock.addView(TextView(context).apply {
+            text = "Opacity & Size"
+            textSize = 10f
+            setTextColor(textMuted)
+        })
+        dragHeader.addView(titleBlock, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        dragHeader.addView(TextView(context).apply {
+            text = "⠿  GESER"
+            textSize = 10f
+            setTextColor(accent)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(7), dp(9), dp(7))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(8).toFloat()
+                setColor(withAlpha(accent, 34))
+                setStroke(dp(1), withAlpha(accent, 125))
+            }
+        })
+        controlsPanel.addView(dragHeader, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)))
+        installPanelDrag(dragHeader)
 
         val opacityHeader = headerRow("Opacity", "${(draft.focusOpacity * 100).toInt()}%")
         opacityValue = opacityHeader.second
-        controls.addView(opacityHeader.first)
-        opacitySeek = slider(100, (draft.focusOpacity * 100).toInt()) { progress ->
-            draft = draft.copy(focusOpacity = (progress.coerceIn(10, 100) / 100f))
+        controlsPanel.addView(opacityHeader.first)
+        val opacitySeek = slider(100, (draft.focusOpacity * 100).toInt()) { progress ->
+            draft = draft.copy(focusOpacity = progress.coerceIn(10, 100) / 100f)
             opacityValue.text = "${(draft.focusOpacity * 100).toInt()}%"
             bubble.updateSettings(draft)
         }
-        controls.addView(opacitySeek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
+        controlsPanel.addView(opacitySeek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(34)))
 
         val maxSize = (minOf(resources.displayMetrics.widthPixels, resources.displayMetrics.heightPixels) * .48f).toInt().coerceAtLeast(40)
         val sizeHeader = headerRow("Size", "${draft.focusRadius}px")
         sizeValue = sizeHeader.second
-        controls.addView(sizeHeader.first)
-        sizeSeek = slider(maxSize, draft.focusRadius.coerceIn(20, maxSize)) { progress ->
+        controlsPanel.addView(sizeHeader.first)
+        val sizeSeek = slider(maxSize, draft.focusRadius.coerceIn(20, maxSize)) { progress ->
             draft = draft.copy(focusRadius = progress.coerceIn(20, maxSize))
             sizeValue.text = "${draft.focusRadius}px"
             bubble.updateSettings(draft)
         }
-        controls.addView(sizeSeek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
+        controlsPanel.addView(sizeSeek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(34)))
 
         val actions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        actions.addView(action("BATAL", false) { onFinish(null) }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(6) })
+        actions.addView(action("BATAL", false) { onFinish(null) }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(6) })
         actions.addView(action("SIMPAN", true) {
             draft = draft.copy(
                 focusCx = bubble.centerXValue.toInt(),
@@ -95,8 +154,49 @@ class SensitivityFocusOverlay(
                 focusOpacity = bubble.opacityValue
             ).normalized()
             onFinish(draft)
-        }, LinearLayout.LayoutParams(0, dp(38), 1f))
-        controls.addView(actions, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(5) })
+        }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        controlsPanel.addView(actions, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(7) })
+    }
+
+    private fun installPanelDrag(handle: View) {
+        var startRawX = 0f
+        var startRawY = 0f
+        var startLeft = 0f
+        var startTop = 0f
+        var moved = false
+        handle.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    startRawX = event.rawX
+                    startRawY = event.rawY
+                    startLeft = controlsPanel.left.toFloat()
+                    startTop = controlsPanel.top.toFloat()
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - startRawX
+                    val dy = event.rawY - startRawY
+                    if (!moved && hypot(dx, dy) >= dp(3)) moved = true
+                    if (moved && width > 0 && height > 0) {
+                        val maxLeft = (width - controlsPanel.width).coerceAtLeast(0)
+                        val maxTop = (height - controlsPanel.height).coerceAtLeast(0)
+                        val nextLeft = (startLeft + dx).toInt().coerceIn(0, maxLeft)
+                        val nextTop = (startTop + dy).toInt().coerceIn(0, maxTop)
+                        val lp = controlsPanel.layoutParams as LayoutParams
+                        lp.gravity = Gravity.TOP or Gravity.START
+                        lp.leftMargin = nextLeft
+                        lp.topMargin = nextTop
+                        lp.rightMargin = 0
+                        lp.bottomMargin = 0
+                        controlsPanel.layoutParams = lp
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
     }
 
     private fun headerRow(title: String, value: String): Pair<LinearLayout, TextView> {
@@ -104,13 +204,13 @@ class SensitivityFocusOverlay(
         val left = TextView(context).apply {
             text = title
             textSize = 11f
-            setTextColor(Color.WHITE)
+            setTextColor(textPrimary)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
         }
         val right = TextView(context).apply {
             text = value
             textSize = 11f
-            setTextColor(0xFF7CE1FF.toInt())
+            setTextColor(accent)
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.END
         }
@@ -122,8 +222,9 @@ class SensitivityFocusOverlay(
     private fun slider(max: Int, start: Int, changed: (Int) -> Unit): SeekBar = SeekBar(context).apply {
         this.max = max.coerceAtLeast(1)
         progress = start.coerceIn(0, this.max)
-        progressTintList = ColorStateList.valueOf(0xFF7CE1FF.toInt())
-        thumbTintList = ColorStateList.valueOf(Color.WHITE)
+        progressTintList = ColorStateList.valueOf(accent)
+        thumbTintList = ColorStateList.valueOf(onAccent)
+        progressBackgroundTintList = ColorStateList.valueOf(withAlpha(accent, 75))
         setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {
                 if (fromUser) changed(value)
@@ -138,23 +239,23 @@ class SensitivityFocusOverlay(
         textSize = 10f
         gravity = Gravity.CENTER
         typeface = android.graphics.Typeface.DEFAULT_BOLD
-        setTextColor(if (primary) 0xFF042033.toInt() else Color.WHITE)
+        setTextColor(if (primary) onAccent else textPrimary)
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(8).toFloat()
-            setColor(if (primary) 0xFF7CE1FF.toInt() else 0xFF15364F.toInt())
-            setStroke(dp(1), if (primary) 0xFF7CE1FF.toInt() else 0xFF558BA6.toInt())
+            cornerRadius = dp(9).toFloat()
+            setColor(if (primary) accent else surface)
+            setStroke(dp(1), if (primary) accent else withAlpha(accent, 140))
         }
         isClickable = true
         setOnClickListener { callback() }
     }
 
-    /** Only the circle itself can start a drag. Touching an empty screen position never teleports it. */
-    private class FocusBubbleView(context: Context, settings: SensitivitySettings) : View(context) {
+    /** Only the circle itself can start a drag. Touching elsewhere never teleports it. */
+    private class FocusBubbleView(context: Context, settings: SensitivitySettings, accent: Int) : View(context) {
         private val density = resources.displayMetrics.density
-        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x227CE1FF }
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFF7CE1FF.toInt()
+            color = accent
             style = Paint.Style.STROKE
             strokeWidth = 2.2f * density
         }
@@ -198,7 +299,7 @@ class SensitivityFocusOverlay(
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            // The focus bubble is intentionally plain: one circle, no icon, label, or handle.
+            // The focus bubble itself has no icon, label, or handle; the panel drag handle is separate.
             canvas.drawCircle(centerX, centerY, radius, fill)
             canvas.drawCircle(centerX, centerY, radius, stroke)
         }
@@ -224,8 +325,9 @@ class SensitivityFocusOverlay(
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val wasDragging = dragging
                     dragging = false
-                    performClick()
+                    if (wasDragging) performClick()
                     return true
                 }
             }

@@ -33,16 +33,31 @@ class SensitivityAdvancedOverlay(
     private var draft = initial.normalized()
     private val landscape = resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels
 
-    private val cyan = Color.rgb(117, 220, 255)
-    private val white = Color.rgb(237, 247, 255)
-    private val muted = Color.rgb(164, 190, 209)
-    private val panel = Color.rgb(7, 25, 45)
-    private val card = Color.rgb(10, 38, 64)
+    // Theme Studio accent is the single source of truth for all Sensitivity controls.
+    private val cyan = GameSuiteTheme.color(context)
+    private val onAccent = if ((Color.red(cyan) * 299 + Color.green(cyan) * 587 + Color.blue(cyan) * 114) / 1000 > 150) Color.rgb(12, 14, 18) else Color.WHITE
+    private val white = Color.rgb(245, 247, 252)
+    private val muted = mix(Color.rgb(155, 164, 178), cyan, 0.22f)
+    private val panel = mix(Color.rgb(7, 9, 15), cyan, 0.14f)
+    private val card = mix(Color.rgb(12, 15, 23), cyan, 0.20f)
+
+    private fun mix(base: Int, overlay: Int, amount: Float): Int {
+        val t = amount.coerceIn(0f, 1f)
+        return Color.rgb(
+            (Color.red(base) * (1f - t) + Color.red(overlay) * t).toInt(),
+            (Color.green(base) * (1f - t) + Color.green(overlay) * t).toInt(),
+            (Color.blue(base) * (1f - t) + Color.blue(overlay) * t).toInt()
+        )
+    }
+
+    private fun withAlpha(color: Int, alpha: Int): Int = Color.argb(
+        alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color)
+    )
 
     init {
         isClickable = true
         isFocusable = false
-        setBackgroundColor(0xA9000813.toInt())
+        setBackgroundColor(withAlpha(panel, 178))
         render()
     }
 
@@ -53,7 +68,7 @@ class SensitivityAdvancedOverlay(
 
     private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
 
-    private fun rounded(fill: Int, stroke: Int = 0x554F9DC4, radius: Int = 12): GradientDrawable =
+    private fun rounded(fill: Int, stroke: Int, radius: Int = 12): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(radius).toFloat()
@@ -77,10 +92,10 @@ class SensitivityAdvancedOverlay(
             setPadding(dp(12), dp(8), dp(12), dp(10))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(11, 39, 65), Color.rgb(4, 17, 32))
+                intArrayOf(mix(card, cyan, 0.13f), panel)
             ).apply {
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(2), 0xFF70D7F5.toInt())
+                setStroke(dp(2), cyan)
             }
             elevation = dp(24).toFloat()
         }
@@ -97,9 +112,9 @@ class SensitivityAdvancedOverlay(
             letterSpacing = 0.12f
         }
         header.addView(title, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        val close = label("×", 26f, Color.rgb(255, 185, 190), true).apply {
+        val close = label("×", 26f, cyan, true).apply {
             gravity = Gravity.CENTER
-            background = rounded(0x332C1825, 0xFF9C6873.toInt(), 30)
+            background = rounded(withAlpha(cyan, 34), withAlpha(cyan, 190), 30)
             isClickable = true
             setOnClickListener { onDismiss() }
         }
@@ -145,7 +160,7 @@ class SensitivityAdvancedOverlay(
         orientation = LinearLayout.VERTICAL
         gravity = Gravity.CENTER_VERTICAL
         setPadding(dp(10), dp(7), dp(10), dp(7))
-        background = rounded(0xCC0B2742.toInt(), 0x4467BDE0, 13)
+        background = rounded(withAlpha(card, 235), withAlpha(cyan, 90), 13)
     }
 
     private fun buildLeftColumn(): View {
@@ -178,7 +193,7 @@ class SensitivityAdvancedOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(8), dp(6), dp(8))
-            background = rounded(0xFF123451.toInt(), 0x557CC7E8, 10)
+            background = rounded(mix(card, cyan, 0.24f), withAlpha(cyan, 105), 10)
         }
         val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(label(title, 11f, white, true))
@@ -187,8 +202,8 @@ class SensitivityAdvancedOverlay(
         val control = Switch(context).apply {
             isChecked = checked
             showText = false
-            thumbTintList = ColorStateList.valueOf(if (checked) cyan else 0xFFBCCBD6.toInt())
-            trackTintList = ColorStateList.valueOf(if (checked) 0xAA3E9FC5.toInt() else 0xFF526574.toInt())
+            thumbTintList = ColorStateList.valueOf(if (checked) cyan else muted)
+            trackTintList = ColorStateList.valueOf(if (checked) withAlpha(cyan, 150) else withAlpha(muted, 105))
             setOnCheckedChangeListener { _, value -> onChanged(value) }
         }
         row.addView(control, LinearLayout.LayoutParams(dp(48), dp(34)))
@@ -199,7 +214,7 @@ class SensitivityAdvancedOverlay(
         val box = column()
         box.addView(label("PRATINJAU AREA", 10f, cyan, true))
         val preview = FocusPreviewView(context, draft, cyan).apply {
-            background = rounded(0xFF091522.toInt(), 0xFF315D79.toInt(), 12)
+            background = rounded(panel, withAlpha(cyan, 150), 12)
         }
         box.addView(preview, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, if (landscape) 1f else 0f).apply {
             if (!landscape) height = dp(130)
@@ -212,9 +227,9 @@ class SensitivityAdvancedOverlay(
         }
         listOf("left" to "Kiri", "all" to "Semua", "right" to "Kanan", "focus" to "Fokus").forEach { (mode, title) ->
             val selected = draft.mode == mode
-            val chip = label(title, 9f, if (selected) Color.rgb(4, 24, 40) else white, true).apply {
+            val chip = label(title, 9f, if (selected) onAccent else white, true).apply {
                 gravity = Gravity.CENTER
-                background = rounded(if (selected) cyan else 0xFF16324B.toInt(), if (selected) cyan else 0x663E7899, 7)
+                background = rounded(if (selected) cyan else card, if (selected) cyan else withAlpha(cyan, 88), 7)
                 isClickable = true
                 setOnClickListener {
                     draft = draft.copy(mode = mode)
@@ -245,7 +260,7 @@ class SensitivityAdvancedOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(8), dp(8))
-            background = rounded(0xFF123451.toInt(), 0x557CC7E8, 10)
+            background = rounded(mix(card, cyan, 0.24f), withAlpha(cyan, 105), 10)
             isClickable = true
             setOnClickListener { onEditFocus(draft.normalized()) }
         }
@@ -265,7 +280,7 @@ class SensitivityAdvancedOverlay(
         val section = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(8))
-            background = rounded(0xFF102E49.toInt(), 0x554F8DB2, 10)
+            background = rounded(mix(card, cyan, 0.12f), withAlpha(cyan, 90), 10)
         }
         val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         header.addView(label("$axis  $title", 11f, white, true), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
@@ -280,7 +295,7 @@ class SensitivityAdvancedOverlay(
             max = 450
             progress = ((initial - 0.5f) * 100f).toInt().coerceIn(0, 450)
             progressTintList = ColorStateList.valueOf(cyan)
-            thumbTintList = ColorStateList.valueOf(Color.WHITE)
+            thumbTintList = ColorStateList.valueOf(onAccent)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                     if (!fromUser) return
@@ -312,9 +327,9 @@ class SensitivityAdvancedOverlay(
     }
 
     private fun actionButton(title: String, primary: Boolean, action: () -> Unit): TextView =
-        label(title, 11f, if (primary) Color.rgb(4, 25, 43) else white, true).apply {
+        label(title, 11f, if (primary) onAccent else white, true).apply {
             gravity = Gravity.CENTER
-            background = rounded(if (primary) cyan else 0xFF15354F.toInt(), if (primary) cyan else 0xFF5597B8.toInt(), 9)
+            background = rounded(if (primary) cyan else card, if (primary) cyan else withAlpha(cyan, 155), 9)
             isClickable = true
             setOnClickListener { action() }
         }
@@ -327,16 +342,16 @@ class SensitivityAdvancedOverlay(
         private val accent: Int
     ) : View(context) {
         private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-        private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF214A43.toInt() }
-        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x668DCEE5; strokeWidth = 1.5f }
+        private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent)) }
+        private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(112, Color.red(accent), Color.green(accent), Color.blue(accent)); strokeWidth = 1.5f }
         private val circlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent; style = Paint.Style.STROKE; strokeWidth = 3f }
-        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0x3346C8F2 }
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(58, Color.red(accent), Color.green(accent), Color.blue(accent)) }
         private val markerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
         private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = 11f * resources.displayMetrics.density; typeface = Typeface.DEFAULT_BOLD }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
             val w = width.toFloat(); val h = height.toFloat()
-            backgroundPaint.shader = LinearGradient(0f, 0f, 0f, h, 0xFF173D5C.toInt(), 0xFF0B1B2A.toInt(), Shader.TileMode.CLAMP)
+            backgroundPaint.shader = LinearGradient(0f, 0f, 0f, h, mix(Color.rgb(19, 24, 35), accent, 0.28f), mix(Color.rgb(7, 9, 15), accent, 0.12f), Shader.TileMode.CLAMP)
             canvas.drawRect(0f, 0f, w, h, backgroundPaint)
             canvas.drawRect(0f, h * .70f, w, h, groundPaint)
             canvas.drawLine(0f, h * .70f, w, h * .70f, linePaint)
