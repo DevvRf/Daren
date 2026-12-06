@@ -15,8 +15,12 @@
         <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:text=" SUITE" android:textColor="#F2F6FF" android:textSize="25sp" android:textStyle="bold|italic" />
         <View android:layout_width="1dp" android:layout_height="25dp" android:layout_marginStart="14dp" android:layout_marginEnd="12dp" android:background="#557CC9F2" />
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="FLAGSHIP GAMING HUB  /  LIBRARY" android:textColor="@color/text_secondary" android:textSize="9sp" android:letterSpacing="0.12" />
+        <TextView android:id="@+id/txtLibraryBrand" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
+            android:text="LIBRARY" android:textColor="#FF1744" android:textSize="13sp" android:textStyle="bold" android:letterSpacing="0.20" android:shadowColor="#AAFF1744" android:shadowRadius="9" />
+        <TextView android:id="@+id/btnLibraryThemeStudio" android:layout_width="wrap_content" android:layout_height="34dp"
+            android:gravity="center" android:paddingStart="10dp" android:paddingEnd="10dp" android:layout_marginEnd="8dp"
+            android:text="✦ THEME" android:textColor="#FF1744" android:textSize="9sp" android:textStyle="bold"
+            android:background="@drawable/btn_neon_outline" android:clickable="true" android:focusable="true" />
         <Button android:id="@+id/btnGameLab" android:layout_width="wrap_content" android:layout_height="36dp"
             android:background="@drawable/btn_neon_outline" android:textColor="#D9EDFF" android:textSize="10sp"
             android:paddingHorizontal="13dp" android:text="GAME LAB" />
@@ -61,33 +65,23 @@
 
         <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.55"
             android:orientation="vertical" android:paddingStart="4dp" android:paddingEnd="8dp">
-            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:orientation="horizontal">
-                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-                    android:text="YOUR GAME LIBRARY" android:textColor="#F2F7FF" android:textSize="16sp" android:textStyle="bold" />
-                <TextView android:id="@+id/txtGameCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="0 GAMES" android:textColor="#8ACFFF" android:textSize="10sp" android:textStyle="bold" />
-            </LinearLayout>
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="Geser kartu ke selector tengah untuk memilih game."
-                android:textColor="@color/text_secondary" android:textSize="9sp" android:layout_marginTop="3dp" />
-            <TextView android:layout_width="match_parent" android:layout_height="24dp" android:gravity="center"
-                android:text="‹  SWIPE TO BROWSE  ·  CENTER TO SELECT  ›" android:textColor="#80B9DC"
-                android:textSize="8sp" android:letterSpacing="0.09" android:layout_marginTop="2dp" />
+
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerGames"
                     android:layout_width="match_parent" android:layout_height="match_parent"
                     android:clipToPadding="false" android:overScrollMode="never" android:scrollbars="none"
-                    android:paddingStart="100dp" android:paddingEnd="100dp" android:paddingTop="5dp" android:paddingBottom="5dp" />
+                    android:paddingStart="100dp" android:paddingEnd="100dp" android:paddingTop="2dp" android:paddingBottom="2dp" />
                 <TextView android:layout_width="28dp" android:layout_height="22dp"
                     android:layout_gravity="top|center_horizontal" android:gravity="center"
                     android:text="▼" android:textColor="#FF8ED6FF" android:textSize="18sp"
                     android:shadowColor="#7782DFFF" android:shadowRadius="8" android:clickable="false"
                     android:focusable="false" android:elevation="8dp" />
             </FrameLayout>
-            <Button android:id="@+id/btnAddGame" android:layout_width="match_parent" android:layout_height="46dp"
-                android:background="@drawable/bg_add_game_button" android:textColor="#DDF2FF"
-                android:textStyle="bold" android:textSize="11sp" android:letterSpacing="0.06"
-                android:text="✦  ADD GAME TO HANGAR" />
+            <Button android:id="@+id/btnAddGame" android:layout_width="match_parent" android:layout_height="52dp"
+                android:layout_marginTop="8dp" android:background="@drawable/bg_add_game_button" android:elevation="8dp"
+                android:stateListAnimator="@null" android:backgroundTint="#FF1744" android:textColor="#FFFFFF"
+                android:textStyle="bold" android:textSize="11sp" android:letterSpacing="0.09"
+                android:text="＋   ADD GAME TO HANGAR   ›" />
         </LinearLayout>
 
         <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.9"

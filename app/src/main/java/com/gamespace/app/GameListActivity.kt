@@ -12,6 +12,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.widget.TextView
 import android.widget.Button
+import android.media.SoundPool
+import android.media.AudioAttributes
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -23,6 +25,9 @@ class GameListActivity : GameSuiteActivity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private var pingUpdatesActive = false
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
+    private var cardSoundPool: SoundPool? = null
+    private var cardMoveSoundId: Int = 0
+    private var lastCenteredPosition = RecyclerView.NO_POSITION
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -76,18 +81,40 @@ class GameListActivity : GameSuiteActivity() {
         setContentView(R.layout.activity_game_list)
 
         store = GameProfileStore(this)
+        cardSoundPool = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(
+            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        ).build()
+        cardMoveSoundId = cardSoundPool?.load(this, R.raw.swipe_start, 1) ?: 0
+        findViewById<TextView>(R.id.btnLibraryThemeStudio).setOnClickListener {
+            GameSuiteTheme.showPicker(this) { applyLibraryAccent() }
+        }
 
         val recycler = findViewById<RecyclerView>(R.id.recyclerGames)
         val listManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
         recycler.layoutManager = listManager
         val snapHelper = androidx.recyclerview.widget.LinearSnapHelper()
         snapHelper.attachToRecyclerView(recycler)
+        fun recordCardMove(position: Int) {
+            if (position == RecyclerView.NO_POSITION) return
+            if (lastCenteredPosition != RecyclerView.NO_POSITION && lastCenteredPosition != position && cardMoveSoundId != 0) {
+                cardSoundPool?.play(cardMoveSoundId, 0.28f, 0.28f, 1, 0, 1.0f)
+            }
+            lastCenteredPosition = position
+        }
         fun updateCenteredSelection() {
             val snapped = snapHelper.findSnapView(listManager) ?: return
             val position = recycler.getChildAdapterPosition(snapped)
-            if (position != RecyclerView.NO_POSITION) adapter.setSelectedPosition(position)
+            if (position != RecyclerView.NO_POSITION) {
+                adapter.setSelectedPosition(position)
+                recordCardMove(position)
+            }
         }
         recycler.addOnScrollListener(object : RecyclerView.OnScrollListener() {
+            override fun onScrolled(rv: RecyclerView, dx: Int, dy: Int) {
+                val snapped = snapHelper.findSnapView(listManager) ?: return
+                recordCardMove(rv.getChildAdapterPosition(snapped))
+            }
             override fun onScrollStateChanged(rv: RecyclerView, newState: Int) {
                 if (newState == RecyclerView.SCROLL_STATE_IDLE) updateCenteredSelection()
                 else adapter.setSelectedPosition(RecyclerView.NO_POSITION)
@@ -124,7 +151,6 @@ class GameListActivity : GameSuiteActivity() {
             startActivity(Intent(this, AmbientSpaceActivity::class.java))
         }
 
-        findViewById<TextView>(R.id.txtGameCount).text = "${store.loadAll().size} GAMES"
         ensureMonitorServiceRunning()
     }
 
@@ -132,7 +158,7 @@ class GameListActivity : GameSuiteActivity() {
         super.onResume()
         val currentGames = store.loadAll()
         adapter.submitList(currentGames)
-        findViewById<TextView>(R.id.txtGameCount).text = "${currentGames.size} GAMES"
+        applyLibraryAccent()
         val quality = LibraryAnimationSettings.get(this)
         findViewById<PingRadarView>(R.id.pingRadar).start(quality)
         findViewById<GsHologramView>(R.id.neonX).start(quality)
@@ -158,6 +184,21 @@ class GameListActivity : GameSuiteActivity() {
             findViewById<TextView>(R.id.txtBatteryTempValue).text = "N/A"
             findViewById<TextView>(R.id.txtThermalStatus).text = "BATTERY SENSOR UNAVAILABLE"
         }
+    }
+
+    private fun applyLibraryAccent() {
+        val accent = GameSuiteTheme.color(this)
+        val brand = findViewById<TextView>(R.id.txtLibraryBrand)
+        brand.setTextColor(accent)
+        brand.setShadowLayer(9f, 0f, 0f, accent)
+        findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
+            setTextColor(accent)
+            backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        findViewById<Button>(R.id.btnAddGame).backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
+        findViewById<TextView>(R.id.navAmbientSpace).setTextColor(accent)
+        adapter.setAccentColor(accent)
+        GameSuiteTheme.applyTree(findViewById(android.R.id.content), accent)
     }
 
     override fun onPause() {
@@ -197,6 +238,12 @@ class GameListActivity : GameSuiteActivity() {
             PowerManager.THERMAL_STATUS_SHUTDOWN -> "SHUTDOWN"
             else -> "UNKNOWN"
         }
+    }
+
+    override fun onDestroy() {
+        try { cardSoundPool?.release() } catch (_: Exception) { }
+        cardSoundPool = null
+        super.onDestroy()
     }
 
     private fun ensureMonitorServiceRunning() {

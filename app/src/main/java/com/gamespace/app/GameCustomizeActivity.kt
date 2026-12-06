@@ -34,6 +34,11 @@ class GameCustomizeActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_game_customize)
+        val themeButton = findViewById<Button>(R.id.btnGameThemeStudio)
+        findViewById<TextView>(R.id.txtGameTitle).tag = "gs-accent"
+        fun applyGameAccent() = GameSuiteTheme.applyTree(findViewById(android.R.id.content), GameSuiteTheme.color(this))
+        applyGameAccent()
+        themeButton.setOnClickListener { GameSuiteTheme.showPicker(this) { applyGameAccent() } }
 
         store = GameProfileStore(this)
         val gameId = intent.getStringExtra(EXTRA_GAME_ID)

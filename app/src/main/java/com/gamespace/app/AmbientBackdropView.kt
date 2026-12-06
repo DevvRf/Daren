@@ -97,11 +97,22 @@ class AmbientBackdropView @JvmOverloads constructor(
         paint.style = Paint.Style.FILL
         paint.shader = nebulaLeft
         paint.color = Color.WHITE
-        canvas.drawRect(0f, 0f, w, h, paint)
+        val driftX = sin(elapsed * 0.018f) * w * 0.012f
+        val driftY = cos(elapsed * 0.014f) * h * 0.010f
+        canvas.save()
+        canvas.translate(driftX, driftY)
+        canvas.drawRect(-w * 0.03f, -h * 0.03f, w * 1.03f, h * 1.03f, paint)
+        canvas.restore()
         paint.shader = nebulaRight
-        canvas.drawRect(0f, 0f, w, h, paint)
+        canvas.save()
+        canvas.translate(-driftX * 0.72f, driftY * 0.55f)
+        canvas.drawRect(-w * 0.03f, -h * 0.03f, w * 1.03f, h * 1.03f, paint)
+        canvas.restore()
         paint.shader = haloPlanet
-        canvas.drawRect(0f, 0f, w, h, paint)
+        canvas.save()
+        canvas.translate(driftX * 0.35f, -driftY * 0.65f)
+        canvas.drawRect(-w * 0.03f, -h * 0.03f, w * 1.03f, h * 1.03f, paint)
+        canvas.restore()
         paint.shader = null
 
         // Faint dust lanes bend across the shared starfield; low alpha keeps existing planets visible.

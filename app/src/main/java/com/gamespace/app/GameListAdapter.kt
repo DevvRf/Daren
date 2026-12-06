@@ -6,6 +6,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import androidx.recyclerview.widget.RecyclerView
 
 class GameListAdapter(
@@ -15,6 +17,8 @@ class GameListAdapter(
 ) : RecyclerView.Adapter<GameListAdapter.ViewHolder>() {
 
     private var selectedPosition = if (items.isEmpty()) RecyclerView.NO_POSITION else 0
+    private var accentColor: Int = 0xFFFF1744.toInt()
+    fun setAccentColor(color: Int) { accentColor = color; notifyDataSetChanged() }
 
     class ViewHolder(view: View) : RecyclerView.ViewHolder(view) {
         val icon: ImageView = view.findViewById(R.id.imgGameIcon)
@@ -54,14 +58,25 @@ class GameListAdapter(
         holder.name.text = profile.displayName
         val presetLabel = profile.colorPreset.replaceFirstChar { it.uppercase() }
         holder.summary.text = "$presetLabel  ·  ${profile.downscalePercent}% SCALE"
+        holder.selectorState.setTextColor(accentColor)
+        holder.selectorHint.setTextColor(accentColor)
+        holder.selectorLeft.setTextColor(accentColor)
+        holder.selectorRight.setTextColor(accentColor)
         holder.selectorState.visibility = if (selected) View.VISIBLE else View.INVISIBLE
         holder.selectorLeft.visibility = if (selected) View.VISIBLE else View.INVISIBLE
         holder.selectorRight.visibility = if (selected) View.VISIBLE else View.INVISIBLE
         holder.selectorHint.text = if (selected) "TAP TO OPEN PROFILE" else "SWIPE TO SELECT"
-        holder.itemView.background = androidx.core.content.ContextCompat.getDrawable(
-            holder.itemView.context,
-            if (selected) R.drawable.bg_game_selector_active else R.drawable.bg_game_selector_idle
-        )
+        val density = holder.itemView.resources.displayMetrics.density
+        val cardBackground = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            if (selected) intArrayOf(0xE8172B43.toInt(), 0xD40B182B.toInt(), 0xE808111F.toInt())
+            else intArrayOf(0xAA182435.toInt(), 0xAA080E18.toInt())
+        ).apply {
+            cornerRadius = 20f * density
+            val edge = if (selected) accentColor else Color.argb(78, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
+            setStroke((if (selected) 1.7f else 1f).let { (it * density).toInt().coerceAtLeast(1) }, edge)
+        }
+        holder.itemView.background = cardBackground
         holder.itemView.alpha = if (selected) 1f else 0.50f
         holder.itemView.scaleX = if (selected) 1f else 0.91f
         holder.itemView.scaleY = if (selected) 1f else 0.91f
