@@ -21,8 +21,6 @@ import android.provider.Settings
 import android.widget.Toast
 import org.json.JSONObject
 import java.util.concurrent.Executors
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicLong
 
 class OverlayService : Service() {
 
@@ -91,81 +89,23 @@ class OverlayService : Service() {
     @Volatile private var macroEditorProfileId: String? = null
     @Volatile private var activeMacroProfileId: String? = null
 
-    private lateinit var dragBubbleOverlay: DragBubbleOverlay
-    private var dragEditorOverlay: DragEditorOverlay? = null
-    private val dragExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-DragControl").apply { isDaemon = true } }
+    private lateinit var dragMappingOverlay: DragMappingOverlay
+    private var dragStudioOverlay: DragStudioOverlay? = null
+    private val dragExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-DragRuntime").apply { isDaemon = true } }
     private val dragMainHandler = Handler(Looper.getMainLooper())
-    private val dragSessionSequence = AtomicLong(0L)
-    private val activeDragSessionId = AtomicLong(0L)
-    private val dragInputBusy = AtomicBoolean(false)
-    private val pendingDragStopCallbacks = mutableListOf<() -> Unit>()
-    private val dragActivationGeneration = AtomicLong(0L)
+    private val dragSessionSequence = java.util.concurrent.atomic.AtomicLong(0L)
     @Volatile private var dragActivationPending = false
-    @Volatile private var dragEditorActive = false
-    private var dragEditOriginalSettings: DragSettings? = null
-    private var dragEditWorkingSettings: DragSettings? = null
-
-    private val dragStatePollRunnable = object : Runnable {
-        override fun run() {
-            val sessionId = activeDragSessionId.get()
-            if (sessionId == 0L || !dragInputBusy.get()) return
-            try {
-                dragExecutor.execute {
-                    val state = try { DragShizukuClient.dragState(this@OverlayService, sessionId) }
-                    catch (error: Throwable) { "RPC_ERROR: ${error.message ?: error.javaClass.simpleName}" }
-                    dragMainHandler.post {
-                        if (activeDragSessionId.get() != sessionId) return@post
-                        when {
-                            state == "ACTIVE" || state == "READY" || state == "PREPARING" || state.startsWith("RELEASING:") ->
-                                dragMainHandler.postDelayed(this, 140L)
-                            state == "STOPPED" || state.startsWith("OK:") ->
-                                finishDragSession(sessionId, null)
-                            state.startsWith("RPC_ERROR:") -> {
-                                Log.e("GameSuiteDrag", state)
-                                try {
-                                    dragExecutor.execute {
-                                        val stop = try { DragShizukuClient.stopDrag(this@OverlayService, sessionId) }
-                                        catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
-                                        dragMainHandler.post {
-                                            if (activeDragSessionId.get() == sessionId) {
-                                                if (stop.startsWith("OK:")) finishDragSession(sessionId, null)
-                                                else dragMainHandler.postDelayed(this, 500L)
-                                            }
-                                        }
-                                    }
-                                } catch (_: java.util.concurrent.RejectedExecutionException) {
-                                    dragMainHandler.postDelayed(this, 500L)
-                                }
-                            }
-                            state.startsWith("ERROR:") ->
-                                // DragShellEngine now exposes ERROR only after the
-                                // synthetic pointer is confirmed released. While a
-                                // pointer is down, its state remains RELEASING.
-                                finishDragSession(sessionId, state.removePrefix("ERROR:").trim())
-                            state == "UNKNOWN" -> {
-                                // Ask the shell process to stop this session explicitly;
-                                // never unlock a new DOWN merely because state lookup is unknown.
-                                try {
-                                    dragExecutor.execute {
-                                        val stop = try { DragShizukuClient.stopDrag(this@OverlayService, sessionId) }
-                                        catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
-                                        dragMainHandler.post {
-                                            if (activeDragSessionId.get() != sessionId) return@post
-                                            if (stop.startsWith("OK:")) finishDragSession(sessionId, null)
-                                            else dragMainHandler.postDelayed(this, 500L)
-                                        }
-                                    }
-                                } catch (_: java.util.concurrent.RejectedExecutionException) {
-                                    dragMainHandler.postDelayed(this, 500L)
-                                }
-                            }
-                            else -> dragMainHandler.postDelayed(this, 300L)
-                        }
-                    }
-                }
-            } catch (_: java.util.concurrent.RejectedExecutionException) { }
-        }
-    }
+    @Volatile private var dragStudioActive = false
+    private var dragStudioOriginalConfig: DragMappingConfig? = null
+    private var dragStudioWorkingConfig: DragMappingConfig? = null
+    private var dragSelectedMappingId: String? = null
+    private var dragEditPoint = DragEditPoint.TRIGGER
+    private var activeDragPointerId = 0L
+    private var dragPhysicalStartX = 0f
+    private var dragPhysicalStartY = 0f
+    private var dragTargetStartX = 0f
+    private var dragTargetStartY = 0f
+    private var dragLastMoveDispatchAt = 0L
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -183,13 +123,10 @@ class OverlayService : Service() {
         statsOverlay = StatsOverlayView(this)
         statsOverlay.metrics = MonitorSettingsStore.load(this)
         notesStore = NotesStore(this)
-        dragBubbleOverlay = DragBubbleOverlay(
+        dragMappingOverlay = DragMappingOverlay(
             context = this,
-            onPositionChanged = { updated ->
-                if (!dragEditorActive && !dragInputBusy.get()) DragSettingsStore.save(this, updated)
-            },
-            onTriggerStart = { x, y -> startContinuousDrag(x, y) },
-            onTriggerStop = { stopContinuousDrag() }
+            onPositionChanged = { mappingId, point, x, y -> updateDragEditorPosition(mappingId, point, x, y) },
+            onPointerEvent = { mapping, action, x, y -> handleDragPointerEvent(mapping, action, x, y) }
         )
         networkMonitor.start()
         gameTimer.startSession()
@@ -199,9 +136,9 @@ class OverlayService : Service() {
             isStatsOn = { statsOn },
             onToggleCrosshair = { toggleCrosshairFromBubble() },
             onToggleStats = { toggleStatsFromBubble() },
-            isDragOn = { DragSettingsStore.load(this).enabled },
+            isDragOn = { DragMappingStore.load(this).enabled },
             onToggleDrag = { toggleDragFromBubble() },
-            onEditDrag = { openDragEditor() },
+            onEditDrag = { openDragStudio() },
             networkMonitor = networkMonitor,
             statsReaderProvider = { statsOverlay },
             gameTimer = gameTimer,
@@ -224,7 +161,7 @@ class OverlayService : Service() {
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
         activeInstance = this
-        if (DragSettingsStore.load(this).enabled) activateDrag(showToast = false, persistEnabled = true)
+        if (DragMappingStore.load(this).enabled) activateDrag(showToast = false)
         macroMainHandler.post { refreshMacroTriggerOverlay() }
     }
 
@@ -282,7 +219,7 @@ class OverlayService : Service() {
             ACTION_MACRO_EDIT_TRIGGERS -> openMacroTriggerEditor()
             ACTION_MACRO_REFRESH_TRIGGERS -> refreshMacroTriggerOverlay()
             ACTION_SET_DRAG_ENABLED -> {
-                if (intent.getBooleanExtra(EXTRA_VISIBLE, false)) activateDrag(showToast = true, persistEnabled = true)
+                if (intent.getBooleanExtra(EXTRA_VISIBLE, false)) activateDrag(showToast = true)
                 else disableDrag(showToast = true)
             }
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
@@ -318,336 +255,268 @@ class OverlayService : Service() {
     }
 
     private fun toggleDragFromBubble() {
-        val current = DragSettingsStore.load(this)
-        if (current.enabled || dragActivationPending) disableDrag(showToast = true)
-        else activateDrag(showToast = true, persistEnabled = true)
+        if (DragMappingStore.load(this).enabled || dragActivationPending) disableDrag(showToast = true)
+        else activateDrag(showToast = true)
     }
 
-    private fun activateDrag(showToast: Boolean, persistEnabled: Boolean) {
+    private fun activateDrag(showToast: Boolean) {
         if (dragActivationPending) return
         if (!Settings.canDrawOverlays(this)) {
             Toast.makeText(this, "Izin tampil di atas aplikasi diperlukan untuk Drag.", Toast.LENGTH_LONG).show()
-            if (persistEnabled) DragSettingsStore.setEnabled(this, false)
+            DragMappingStore.save(this, DragMappingStore.load(this).copy(enabled = false))
             controlBubble.refreshAll()
             return
         }
         if (!ShizukuManager.hasPermission()) {
             ShizukuManager.requestPermission()
             Toast.makeText(this, "Aktifkan Shizuku dan berikan izin Game Suite untuk memakai Drag.", Toast.LENGTH_LONG).show()
-            if (persistEnabled) DragSettingsStore.setEnabled(this, false)
+            DragMappingStore.save(this, DragMappingStore.load(this).copy(enabled = false))
             controlBubble.refreshAll()
             return
         }
 
-        val generation = dragActivationGeneration.incrementAndGet()
         dragActivationPending = true
         try {
             dragExecutor.execute {
-                val runtime = try { DragShizukuClient.runtimeInfo(this) }
+                val runtime = try { DragRuntimeClient.runtimeInfo(this) }
                 catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
-                val runtimeUid = try { JSONObject(runtime).optInt("uid", -1) } catch (_: Exception) { -1 }
-                val support = if (runtimeUid == 2000 && !runtime.startsWith("ERROR:")) {
-                    try { DragShizukuClient.checkDragSupport(this) }
+                val uid = try { JSONObject(runtime).optInt("uid", -1) } catch (_: Exception) { -1 }
+                val support = if (uid == 2000 && !runtime.startsWith("ERROR:")) {
+                    try { DragRuntimeClient.checkSupport(this) }
                     catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
                 } else "ERROR: Runtime Shizuku harus berjalan sebagai ADB shell (UID 2000)."
                 dragMainHandler.post {
-                    if (generation != dragActivationGeneration.get()) return@post
                     dragActivationPending = false
                     if (support == "OK:ready") {
-                        val settings = DragSettingsStore.load(this).copy(enabled = true)
-                        val bubbleShown = dragBubbleOverlay.show(settings, editing = false)
-                        if (bubbleShown) {
-                            DragSettingsStore.save(this, settings)
-                            if (showToast) Toast.makeText(this, "Drag ON · tahan bubble untuk mulai", Toast.LENGTH_SHORT).show()
+                        val config = DragMappingStore.load(this).copy(enabled = true).sanitized()
+                        val shown = dragMappingOverlay.show(config, editMode = false)
+                        if (shown) {
+                            DragMappingStore.save(this, config)
+                            if (showToast) Toast.makeText(this, "Drag ON · tahan Trigger dan geser untuk menggerakkan Target", Toast.LENGTH_SHORT).show()
                         } else {
-                            DragSettingsStore.setEnabled(this, false)
-                            Toast.makeText(this, "Drag gagal diaktifkan: bubble overlay tidak bisa ditampilkan.", Toast.LENGTH_LONG).show()
+                            DragMappingStore.save(this, config.copy(enabled = false))
+                            Toast.makeText(this, "Drag gagal aktif: Trigger overlay tidak dapat ditampilkan.", Toast.LENGTH_LONG).show()
                         }
                     } else {
-                        DragSettingsStore.setEnabled(this, false)
-                        dragBubbleOverlay.hide()
-                        val detail = support.removePrefix("ERROR:").trim().ifBlank {
-                            "Perangkat tidak mendukung pembacaan touchscreen atau injeksi input melalui Shizuku."
-                        }
-                        Toast.makeText(this, "Drag gagal diaktifkan: $detail", Toast.LENGTH_LONG).show()
+                        DragMappingStore.save(this, DragMappingStore.load(this).copy(enabled = false))
+                        dragMappingOverlay.hide()
+                        Toast.makeText(
+                            this,
+                            "Drag gagal diaktifkan: ${support.removePrefix("ERROR:").trim().ifBlank { "injeksi sentuhan tidak didukung" }}",
+                            Toast.LENGTH_LONG
+                        ).show()
                     }
                     controlBubble.refreshAll()
                 }
             }
         } catch (_: java.util.concurrent.RejectedExecutionException) {
             dragActivationPending = false
-            DragSettingsStore.setEnabled(this, false)
+            DragMappingStore.save(this, DragMappingStore.load(this).copy(enabled = false))
             controlBubble.refreshAll()
         }
     }
 
     private fun disableDrag(showToast: Boolean) {
-        dragActivationGeneration.incrementAndGet()
         dragActivationPending = false
-        DragSettingsStore.setEnabled(this, false)
-        // Hide the indicator only after the shell engine has released any active
-        // synthetic pointer. This guarantees OFF cannot leave a held touch behind.
-        stopContinuousDrag {
-            if (::dragBubbleOverlay.isInitialized) dragBubbleOverlay.hide()
-        }
-        if (showToast) Toast.makeText(this, "Drag OFF · bubble disembunyikan", Toast.LENGTH_SHORT).show()
+        DragMappingStore.save(this, DragMappingStore.load(this).copy(enabled = false))
+        dragMappingOverlay.hide()
+        activeDragPointerId = 0L
+        try { dragExecutor.execute { DragRuntimeClient.releaseAll(this) } } catch (_: Exception) { }
+        if (showToast) Toast.makeText(this, "Drag OFF · semua Trigger dinonaktifkan", Toast.LENGTH_SHORT).show()
         controlBubble.refreshAll()
     }
 
-    private fun openDragEditor() {
-        if (dragEditorActive) return
+    private fun openDragStudio() {
+        if (dragStudioActive) return
         if (!Settings.canDrawOverlays(this)) {
-            Toast.makeText(this, "Izin tampil di atas aplikasi diperlukan untuk Drag Editor.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Izin tampil di atas aplikasi diperlukan untuk Drag Studio.", Toast.LENGTH_LONG).show()
             return
         }
-        val original = DragSettingsStore.load(this)
-        dragEditorActive = true
-        dragEditOriginalSettings = original
-        dragEditWorkingSettings = original
-        controlBubble.hideForDragEdit()
-        // Finish any active shell pointer before displaying the edit preview.
-        stopContinuousDrag { showDragEditorPreview(original) }
-    }
-
-    private fun showDragEditorPreview(original: DragSettings) {
-        if (!dragEditorActive) return
-        try {
-            if (!dragBubbleOverlay.show(original.copy(enabled = true), editing = true)) {
-                throw IllegalStateException("Bubble preview tidak bisa ditampilkan.")
-            }
-            val editor = DragEditorOverlay(
-                context = this,
-                initialSettings = original,
-                onSettingsChanged = { changed ->
-                    val preview = changed.copy(enabled = true)
-                    dragEditWorkingSettings = changed.copy(enabled = original.enabled)
-                    dragBubbleOverlay.update(preview, editing = true)
-                },
-                onSaveAndQuit = { finalValue -> finishDragEditor(finalValue, save = true) }
-            )
-            dragEditorOverlay = editor
-            if (!editor.show()) throw IllegalStateException("Panel Drag Editor tidak bisa ditampilkan.")
-        } catch (error: Throwable) {
-            dragEditorOverlay?.dismiss()
-            dragEditorOverlay = null
-            dragEditorActive = false
-            dragEditOriginalSettings = null
-            dragEditWorkingSettings = null
-            dragBubbleOverlay.hide()
-            controlBubble.restoreAfterDragEdit()
-            Toast.makeText(this, "Drag Editor gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
-        }
-    }
-
-    private fun finishDragEditor(value: DragSettings, save: Boolean) {
-        if (!dragEditorActive) return
-        val original = dragEditOriginalSettings ?: DragSettingsStore.load(this)
-        val saved = value.copy(enabled = original.enabled)
-        if (save) DragSettingsStore.save(this, saved)
-        dragEditorOverlay?.dismiss()
-        dragEditorOverlay = null
-        dragEditorActive = false
-        dragEditOriginalSettings = null
-        dragEditWorkingSettings = null
-        val bubbleShown = if (saved.enabled) dragBubbleOverlay.show(saved, editing = false).also { shown ->
-            if (!shown) DragSettingsStore.setEnabled(this, false)
-        } else {
-            dragBubbleOverlay.hide()
-            false
-        }
-        controlBubble.restoreAfterDragEdit()
-        controlBubble.refreshAll()
-        val message = when {
-            !save -> "Drag Editor ditutup"
-            saved.enabled && !bubbleShown -> "Pengaturan disimpan, tetapi bubble gagal ditampilkan; Drag OFF"
-            else -> "Drag settings disimpan · posisi bubble dikunci"
-        }
-        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
-    }
-
-    private fun startContinuousDrag(startX: Float, startY: Float) {
-        if (dragEditorActive || !DragSettingsStore.load(this).enabled || !dragInputBusy.compareAndSet(false, true)) return
-        if (!ShizukuManager.hasPermission()) {
-            dragInputBusy.set(false)
-            disableDrag(showToast = false)
-            Toast.makeText(this, "Drag berhenti: koneksi Shizuku tidak tersedia.", Toast.LENGTH_LONG).show()
-            return
-        }
-        val bounds = dragBubbleOverlay.getScreenBounds()
-        if (bounds == null) {
-            dragInputBusy.set(false)
-            return
-        }
-        val settings = DragSettingsStore.load(this)
-        val plan = DragInputController.createPlan(this, startY, settings.dragSpeedPercent)
-        if (plan == null) {
-            dragInputBusy.set(false)
-            Toast.makeText(this, "Posisi bubble terlalu dekat tepi atas. Geser bubble lebih ke bawah di Drag Editor.", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val sessionId = dragSessionSequence.incrementAndGet().coerceAtLeast(1L)
-        activeDragSessionId.set(sessionId)
-        val screen = DragShizukuClient.screenSize(this)
-        val rotation = try {
-            @Suppress("DEPRECATION")
-            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
-        } catch (_: Exception) { 0 }
-
+        val original = DragMappingStore.load(this)
+        dragStudioActive = true
+        dragStudioOriginalConfig = original
+        dragStudioWorkingConfig = original
+        dragSelectedMappingId = original.mappings.firstOrNull()?.id
+        dragEditPoint = DragEditPoint.TRIGGER
+        controlBubble.hideForDragStudio()
+        activeDragPointerId = 0L
         try {
             dragExecutor.execute {
-                val prepared = try {
-                    DragShizukuClient.prepareDrag(
-                        this, sessionId, startX, startY,
-                        bounds.left.toFloat(), bounds.top.toFloat(), bounds.right.toFloat(), bounds.bottom.toFloat(),
-                        screen.x, screen.y, rotation
-                    )
-                } catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
+                try { DragRuntimeClient.releaseAll(this) } catch (_: Throwable) { }
+                dragMainHandler.post { showDragStudioEditor() }
+            }
+        } catch (_: Exception) {
+            showDragStudioEditor()
+        }
+    }
 
-                dragMainHandler.post {
-                    if (activeDragSessionId.get() != sessionId) {
-                        try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
-                        return@post
+    private fun showDragStudioEditor() {
+        if (!dragStudioActive) return
+        val config = dragStudioWorkingConfig ?: DragMappingStore.load(this)
+        try {
+            if (!dragMappingOverlay.show(config, editMode = true, selectedId = dragSelectedMappingId, selectedPoint = dragEditPoint)) {
+                throw IllegalStateException("Marker Trigger/Target tidak bisa ditampilkan.")
+            }
+            val editor = DragStudioOverlay(
+                context = this,
+                initialConfig = config,
+                onConfigChanged = { changed ->
+                    dragStudioWorkingConfig = changed.sanitized()
+                    dragMappingOverlay.update(changed, editMode = true, selectedId = dragSelectedMappingId, selectedPoint = dragEditPoint)
+                },
+                onSelectionChanged = { id, point ->
+                    dragSelectedMappingId = id
+                    dragEditPoint = point
+                    dragStudioWorkingConfig?.let {
+                        dragMappingOverlay.update(it, editMode = true, selectedId = id, selectedPoint = point)
                     }
-                    if (prepared != "OK:ready") {
-                        if (prepared.startsWith("RELEASING:")) {
-                            dragMainHandler.removeCallbacks(dragStatePollRunnable)
-                            dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
-                        } else {
-                            finishDragSession(sessionId, prepared.removePrefix("ERROR:").removePrefix("OK:").trim())
-                        }
-                        return@post
-                    }
-                    if (!dragBubbleOverlay.setInputPassThrough(true)) {
-                        finishDragSession(sessionId, "Android menolak mode sentuhan tembus pada bubble.")
-                        try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
-                        return@post
-                    }
-                    // Let WindowManager publish FLAG_NOT_TOUCHABLE before shell injects ACTION_DOWN.
-                    dragMainHandler.postDelayed({
-                        if (activeDragSessionId.get() != sessionId) {
-                            try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
-                            return@postDelayed
-                        }
-                        try {
-                            dragExecutor.execute {
-                                val result = try {
-                                    DragShizukuClient.startDrag(this, sessionId, plan.endY, plan.durationMs)
-                                } catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
-                                dragMainHandler.post {
-                                    if (activeDragSessionId.get() != sessionId) {
-                                        if (result == "OK:started") try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
-                                    } else if (result == "OK:started") {
-                                        dragMainHandler.removeCallbacks(dragStatePollRunnable)
-                                        dragMainHandler.postDelayed(dragStatePollRunnable, 120L)
-                                    } else if (result == "OK:CANCELLED") {
-                                        finishDragSession(sessionId, null)
-                                    } else if (result.startsWith("RELEASING:")) {
-                                        dragMainHandler.removeCallbacks(dragStatePollRunnable)
-                                        dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
-                                    } else {
-                                        // An error response does not prove that an
-                                        // already injected DOWN has been released.
-                                        try { dragExecutor.execute { DragShizukuClient.stopDrag(this, sessionId) } } catch (_: Exception) { }
-                                        dragMainHandler.removeCallbacks(dragStatePollRunnable)
-                                        dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
-                                    }
+                },
+                onSave = { changed -> finishDragStudio(changed, save = true) },
+                onCancel = { finishDragStudio(dragStudioOriginalConfig ?: config, save = false) }
+            )
+            dragStudioOverlay = editor
+            if (!editor.show()) throw IllegalStateException("Panel Drag Studio tidak bisa ditampilkan.")
+        } catch (error: Throwable) {
+            dragStudioOverlay?.dismiss()
+            dragStudioOverlay = null
+            dragStudioActive = false
+            dragStudioOriginalConfig = null
+            dragStudioWorkingConfig = null
+            dragMappingOverlay.hide()
+            controlBubble.restoreAfterDragStudio()
+            Toast.makeText(this, "Drag Studio gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun updateDragEditorPosition(mappingId: String, point: DragEditPoint, x: Float, y: Float) {
+        if (!dragStudioActive) return
+        val current = dragStudioWorkingConfig ?: return
+        val updated = DragMappingStore.updateMapping(current, mappingId) { mapping ->
+            when (point) {
+                DragEditPoint.TRIGGER -> mapping.copy(triggerX = x, triggerY = y)
+                DragEditPoint.TARGET -> mapping.copy(targetX = x, targetY = y)
+            }
+        }
+        dragStudioWorkingConfig = updated
+        dragStudioOverlay?.updateConfig(updated)
+        dragMappingOverlay.update(updated, editMode = true, selectedId = dragSelectedMappingId, selectedPoint = dragEditPoint)
+    }
+
+    private fun finishDragStudio(value: DragMappingConfig, save: Boolean) {
+        if (!dragStudioActive) return
+        val original = dragStudioOriginalConfig ?: DragMappingStore.load(this)
+        val finalConfig = (if (save) value else original).sanitized()
+        if (save) DragMappingStore.save(this, finalConfig)
+        dragStudioOverlay?.dismiss()
+        dragStudioOverlay = null
+        dragStudioActive = false
+        dragStudioOriginalConfig = null
+        dragStudioWorkingConfig = null
+        dragSelectedMappingId = null
+        if (finalConfig.enabled && ShizukuManager.hasPermission()) {
+            val shown = dragMappingOverlay.show(finalConfig, editMode = false)
+            if (!shown) DragMappingStore.save(this, finalConfig.copy(enabled = false))
+        } else {
+            dragMappingOverlay.hide()
+            if (finalConfig.enabled) DragMappingStore.save(this, finalConfig.copy(enabled = false))
+        }
+        controlBubble.restoreAfterDragStudio()
+        controlBubble.refreshAll()
+        Toast.makeText(this, if (save) "Drag mapping disimpan" else "Perubahan Drag dibatalkan", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun handleDragPointerEvent(mapping: DragMapping, action: Int, rawX: Float, rawY: Float) {
+        if (dragStudioActive || !DragMappingStore.load(this).enabled || !mapping.enabled) return
+        when (action) {
+            android.view.MotionEvent.ACTION_DOWN -> {
+                if (activeDragPointerId != 0L) return
+                if (!ShizukuManager.hasPermission()) {
+                    disableDrag(showToast = false)
+                    Toast.makeText(this, "Drag berhenti: izin Shizuku tidak tersedia.", Toast.LENGTH_LONG).show()
+                    return
+                }
+                val screen = dragScreenSize()
+                val sessionId = dragSessionSequence.incrementAndGet().coerceAtLeast(1L)
+                activeDragPointerId = sessionId
+                dragPhysicalStartX = rawX
+                dragPhysicalStartY = rawY
+                val initialTargetX = (mapping.targetX * screen.x).coerceIn(0f, (screen.x - 1).toFloat())
+                val initialTargetY = (mapping.targetY * screen.y).coerceIn(0f, (screen.y - 1).toFloat())
+                dragTargetStartX = initialTargetX
+                dragTargetStartY = initialTargetY
+                dragLastMoveDispatchAt = 0L
+                try {
+                    dragExecutor.execute {
+                        val result = try {
+                            DragRuntimeClient.pointerDown(this, sessionId, initialTargetX, initialTargetY)
+                        } catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
+                        if (!result.startsWith("OK:")) {
+                            dragMainHandler.post {
+                                if (activeDragPointerId == sessionId) {
+                                    activeDragPointerId = 0L
+                                    Toast.makeText(this, result.removePrefix("ERROR:").trim(), Toast.LENGTH_SHORT).show()
                                 }
                             }
-                        } catch (error: Throwable) {
-                            finishDragSession(sessionId, error.message ?: error.javaClass.simpleName)
-                        }
-                    }, 60L)
-                }
-            }
-        } catch (error: java.util.concurrent.RejectedExecutionException) {
-            finishDragSession(sessionId, "Kontrol Drag sedang ditutup.")
-        }
-    }
-
-    private fun finishDragSession(sessionId: Long, error: String?) {
-        if (!activeDragSessionId.compareAndSet(sessionId, 0L)) return
-        dragMainHandler.removeCallbacks(dragStatePollRunnable)
-        dragInputBusy.set(false)
-        if (::dragBubbleOverlay.isInitialized) {
-            dragBubbleOverlay.setInputPassThrough(false)
-            dragBubbleOverlay.clearTouchTracking()
-        }
-        if (!error.isNullOrBlank()) {
-            Log.e("GameSuiteDrag", error)
-            val concise = when {
-                error.contains("ACTION_UP", ignoreCase = true) || error.contains("ACTION_CANCEL", ignoreCase = true) ->
-                    "Input Drag gagal dilepas. Detail: log GameSuiteDrag."
-                error.contains("prior Drag pointer", ignoreCase = true) ->
-                    "Sesi Drag sebelumnya belum selesai dipulihkan."
-                error.contains("ACTION_MOVE", ignoreCase = true) ->
-                    "Gerakan Drag ditolak sistem. Detail: log GameSuiteDrag."
-                error.contains("touchscreen monitor", ignoreCase = true) ->
-                    "Pembacaan sentuhan terputus. Detail: log GameSuiteDrag."
-                error.contains("Shizuku", ignoreCase = true) ->
-                    "Koneksi Shizuku bermasalah. Periksa status Shizuku."
-                else -> "Drag gagal. Detail lengkap: log GameSuiteDrag."
-            }
-            Toast.makeText(this, concise, Toast.LENGTH_LONG).show()
-        }
-        val callbacks = pendingDragStopCallbacks.toList()
-        pendingDragStopCallbacks.clear()
-        callbacks.forEach { callback ->
-            try { callback.invoke() } catch (error: Throwable) { Log.e("GameSuiteDrag", "Stop callback failed", error) }
-        }
-    }
-
-    /**
-     * Requests release but keeps Drag busy and the bubble pass-through until the
-     * shell confirms that its synthetic pointer is no longer down. RELEASING is
-     * not success: it must remain polled, otherwise the next DOWN collides with
-     * the previous pointer and produces the misleading cooldown toast.
-     */
-    private fun stopContinuousDrag(afterStop: (() -> Unit)? = null) {
-        if (afterStop != null) pendingDragStopCallbacks.add(afterStop)
-        val sessionId = activeDragSessionId.get()
-        if (sessionId == 0L) {
-            dragInputBusy.set(false)
-            dragMainHandler.removeCallbacks(dragStatePollRunnable)
-            if (::dragBubbleOverlay.isInitialized) {
-                dragBubbleOverlay.setInputPassThrough(false)
-                dragBubbleOverlay.clearTouchTracking()
-            }
-            val callbacks = pendingDragStopCallbacks.toList()
-            pendingDragStopCallbacks.clear()
-            callbacks.forEach { callback -> try { callback.invoke() } catch (error: Throwable) { Log.e("GameSuiteDrag", "Stop callback failed", error) } }
-            return
-        }
-
-        // Do not clear activeDragSessionId/dragInputBusy here. The shell owns the
-        // authoritative pointer state and the poller unlocks only after STOPPED.
-        try {
-            dragExecutor.execute {
-                val result = try { DragShizukuClient.stopDrag(this, sessionId) }
-                catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
-                dragMainHandler.post {
-                    if (activeDragSessionId.get() != sessionId) return@post
-                    when {
-                        result.startsWith("OK:") -> finishDragSession(sessionId, null)
-                        result.startsWith("RELEASING:") -> {
-                            dragMainHandler.removeCallbacks(dragStatePollRunnable)
-                            dragMainHandler.postDelayed(dragStatePollRunnable, 140L)
-                        }
-                        else -> {
-                            Log.e("GameSuiteDrag", "stopDrag result: $result")
-                            // Query state rather than assuming an RPC error means
-                            // the pointer was released. Keep the gate closed.
-                            dragMainHandler.removeCallbacks(dragStatePollRunnable)
-                            dragMainHandler.postDelayed(dragStatePollRunnable, 300L)
-                            Toast.makeText(this, "Drag sedang memulihkan input. Tunggu sampai selesai.", Toast.LENGTH_SHORT).show()
                         }
                     }
-                }
+                } catch (_: Exception) { activeDragPointerId = 0L }
             }
-        } catch (_: java.util.concurrent.RejectedExecutionException) {
-            Log.e("GameSuiteDrag", "Drag control executor rejected stop request")
-            dragMainHandler.removeCallbacks(dragStatePollRunnable)
-            dragMainHandler.postDelayed(dragStatePollRunnable, 500L)
+            android.view.MotionEvent.ACTION_MOVE -> {
+                val sessionId = activeDragPointerId
+                if (sessionId == 0L) return
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - dragLastMoveDispatchAt < 8L) return
+                dragLastMoveDispatchAt = now
+                val screen = dragScreenSize()
+                val sensitivity = mapping.sensitivityPercent / 100f
+                val x = (dragTargetStartX + (rawX - dragPhysicalStartX) * sensitivity).coerceIn(0f, (screen.x - 1).toFloat())
+                val y = (dragTargetStartY + (rawY - dragPhysicalStartY) * sensitivity).coerceIn(0f, (screen.y - 1).toFloat())
+                try {
+                    dragExecutor.execute {
+                        val result = try { DragRuntimeClient.pointerMove(this, sessionId, x, y) }
+                        catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
+                        if (result.startsWith("ERROR:")) {
+                            dragMainHandler.post {
+                                if (activeDragPointerId == sessionId) {
+                                    activeDragPointerId = 0L
+                                    try { dragExecutor.execute { DragRuntimeClient.releaseAll(this) } } catch (_: Exception) { }
+                                    Log.e("GameSuiteDrag", result)
+                                }
+                            }
+                        }
+                    }
+                } catch (_: Exception) { }
+            }
+            android.view.MotionEvent.ACTION_UP, android.view.MotionEvent.ACTION_CANCEL -> {
+                val sessionId = activeDragPointerId
+                if (sessionId == 0L) return
+                activeDragPointerId = 0L
+                try {
+                    dragExecutor.execute {
+                        val result = try { DragRuntimeClient.pointerUp(this, sessionId) }
+                        catch (error: Throwable) { "ERROR: ${error.message ?: error.javaClass.simpleName}" }
+                        if (result.startsWith("ERROR:")) {
+                            Log.e("GameSuiteDrag", "Pointer release: $result")
+                            try { DragRuntimeClient.releaseAll(this) } catch (_: Throwable) { }
+                        }
+                    }
+                } catch (_: Exception) { }
+            }
         }
+    }
+
+    private fun dragScreenSize(): Point {
+        val point = Point()
+        try {
+            @Suppress("DEPRECATION")
+            (getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.getRealSize(point)
+        } catch (_: Exception) {
+            point.x = resources.displayMetrics.widthPixels
+            point.y = resources.displayMetrics.heightPixels
+        }
+        point.x = point.x.coerceAtLeast(1)
+        point.y = point.y.coerceAtLeast(1)
+        return point
     }
 
     private fun openMacroTriggerEditor() {
@@ -942,10 +811,11 @@ class OverlayService : Service() {
         if (activeInstance === this) activeInstance = null
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
         controlBubble.hide()
-        dragEditorOverlay?.dismiss()
-        dragEditorOverlay = null
-        stopContinuousDrag()
-        dragBubbleOverlay.hide()
+        dragStudioOverlay?.dismiss()
+        dragStudioOverlay = null
+        dragStudioActive = false
+        activeDragPointerId = 0L
+        dragMappingOverlay.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()
         val thermalWasEnabled = ThermalFilterManager.isEnabled(this)
@@ -966,19 +836,18 @@ class OverlayService : Service() {
         KeepAwakeController.releaseAll()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
         try {
-            // The two features own independent Shizuku app_process instances.
-            // Queue Drag cleanup after any pending stopDrag, then shut both down.
+            // Drag and Macro keep independent Shizuku app_process sessions.
             dragExecutor.execute {
-                try { DragShizukuClient.stopAll(this) } catch (_: Throwable) { }
-                try { DragShizukuClient.shutdown(this) } catch (_: Throwable) { }
+                try { DragRuntimeClient.releaseAll(this) } catch (_: Throwable) { }
+                try { DragRuntimeClient.shutdown(this) } catch (_: Throwable) { }
                 try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { }
                 try { MacroShizukuClient.shutdown() } catch (_: Throwable) { }
             }
             dragExecutor.shutdown()
             macroExecutor.shutdownNow()
         } catch (_: Exception) {
-            try { DragShizukuClient.stopAll(this) } catch (_: Throwable) { }
-            try { DragShizukuClient.shutdown(this) } catch (_: Throwable) { }
+            try { DragRuntimeClient.releaseAll(this) } catch (_: Throwable) { }
+            try { DragRuntimeClient.shutdown(this) } catch (_: Throwable) { }
             try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { }
             try { MacroShizukuClient.shutdown() } catch (_: Throwable) { }
             try { dragExecutor.shutdownNow() } catch (_: Exception) { }

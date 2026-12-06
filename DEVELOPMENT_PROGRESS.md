@@ -57,16 +57,17 @@ device itu — hanya riset dokumentasi chipset.
 - Performance Profile belum ada tombol di UI (lihat di atas)
 - Graphics Manager belum ada layar sendiri (datanya ada tapi belum ditampilkan ke user)
 
-## Big Update 1 — Drag bubble (code wired, device test pending)
-- [x] Single circular Drag bubble with locked/preview modes, movable only in editor — Code wired
-- [x] Drag speed percentage maps to the duration of one vertical upward swipe — Code wired
-- [x] Bubble size (48–180 dp), opacity (0–100%), and saved screen position — Code wired
-- [x] Quick Tools contains ON/OFF only; Drag configuration is in Advanced Tools — Code wired
-- [x] Drag Editor hides the other in-game panel/HUD overlays and restores them after Save/Cancel — Code wired
-- [x] Accessibility service removed from the manifest, onboarding, and Drag runtime path.
-- [x] Drag input routed through Shizuku UserService using Android's `input touchscreen swipe` command (single user-triggered upward swipe).
-- [x] Quick Tools toggle and Advanced Tools editor retained; Shizuku is the explicit input backend.
-- [ ] Android Gradle build and real-device testing — pending; this development environment has no Android SDK/Gradle installation.
+## Drag Mapper rebuild — source integrated, device test pending (2026-12-06)
+- [x] Previous single-bubble fixed upward-swipe Drag source and runtime wiring removed from `app/src/main`.
+- [x] New Trigger → Target touch-mapping model supports up to six independently configured mappings.
+- [x] Drag Studio supports Trigger/Target positioning, per-mapping enable, radius, and sensitivity.
+- [x] Quick Toggles keeps Drag ON/OFF only; Advanced Tools opens Drag Studio.
+- [x] Floating Panel windows are hidden while Drag Studio is open and restored after Save/Cancel.
+- [x] Input runtime runs through a dedicated Shizuku ADB-shell `app_process` client and `InputManager.injectInputEvent`; no root/libsu or AccessibilityService path.
+- [x] Legacy `gamesuite_drag` preferences are cleared; new configuration uses `gamesuite_drag_mapping_v1`.
+- [ ] Runtime is one active synthetic pointer at a time; simultaneous multi-pointer mapping is not included in v1.
+- [ ] Android Gradle build and real-device testing remain pending; this development environment has no Android SDK/Gradle installation.
+- [ ] Exact Zayon native parity is not claimed; its native `.so` implementation has not been fully reverse-engineered.
 
 
 ## Shizuku UserService bind hotfix — 2026-12-04

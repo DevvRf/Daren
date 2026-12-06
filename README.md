@@ -94,12 +94,14 @@ game or going back into the app. Tap the bubble again to collapse it.
 Drag it anywhere; a drag doesn't count as a tap, so it won't
 accidentally expand/collapse while you're repositioning it.
 
-**Drag bubble:** Quick Tools exposes only Drag ON/OFF. Advanced Tools opens
-an in-game editor for one locked/movable-in-editor bubble, speed (5–100%),
-size (48–180 dp), opacity, and saved position. Each tap on the bubble sends
-one upward swipe through the Shizuku UserService (`/system/bin/input`); the
-app does not register an AccessibilityService for this feature. Shizuku must
-be running and its permission granted to Game Suite.
+**Drag Mapper:** Quick Toggles exposes only Drag ON/OFF. Advanced Tools opens
+Drag Studio, where up to six independent Trigger → Target mappings can be
+positioned. Hold a Trigger and move your finger to move the virtual touch at
+its Target; releasing the Trigger releases that touch. Each mapping has its
+own enabled switch, Trigger radius, and movement sensitivity. The runtime
+uses Shizuku ADB-shell `app_process` and Android `InputManager` injection;
+there is no root/libsu or AccessibilityService path. v1 allows one active
+virtual pointer at a time, and device firmware must support the injection API.
 
 ## First-run setup, in the app
 
@@ -162,6 +164,12 @@ app/src/main/java/com/gamespace/app/
   GameProfileStore.kt       SharedPreferences-backed list of GameProfiles
   DisplayScaler.kt          applies/resets downscale via `wm size`, persists state
   FloatingControlBubble.kt  draggable "GSR" quick-toggle bubble (crosshair/stats)
+  DragMappingModels.kt      saved Trigger → Target mapping model/configuration
+  DragMappingOverlay.kt     Trigger/Target marker windows and touch capture
+  DragStudioOverlay.kt      in-game mapping editor UI
+  DragRuntimeClient.kt      dedicated Shizuku app_process RPC client
+  DragRuntimeEngine.kt      synthetic touch event injector (ADB shell only)
+  DragRuntimeMain.kt        Drag runtime app_process entry point
   PerfGraphView.kt          real-time scrolling CPU/RAM line graph (custom View)
   TempGaugeView.kt          real-time color-zoned temperature arc gauge
   TouchTestView.kt          records real multitouch count + sample interval

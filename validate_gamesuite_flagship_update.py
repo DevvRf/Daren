@@ -41,11 +41,12 @@ check("Profile display color still applies when user dismissed panel", "if (!lau
 check("Color preset resets even if overlay is no longer running", "ColorFilterManager.clear(context)" in game_session)
 check("OverlayService recovery action restores profile visuals", "ACTION_RECOVERY_RESTORE" in overlay and "restoreActiveProfileAfterRecovery" in overlay and "crosshairOverlay.show" in overlay)
 check("Recovery detects WindowManager detachment even while service remains alive", "panelNeedsRecovery()" in overlay and "recoverDetachedPanel()" in overlay and "needsUnexpectedRecovery()" in bubble)
-check("Recovery skips intentional Macro/Drag editor hiding", "macroEditTemporarilyHidden || dragEditTemporarilyHidden || screenshotInProgress" in bubble and "recoverUnexpectedDetach()" in bubble)
+check("Recovery skips intentional Macro/Drag editor hiding", "macroEditTemporarilyHidden || dragStudioTemporarilyHidden || screenshotInProgress" in bubble and "recoverUnexpectedDetach()" in bubble)
 check("Recovery rebuild clears stale detached WindowManager references", "windows.values.any { it.first.isAttachedToWindow }" in bubble and "removeAllWindows()" in bubble)
 check("Recovery eligibility is published through a volatile service flag", "onRecoveryEligibilityChanged" in bubble and "panelRecoveryNeeded" in overlay and "notifyRecoveryEligibility()" in bubble)
 check("WindowManager recovery is dispatched to the main thread", "service.macroMainHandler.post" in overlay and "recoverDetachedPanel()" in monitor)
-check("Drag V3 independent Shizuku client path is preserved", "startContinuousDrag" in overlay and "stopContinuousDrag" in overlay and "ACTION_SET_DRAG_ENABLED" in overlay)
+check("Drag Mapper is integrated through the dedicated Shizuku runtime", "DragRuntimeClient.pointerDown" in overlay and "DragRuntimeClient.pointerMove" in overlay and "DragRuntimeClient.pointerUp" in overlay and "ACTION_SET_DRAG_ENABLED" in overlay)
+check("Drag Studio hides and restores the Floating Panel", "hideForDragStudio()" in overlay and "restoreAfterDragStudio()" in overlay and "dragStudioTemporarilyHidden" in bubble)
 check("Macro Shizuku path remains present", "MacroShizukuClient" in overlay)
 
 # --- Ambient background, concurrent events, and audio ---
@@ -89,8 +90,8 @@ check("Game carousel scrolls horizontally with snap-to-center", "RecyclerView.HO
 check("Static center arrow marks the selector position", 'android:text="▼"' in game_list_layout)
 check("Only centered game card is interactive", "holder.itemView.isClickable = selected" in game_adapter and "holder.itemView.setOnClickListener(if (selected)" in game_adapter)
 check("Game card selection is locked while carousel is moving", "RecyclerView.SCROLL_STATE_IDLE" in game_list and "adapter.setSelectedPosition(RecyclerView.NO_POSITION)" in game_list)
-check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO BROWSE" in game_list_layout)
-check("Game cards use active and idle premium selector visuals", "bg_game_selector_active" in game_adapter and "bg_game_selector_idle" in game_adapter)
+check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO SELECT" in game_adapter)
+check("Game cards use active and idle premium selector visuals", "if (selected) intArrayOf" in game_adapter and "holder.itemView.alpha = if (selected) 1f else 0.50f" in game_adapter and "holder.itemView.scaleX = if (selected) 1f else 0.91f" in game_adapter)
 check("Add Game opens dedicated flagship app-hangar Activity", "AddGameActivity::class.java" in game_list and "class AddGameActivity : GameSuiteActivity()" in add_activity)
 check("Add Game Activity is registered as non-exported", 'android:name=".AddGameActivity"' in manifest and 'android:exported="false"' in manifest)
 check("Add Game picker lists launchable apps and excludes Game Suite", "queryIntentActivities" in add_activity and "activityInfo.packageName != packageName" in add_activity)
@@ -110,7 +111,8 @@ check("Smooth motion view-tag resource exists", 'name="gs_smooth_motion_bound"' 
 
 # --- Protected subsystems and resource integrity ---
 check("Shizuku manager remains present and outside this patch scope", (JAVA / "ShizukuManager.kt").exists())
-check("Existing Drag input lifecycle entry points remain present", "startContinuousDrag" in overlay and "stopContinuousDrag" in overlay)
+check("Drag Mapper source/client are present", all((JAVA / name).exists() for name in ["DragMappingModels.kt", "DragRuntimeEngine.kt", "DragRuntimeMain.kt", "DragRuntimeClient.kt", "DragMappingOverlay.kt", "DragStudioOverlay.kt"]))
+check("Drag pointer lifecycle is routed through the dedicated Shizuku runtime", all(f"DragRuntimeClient.{name}" in overlay for name in ["pointerDown", "pointerMove", "pointerUp", "releaseAll"]))
 check("Macro client and engine sources remain present", (JAVA / "MacroShizukuClient.kt").exists() and (JAVA / "MacroShellEngine.kt").exists())
 check("Ambient-only drawable and code are not added to shared background source", "AmbientBackdropView" not in shared_bg and "AmbientSceneView" not in shared_bg)
 

@@ -1,5 +1,14 @@
 # Game Suite V2 Flagship Update — December 6, 2026
 
+## Follow-up — Drag Mapper rebuild (December 6, 2026)
+
+- The old single-bubble fixed upward-swipe Drag implementation was removed from active app source.
+- Drag now uses independently positioned Trigger → Target mappings (up to six profiles), with a Trigger radius and movement sensitivity per mapping.
+- Quick Toggles retains the simple Drag ON/OFF switch; Advanced Tools opens Drag Studio.
+- Drag Studio temporarily hides Floating Panel windows and restores them after exit.
+- Runtime uses Shizuku ADB-shell UID 2000 and `InputManager.injectInputEvent`; no root/libsu or AccessibilityService code path is used.
+- v1 allows one active virtual pointer at a time. Real-device build/injection tests are still required, and exact Zayon native parity is not claimed.
+
 ## Included
 
 - Overlay auto-recovery while an auto-applied game profile is active. It detects both a stopped OverlayService and detached Floating Panel windows while the service remains alive. It respects manual panel dismissal and temporary Macro/Drag editor hiding, checks overlay permission, uses bounded exponential retry, and avoids duplicate services/windows.
@@ -11,8 +20,8 @@
 ## Preservation boundaries
 
 - Ambient additions are scoped to Ambient Space; `SpaceshipBackgroundView.kt` remains unchanged.
-- ShizukuManager, GameSuiteApplication, the ShizukuProvider declaration, Macro engine/client, Drag engine/client, and TouchscreenInputMonitor are protected and hash-checked by the installer.
-- `OverlayService.kt` and `FloatingControlBubble.kt` are patched in place only for recovery-state support; the installer never replaces those complete files. Existing Drag/Macro implementation is preserved.
+- The original flagship installer described the source state at the time it was applied. Its protected-file hashes are historical and are not expected to match after later feature rebuilds.
+- The follow-up Drag Mapper rebuild replaces the old Drag implementation and updates `OverlayService.kt` and `FloatingControlBubble.kt`; Macro remains a separate subsystem.
 
 ## Installation
 

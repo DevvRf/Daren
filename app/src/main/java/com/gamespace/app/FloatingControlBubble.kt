@@ -107,8 +107,8 @@ class FloatingControlBubble(
     private var quickSystemBusy = false
     private var macroEditTemporarilyHidden = false
     private var macroRestoreExpandedPanel = false
-    private var dragEditTemporarilyHidden = false
-    private var dragRestoreExpandedPanel = false
+    private var dragStudioTemporarilyHidden = false
+    private var dragStudioRestoreExpandedPanel = false
     private var voiceStatusText: TextView? = null
     private var voiceRecordedPcm: ShortArray? = null
     private var leftFooterControl: View? = null
@@ -128,7 +128,7 @@ class FloatingControlBubble(
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
-        val eligible = !disposed && !macroEditTemporarilyHidden && !dragEditTemporarilyHidden &&
+        val eligible = !disposed && !macroEditTemporarilyHidden && !dragStudioTemporarilyHidden &&
             !screenshotInProgress && windows.values.none { it.first.isAttachedToWindow }
         runCatching { onRecoveryEligibilityChanged(eligible) }
     }
@@ -150,7 +150,7 @@ class FloatingControlBubble(
 
     /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
     fun needsUnexpectedRecovery(): Boolean {
-        if (disposed || macroEditTemporarilyHidden || dragEditTemporarilyHidden || screenshotInProgress) return false
+        if (disposed || macroEditTemporarilyHidden || dragStudioTemporarilyHidden || screenshotInProgress) return false
         return windows.values.none { it.first.isAttachedToWindow }
     }
 
@@ -171,7 +171,7 @@ class FloatingControlBubble(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 handler.post {
-                    if (macroEditTemporarilyHidden || dragEditTemporarilyHidden) return@post
+                    if (macroEditTemporarilyHidden || dragStudioTemporarilyHidden) return@post
                     finishNotesEditing()
                     if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
                     val wasExpanded = expanded
@@ -755,7 +755,7 @@ class FloatingControlBubble(
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
-        content.addView(toolRow("↟", "Drag Editor", "Posisi bubble · Size · Opacity · Speed") { onEditDrag() })
+        content.addView(toolRow("↟", "Drag Studio", "Touch mapping · Trigger → Target") { onEditDrag() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
@@ -957,7 +957,7 @@ class FloatingControlBubble(
         // WindowManager can briefly reject an addView while the game changes orientation/activity.
         // Retry the compact edge handle so the user never has to reopen Game Suite manually.
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && !dragEditTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !macroEditTemporarilyHidden && !dragStudioTemporarilyHidden && windows.isEmpty()) {
                 try {
                     expanded = false
                     showEdgeIndicator()
@@ -965,17 +965,17 @@ class FloatingControlBubble(
             }
         }, 350L)
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && !dragEditTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !macroEditTemporarilyHidden && !dragStudioTemporarilyHidden && windows.isEmpty()) {
                 try { showEdgeIndicator() } catch (_: Throwable) { }
             }
         }, 1000L)
     }
 
-    /** Hide every normal Floating Panel window while Drag Editor owns the screen. */
-    fun hideForDragEdit() {
-        if (disposed || dragEditTemporarilyHidden) return
-        dragEditTemporarilyHidden = true
-        dragRestoreExpandedPanel = expanded
+    /** Hide every normal Floating Panel window while the Drag Studio owns the screen. */
+    fun hideForDragStudio() {
+        if (disposed || dragStudioTemporarilyHidden) return
+        dragStudioTemporarilyHidden = true
+        dragStudioRestoreExpandedPanel = expanded
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
         expanded = false
@@ -985,12 +985,12 @@ class FloatingControlBubble(
         clearPanelReferences()
     }
 
-    /** Restore the panel to its expanded or compact state after Save and Quit. */
-    fun restoreAfterDragEdit() {
+    /** Restore the panel to its expanded or compact state after Drag Studio closes. */
+    fun restoreAfterDragStudio() {
         if (disposed) return
-        val reopenExpanded = dragRestoreExpandedPanel
-        dragEditTemporarilyHidden = false
-        dragRestoreExpandedPanel = false
+        val reopenExpanded = dragStudioRestoreExpandedPanel
+        dragStudioTemporarilyHidden = false
+        dragStudioRestoreExpandedPanel = false
         try {
             if (reopenExpanded) expandPanel() else if (windows.isEmpty()) showEdgeIndicator()
         } catch (_: Throwable) {
@@ -1001,7 +1001,7 @@ class FloatingControlBubble(
             clearPanelReferences()
         }
         handler.postDelayed({
-            if (!disposed && !dragEditTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !dragStudioTemporarilyHidden && windows.isEmpty()) {
                 try { showEdgeIndicator() } catch (_: Throwable) { }
             }
         }, 350L)
@@ -1879,8 +1879,8 @@ class FloatingControlBubble(
         disposed = true
         macroEditTemporarilyHidden = false
         macroRestoreExpandedPanel = false
-        dragEditTemporarilyHidden = false
-        dragRestoreExpandedPanel = false
+        dragStudioTemporarilyHidden = false
+        dragStudioRestoreExpandedPanel = false
         collapseInProgress = false
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
