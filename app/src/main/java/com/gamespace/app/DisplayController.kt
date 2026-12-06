@@ -5,8 +5,8 @@ import android.view.WindowManager
 import kotlin.math.abs
 
 /**
- * Refresh-rate controls. The panel calls the Context overload so a Shizuku
- * UserService can finish binding before settings are written and read back.
+ * Refresh-rate controls. Commands run through the Shizuku newProcess shell
+ * executor before settings are written and read back.
  */
 object DisplayController {
 

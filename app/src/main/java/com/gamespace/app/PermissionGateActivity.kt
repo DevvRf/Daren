@@ -60,7 +60,7 @@ class PermissionGateActivity : GameSuiteActivity() {
                 ).show()
                 ShizukuManager.ConnectionState.READY -> refreshAll()
                 ShizukuManager.ConnectionState.ERROR -> {
-                    val message = ShizukuManager.lastBindError() ?: "Koneksi Shizuku perlu diperiksa."
+                    val message = ShizukuManager.lastError() ?: "Koneksi Shizuku perlu diperiksa."
                     android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
                 }
             }
@@ -99,7 +99,7 @@ class PermissionGateActivity : GameSuiteActivity() {
     private fun refreshAll() {
         val overlayOk = Settings.canDrawOverlays(this)
         val shizukuStatus = ShizukuManager.refreshStatus(this, autoBind = true)
-        val shizukuOk = ShizukuManager.isServiceReady()
+        val shizukuOk = ShizukuManager.isReady()
         val usageOk = ForegroundAppDetector.hasUsageAccess(this)
         val dndOk = DndController.isGranted(this)
         val writeSettingsOk = BrightnessController.isGranted(this)

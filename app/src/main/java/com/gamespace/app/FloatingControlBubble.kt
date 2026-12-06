@@ -54,9 +54,6 @@ class FloatingControlBubble(
     private val isStatsOn: () -> Boolean,
     private val onToggleCrosshair: () -> Unit,
     private val onToggleStats: () -> Unit,
-    private val isDragOn: () -> Boolean,
-    private val onToggleDrag: () -> Unit,
-    private val onEditDrag: () -> Unit,
     private val networkMonitor: NetworkMonitor,
     @Suppress("UNUSED_PARAMETER") private val statsReaderProvider: () -> StatsOverlayView,
     private val gameTimer: GameTimerManager,
@@ -70,6 +67,9 @@ class FloatingControlBubble(
     private val monitorMetricsProvider: () -> MonitorMetrics,
     private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit,
     private val onEditMacroTriggers: () -> Unit,
+    private val isSensitivityOn: () -> Boolean = { SensitivitySettingsStore.load(context).enabled },
+    private val onToggleSensitivity: () -> Unit = {},
+    private val onSensitivityChanged: (SensitivitySettings) -> Unit = {},
     private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -107,10 +107,9 @@ class FloatingControlBubble(
     private var quickSystemBusy = false
     private var macroEditTemporarilyHidden = false
     private var macroRestoreExpandedPanel = false
-    private var dragStudioTemporarilyHidden = false
-    private var dragStudioRestoreExpandedPanel = false
     private var voiceStatusText: TextView? = null
     private var voiceRecordedPcm: ShortArray? = null
+    private var sensitivityDraft: SensitivitySettings? = null
     private var leftFooterControl: View? = null
     private var voiceEffect: String = "NORMAL"
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
@@ -128,7 +127,7 @@ class FloatingControlBubble(
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
-        val eligible = !disposed && !macroEditTemporarilyHidden && !dragStudioTemporarilyHidden &&
+        val eligible = !disposed && !macroEditTemporarilyHidden &&
             !screenshotInProgress && windows.values.none { it.first.isAttachedToWindow }
         runCatching { onRecoveryEligibilityChanged(eligible) }
     }
@@ -150,11 +149,11 @@ class FloatingControlBubble(
 
     /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
     fun needsUnexpectedRecovery(): Boolean {
-        if (disposed || macroEditTemporarilyHidden || dragStudioTemporarilyHidden || screenshotInProgress) return false
+        if (disposed || macroEditTemporarilyHidden || screenshotInProgress) return false
         return windows.values.none { it.first.isAttachedToWindow }
     }
 
-    /** Recreate a detached WindowManager handle without disturbing active editors or Drag input. */
+    /** Recreate a detached WindowManager handle without disturbing active editors. */
     fun recoverUnexpectedDetach(): Boolean {
         if (!needsUnexpectedRecovery()) return false
         return try {
@@ -171,7 +170,7 @@ class FloatingControlBubble(
         val receiver = object : BroadcastReceiver() {
             override fun onReceive(context: Context?, intent: Intent?) {
                 handler.post {
-                    if (macroEditTemporarilyHidden || dragStudioTemporarilyHidden) return@post
+                    if (macroEditTemporarilyHidden) return@post
                     finishNotesEditing()
                     if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
                     val wasExpanded = expanded
@@ -224,6 +223,7 @@ class FloatingControlBubble(
         quickSystemBusy = false
         voiceStatusText = null
         voiceRecordedPcm = null
+        sensitivityDraft = null
         leftFooterControl = null
     }
 
@@ -755,7 +755,7 @@ class FloatingControlBubble(
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
-        content.addView(toolRow("↟", "Drag Studio", "Touch mapping · Trigger → Target") { onEditDrag() })
+        content.addView(toolRow("◌", "Sensitivity", "Touch X/Y · Acceleration · Area control") { renderSensitivityPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
@@ -862,6 +862,89 @@ class FloatingControlBubble(
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
     }
 
+    private fun renderSensitivityPanel() {
+        val stored = SensitivitySettingsStore.load(context)
+        val dm = context.resources.displayMetrics
+        @Suppress("DEPRECATION")
+        val displayRotation = (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
+        val original = stored.copy(
+            focusCx = (stored.focusCx.toFloat() * dm.widthPixels / stored.screenW.coerceAtLeast(1)).toInt(),
+            focusCy = (stored.focusCy.toFloat() * dm.heightPixels / stored.screenH.coerceAtLeast(1)).toInt(),
+            focusRadius = (stored.focusRadius.toFloat() * dm.widthPixels / stored.screenW.coerceAtLeast(1)).toInt(),
+            screenW = dm.widthPixels.coerceAtLeast(1), screenH = dm.heightPixels.coerceAtLeast(1), rotation = displayRotation.coerceIn(0,3)
+        )
+        var draft = sensitivityDraft ?: original
+        sensitivityDraft = draft
+        contentResetForSubpanel("SENSITIVITY")
+        val content = advancedContent ?: return
+        content.addView(smallLabel("Mengubah skala delta geseran jari yang berasal dari sentuhan pengguna. Tidak membaca layar atau mendeteksi target."))
+        fun addScale(title: String, value: Float, update: (Float) -> Unit) {
+            val label = smallLabel("$title  ${String.format(Locale.US, "%.2f", value)}×")
+            content.addView(label)
+            val seek = SeekBar(context).apply { max = 450; progress = ((value - .5f) * 100f).toInt().coerceIn(0,450) }
+            seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser) { val v = .5f + progress / 100f; label.text = "$title  ${String.format(Locale.US, "%.2f", v)}×"; update(v); sensitivityDraft = draft }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) {}
+                override fun onStopTrackingTouch(bar: SeekBar?) {}
+            })
+            content.addView(seek)
+        }
+        addScale("SENSITIVITY X", draft.sx) { draft = draft.copy(sx = it) }
+        addScale("SENSITIVITY Y", draft.sy) { draft = draft.copy(sy = it) }
+        addToggle(content, "Touch Acceleration", { draft.acceleration }, trackState = false) { draft = draft.copy(acceleration = !draft.acceleration); sensitivityDraft = draft; renderSensitivityPanel() }
+        content.addView(smallLabel("Geser cepat = gerak lebih jauh"))
+        content.addView(sectionLabel("AREA MODE"))
+        val modeRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf("left" to "KIRI", "all" to "SEMUA", "right" to "KANAN", "focus" to "FOKUS").forEach { (mode,label) ->
+            modeRow.addView(smallActionButton(if (draft.mode == mode) "✓ $label" else label) { draft = draft.copy(mode = mode); sensitivityDraft = draft; renderSensitivityPanel() }, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(3) })
+        }
+        content.addView(modeRow)
+        if (draft.mode == "focus") {
+            content.addView(smallActionButton("OPEN FULLSCREEN FOCUS EDITOR") { openSensitivityFocusEditor(draft) })
+            content.addView(smallLabel("FOCUS CENTER X · ${draft.focusCx}px"))
+            val x = SeekBar(context).apply { max = (draft.screenW - 1).coerceAtLeast(1); progress = draft.focusCx.coerceIn(0,max) }
+            x.setOnSeekBarChangeListener(simpleSeek { draft = draft.copy(focusCx = it); sensitivityDraft = draft }); content.addView(x)
+            content.addView(smallLabel("FOCUS CENTER Y · ${draft.focusCy}px"))
+            val y = SeekBar(context).apply { max = (draft.screenH - 1).coerceAtLeast(1); progress = draft.focusCy.coerceIn(0,max) }
+            y.setOnSeekBarChangeListener(simpleSeek { draft = draft.copy(focusCy = it); sensitivityDraft = draft }); content.addView(y)
+            content.addView(smallLabel("FOCUS RADIUS · ${draft.focusRadius}px"))
+            val r = SeekBar(context).apply { max = min(draft.screenW,draft.screenH); progress = draft.focusRadius.coerceIn(20,max) }
+            r.setOnSeekBarChangeListener(simpleSeek { draft = draft.copy(focusRadius = it.coerceAtLeast(20)); sensitivityDraft = draft }); content.addView(r)
+        }
+        content.addView(smallLabel("${draft.mode.uppercase(Locale.ROOT)} · Y ${String.format(Locale.US,"%.2f",draft.sy)} · X ${String.format(Locale.US,"%.2f",draft.sx)}"))
+        val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        actions.addView(smallActionButton("BATAL") { sensitivityDraft = null; renderSensitivityPanel() }, LinearLayout.LayoutParams(0, dp(40), 1f).apply { rightMargin = dp(5) })
+        actions.addView(smallActionButton("SIMPAN") { SensitivitySettingsStore.save(context, draft); sensitivityDraft = null; onSensitivityChanged(draft); showMessage("Sensitivity tersimpan") }, LinearLayout.LayoutParams(0, dp(40), 1f))
+        content.addView(actions)
+        content.addView(smallLabel("Engine memerlukan Shizuku (ADB shell) serta akses /dev/input dan /dev/uinput. Jika perangkat menolak akses, engine akan gagal tanpa mengambil alih sentuhan asli."))
+    }
+
+    private fun openSensitivityFocusEditor(settings: SensitivitySettings) {
+        val view = SensitivityFocusOverlay(context, settings) { updated ->
+            removeWindow("sensitivity_focus_editor")
+            if (updated != null) {
+                sensitivityDraft = updated
+                renderSensitivityPanel()
+            }
+        }
+        val params = overlayParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, Gravity.TOP or Gravity.START, extraFlags = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS)
+        if (!addWindow("sensitivity_focus_editor", view, params)) showMessage("Focus Editor tidak dapat dibuka. Periksa izin overlay.")
+    }
+
+    private fun simpleSeek(onValue: (Int) -> Unit) = object : SeekBar.OnSeekBarChangeListener {
+        override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) { if (fromUser) onValue(progress) }
+        override fun onStartTrackingTouch(bar: SeekBar?) {}
+        override fun onStopTrackingTouch(bar: SeekBar?) {}
+    }
+
+    private fun contentResetForSubpanel(title: String) {
+        advancedTitle?.text = "‹  $title  ›"
+        advancedContent?.removeAllViews()
+        advancedContent?.addView(smallActionButton("← BACK TO ADVANCED TOOLS") { showAdvancedHome() })
+    }
+
     private fun renderMacroPanel() {
         prepareAdvancedSubpanel("MACRO TRIGGER") { content ->
             val profileId = GameSessionManager.currentProfileId
@@ -957,7 +1040,7 @@ class FloatingControlBubble(
         // WindowManager can briefly reject an addView while the game changes orientation/activity.
         // Retry the compact edge handle so the user never has to reopen Game Suite manually.
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && !dragStudioTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
                 try {
                     expanded = false
                     showEdgeIndicator()
@@ -965,46 +1048,10 @@ class FloatingControlBubble(
             }
         }, 350L)
         handler.postDelayed({
-            if (!disposed && !macroEditTemporarilyHidden && !dragStudioTemporarilyHidden && windows.isEmpty()) {
+            if (!disposed && !macroEditTemporarilyHidden && windows.isEmpty()) {
                 try { showEdgeIndicator() } catch (_: Throwable) { }
             }
         }, 1000L)
-    }
-
-    /** Hide every normal Floating Panel window while the Drag Studio owns the screen. */
-    fun hideForDragStudio() {
-        if (disposed || dragStudioTemporarilyHidden) return
-        dragStudioTemporarilyHidden = true
-        dragStudioRestoreExpandedPanel = expanded
-        finishNotesEditing()
-        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
-        expanded = false
-        collapseInProgress = false
-        stopPeriodicUpdates()
-        removeAllWindows()
-        clearPanelReferences()
-    }
-
-    /** Restore the panel to its expanded or compact state after Drag Studio closes. */
-    fun restoreAfterDragStudio() {
-        if (disposed) return
-        val reopenExpanded = dragStudioRestoreExpandedPanel
-        dragStudioTemporarilyHidden = false
-        dragStudioRestoreExpandedPanel = false
-        try {
-            if (reopenExpanded) expandPanel() else if (windows.isEmpty()) showEdgeIndicator()
-        } catch (_: Throwable) {
-            expanded = false
-            collapseInProgress = false
-            stopPeriodicUpdates()
-            removeAllWindows()
-            clearPanelReferences()
-        }
-        handler.postDelayed({
-            if (!disposed && !dragStudioTemporarilyHidden && windows.isEmpty()) {
-                try { showEdgeIndicator() } catch (_: Throwable) { }
-            }
-        }, 350L)
     }
 
     private fun renderQuickSystemPanel() = prepareAdvancedSubpanel("QUICK SYSTEM") { content ->
@@ -1378,6 +1425,7 @@ class FloatingControlBubble(
     }
 
     private fun buildQuickToggles(content: LinearLayout) {
+        addToggle(content, "Sensitivity", { isSensitivityOn() }) { onToggleSensitivity() }
         addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }) {
             val profileId = GameSessionManager.currentProfileId
             val next = !macroStore.isEnabled(profileId)
@@ -1392,7 +1440,6 @@ class FloatingControlBubble(
         addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
         addToggle(content, "Thermal Filter", { ThermalFilterManager.isEnabled(context) }) { runThermalToggle() }
         addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
-        addToggle(content, "Drag", { isDragOn() }) { onToggleDrag() }
 
         content.addView(sectionLabel("LIVE METRICS"))
         val available = MonitorMetricAvailabilityStore.load(context)
@@ -1837,11 +1884,11 @@ class FloatingControlBubble(
     }
 
     private fun refreshToggleStates() {
+        toggleLabels["Sensitivity"]?.let { setToggleStatus(it, isSensitivityOn()) }
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Thermal Filter"]?.let { setToggleStatus(it, ThermalFilterManager.isEnabled(context)) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
-        toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
         toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }
         toggleLabels["GPU CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().gpu) }
         toggleLabels["RAM"]?.let { setToggleStatus(it, monitorMetricsProvider().ram) }
@@ -1879,8 +1926,6 @@ class FloatingControlBubble(
         disposed = true
         macroEditTemporarilyHidden = false
         macroRestoreExpandedPanel = false
-        dragStudioTemporarilyHidden = false
-        dragStudioRestoreExpandedPanel = false
         collapseInProgress = false
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)

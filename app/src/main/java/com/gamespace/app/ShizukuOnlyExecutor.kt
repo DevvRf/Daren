@@ -12,7 +12,7 @@ object ShizukuOnlyExecutor {
             return Result(false, uid.orEmpty(), if (uid == "0") "Sesi Shizuku berjalan sebagai root. Tuner ini hanya menerima UID shell (2000), bukan root." else "Tidak dapat memastikan UID shell Shizuku (hasil: ${uid ?: "tidak tersedia"}).")
         }
         val output = ShizukuManager.exec(command)
-            ?: return Result(false, "", ShizukuManager.lastBindError() ?: "Perintah Shizuku gagal dijalankan.")
+            ?: return Result(false, "", ShizukuManager.lastError() ?: "Perintah Shizuku gagal dijalankan.")
         val failed = output.startsWith("ERROR:") || output.contains("Exception", true) || output.contains("not allowed", true)
         return Result(!failed, output.trim(), if (failed) output.trim().take(350) else null)
     }

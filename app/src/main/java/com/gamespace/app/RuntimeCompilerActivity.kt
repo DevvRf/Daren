@@ -21,14 +21,14 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
 
         // Runtime Compiler can be opened directly from GameListActivity.
         // Do not depend on MainActivity having been opened first.
-        ShizukuManager.ensureServiceBound(this)
+        ShizukuManager.ensureReady(this)
 
         findViewById<Button>(R.id.btnCheckStatus).setOnClickListener {
             val pkg = edtPackage.text.toString().trim()
 
             txtOutput.text = "Checking privileged access..."
 
-            ShizukuManager.ensureServiceBound(this)
+            ShizukuManager.ensureReady(this)
 
             thread {
                 val accessError = waitForPrivilegedAccess()
@@ -70,7 +70,7 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
                 .setPositiveButton("Jalankan") { _, _ ->
                     txtOutput.text = "Connecting to privileged service..."
 
-                    ShizukuManager.ensureServiceBound(this)
+                    ShizukuManager.ensureReady(this)
 
                     thread {
                         val accessError = waitForPrivilegedAccess()
@@ -101,25 +101,25 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
 
     /**
      * Called only from a worker thread.
-     * Shizuku permission and UserService readiness are different states.
+     * Shizuku permission and shell-command readiness are different states.
      */
     private fun waitForPrivilegedAccess(): String? {
 
         if (ShizukuManager.hasPermission() &&
-            !ShizukuManager.isServiceReady()
+            !ShizukuManager.isReady()
         ) {
-            val ready = ShizukuManager.awaitServiceReady(6000L)
+            val ready = ShizukuManager.awaitReady(6000L)
 
             // Keep the existing root fallback.
             if (!ready && !RootUtils.isRootAvailable()) {
-                val detail = ShizukuManager.lastBindError()
+                val detail = ShizukuManager.lastError()
 
                 return buildString {
-                    append("Shizuku permission is granted, but UserService did not connect.")
+                    append("Shizuku permission is granted, but the shell process did not become ready.")
                     append("\nWaited 6 seconds.")
 
                     if (!detail.isNullOrBlank()) {
-                        append("\nBinding error: ")
+                        append("\nConnection error: ")
                         append(detail)
                     }
 
@@ -138,7 +138,7 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
                 ShizukuManager.ConnectionState.PERMISSION_REQUIRED ->
                     "Shizuku is running, but Game Suite has not been granted permission."
                 ShizukuManager.ConnectionState.CONNECTING ->
-                    "Shizuku UserService is still connecting. Try again after the connection check completes."
+                    "Shizuku shell access is still connecting. Try again after the connection check completes."
                 ShizukuManager.ConnectionState.ERROR ->
                     "Shizuku connection failed: ${shizukuStatus.message}"
                 ShizukuManager.ConnectionState.READY ->

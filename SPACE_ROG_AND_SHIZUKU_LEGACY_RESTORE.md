@@ -1,10 +1,9 @@
-# Space ROG background + legacy Shizuku restore
+# Space ROG background + legacy Shizuku restore (historical)
+
+> This file records older project history only. It is not an implementation guide. The current source launches privileged helpers with Shizuku `newProcess()` via Reflection. It does not use Shizuku UserService or AIDL. The former Drag module and its backend have been removed.
 
 - Shared Space/ROG background remains in GameSuiteActivity for in-app screens.
 - SplashActivity opts out and uses the original GalaxySplashView layout/animation.
 - TouchTestActivity (Game Lab) opts out and retains its own UI background.
-- ShizukuManager uses the saved legacy binding lifecycle (version 9; direct bindUserService with a 35-second bind timeout;
-  READY means bound + non-null IUserService). The newer UID handshake, health monitor,
-  notification system, and automatic retry scheduler are not used.
-- Existing status-listener APIs are retained for the current access/settings screens.
-- UserServiceImpl and AIDL are not rolled back, preserving the current Drag backend API.
+- Macro keeps its existing `newProcess()` shell runtime.
+- Sensitivity uses a dedicated `app_process` runtime, a tokenized abstract LocalSocket, and peer-UID validation.

@@ -87,21 +87,22 @@ wrong and you want native resolution back immediately without reopening
 the app. Stopping the overlay (however it stops) also resets resolution.
 
 **In-game quick toggle:** once the overlay is started, a small draggable
-"GSR" bubble appears on screen. Tap it to expand two quick toggles —
-**Crosshair: ON/OFF** and **Stats: ON/OFF** — so you can turn the
-crosshair or the FPS/CPU/RAM/temp/GPU HUD on or off without leaving the
-game or going back into the app. Tap the bubble again to collapse it.
-Drag it anywhere; a drag doesn't count as a tap, so it won't
-accidentally expand/collapse while you're repositioning it.
+"GSR" bubble appears on screen. Tap it to expand simple ON/OFF controls
+for supported tools such as **Crosshair**, **Stats**, **Macro**, and
+**Sensitivity**. Tap the bubble again to collapse it. The bubble and its
+panel can be repositioned without triggering a tap.
 
-**Drag Mapper:** Quick Toggles exposes only Drag ON/OFF. Advanced Tools opens
-Drag Studio, where up to six independent Trigger → Target mappings can be
-positioned. Hold a Trigger and move your finger to move the virtual touch at
-its Target; releasing the Trigger releases that touch. Each mapping has its
-own enabled switch, Trigger radius, and movement sensitivity. The runtime
-uses Shizuku ADB-shell `app_process` and Android `InputManager` injection;
-there is no root/libsu or AccessibilityService path. v1 allows one active
-virtual pointer at a time, and device firmware must support the injection API.
+**Sensitivity:** open **Advanced Tools → Sensitivity** to configure
+horizontal/vertical touch scaling (0.50×–5.00×), speed-based touch
+acceleration, and the Left / All / Right / Focus area. The full-screen
+Focus editor lets you move the zone and resize it with a two-finger pinch.
+Use the Sensitivity Quick Toggle to enable or stop the engine. It only
+transforms movement deltas from the user's own fingers; it does not analyze
+the game screen or generate aiming/firing input. It requires Shizuku running
+as ADB shell and device support for direct touchscreen access plus uinput.
+Some Android kernels deny these permissions, in which case the engine
+reports that it cannot start. Virtual input may be detected by anti-cheat;
+test in offline games/apps first.
 
 ## First-run setup, in the app
 
@@ -109,13 +110,12 @@ virtual pointer at a time, and device firmware must support the injection API.
    requested via the normal system dialog.
 2. **Enable Shizuku** (recommended privilege mode) — install the
    [Shizuku app](https://shizuku.rikka.app/) separately (Play Store or
-   GitHub release). Start it either via wireless debugging (Settings →
-   Developer options → Wireless debugging, then pair/run the command
-   Shizuku shows you — no PC needed on Android 11+) or, if your device is
-   rooted, via Shizuku's own "start via root" button. Then come back to
-   Game Space and tap **Enable Shizuku**; it requests the one-time Shizuku
-   permission. This covers the FPS estimate and the color presets without
-   your device needing to be rooted at all.
+   GitHub release). Start it via wireless debugging or Shizuku's own
+   "start via root" option, then grant Game Suite its one-time permission.
+   Current privileged helpers are launched with Shizuku `newProcess()` via
+   Reflection; the app does not use Shizuku UserService or AIDL. Sensitivity
+   additionally checks the LocalSocket peer UID and requires the helper to
+   run as ADB shell (UID 2000).
 3. **Allow color presets (adb/root)** — only needed if you're *not* using
    Shizuku. Either:
    ```
@@ -155,7 +155,6 @@ as "Privileged mode: shizuku / root / none".
 ## Project layout
 
 ```
-app/src/main/aidl/com/gamespace/app/IUserService.aidl   Shizuku service interface
 app/src/main/java/com/gamespace/app/
   GameListActivity.kt       home screen: pick/add a game (launcher activity)
   GameCustomizeActivity.kt  per-game crosshair/color/downscale/stats + start
@@ -164,12 +163,6 @@ app/src/main/java/com/gamespace/app/
   GameProfileStore.kt       SharedPreferences-backed list of GameProfiles
   DisplayScaler.kt          applies/resets downscale via `wm size`, persists state
   FloatingControlBubble.kt  draggable "GSR" quick-toggle bubble (crosshair/stats)
-  DragMappingModels.kt      saved Trigger → Target mapping model/configuration
-  DragMappingOverlay.kt     Trigger/Target marker windows and touch capture
-  DragStudioOverlay.kt      in-game mapping editor UI
-  DragRuntimeClient.kt      dedicated Shizuku app_process RPC client
-  DragRuntimeEngine.kt      synthetic touch event injector (ADB shell only)
-  DragRuntimeMain.kt        Drag runtime app_process entry point
   PerfGraphView.kt          real-time scrolling CPU/RAM line graph (custom View)
   TempGaugeView.kt          real-time color-zoned temperature arc gauge
   TouchTestView.kt          records real multitouch count + sample interval
@@ -183,8 +176,14 @@ app/src/main/java/com/gamespace/app/
   StatsOverlayView.kt       draggable stats HUD window
   SystemStatsReader.kt      CPU/RAM/temp/GPU reads (no privilege needed)
   RootUtils.kt              su wrapper (root backend) + shared output parsers
-  UserServiceImpl.kt        runs inside Shizuku's privileged process
-  ShizukuManager.kt         Shizuku binder/permission/service lifecycle
+  ShizukuManager.kt         Shizuku binder/permission + newProcess Reflection
+  MacroShizukuClient.kt     Macro app_process shell runtime
+  SensitivitySettings.kt    X/Y, acceleration, area and focus settings
+  SensitivityShizukuClient.kt tokenized LocalSocket + newProcess launcher
+  SensitivityShellMain.kt   privileged app_process RPC host
+  SensitivityNative.kt      JNI bridge to native touch engine
+  SensitivityFocusOverlay.kt full-screen draggable/pinch Focus editor
+  app/src/main/cpp/         C++17 uinput touchscreen scaling engine
   PrivilegedExec.kt         picks Shizuku, falls back to root, exposes exec()
   ColorFilterManager.kt     applies the color-matrix presets
 ```

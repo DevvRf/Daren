@@ -4,3 +4,6 @@ backups_floating_panel_v2_adapted_20261202_231037/
 .gradle/
 **/build/
 local.properties
+
+# Local safety backups created by the Drag removal installer
+backups_remove_drag_*/

@@ -15,7 +15,7 @@ import java.util.concurrent.CopyOnWriteArraySet
 /**
  * Shizuku sederhana: cukup aktifkan Shizuku, beri izin Game Suite, selesai.
  *
- * Tidak ada UserService / AIDL / proses terpisah. Perintah shell dijalankan langsung lewat
+ * Tidak ada service binder tambahan atau AIDL. Perintah shell dijalankan langsung lewat
  * proses remote Shizuku (Shizuku.newProcess), yang berjalan dengan hak shell (adb) atau root.
  * READY berarti: Binder Shizuku hidup DAN izin Game Suite sudah diberikan.
  */
@@ -363,30 +363,20 @@ object ShizukuManager {
         return currentStatus
     }
 
-    /** Kompatibilitas: dulu mengikat UserService, sekarang cukup menyegarkan status. */
-    fun ensureServiceBound(context: Context) {
+    /** Refresh Shizuku availability; no remote service binding is used. */
+    fun ensureReady(context: Context) {
         refreshStatus(context.applicationContext)
     }
 
-    /** Kompatibilitas: dulu mengikat ulang UserService, sekarang menyegarkan status. */
-    fun rebindUserService(context: Context) {
-        bindError = null
-        refreshStatus(context.applicationContext)
-    }
+    fun isReady(): Boolean = hasPermission()
 
-    fun unbindService() {
-        appContext?.let { refreshStatus(it) }
-    }
-
-    fun isServiceReady(): Boolean = hasPermission()
-
-    fun lastBindError(): String? = bindError
+    fun lastError(): String? = bindError
 
     /** Harus dipanggil dari worker thread, bukan UI thread. */
-    fun awaitServiceReady(timeoutMs: Long = 6_000L): Boolean {
+    fun awaitReady(timeoutMs: Long = 6_000L): Boolean {
         val deadline = SystemClock.elapsedRealtime() + timeoutMs
         while (SystemClock.elapsedRealtime() < deadline) {
-            if (isServiceReady()) return true
+            if (isReady()) return true
             val remaining = deadline - SystemClock.elapsedRealtime()
             try {
                 Thread.sleep(minOf(100L, remaining.coerceAtLeast(1L)))
@@ -395,12 +385,12 @@ object ShizukuManager {
                 return false
             }
         }
-        return isServiceReady()
+        return isReady()
     }
 
     @Suppress("UNUSED_PARAMETER")
     fun execWhenReady(context: Context, command: String, timeoutMs: Long = 7_000L): String? {
-        if (!awaitServiceReady(minOf(timeoutMs, 2_500L))) {
+        if (!awaitReady(minOf(timeoutMs, 2_500L))) {
             bindError = if (isShizukuInstalled()) {
                 "Izin Shizuku belum diberikan ke Game Suite, atau Shizuku belum berjalan."
             } else {

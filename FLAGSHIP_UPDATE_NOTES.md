@@ -1,17 +1,14 @@
 # Game Suite V2 Flagship Update — December 6, 2026
 
-## Follow-up — Drag Mapper rebuild (December 6, 2026)
+> Historical update notes. The Drag Mapper described below was subsequently removed from active app source on December 6, 2026; it is not part of the current build.
 
-- The old single-bubble fixed upward-swipe Drag implementation was removed from active app source.
-- Drag now uses independently positioned Trigger → Target mappings (up to six profiles), with a Trigger radius and movement sensitivity per mapping.
-- Quick Toggles retains the simple Drag ON/OFF switch; Advanced Tools opens Drag Studio.
-- Drag Studio temporarily hides Floating Panel windows and restores them after exit.
-- Runtime uses Shizuku ADB-shell UID 2000 and `InputManager.injectInputEvent`; no root/libsu or AccessibilityService code path is used.
-- v1 allows one active virtual pointer at a time. Real-device build/injection tests are still required, and exact Zayon native parity is not claimed.
+## Historical note — Drag feature retired
+
+The Drag Mapper rebuild was briefly integrated during this update, then removed from active app source on December 6, 2026. The current app has no Drag feature or Drag Quick Toggle. Generic window-moving gestures remain, and Macro is independent.
 
 ## Included
 
-- Overlay auto-recovery while an auto-applied game profile is active. It detects both a stopped OverlayService and detached Floating Panel windows while the service remains alive. It respects manual panel dismissal and temporary Macro/Drag editor hiding, checks overlay permission, uses bounded exponential retry, and avoids duplicate services/windows.
+- Overlay auto-recovery while an auto-applied game profile is active. It detects both a stopped OverlayService and detached Floating Panel windows while the service remains alive. It respects manual panel dismissal and temporary Macro editor hiding, checks overlay permission, uses bounded exponential retry, and avoids duplicate services/windows.
 - Ambient Space visual atmosphere layer, random multi-event scheduler (up to three events at once), per-event local SFX mixing with independent volume levels and smooth fade-in/fade-out, and the existing ten-track shuffled calming ambient playlist.
 - Library redesign: removed the Game Lab item from the left navigation and removed the top-right permissions/settings control; kept Game Lab only at the top-right. Game cards use a horizontal snap-to-center selector; a card can open only when centered and the carousel is idle.
 - Premium Add Game hangar screen for selecting installed launchable apps, search/filter, duplicate prevention, and adding a game profile.
@@ -21,7 +18,7 @@
 
 - Ambient additions are scoped to Ambient Space; `SpaceshipBackgroundView.kt` remains unchanged.
 - The original flagship installer described the source state at the time it was applied. Its protected-file hashes are historical and are not expected to match after later feature rebuilds.
-- The follow-up Drag Mapper rebuild replaces the old Drag implementation and updates `OverlayService.kt` and `FloatingControlBubble.kt`; Macro remains a separate subsystem.
+- The former Drag Mapper implementation is not part of the current app source; Macro remains a separate subsystem.
 
 ## Installation
 

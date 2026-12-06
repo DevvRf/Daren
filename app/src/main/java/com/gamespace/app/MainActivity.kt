@@ -23,7 +23,7 @@ class MainActivity : GameSuiteActivity() {
     private val shizukuPermissionListener =
         Shizuku.OnRequestPermissionResultListener { _, grantResult ->
             if (grantResult == android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                ShizukuManager.ensureServiceBound(this)
+                ShizukuManager.ensureReady(this)
             }
             refreshPrivilegeStatus()
         }
@@ -94,7 +94,7 @@ class MainActivity : GameSuiteActivity() {
                 ShizukuManager.ConnectionState.READY -> Toast.makeText(
                     this, "Shizuku aktif dan izin sudah diberikan.", Toast.LENGTH_SHORT
                 ).show()
-                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.rebindUserService(this)
+                ShizukuManager.ConnectionState.ERROR -> ShizukuManager.refreshStatus(this)
             }
         }
     }
