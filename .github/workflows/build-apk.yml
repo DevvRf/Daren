@@ -34,6 +34,24 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
+      - name: Verify Sensitivity native libraries are packaged
+        run: |
+          python3 - <<'PYCODE'
+          from zipfile import ZipFile
+          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          expected = {
+              "lib/arm64-v8a/libgamesuite_sensitivity.so",
+              "lib/armeabi-v7a/libgamesuite_sensitivity.so",
+              "lib/x86_64/libgamesuite_sensitivity.so",
+          }
+          with ZipFile(apk) as archive:
+              entries = set(archive.namelist())
+          missing = sorted(expected - entries)
+          if missing:
+              raise SystemExit("APK missing Sensitivity native library entries: " + ", ".join(missing))
+          print("PASS: all ABI-specific Sensitivity native libraries are present")
+          PYCODE
+
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:

@@ -65,7 +65,9 @@ check("Sensitivity RPC uses stdin/stdout JSON lines", "System.`in`" in main and 
 check("Sensitivity RPC no longer depends on LocalSocket", all(x not in client + main for x in ["LocalSocket", "LocalServerSocket", "LocalSocketAddress"]))
 check("Sensitivity RPC keeps stdout protocol separate from stderr diagnostics", "stderr" in client.lower() and "SENS_RPC_ERROR" in main and "SENS_INIT_ERROR" in main)
 check("Sensitivity client captures stderr and enforces response timeout", "lastStderr" in client and "RESPONSE_TIMEOUT_MS" in client and "queue.poll" in client)
-check("Shell process validates installed native library path", "canonicalFile" in main and "library.isFile" in main and "System.load(path)" in main)
+check("Sensitivity launcher passes the installed APK to the shell host", "val apkPath = app.applicationInfo.sourceDir" in client and "SensitivityShellMain ${shellQuote(apkPath)}" in client and "app.applicationInfo.nativeLibraryDir" not in client)
+check("Shell host extracts native library from APK for the current process ABI", "ZipFile(apk)" in main and "SUPPORTED_64_BIT_ABIS" in main and "SUPPORTED_32_BIT_ABIS" in main and '"lib/$abi/$NATIVE_LIBRARY_NAME"' in main)
+check("Extracted native library uses shell-accessible storage and System.load", '"/data/local/tmp/gamesuite_sensitivity_"' in main and "temporary.renameTo(extracted)" in main and "System.load(extracted.absolutePath)" in main)
 check("Shell process config is atomic and limited to 4 KB", "4096" in main and "renameTo(target)" in main)
 check("Native engine confirms status before reporting ON", "nativeStatusCode" in main and "nativeCode != 2" in main and "nativeStatusCode()" in (src / "SensitivityNative.kt").read_text())
 check("Native engine rejects missing or invalid config", "!loadConfig(configPath.c_str(),cfg)" in engine and "Konfigurasi Sensitivity tidak valid" in engine)
@@ -83,6 +85,7 @@ check("Area and acceleration transformations remain implemented", "inArea(" in e
 check("Config reload retains inotify and polling fallback", "inotify_add_watch" in engine and "500000" in engine)
 check("Malformed or oversized config does not replace last valid config", "s.size()>4096" in engine and "if(loadConfig(configPath.c_str(),fresh))cfg=fresh" in engine)
 check("NDK/CMake toolchain remains pinned", 'ndkVersion = "26.1.10909125"' in build and "ndk;26.1.10909125" in workflow and "cmake;3.22.1" in workflow)
+check("GitHub build verifies all ABI-specific Sensitivity libraries in APK", "Verify Sensitivity native libraries are packaged" in workflow and all(f"lib/{abi}/libgamesuite_sensitivity.so" in workflow for abi in ["arm64-v8a", "armeabi-v7a", "x86_64"]))
 check("Macro client and runtime remain present", (src / "MacroShizukuClient.kt").exists() and (src / "MacroShellMain.kt").exists())
 
 failed = 0
