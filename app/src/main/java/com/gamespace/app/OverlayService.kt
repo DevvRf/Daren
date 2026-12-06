@@ -267,7 +267,17 @@ class OverlayService : Service() {
             }
             ACTION_SET_COLOR_PRESET -> {
                 val preset = intent.getStringExtra(EXTRA_PRESET_NAME) ?: "off"
-                ColorFilterManager.apply(this, preset)
+                // Profile colour changes take ownership back from Thermal Filter first.
+                // The manager restores only its own matrix and never overwrites an external change.
+                val thermalReleased = if (ThermalFilterManager.isEnabled(this)) {
+                    ThermalFilterManager.disable(this).also { restored ->
+                        if (!restored.success) {
+                            Log.w("GameSuiteThermalFilter", "Could not release thermal matrix before profile preset: ${restored.message}")
+                        }
+                    }.success
+                } else true
+                // Fail closed: never replace the matrix while a thermal restore is unresolved.
+                if (thermalReleased) ColorFilterManager.apply(this, preset)
             }
             ACTION_MACRO_EDIT_TRIGGERS -> openMacroTriggerEditor()
             ACTION_MACRO_REFRESH_TRIGGERS -> refreshMacroTriggerOverlay()
@@ -292,8 +302,17 @@ class OverlayService : Service() {
             crosshairOverlay.hide()
             false
         }
-        runCatching { ColorFilterManager.apply(this, profile.colorPreset) }
-            .onFailure { android.util.Log.w("GameSuiteOverlayRecovery", "Could not restore color preset", it) }
+        val thermalReleased = if (ThermalFilterManager.isEnabled(this)) {
+            val restored = runCatching { ThermalFilterManager.disable(this) }.getOrElse {
+                ThermalFilterManager.Result(false, true, it.message ?: "Thermal restore failed")
+            }
+            if (!restored.success) Log.w("GameSuiteThermalFilter", "Recovery could not release filter: ${restored.message}")
+            restored.success
+        } else true
+        if (thermalReleased) {
+            runCatching { ColorFilterManager.apply(this, profile.colorPreset) }
+                .onFailure { android.util.Log.w("GameSuiteOverlayRecovery", "Could not restore color preset", it) }
+        }
         controlBubble.refreshAll()
         android.util.Log.i("GameSuiteOverlayRecovery", "Restored overlay profile visuals for ${profile.id}")
     }
@@ -929,7 +948,18 @@ class OverlayService : Service() {
         dragBubbleOverlay.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()
-        ColorFilterManager.clear(this)
+        val thermalWasEnabled = ThermalFilterManager.isEnabled(this)
+        val thermalReleased = if (thermalWasEnabled) {
+            val restored = runCatching { ThermalFilterManager.disable(this) }.getOrElse {
+                ThermalFilterManager.Result(false, true, it.message ?: "Thermal restore failed")
+            }
+            if (!restored.success) Log.w("GameSuiteThermalFilter", "Service shutdown could not restore matrix: ${restored.message}")
+            restored.success
+        } else true
+        // When Thermal Filter owned the matrix, its exact original value has already
+        // been restored. Do not immediately replace it with ColorFilterManager's identity.
+        // If restoration failed, also leave the matrix untouched for a later retry.
+        if (thermalReleased && !thermalWasEnabled) ColorFilterManager.clear(this)
         DisplayScaler.reset(this)
         networkMonitor.stop()
         gameTimer.endSession()

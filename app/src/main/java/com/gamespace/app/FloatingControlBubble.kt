@@ -751,6 +751,7 @@ class FloatingControlBubble(
         advancedTitle?.text = "‹  ADVANCED TOOLS  ›"
         content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "Tambah metrik ke Quick Toggles") { renderMonitorPanel() })
+        content.addView(toolRow("◈", "Thermal Filter", "False-color vision · Shizuku protected") { renderThermalFilterPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
@@ -1231,6 +1232,67 @@ class FloatingControlBubble(
         content.addView(smallLabel("Catatan: efek hanya untuk rekaman dan pemutaran preview di Game Suite. Android tidak mengizinkan aplikasi mengganti input mic game lain secara universal."))
     }
 
+    private var thermalToggleInFlight = false
+
+    private fun runThermalToggle(onComplete: (ThermalFilterManager.Result) -> Unit = {}) {
+        if (thermalToggleInFlight) {
+            showMessage("Thermal Filter sedang memeriksa keamanan…")
+            return
+        }
+        thermalToggleInFlight = true
+        val shouldEnable = !ThermalFilterManager.isEnabled(context)
+        ioExecutor.execute {
+            val result = try {
+                if (shouldEnable) ThermalFilterManager.enable(context) else ThermalFilterManager.disable(context)
+            } catch (error: Throwable) {
+                ThermalFilterManager.Result(false, ThermalFilterManager.isEnabled(context),
+                    "Thermal Filter gagal dengan aman: ${error.message ?: error.javaClass.simpleName}")
+            }
+            handler.post {
+                thermalToggleInFlight = false
+                refreshToggleStates()
+                showMessage(result.message)
+                onComplete(result)
+            }
+        }
+    }
+
+    private fun renderThermalFilterPanel() = prepareAdvancedSubpanel("THERMAL FILTER") { content ->
+        content.addView(sectionLabel("FALSE-COLOUR DISPLAY MODE"))
+        content.addView(smallLabel("Memetakan tingkat terang layar menjadi biru → violet → oranye → kuning. Efek berlaku pada tampilan layar secara global melalui display colour matrix Android."))
+        content.addView(smallLabel("Catatan penting: ini bukan sensor panas, tidak mengenali musuh, dan tidak menampilkan pemain di balik tembok. Hasil bergantung pada kontras warna setiap game."))
+
+        val status = smallLabel(if (ThermalFilterManager.isEnabled(context)) {
+            "STATUS · ON — pemeriksaan kepemilikan matrix dilakukan saat dimatikan"
+        } else {
+            "STATUS · OFF — belum ada perubahan pada layar"
+        })
+        content.addView(status)
+
+        lateinit var action: TextView
+        action = smallActionButton(if (ThermalFilterManager.isEnabled(context)) {
+            "DISABLE · RESTORE ORIGINAL COLOURS"
+        } else {
+            "ENABLE THERMAL FILTER"
+        }) { runThermalToggle { result ->
+            status.text = "STATUS · ${if (result.enabled) "ACTIVE" else if (result.success) "OFF" else "BLOCKED"} — ${result.message}"
+            // This label may belong to a panel that was closed while the check ran.
+            action.text = if (result.enabled) "DISABLE · RESTORE ORIGINAL COLOURS" else "ENABLE THERMAL FILTER"
+        } }
+        content.addView(action, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)).apply {
+            topMargin = dp(8)
+            bottomMargin = dp(8)
+        })
+
+        content.addView(sectionLabel("MULTI-STAGE SAFETY GATES"))
+        content.addView(smallLabel("01 · Shizuku Binder + izin Game Suite wajib READY; tidak memakai root fallback."))
+        content.addView(smallLabel("02 · Wajib ada profil game aktif dengan package name valid."))
+        content.addView(smallLabel("03 · Foreground package harus sama persis dengan profil game."))
+        content.addView(smallLabel("04 · Matrix warna sebelumnya dibaca dan dicadangkan sebelum perubahan."))
+        content.addView(smallLabel("05 · Matrix baru wajib lolos read-back verification; bila gagal, sistem melakukan rollback."))
+        content.addView(smallLabel("06 · Saat OFF, matrix lama dipulihkan hanya bila matrix Thermal masih dimiliki fitur ini. Perubahan eksternal tidak ditimpa."))
+    }
+
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
         content.addView(smallLabel("Pilih accent HUD. Tema diterapkan ke Floating Panel secara langsung."))
         val themes = listOf(
@@ -1328,6 +1390,7 @@ class FloatingControlBubble(
         // Quick Tools are deliberately limited to simple ON/OFF actions. Advanced
         // configuration lives in Advanced Tools → Crosshair Live Editor / Monitor Settings.
         addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
+        addToggle(content, "Thermal Filter", { ThermalFilterManager.isEnabled(context) }) { runThermalToggle() }
         addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
         addToggle(content, "Drag", { isDragOn() }) { onToggleDrag() }
 
@@ -1776,6 +1839,7 @@ class FloatingControlBubble(
     private fun refreshToggleStates() {
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
+        toggleLabels["Thermal Filter"]?.let { setToggleStatus(it, ThermalFilterManager.isEnabled(context)) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
         toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
         toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }

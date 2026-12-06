@@ -27,7 +27,7 @@
         <EditText android:id="@+id/editManualPackage" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
             android:background="@drawable/bg_add_game_search" android:paddingStart="12dp" android:paddingEnd="8dp"
             android:singleLine="true" android:hint="Manual package: com.example.game" android:textColor="#F4F8FF" android:textColorHint="#7894B0"
-            android:textSize="10sp" android:inputType="textNoSuggestions" android:autocorrect="false" />
+            android:textSize="10sp" android:inputType="textNoSuggestions" />
         <Button android:id="@+id/btnAddByPackage" android:layout_width="112dp" android:layout_height="match_parent" android:layout_marginStart="7dp"
             android:background="@drawable/bg_add_game_button" android:backgroundTint="#FF1744" android:text="ADD PACKAGE" android:textColor="#FFFFFF" android:textSize="9sp" android:textStyle="bold" />
     </LinearLayout>

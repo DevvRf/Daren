@@ -23,7 +23,16 @@ object GameSessionManager {
 
         // Keep game display grading active while honoring an intentional panel close.
         if (!launchOverlay) {
-            ColorFilterManager.apply(context, profile.colorPreset)
+            // Keep the display matrix single-owner: release Thermal Filter before
+            // applying a profile preview, and fail closed if its restore is unresolved.
+            val thermalReleased = if (ThermalFilterManager.isEnabled(context)) {
+                ThermalFilterManager.disable(context).success
+            } else true
+            if (thermalReleased) {
+                ColorFilterManager.apply(context, profile.colorPreset)
+            } else {
+                android.util.Log.w("GameSuiteThermalFilter", "Profile preview skipped because Thermal Filter restore was not verified")
+            }
             return
         }
         OverlayRecoveryStore.allowRecoveryForCurrentGame(context)
@@ -75,7 +84,13 @@ object GameSessionManager {
             })
         }
         else {
-            ColorFilterManager.clear(context)
+            // If the overlay service is already gone, restore Thermal Filter directly
+            // before clearing the profile preset. Never overwrite its recovery backup.
+            val thermalReleased = if (ThermalFilterManager.isEnabled(context)) {
+                ThermalFilterManager.disable(context).success
+            } else true
+            if (thermalReleased) ColorFilterManager.clear(context)
+            else android.util.Log.w("GameSuiteThermalFilter", "Profile revert skipped colour clear because restore was not verified")
         }
         // Do not reset global performance settings here: the dedicated tuner owns
         // its Shizuku-only state and must not silently alter another game's profile.
