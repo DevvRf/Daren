@@ -1740,7 +1740,7 @@ class FloatingControlBubble(
         view.text = if (enabled) "ON" else "OFF"
         view.setTextColor(if (enabled) Color.WHITE else Color.LTGRAY)
         view.background = rounded(if (enabled) NEON else Color.parseColor("#45434A"), dp(16).toFloat())
-        if (enabled) view.setShadowLayer(dp(6).toFloat(), 0f, 0f, NEON) else view.clearShadowLayer()
+        if (enabled) view.setShadowLayer(dp(6).toFloat(), 0f, 0f, NEON) else view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
     }
 
     private fun buildVolumeControl(): View {
@@ -1775,7 +1775,7 @@ class FloatingControlBubble(
         box.addView(volumeSeek, LinearLayout.LayoutParams(0, dp(34), 1f))
         volumePercentText = TextView(context).apply {
             text = "${(volumeSeek?.progress ?: 0) * 100 / (volumeSeek?.max ?: 1)}%"
-            textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_END
+            textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_VERTICAL or Gravity.END
         }
         box.addView(volumePercentText, LinearLayout.LayoutParams(dp(44), dp(36)))
         return box
@@ -1819,7 +1819,7 @@ class FloatingControlBubble(
         box.addView(brightnessSeek, LinearLayout.LayoutParams(0, dp(34), 1f))
         brightnessPercentText = TextView(context).apply {
             text = "${((brightnessSeek?.progress ?: 0) * 100f / 255f).toInt()}%"
-            textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_END
+            textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_VERTICAL or Gravity.END
         }
         box.addView(brightnessPercentText, LinearLayout.LayoutParams(dp(44), dp(36)))
         return box

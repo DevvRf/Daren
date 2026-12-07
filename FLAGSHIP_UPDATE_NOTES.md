@@ -31,3 +31,9 @@ Static validation, isolated Kotlin compilation, deterministic scheduler simulati
 - Quick Switches now expose only Sensitivity and Macro. Other switches and app shortcuts remain inside Quick System / Monitor Settings.
 - Existing Macro and Sensitivity runtime and Shizuku integrations are retained. Drag stays removed.
 - Reference-match source validation: 34/34 Floating Panel checks, 55/55 Sensitivity checks, and 64/64 flagship integration checks pass. Android Gradle build and physical-device testing remain pending.
+
+
+## Kotlin compile hotfix (8 Dec 2026)
+- Replaced the invalid `TextView.clearShadowLayer()` call with `setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)`.
+- Replaced unavailable `Gravity.CENTER_END` with `Gravity.CENTER_VERTICAL or Gravity.END` for both percentage labels.
+- This is a compile-only compatibility correction; overlay layout and system control behavior are unchanged.
