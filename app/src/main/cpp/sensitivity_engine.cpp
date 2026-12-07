@@ -65,7 +65,6 @@ struct Slot {
     bool active = false;
     bool pending = false;
     bool inArea = false;
-    bool dragEligible = false;
     bool dragTrigger = false;
     bool pendingHasX = false;
     bool pendingHasY = false;
@@ -682,6 +681,42 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         status(terminalMessage, terminalCode);
     };
 
+    // The indicator is touch-through, so the physical contact is observed here while
+    // the game receives the forwarded stream. Re-scan live slots against the latest
+    // drag.json after every SYN_REPORT and config reload. Do not make this depend on
+    // the Config snapshot captured when the finger first went down: Drag may have been
+    // toggled ON while that same finger was already being held.
+    auto tryStartDragFromHeldContacts = [&]() -> bool {
+        if (!config.dragEnabled || syntheticDrag.active || activeDragTriggerSlot >= 0) return true;
+        for (int index = 0; index < kMaxSlots; ++index) {
+            Slot& slot = slots[index];
+            if (!slot.active || slot.pending || slot.dragTrigger) continue;
+
+            const bool inside = inDragZone(config, slot.rawX, slot.rawY,
+                touch.minX, touch.maxX, touch.minY, touch.maxY);
+            if (!inside) continue;
+
+            const int startX = std::clamp(slot.rawX, touch.minX, touch.maxX);
+            const int startY = std::clamp(slot.rawY, touch.minY, touch.maxY);
+            slot.dragTrigger = true;
+            activeDragTriggerSlot = index;
+            if (!startSyntheticDrag(virtualFd, syntheticDrag, slots,
+                    syntheticSlot, touch.minTracking, touch.maxTracking, trackingCursor,
+                    startX, startY, config, touch.minX, touch.maxX, touch.minY, touch.maxY,
+                    index, monotonicMicros(), fwdSlotValue)) {
+                slot.dragTrigger = false;
+                activeDragTriggerSlot = -1;
+                terminalCode = -9;
+                terminalMessage = "Synthetic contact Drag gagal dibuat; engine dihentikan dengan pelepasan input yang aman";
+                status(terminalMessage, terminalCode);
+                return false;
+            }
+            status("running · Drag trigger aktif · synthetic swipe berjalan", 2);
+            return true;
+        }
+        return true;
+    };
+
     while (!g_stop.load()) {
         if (notifyFd >= 0) {
             char events[512];
@@ -705,6 +740,9 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
             }
             activeDragTriggerSlot = -1;
         }
+
+        // Catch a contact that was already held when the Drag config arrived.
+        if (!tryStartDragFromHeldContacts()) break;
 
         const bool needsTick = syntheticDrag.active ||
             smoothingPending(slots, touch.minX, touch.maxX, touch.minY, touch.maxY);
@@ -763,10 +801,6 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                 // scan must start from the slot the stream was on BEFORE this packet.
                 int scanSlot = fwdSlotIndex;
                 bool releasedTriggerInPacket = false;
-                int newTriggerSlot = -1;
-                int newTriggerX = 0;
-                int newTriggerY = 0;
-                Config newTriggerConfig{};
 
                 for (size_t index = 0; index < packetCount; ++index) {
                     const input_event& current = packet[index];
@@ -832,18 +866,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         slot.previousTimeUs = packetTimeUs;
                         slot.inArea = inSensitivityArea(slot.config, slot.rawX, slot.rawY,
                             touch.minX, touch.maxX, touch.minY, touch.maxY);
-                        slot.dragEligible = inDragZone(slot.config, slot.rawX, slot.rawY,
-                            touch.minX, touch.maxX, touch.minY, touch.maxY);
                         slot.pending = false;
-
-                        if (slot.dragEligible && slot.config.dragEnabled && activeDragTriggerSlot < 0) {
-                            activeDragTriggerSlot = index;
-                            slot.dragTrigger = true;
-                            newTriggerSlot = index;
-                            newTriggerX = slot.rawX;
-                            newTriggerY = slot.rawY;
-                            newTriggerConfig = slot.config;
-                        }
                     } else if (hasX[index] || hasY[index]) {
                         const int dx = hasX[index] ? newX[index] - slot.previousX : 0;
                         const int dy = hasY[index] ? newY[index] - slot.previousY : 0;
@@ -932,21 +955,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         break;
                     }
                 }
-                if (newTriggerSlot >= 0 && config.dragEnabled) {
-                    const bool started = startSyntheticDrag(virtualFd, syntheticDrag, slots,
-                        syntheticSlot, touch.minTracking, touch.maxTracking, trackingCursor,
-                        newTriggerX, newTriggerY, newTriggerConfig,
-                        touch.minX, touch.maxX, touch.minY, touch.maxY,
-                        newTriggerSlot, packetTimeUs, fwdSlotValue);
-                    if (!started) {
-                        slots[newTriggerSlot].dragTrigger = false;
-                        activeDragTriggerSlot = -1;
-                        terminalCode = -9;
-                        terminalMessage = "Kontak multitouch tambahan Drag gagal dibuat; input fisik dilepas dengan aman";
-                        status(terminalMessage, terminalCode);
-                        break;
-                    }
-                }
+                if (!tryStartDragFromHeldContacts()) break;
             }
         }
 
@@ -975,7 +984,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                 if (!startSyntheticDrag(virtualFd, syntheticDrag, slots,
                         syntheticSlot, touch.minTracking, touch.maxTracking, trackingCursor,
                         static_cast<int>(std::lround(originX)), static_cast<int>(std::lround(originY)),
-                        slots[trigger].config, touch.minX, touch.maxX, touch.minY, touch.maxY,
+                        config, touch.minX, touch.maxX, touch.minY, touch.maxY,
                         trigger, monotonicMicros(), fwdSlotValue)) {
                     terminalCode = -9;
                     terminalMessage = "Kontak Drag gagal dibuat ulang di tepi layar";

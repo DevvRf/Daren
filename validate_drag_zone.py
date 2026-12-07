@@ -64,7 +64,8 @@ check("Drag config is atomically written to shell-accessible storage", '"/data/l
 # One shared touchscreen owner with independent additional pointer
 check("Drag and Sensitivity are explicitly routed through one shared touch engine", "SensitivityShizukuClient.apply(this, sensitivity, engineRequired)" in service and "engineRequired: Boolean" in sensitivity_client)
 check("Native engine reads sibling Drag configuration", '"drag.json"' in cpp and '"enabled"' in cpp and '"strength"' in cpp)
-check("Native engine detects initial finger-down within configured zone", "inDragZone" in cpp and "slot.dragEligible = inDragZone" in cpp and "newTriggerSlot = index" in cpp)
+check("Native engine starts Drag from any live held contact using the latest config", "auto tryStartDragFromHeldContacts" in cpp and "inDragZone(config, slot.rawX, slot.rawY" in cpp and cpp.count("tryStartDragFromHeldContacts()") >= 2 and "slot.dragEligible = inDragZone" not in cpp)
+check("Held Drag trigger is checked both after config reload and after physical touch packets", "if (!tryStartDragFromHeldContacts()) break;" in cpp and cpp.count("if (!tryStartDragFromHeldContacts()) break;") >= 2 and "latest" in cpp)
 check("Native engine preserves both split touch-down axes across SYN packets", "pendingHasX" in cpp and "pendingHasY" in cpp and "slot.virtualX = slot.rawX" in cpp and "slot.virtualY = slot.rawY" in cpp)
 check("Native engine allocates a separate virtual multitouch slot", "syntheticSlot = touch.maxSlot + 1" in cpp and "ABS_MT_SLOT" in cpp and "info.maximum = syntheticSlot" in cpp)
 check("Native engine validates X/Y/slot/tracking axes before grabbing physical input", all(x in cpp for x in ["xConfigured", "yConfigured", "slotConfigured", "trackingConfigured"]) and "!xConfigured || !yConfigured || !slotConfigured || !trackingConfigured" in cpp)
@@ -109,9 +110,31 @@ check("Forwarded slot is tracked from forwarded events, not read-ahead state", "
 check("Drag trigger is freed whenever its finger lifts", "releasedTriggerInPacket = true;" in cpp and "activeDragTriggerSlot = -1;\n                            }\n                            slots[scanSlot] = Slot{};" in cpp)
 check("Synthetic tracking IDs are allocated from the top of the range", "const int candidate = cursor--;" in cpp and "int trackingCursor = touch.maxTracking;" in cpp)
 check("Drag contact wraps at the top edge instead of freezing", "needRestart" in cpp and "kWrapDragAtEdge" in cpp)
+check("Held physical contacts are rescanned after config arrival and each touch packet", cpp.count("tryStartDragFromHeldContacts()") >= 2 and "if (!config.dragEnabled || syntheticDrag.active || activeDragTriggerSlot >= 0)" in cpp)
+check("Synthetic Drag advances on a timed tick and emits updated X/Y coordinates", "speedPixelsPerSecond = 100.0 + config.dragStrength * 17.0" in cpp and "advanceSyntheticDrag(virtualFd, syntheticDrag, config" in cpp and "ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(drag.x))" in cpp and "ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(drag.y))" in cpp)
+check("Drag client remains on Shizuku newProcess Reflection", 'getDeclaredMethod(\n            "newProcess"' in read(JAVA / "DragShizukuClient.kt") and "newProcessMethod.invoke" in read(JAVA / "DragShizukuClient.kt"))
 check("Smoothing is parsed, low-pass filtered, ticked and flushed on release", all(k in cpp for k in ("next.smoothing", "stepSmoothing", "smoothingTick", "flushNeeded")))
 check("Smoothing is persisted/exported and follows the Sensitivity Quick Toggle", "smoothing.coerceIn(0, 100)" in sens_settings and 'put("smoothing"' in sens_settings and 'getInt("smoothing"' in sens_settings and 'put("enabled", s.enabled)' in sens_settings and "slot.config.enabled" in cpp and "current.copy(enabled = !current.enabled)" in read(JAVA / "OverlayService.kt"))
 check("Advanced Sensitivity UI has a Smoothing control", "addSmoothingControl" in sens_overlay)
+
+# Thermal Filter removal and Monitor control relocation.
+color_manager = read(JAVA / "ColorFilterManager.kt")
+thermal_manager_path = JAVA / "ThermalFilterManager.kt"
+monitor_availability_path = JAVA / "MonitorMetricAvailabilityStore.kt"
+thermal_validator_path = ROOT / "validate_thermal_filter.py"
+thermal_readme_path = ROOT / "THERMAL_FILTER_UPDATE_README.md"
+quick_start = bubble.find("private fun buildQuickToggles")
+quick_end = bubble.find("private fun addToggle", quick_start)
+quick_panel = bubble[quick_start:quick_end] if quick_start >= 0 and quick_end > quick_start else ""
+monitor_start = bubble.find("private fun renderMonitorPanel")
+monitor_end = bubble.find("private fun rebuildQuickTogglesContent", monitor_start)
+monitor_panel = bubble[monitor_start:monitor_end] if monitor_start >= 0 and monitor_end > monitor_start else ""
+check("Thermal Filter manager, validator, and obsolete feature guide are deleted", not thermal_manager_path.exists() and not thermal_validator_path.exists() and not thermal_readme_path.exists() and "renderThermalFilterPanel" not in bubble and "Thermal Filter" not in bubble)
+check("Legacy Thermal Filter display matrix is compare-before-restored then its old prefs are cleared", "restoreLegacyThermalMatrixIfNeeded" in color_manager and "sameMatrix(current, LEGACY_THERMAL_MATRIX)" in color_manager and "prefs.edit().clear().commit()" in color_manager)
+check("Monitor Advanced Tools owns all seven metric ON/OFF controls", all(f'addMetricToggle(content, "{name}"' in monitor_panel for name in ["FPS", "CPU USAGE", "GPU CLOCK", "RAM USAGE", "TEMPERATURE", "BATTERY", "CLOCK"]) and "onMonitorMetricsChanged" in monitor_panel)
+check("Quick Toggles retains only the global Monitor HUD switch", 'addToggle(content, "Monitor HUD"' in quick_panel and "addMetricToggle" not in quick_panel and "LIVE METRICS" not in quick_panel and "Thermal Filter" not in quick_panel)
+check("Deprecated Monitor Add-to-Quick-Toggles availability store is removed", not monitor_availability_path.exists() and "MonitorMetricAvailabilityStore" not in bubble + service)
+check("Legacy standalone Monitor Settings activity and layout are removed", not (JAVA / "MonitorSettingsActivity.kt").exists() and not (ROOT / "app/src/main/res/layout/activity_monitor_settings.xml").exists() and ".MonitorSettingsActivity" not in (ROOT / "app/src/main/AndroidManifest.xml").read_text())
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:

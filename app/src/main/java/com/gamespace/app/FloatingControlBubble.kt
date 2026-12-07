@@ -764,8 +764,7 @@ class FloatingControlBubble(
         advancedContent = content
         advancedTitle?.text = "‹  ADVANCED TOOLS  ›"
         content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
-        content.addView(toolRow("▤", "Monitor Settings", "Tambah metrik ke Quick Toggles") { renderMonitorPanel() })
-        content.addView(toolRow("◈", "Thermal Filter", "False-color vision · Shizuku protected") { renderThermalFilterPanel() })
+        content.addView(toolRow("▤", "Monitor Settings", "Pilih indikator HUD dan ON/OFF") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
@@ -1228,63 +1227,32 @@ class FloatingControlBubble(
     }
 
     private fun renderMonitorPanel() = prepareAdvancedSubpanel("MONITOR SETTINGS") { content ->
-        content.addView(sectionLabel("ADD METRICS TO QUICK TOGGLES"))
-        content.addView(smallLabel("Pilih metrik yang ingin tersedia sebagai tombol ON/OFF di Quick Toggles."))
+        content.addView(sectionLabel("MONITOR HUD · INDICATOR CONTROLS"))
+        content.addView(smallLabel("Atur indikator yang ditampilkan pada Monitor HUD. ON menampilkan metrik; OFF menyembunyikannya. Pengaturan ini sekarang hanya berada di Advanced Tools."))
 
-        val options = listOf(
-            "cpu" to "CPU",
-            "gpu" to "GPU CLOCK",
-            "ram" to "RAM",
-            "battery" to "BATTERY",
-            "temperature" to "TEMPERATURE",
-            "fps" to "FPS",
-            "clock" to "CLOCK"
-        )
-
-        options.forEach { (key, title) ->
-            val added = MonitorMetricAvailabilityStore.isAdded(context, key)
-            val row = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(9), dp(7), dp(8), dp(7))
-                background = cardBackground()
-            }
-            row.addView(TextView(context).apply {
-                text = title
-                textSize = 11f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-            }, LinearLayout.LayoutParams(0, dp(36), 1f))
-
-            val addButton = TextView(context).apply {
-                text = if (added) "ADDED" else "+ ADD"
-                gravity = Gravity.CENTER
-                textSize = 10f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(if (added) Color.LTGRAY else Color.WHITE)
-                setPadding(dp(5), dp(6), dp(5), dp(6))
-                background = cardBackground()
-                isEnabled = !added
-                alpha = if (added) 0.60f else 1f
-                setOnClickListener {
-                    animateTapFeedback(this)
-                    if (MonitorMetricAvailabilityStore.add(context, key)) {
-                        text = "ADDED"
-                        isEnabled = false
-                        alpha = 0.60f
-                        rebuildQuickTogglesContent()
-                        showMessage("$title ditambahkan ke Quick Toggles")
-                    } else {
-                        showMessage("$title sudah tersedia di Quick Toggles")
-                    }
-                }
-            }
-            row.addView(addButton, LinearLayout.LayoutParams(dp(76), dp(34)))
-            content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
-            })
+        addMetricToggle(content, "FPS", { monitorMetricsProvider().fps }, trackState = false) { m ->
+            onMonitorMetricsChanged(m.copy(fps = !m.fps))
         }
-        content.addView(smallLabel("Pengaturan ON/OFF hanya ada di Quick Toggles. Halaman ini hanya untuk menambahkan metrik."))
+        addMetricToggle(content, "CPU USAGE", { monitorMetricsProvider().cpu }, trackState = false) { m ->
+            onMonitorMetricsChanged(m.copy(cpu = !m.cpu))
+        }
+        addMetricToggle(content, "GPU CLOCK", { monitorMetricsProvider().gpu }, trackState = false) { m ->
+            onMonitorMetricsChanged(m.copy(gpu = !m.gpu))
+        }
+        addMetricToggle(content, "RAM USAGE", { monitorMetricsProvider().ram }, trackState = false) { m ->
+            onMonitorMetricsChanged(m.copy(ram = !m.ram))
+        }
+        addMetricToggle(content, "TEMPERATURE", { monitorMetricsProvider().temperature }, trackState = false) { m ->
+            onMonitorMetricsChanged(m.copy(temperature = !m.temperature))
+        }
+        addMetricToggle(content, "BATTERY", { monitorMetricsProvider().battery }, trackState = false) { m ->
+            onMonitorMetricsChanged(m.copy(battery = !m.battery))
+        }
+        addMetricToggle(content, "CLOCK", { monitorMetricsProvider().clock }, trackState = false) { m ->
+            onMonitorMetricsChanged(m.copy(clock = !m.clock))
+        }
+
+        content.addView(smallLabel("Quick Toggles hanya mengendalikan Monitor HUD utama. Pilihan ON/OFF setiap indikator diatur dari halaman ini."))
     }
 
     private fun rebuildQuickTogglesContent() {
@@ -1393,67 +1361,6 @@ class FloatingControlBubble(
         content.addView(smallLabel("Catatan: efek hanya untuk rekaman dan pemutaran preview di Game Suite. Android tidak mengizinkan aplikasi mengganti input mic game lain secara universal."))
     }
 
-    private var thermalToggleInFlight = false
-
-    private fun runThermalToggle(onComplete: (ThermalFilterManager.Result) -> Unit = {}) {
-        if (thermalToggleInFlight) {
-            showMessage("Thermal Filter sedang memeriksa keamanan…")
-            return
-        }
-        thermalToggleInFlight = true
-        val shouldEnable = !ThermalFilterManager.isEnabled(context)
-        ioExecutor.execute {
-            val result = try {
-                if (shouldEnable) ThermalFilterManager.enable(context) else ThermalFilterManager.disable(context)
-            } catch (error: Throwable) {
-                ThermalFilterManager.Result(false, ThermalFilterManager.isEnabled(context),
-                    "Thermal Filter gagal dengan aman: ${error.message ?: error.javaClass.simpleName}")
-            }
-            handler.post {
-                thermalToggleInFlight = false
-                refreshToggleStates()
-                showMessage(result.message)
-                onComplete(result)
-            }
-        }
-    }
-
-    private fun renderThermalFilterPanel() = prepareAdvancedSubpanel("THERMAL FILTER") { content ->
-        content.addView(sectionLabel("FALSE-COLOUR DISPLAY MODE"))
-        content.addView(smallLabel("Memetakan tingkat terang layar menjadi biru → violet → oranye → kuning. Efek berlaku pada tampilan layar secara global melalui display colour matrix Android."))
-        content.addView(smallLabel("Catatan penting: ini bukan sensor panas, tidak mengenali musuh, dan tidak menampilkan pemain di balik tembok. Hasil bergantung pada kontras warna setiap game."))
-
-        val status = smallLabel(if (ThermalFilterManager.isEnabled(context)) {
-            "STATUS · ON — pemeriksaan kepemilikan matrix dilakukan saat dimatikan"
-        } else {
-            "STATUS · OFF — belum ada perubahan pada layar"
-        })
-        content.addView(status)
-
-        lateinit var action: TextView
-        action = smallActionButton(if (ThermalFilterManager.isEnabled(context)) {
-            "DISABLE · RESTORE ORIGINAL COLOURS"
-        } else {
-            "ENABLE THERMAL FILTER"
-        }) { runThermalToggle { result ->
-            status.text = "STATUS · ${if (result.enabled) "ACTIVE" else if (result.success) "OFF" else "BLOCKED"} — ${result.message}"
-            // This label may belong to a panel that was closed while the check ran.
-            action.text = if (result.enabled) "DISABLE · RESTORE ORIGINAL COLOURS" else "ENABLE THERMAL FILTER"
-        } }
-        content.addView(action, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)).apply {
-            topMargin = dp(8)
-            bottomMargin = dp(8)
-        })
-
-        content.addView(sectionLabel("MULTI-STAGE SAFETY GATES"))
-        content.addView(smallLabel("01 · Shizuku Binder + izin Game Suite wajib READY; tidak memakai root fallback."))
-        content.addView(smallLabel("02 · Wajib ada profil game aktif dengan package name valid."))
-        content.addView(smallLabel("03 · Foreground package harus sama persis dengan profil game."))
-        content.addView(smallLabel("04 · Matrix warna sebelumnya dibaca dan dicadangkan sebelum perubahan."))
-        content.addView(smallLabel("05 · Matrix baru wajib lolos read-back verification; bila gagal, sistem melakukan rollback."))
-        content.addView(smallLabel("06 · Saat OFF, matrix lama dipulihkan hanya bila matrix Thermal masih dimiliki fitur ini. Perubahan eksternal tidak ditimpa."))
-    }
-
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
         content.addView(smallLabel("Pilih accent HUD. Tema diterapkan ke Floating Panel secara langsung."))
         val themes = listOf(
@@ -1553,22 +1460,8 @@ class FloatingControlBubble(
         // Quick Tools are deliberately limited to simple ON/OFF actions. Advanced
         // configuration lives in Advanced Tools → Crosshair Live Editor / Monitor Settings.
         addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
-        addToggle(content, "Thermal Filter", { ThermalFilterManager.isEnabled(context) }) { runThermalToggle() }
         addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
-
-        content.addView(sectionLabel("LIVE METRICS"))
-        val available = MonitorMetricAvailabilityStore.load(context)
-        if (available.isEmpty()) {
-            content.addView(smallLabel("Belum ada metrik. Tambahkan dari Advanced Tools → Monitor Settings."))
-        } else {
-            if ("cpu" in available) addMetricToggle(content, "CPU", { monitorMetricsProvider().cpu }) { m -> onMonitorMetricsChanged(m.copy(cpu = !m.cpu)) }
-            if ("gpu" in available) addMetricToggle(content, "GPU CLOCK", { monitorMetricsProvider().gpu }) { m -> onMonitorMetricsChanged(m.copy(gpu = !m.gpu)) }
-            if ("ram" in available) addMetricToggle(content, "RAM", { monitorMetricsProvider().ram }) { m -> onMonitorMetricsChanged(m.copy(ram = !m.ram)) }
-            if ("battery" in available) addMetricToggle(content, "BATTERY", { monitorMetricsProvider().battery }) { m -> onMonitorMetricsChanged(m.copy(battery = !m.battery)) }
-            if ("temperature" in available) addMetricToggle(content, "TEMPERATURE", { monitorMetricsProvider().temperature }) { m -> onMonitorMetricsChanged(m.copy(temperature = !m.temperature)) }
-            if ("fps" in available) addMetricToggle(content, "FPS", { monitorMetricsProvider().fps }) { m -> onMonitorMetricsChanged(m.copy(fps = !m.fps)) }
-            if ("clock" in available) addMetricToggle(content, "CLOCK", { monitorMetricsProvider().clock }) { m -> onMonitorMetricsChanged(m.copy(clock = !m.clock)) }
-        }
+        content.addView(smallLabel("Pilih indikator dan atur ON/OFF melalui Advanced Tools → Monitor Settings."))
 
         addToggle(content, "Do Not Disturb", { DndController.isDndOn(context) }) {
             if (!DndController.isGranted(context)) showMessage("Izin DND perlu diaktifkan lewat Setelan Android sebelum bermain")
@@ -2003,15 +1896,7 @@ class FloatingControlBubble(
         toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
-        toggleLabels["Thermal Filter"]?.let { setToggleStatus(it, ThermalFilterManager.isEnabled(context)) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
-        toggleLabels["CPU"]?.let { setToggleStatus(it, monitorMetricsProvider().cpu) }
-        toggleLabels["GPU CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().gpu) }
-        toggleLabels["RAM"]?.let { setToggleStatus(it, monitorMetricsProvider().ram) }
-        toggleLabels["BATTERY"]?.let { setToggleStatus(it, monitorMetricsProvider().battery) }
-        toggleLabels["TEMPERATURE"]?.let { setToggleStatus(it, monitorMetricsProvider().temperature) }
-        toggleLabels["FPS"]?.let { setToggleStatus(it, monitorMetricsProvider().fps) }
-        toggleLabels["CLOCK"]?.let { setToggleStatus(it, monitorMetricsProvider().clock) }
         toggleLabels["Do Not Disturb"]?.let { setToggleStatus(it, DndController.isDndOn(context)) }
         toggleLabels["Auto Brightness"]?.let { setToggleStatus(it, AutoBrightnessController.isAutoOn(context)) }
         toggleLabels["Keep Screen On"]?.let { setToggleStatus(it, KeepAwakeController.isHeld()) }
