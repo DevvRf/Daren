@@ -73,6 +73,7 @@ class FloatingControlBubble(
     private val isDragOn: () -> Boolean = { DragSettingsStore.load(context, GameSessionManager.currentProfileId).enabled },
     private val onToggleDrag: () -> Unit = {},
     private val onDragSettingsChanged: (DragSettings) -> Unit = {},
+    private val onEditDrag: () -> Unit = {},
     private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -115,6 +116,8 @@ class FloatingControlBubble(
     private var sensitivityDraft: SensitivitySettings? = null
     private var sensitivityOverlayActive = false
     private var sensitivityRestoreExpandedPanel = false
+    private var dragEditTemporarilyHidden = false
+    private var dragEditRestoreExpandedPanel = false
     private var sensitivityAdvancedView: SensitivityAdvancedOverlay? = null
     private var leftFooterControl: View? = null
     private var voiceEffect: String = "NORMAL"
@@ -133,7 +136,7 @@ class FloatingControlBubble(
 
     /** True while another full-screen editor intentionally owns the game screen. */
     private fun isIntentionalOverlayHide(): Boolean =
-        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive
+        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive || dragEditTemporarilyHidden
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
@@ -876,27 +879,21 @@ class FloatingControlBubble(
 
     private fun renderDragPanel() {
         val profileId = GameSessionManager.currentProfileId
-        prepareAdvancedSubpanel("DRAG ZONE") { content ->
+        prepareAdvancedSubpanel("DRAG ENGINE") { content ->
             if (profileId.isNullOrBlank()) {
                 content.addView(sectionLabel("NO ACTIVE GAME"))
-                content.addView(smallLabel("Mulai sesi game dari Library sebelum menyimpan profil Drag."))
+                content.addView(smallLabel("Mulai sesi game dari Library sebelum mengatur Drag untuk profil ini."))
                 return@prepareAdvancedSubpanel
             }
-            var draft = DragSettingsStore.load(context, profileId)
-            content.addView(sectionLabel("CIRCULAR TOUCH ZONE"))
-            content.addView(smallLabel("Drag memodifikasi jarak gerakan jari yang dimulai di dalam lingkaran. Bukan Trigger → Target dan tidak membuat sentuhan otomatis."))
-            content.addView(smallLabel("Stable Aim adalah fitur terpisah. Pengaturan Delay tidak menjadi bagian dari Drag."))
-            content.addView(smallLabel(if (draft.enabled) "STATUS · DRAG ON" else "STATUS · DRAG OFF"))
-            addEditorSlider(content, "STRENGTH", 1, 100, draft.strength) { draft = draft.copy(strength = it) }
-            addEditorSlider(content, "SIZE · DP", 80, 500, draft.sizeDp) { draft = draft.copy(sizeDp = it) }
-            addEditorSlider(content, "OPACITY · %", 0, 100, draft.opacityPercent) { draft = draft.copy(opacityPercent = it) }
-            addEditorSlider(content, "POSITION X · %", 2, 98, (draft.centerX * 100f).toInt()) { draft = draft.copy(centerX = it / 100f) }
-            addEditorSlider(content, "POSITION Y · %", 2, 98, (draft.centerY * 100f).toInt()) { draft = draft.copy(centerY = it / 100f) }
-            content.addView(smallActionButton("SAVE DRAG PROFILE") {
-                onDragSettingsChanged(draft)
-                showMessage("Pengaturan Drag disimpan untuk game ini")
-            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(10) })
-            content.addView(smallLabel("Strength mengatur tambahan skala gerakan di dalam zona. Lingkaran merah adalah indikator area aktif."))
+            val current = DragSettingsStore.load(context, profileId)
+            content.addView(sectionLabel("HOLD-TO-DRAG ENGINE"))
+            content.addView(smallLabel("Atur posisi bubble langsung di atas layar game. Saat runtime, bubble hanya indikator visual yang touch-through; engine membuat kontak swipe vertikal tambahan."))
+            content.addView(smallLabel(if (current.enabled) "RUNTIME STATUS · DRAG ON" else "RUNTIME STATUS · DRAG OFF"))
+            content.addView(smallLabel("Strength ${current.strength}  ·  Size ${current.sizeDp} dp  ·  Opacity ${current.opacityPercent}%"))
+            content.addView(smallActionButton("OPEN DARK SPACE EDITOR") {
+                onEditDrag()
+            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(10) })
+            content.addView(smallLabel("ON/OFF tetap di QUICK TOOLS. Editor hanya mengubah posisi, kecepatan, ukuran, dan tampilan zona."))
         }
     }
 
@@ -1072,6 +1069,51 @@ class FloatingControlBubble(
             })
             content.addView(smallLabel("TAP: sekali ketuk · ULANG: berulang selama Trigger ditahan · DOBEL: dua ketukan · LEPAS: ketuk saat jari dilepas. Maksimal dua Trigger per game. Semua mode menggunakan Shizuku, tanpa root/libsu."))
         }
+    }
+
+    /** Hide all Floating Panel windows while the Drag Edit overlay owns the game screen. */
+    fun hideForDragEdit() {
+        if (disposed || dragEditTemporarilyHidden) return
+        dragEditTemporarilyHidden = true
+        dragEditRestoreExpandedPanel = expanded
+        finishNotesEditing()
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        expanded = false
+        collapseInProgress = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+        notifyRecoveryEligibility()
+    }
+
+    /** Restore the previous Floating Panel state after Drag SAVE/CANCEL or an editor error. */
+    fun restoreAfterDragEdit() {
+        if (disposed) return
+        val reopenExpanded = dragEditRestoreExpandedPanel
+        dragEditTemporarilyHidden = false
+        dragEditRestoreExpandedPanel = false
+        try {
+            if (reopenExpanded) {
+                expandPanel()
+                handler.postDelayed({
+                    if (!disposed && expanded) renderDragPanel()
+                }, 180L)
+            } else if (windows.isEmpty()) {
+                showEdgeIndicator()
+            }
+        } catch (_: Throwable) {
+            expanded = false
+            collapseInProgress = false
+            stopPeriodicUpdates()
+            removeAllWindows()
+            clearPanelReferences()
+        }
+        handler.postDelayed({
+            if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
+                runCatching { showEdgeIndicator() }
+            }
+        }, 450L)
+        notifyRecoveryEligibility()
     }
 
     /** Hide every Floating Panel window while the Trigger/Target editor owns the game screen. */

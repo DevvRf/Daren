@@ -4,7 +4,7 @@ import android.content.Context
 import android.view.WindowManager
 import org.json.JSONObject
 
-/** Zone-based Drag configuration. Stable Aim is an entirely separate feature. */
+/** Hold-to-Drag profile configuration. The visible zone is only an indicator; the native engine emits an independent contact. */
 data class DragSettings(
     val enabled: Boolean = false,
     val strength: Int = 3,

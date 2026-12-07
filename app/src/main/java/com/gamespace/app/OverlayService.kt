@@ -85,6 +85,10 @@ class OverlayService : Service() {
     private val macroMainHandler = Handler(Looper.getMainLooper())
     private var macroOverlay: MacroTriggerOverlay? = null
     private var dragZoneOverlay: DragZoneOverlay? = null
+    private var dragEditorOverlay: DragEditOverlay? = null
+    @Volatile private var dragEditorOpen = false
+    private var dragEditorProfileId: String? = null
+    private var dragEditorOriginalSettings: DragSettings? = null
     @Volatile private var macroEditorOpen = false
     @Volatile private var macroEditorProfileId: String? = null
     @Volatile private var activeMacroProfileId: String? = null
@@ -135,6 +139,7 @@ class OverlayService : Service() {
             isDragOn = { DragSettingsStore.load(this, GameSessionManager.currentProfileId).enabled },
             onToggleDrag = { toggleDragFromBubble() },
             onDragSettingsChanged = { applyDragSettings(it) },
+            onEditDrag = { openDragEditor() },
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -462,6 +467,192 @@ class OverlayService : Service() {
         }
     }
 
+    /** Start Drag Edit only after the Gate-prewarmed Shizuku NewProcess Reflection hosts are READY. */
+    private fun openDragEditor() {
+        if (dragEditorOpen) return
+        val profileId = GameSessionManager.currentProfileId
+        if (profileId.isNullOrBlank()) {
+            Toast.makeText(this, "Mulai sesi game dari Library sebelum mengatur Drag.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Izin overlay diperlukan untuk Drag Editor.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady()) {
+            Toast.makeText(this, "Gate belum READY. Koneksi Shizuku dan NewProcess Reflection harus disiapkan di Gate awal.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val original = DragSettingsStore.load(this, profileId)
+        dragEditorOpen = true
+        dragEditorProfileId = profileId
+        dragEditorOriginalSettings = original
+        controlBubble.hideForDragEdit()
+        dragZoneOverlay?.hide()
+
+        try {
+            sensitivityExecutor.execute {
+                val dragError = try {
+                    DragShizukuClient.apply(this, original.copy(enabled = false))
+                } catch (failure: Throwable) {
+                    failure.message ?: failure.javaClass.simpleName
+                }
+                val sensitivity = SensitivitySettingsStore.load(this)
+                val pauseError = if (dragError == null) {
+                    try { SensitivityShizukuClient.apply(this, sensitivity, sensitivity.enabled) }
+                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                } else dragError
+                // If the shared engine could not be paused/kept alive, roll Drag config back
+                // before restoring the visible indicator and Floating Panel. An RPC timeout
+                // can happen after its remote file write, so always attempt the rollback.
+                val rollbackError = if (pauseError != null) {
+                    val dragRestore = try { DragShizukuClient.apply(this, original) }
+                        catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                    val engineRestore = try {
+                        SensitivityShizukuClient.apply(this, sensitivity, original.enabled || sensitivity.enabled)
+                    } catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                    listOfNotNull(dragRestore, engineRestore).joinToString(" · ").ifBlank { null }
+                } else null
+                if (rollbackError != null) {
+                    DragSettingsStore.save(this, profileId, original.copy(enabled = false))
+                    try { DragShizukuClient.disable(this) } catch (_: Throwable) { }
+                }
+                macroMainHandler.post {
+                    if (!dragEditorOpen || dragEditorProfileId != profileId) return@post
+                    if (pauseError != null) {
+                        dragEditorOpen = false
+                        dragEditorProfileId = null
+                        dragEditorOriginalSettings = null
+                        val restoredSettings = DragSettingsStore.load(this, profileId)
+                        if (restoredSettings.enabled && rollbackError == null) dragZoneOverlay?.show(restoredSettings)
+                        else dragZoneOverlay?.hide()
+                        controlBubble.restoreAfterDragEdit()
+                        val detail = if (rollbackError == null) pauseError else "$pauseError · pemulihan gagal: $rollbackError"
+                        Toast.makeText(this, "Drag Editor gagal dibuka: ${detail.replace('\n', ' ').take(130)}", Toast.LENGTH_LONG).show()
+                        return@post
+                    }
+                    showDragEditor(profileId, original)
+                }
+            }
+        } catch (failure: Throwable) {
+            dragEditorOpen = false
+            dragEditorProfileId = null
+            dragEditorOriginalSettings = null
+            controlBubble.restoreAfterDragEdit()
+            if (original.enabled) dragZoneOverlay?.show(original)
+            Toast.makeText(this, "Drag Editor tidak dapat dijalankan: ${failure.message ?: failure.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun showDragEditor(profileId: String, original: DragSettings) {
+        if (!dragEditorOpen || GameSessionManager.currentProfileId != profileId) {
+            finishDragEditor(profileId, original, null)
+            return
+        }
+        try {
+            val editor = DragEditOverlay(
+                context = this,
+                initial = original,
+                onSave = { updated -> finishDragEditor(profileId, original, updated) },
+                onCancel = { finishDragEditor(profileId, original, null) }
+            )
+            val params = WindowManager.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                android.graphics.PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = android.view.Gravity.TOP or android.view.Gravity.START
+                title = "Game Suite Drag Edit"
+            }
+            (getSystemService(WINDOW_SERVICE) as WindowManager).addView(editor, params)
+            dragEditorOverlay = editor
+        } catch (failure: Throwable) {
+            Log.e("GameSuite/Drag", "Drag Editor window failed", failure)
+            finishDragEditor(profileId, original, null)
+            Toast.makeText(this, "Drag Editor gagal ditampilkan: ${failure.message ?: failure.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Save draft or restore original configuration, then re-enable the shared engine as required. */
+    private fun finishDragEditor(profileId: String, original: DragSettings, edited: DragSettings?) {
+        if (!dragEditorOpen || dragEditorProfileId != profileId) return
+        dragEditorOpen = false
+        try {
+            dragEditorOverlay?.let { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) }
+        } catch (_: Throwable) { }
+        dragEditorOverlay = null
+        dragEditorProfileId = null
+        dragEditorOriginalSettings = null
+
+        val saving = edited != null && GameSessionManager.currentProfileId == profileId
+        val target = (if (saving) edited else original)!!.copy(enabled = original.enabled).normalized()
+        try {
+            sensitivityExecutor.execute {
+                var error: String? = null
+                if (saving && !DragSettingsStore.save(this, profileId, target)) {
+                    error = "Pengaturan Drag gagal disimpan ke profil."
+                }
+                if (error == null) {
+                    error = try { DragShizukuClient.apply(this, target) }
+                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                }
+                val sensitivity = SensitivitySettingsStore.load(this)
+                if (error == null) {
+                    error = try {
+                        SensitivityShizukuClient.apply(this, sensitivity, target.enabled || sensitivity.enabled)
+                    } catch (failure: Throwable) {
+                        failure.message ?: failure.javaClass.simpleName
+                    }
+                }
+                var runtimeRestored = true
+                if (error != null) {
+                    // CANCEL must also recover the paused runtime. SAVE additionally rolls
+                    // the profile preferences back if any native/RPC step fails.
+                    if (saving) DragSettingsStore.save(this, profileId, original)
+                    val dragRestore = try { DragShizukuClient.apply(this, original) }
+                        catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                    val engineRestore = try {
+                        SensitivityShizukuClient.apply(this, sensitivity, original.enabled || sensitivity.enabled)
+                    } catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                    runtimeRestored = dragRestore == null && engineRestore == null
+                    if (!runtimeRestored) {
+                        DragSettingsStore.save(this, profileId, original.copy(enabled = false))
+                        try { DragShizukuClient.disable(this) } catch (_: Throwable) { }
+                    }
+                }
+                val finalError = error
+                macroMainHandler.post {
+                    if (finalError == null || runtimeRestored) {
+                        val visibleSettings = if (finalError == null) target else DragSettingsStore.load(this, profileId)
+                        if (visibleSettings.enabled) dragZoneOverlay?.show(visibleSettings) else dragZoneOverlay?.hide()
+                    } else {
+                        dragZoneOverlay?.hide()
+                        Log.e("GameSuite/Drag", "Drag editor apply and runtime rollback failed: $finalError")
+                    }
+                    controlBubble.restoreAfterDragEdit()
+                    controlBubble.refreshAll()
+                    val message = when {
+                        finalError != null && !runtimeRestored -> "Drag gagal dan pemulihan runtime tidak berhasil. Drag dimatikan: ${finalError.replace('\n', ' ').take(85)}"
+                        finalError != null -> "Drag gagal diterapkan; konfigurasi sebelumnya dipulihkan: ${finalError.replace('\n', ' ').take(75)}"
+                        saving -> "Drag tersimpan · ${target.strength} strength"
+                        else -> "Perubahan Drag dibatalkan"
+                    }
+                    Toast.makeText(this, message, if (finalError == null) Toast.LENGTH_SHORT else Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (failure: Throwable) {
+            if (saving) DragSettingsStore.save(this, profileId, original)
+            controlBubble.restoreAfterDragEdit()
+            if (original.enabled) dragZoneOverlay?.show(original) else dragZoneOverlay?.hide()
+            Toast.makeText(this, "Pemulihan Drag gagal: ${failure.message ?: failure.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
     private fun toggleDragFromBubble() {
         val profileId = GameSessionManager.currentProfileId
         if (profileId.isNullOrBlank()) {
@@ -471,8 +662,7 @@ class OverlayService : Service() {
         val current = DragSettingsStore.load(this, profileId)
         val next = current.copy(enabled = !current.enabled)
         if (next.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
-            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Gate Shizuku belum READY. Proses Drag belum siap.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Drag belum siap. Selesaikan Gate Shizuku + NewProcess Reflection sebelum masuk Library.", Toast.LENGTH_LONG).show()
             return
         }
         applyDragSettings(next)
@@ -488,8 +678,7 @@ class OverlayService : Service() {
         val sensitivity = SensitivitySettingsStore.load(this)
         val engineRequired = normalized.enabled || sensitivity.enabled
         if (engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
-            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Gate Shizuku belum READY. Drag tidak diaktifkan.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Drag belum siap. Selesaikan Gate Shizuku + NewProcess Reflection terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
         if (!DragSettingsStore.save(this, profileId, normalized)) {
@@ -515,7 +704,7 @@ class OverlayService : Service() {
                         Toast.makeText(
                             this,
                             when {
-                                normalized.enabled -> "Drag ON · zona aktif (${normalized.strength}% strength)"
+                                normalized.enabled -> "Drag ON · strength ${normalized.strength}"
                                 sensitivity.enabled -> "Drag OFF · Sensitivity tetap berjalan"
                                 else -> "Drag OFF"
                             },
@@ -717,6 +906,13 @@ class OverlayService : Service() {
         statsOverlay.hide()
         dragZoneOverlay?.hide()
         dragZoneOverlay = null
+        try {
+            dragEditorOverlay?.let { (getSystemService(WINDOW_SERVICE) as WindowManager).removeView(it) }
+        } catch (_: Throwable) { }
+        dragEditorOverlay = null
+        dragEditorOpen = false
+        dragEditorProfileId = null
+        dragEditorOriginalSettings = null
         val thermalWasEnabled = ThermalFilterManager.isEnabled(this)
         val thermalReleased = if (thermalWasEnabled) {
             val restored = runCatching { ThermalFilterManager.disable(this) }.getOrElse {

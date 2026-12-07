@@ -1,4 +1,4 @@
-# Game Space
+# Game Suite
 
 A performance-overlay utility for Android: a home screen where you pick a
 game (Mobile Legends and Free Fire pre-filled, or add your own), then
@@ -87,7 +87,7 @@ wrong and you want native resolution back immediately without reopening
 the app. Stopping the overlay (however it stops) also resets resolution.
 
 **In-game quick toggle:** once the overlay is started, a small draggable
-"GSR" bubble appears on screen. Tap it to expand simple ON/OFF controls
+Floating Panel bubble appears on screen. Tap it to expand simple ON/OFF controls
 for supported tools such as **Crosshair**, **Stats**, **Macro**, **Sensitivity**,
 and **Drag**. Tap the bubble again to collapse it. The bubble and its panel
 can be repositioned without triggering a tap.
@@ -105,15 +105,19 @@ Some Android kernels deny these permissions, in which case the engine
 reports that it cannot start. Virtual input may be detected by anti-cheat;
 test in offline games/apps first.
 
-**Drag Zone:** open **Advanced Tools → Drag Zone** to set Strength, Size,
-Opacity, and the circle's X/Y position for the active game profile. A finger
-that starts inside the circle has its movement scaled until release; contacts
-starting outside pass through unchanged. The circle is a non-touchable visual
-indicator, not a Trigger → Target mapper or an automatic tap feature. Stable
-Aim is separate, and its Delay setting is not part of Drag. Drag uses a third
-persistent Shizuku `newProcess` RPC host prepared at the initial Gate. It shares
-Sensitivity's single native touchscreen owner so the two features do not race
-to grab the physical input device.
+**Hold-to-Drag:** open **Advanced Tools → Drag** and choose **OPEN DARK SPACE
+EDITOR**. Edit Mode hides the Floating Panel temporarily; drag the circle onto
+the desired game control and adjust Strength, Size, and Opacity. SAVE applies
+the profile and CANCEL discards the draft; both restore the previous Floating
+Panel state. Runtime Drag is still a simple ON/OFF Quick Toggle. The circle is
+a visual-only, non-touchable indicator. Holding a finger that begins inside
+its zone keeps the original physical contact forwarded and creates one
+independent virtual multitouch contact that moves upward at the Strength speed.
+The extra contact ends when the trigger finger is lifted or Drag is disabled.
+The movement is bounded by the touchscreen's top edge. Drag shares
+Sensitivity's single native touchscreen owner and does not open a second
+physical touch grab. Shizuku `newProcess` Reflection is prewarmed at the initial
+Gate before Library is unlocked.
 
 ## First-run setup, in the app
 

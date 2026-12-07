@@ -3,14 +3,13 @@ package com.gamespace.app
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
-import android.graphics.Typeface
 import android.graphics.PixelFormat
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import kotlin.math.max
 
-/** Non-touchable visual indicator for the Drag circle; physical input remains owned by the native pipeline. */
+/** Runtime-only visual marker. It is deliberately not touchable; the native engine owns the hit zone. */
 class DragZoneOverlay(context: Context) {
     private val appContext = context.applicationContext
     private val windowManager = appContext.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -20,46 +19,55 @@ class DragZoneOverlay(context: Context) {
 
     fun show(settings: DragSettings) {
         current = settings.normalized()
+        if (!current.enabled) {
+            hide()
+            return
+        }
         val size = diameterPx(current)
         val screen = MacroShizukuClient.screenSize(appContext)
-        // Keep the drawn centre aligned with the native hit-zone centre even at screen edges.
-        // A circle may be partially off-screen; clamping its top-left would shift the real target.
+        // The circle may be clipped at an edge; its centre must stay aligned with native hit-testing.
         val x = (current.centerX * screen.x - size / 2f).toInt()
         val y = (current.centerY * screen.y - size / 2f).toInt()
         val indicator = view
         if (indicator == null) {
             val created = ZoneView(appContext, current)
-            val lp = WindowManager.LayoutParams(
+            val layout = WindowManager.LayoutParams(
                 size,
                 size,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
                 this.x = x
                 this.y = y
-                title = "Game Suite Drag Zone"
+                // Keep the non-touchable overlay below Android's untrusted-touch
+                // obscuring-opacity ceiling so physical touches can pass to the game.
+                alpha = 0.75f
+                title = "Game Suite Drag Indicator"
             }
             try {
-                windowManager.addView(created, lp)
+                windowManager.addView(created, layout)
                 view = created
-                params = lp
+                params = layout
             } catch (_: Throwable) {
                 view = null
                 params = null
             }
         } else {
             indicator.updateSettings(current)
-            val lp = params ?: return
-            lp.width = size
-            lp.height = size
-            lp.x = x
-            lp.y = y
-            try { windowManager.updateViewLayout(indicator, lp) } catch (_: Throwable) { hide() }
+            val layout = params ?: return
+            layout.width = size
+            layout.height = size
+            layout.x = x
+            layout.y = y
+            try {
+                windowManager.updateViewLayout(indicator, layout)
+            } catch (_: Throwable) {
+                hide()
+            }
         }
     }
 
@@ -89,12 +97,13 @@ class DragZoneOverlay(context: Context) {
             style = Paint.Style.STROKE
             strokeWidth = max(1f, density)
         }
-        private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
-            textSize = 9f * density
+        private val arrow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = max(1f, 1.6f * density)
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
         }
-        private var settings = initial
+        private var settings = initial.normalized()
 
         fun updateSettings(value: DragSettings) {
             settings = value.normalized()
@@ -107,18 +116,23 @@ class DragZoneOverlay(context: Context) {
             val cy = height / 2f
             val radius = (minOf(width, height) / 2f - 3f * density).coerceAtLeast(2f)
             val accent = GameSuiteTheme.color(context)
-            val opacity = settings.opacityPercent / 100f
-            val alpha = (opacity * 220f).toInt().coerceIn(0, 220)
-            fill.color = (accent and 0x00FFFFFF) or (((alpha * 0.10f).toInt() shl 24))
+            val alpha = (settings.opacityPercent * 255f / 100f).toInt().coerceIn(0, 255)
+            fill.color = (accent and 0x00FFFFFF) or (((alpha * 0.09f).toInt() shl 24))
             ring.color = (accent and 0x00FFFFFF) or (alpha shl 24)
-            inner.color = (accent and 0x00FFFFFF) or ((alpha * 0.55f).toInt() shl 24)
-            label.color = (accent and 0x00FFFFFF) or ((alpha * 0.8f).toInt() shl 24)
+            inner.color = (accent and 0x00FFFFFF) or ((alpha * 0.46f).toInt() shl 24)
+            arrow.color = (accent and 0x00FFFFFF) or ((alpha * 0.85f).toInt() shl 24)
             canvas.drawCircle(cx, cy, radius, fill)
             canvas.drawCircle(cx, cy, radius, ring)
-            canvas.drawCircle(cx, cy, radius * 0.66f, inner)
-            canvas.drawLine(cx - radius * 0.25f, cy, cx + radius * 0.25f, cy, inner)
-            canvas.drawLine(cx, cy - radius * 0.25f, cx, cy + radius * 0.25f, inner)
-            canvas.drawText("DRAG ZONE", cx, cy + radius * 0.78f, label)
+            canvas.drawCircle(cx, cy, radius * 0.68f, inner)
+            canvas.drawCircle(cx, cy, radius * 0.10f, inner)
+            val tick = radius * 0.22f
+            canvas.drawLine(cx - tick, cy, cx - tick * 0.55f, cy, inner)
+            canvas.drawLine(cx + tick * 0.55f, cy, cx + tick, cy, inner)
+            canvas.drawLine(cx, cy - tick, cx, cy - tick * 0.55f, inner)
+            canvas.drawLine(cx, cy + tick * 0.55f, cx, cy + tick, inner)
+            canvas.drawLine(cx, cy - radius * 0.34f, cx, cy - radius * 0.09f, arrow)
+            canvas.drawLine(cx, cy - radius * 0.34f, cx - radius * 0.12f, cy - radius * 0.20f, arrow)
+            canvas.drawLine(cx, cy - radius * 0.34f, cx + radius * 0.12f, cy - radius * 0.20f, arrow)
         }
     }
 }

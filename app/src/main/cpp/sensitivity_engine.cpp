@@ -3,10 +3,10 @@
 #include <linux/uinput.h>
 #include <sys/ioctl.h>
 #include <sys/inotify.h>
+#include <poll.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
-#include <signal.h>
 #include <atomic>
 #include <algorithm>
 #include <array>
@@ -19,162 +19,818 @@
 #include <mutex>
 #include <regex>
 #include <string>
+#include <time.h>
 
 namespace {
 std::atomic<bool> g_stop{false};
 std::atomic<int> g_status{0};
 std::mutex g_error_mutex;
 std::string g_error = "idle";
+
+constexpr int kMaxSlots = 64;
+constexpr int kMaxPacketEvents = 512;
+constexpr int kSyntheticMoveIntervalUs = 8333; // about 120 Hz
+
 struct Config {
- bool enabled=false, engineRequired=false, accel=false, dragEnabled=false;
- float sx=1.f, sy=1.f, gain=1.f, vmax=3.f;
- int mode=2;
- float cx=540, cy=1200, radius=300;
- int sw=1080, sh=2400, rotation=0;
- int dragStrength=3, dragScreenW=1080, dragScreenH=2400, dragRotation=0;
- float dragCx=.5f, dragCy=.5f, dragRadiusPx=60.f;
+    bool enabled = false;
+    bool engineRequired = false;
+    bool accel = false;
+    bool dragEnabled = false;
+    float sx = 1.f;
+    float sy = 1.f;
+    float gain = 1.f;
+    float vmax = 3.f;
+    int mode = 2;
+    float cx = 540.f;
+    float cy = 1200.f;
+    float radius = 300.f;
+    int sw = 1080;
+    int sh = 2400;
+    int rotation = 0;
+    int dragStrength = 3;
+    int dragScreenW = 1080;
+    int dragScreenH = 2400;
+    int dragRotation = 0;
+    float dragCx = .5f;
+    float dragCy = .5f;
+    float dragRadiusPx = 60.f;
 };
+
 struct Slot {
- bool active=false, pending=false, inArea=false, dragInArea=false;
- int tracking=-1, rawX=0, rawY=0;
- float vx=0, vy=0;
- int64_t lastUs=0;
- Config config{};
+    bool active = false;
+    bool pending = false;
+    bool inArea = false;
+    bool dragEligible = false;
+    bool dragTrigger = false;
+    bool pendingHasX = false;
+    bool pendingHasY = false;
+    int tracking = -1;
+    int rawX = 0;
+    int rawY = 0;
+    int previousX = 0;
+    int previousY = 0;
+    double virtualX = 0.0;
+    double virtualY = 0.0;
+    int64_t previousTimeUs = 0;
+    Config config{};
 };
-void status(const std::string& s, int code) { std::lock_guard<std::mutex> l(g_error_mutex); g_error=s; g_status=code; }
-std::string readConfig(const char* path) { std::ifstream f(path, std::ios::binary); if(!f) return {}; std::string s((std::istreambuf_iterator<char>(f)),{}); if(s.size()>4096) return {}; return s; }
-std::string strVal(const std::string& s,const std::string& key,const std::string& def) { std::regex r("\\\""+key+"\\\"\\s*:\\s*\\\"([^\\\"]*)\\\""); std::smatch m; return std::regex_search(s,m,r)?m[1].str():def; }
-double numVal(const std::string& s,const std::string& key,double def) { std::regex r("\\\""+key+"\\\"\\s*:\\s*(-?[0-9]+(\\.[0-9]+)?)"); std::smatch m; return std::regex_search(s,m,r)?std::stod(m[1].str()):def; }
-bool boolVal(const std::string& s,const std::string& key,bool def) { std::regex r("\\\""+key+"\\\"\\s*:\\s*(true|false)"); std::smatch m; return std::regex_search(s,m,r)?m[1].str()=="true":def; }
-bool loadConfig(const char* path, Config& c) {
- auto s=readConfig(path);
- if(s.empty() || s.find("\"version\"")==std::string::npos || s.find("\"enabled\"")==std::string::npos || s.find("\"sx\"")==std::string::npos || s.find("\"sy\"")==std::string::npos || s.find("\"mode\"")==std::string::npos) return false;
- Config next; next.enabled=boolVal(s,"enabled",false); next.accel=boolVal(s,"accel",false);
- next.sx=std::clamp((float)numVal(s,"sx",1),.5f,5.f); next.sy=std::clamp((float)numVal(s,"sy",1),.5f,5.f);
- next.gain=std::clamp((float)numVal(s,"accelGain",1),0.f,3.f); next.vmax=std::clamp((float)numVal(s,"accelVMax",3),.1f,20.f);
- std::string mode=strVal(s,"mode","all"); if(mode=="left")next.mode=0; else if(mode=="right")next.mode=1; else if(mode=="all")next.mode=2; else if(mode=="focus")next.mode=3; else return false;
- next.cx=(float)numVal(s,"cx",540); next.cy=(float)numVal(s,"cy",1200); next.radius=std::clamp((float)numVal(s,"r",300),1.f,20000.f);
- next.sw=(int)std::clamp(numVal(s,"screenW",1080),1.0,20000.0); next.sh=(int)std::clamp(numVal(s,"screenH",2400),1.0,20000.0); next.rotation=(int)std::clamp(numVal(s,"rotation",0),0.0,3.0);
- next.engineRequired=boolVal(s,"engineRequired",next.enabled);
- // Drag uses its own Shizuku app_process controller and atomic sibling config file. It is
- // loaded by this one physical-touch owner so Drag and Sensitivity cannot race EVIOCGRAB.
- std::string configPath(path); auto slash=configPath.find_last_of('/');
- std::string dragPath=(slash==std::string::npos)?"drag.json":configPath.substr(0,slash+1)+"drag.json";
- std::string ds=readConfig(dragPath.c_str());
- if(!ds.empty()) {
-  next.dragEnabled=boolVal(ds,"enabled",false);
-  next.dragStrength=(int)std::clamp(numVal(ds,"strength",3),1.0,100.0);
-  next.dragCx=(float)std::clamp(numVal(ds,"x",.5),.02,.98);
-  next.dragCy=(float)std::clamp(numVal(ds,"y",.5),.02,.98);
-  next.dragRadiusPx=std::clamp((float)numVal(ds,"sizePx",120.0)/2.f,10.f,1500.f);
-  next.dragScreenW=(int)std::clamp(numVal(ds,"screenW",next.sw),1.0,20000.0);
-  next.dragScreenH=(int)std::clamp(numVal(ds,"screenH",next.sh),1.0,20000.0);
-  next.dragRotation=(int)std::clamp(numVal(ds,"rotation",next.rotation),0.0,3.0);
- }
- c=next; return true;
-}
-bool bit(const unsigned long* bits,int n) { return (bits[n/(8*sizeof(unsigned long))]>>(n%(8*sizeof(unsigned long))))&1UL; }
-int findTouch(int screenW,int screenH,int rotation,int& minX,int& maxX,int& minY,int& maxY,int& minSlot,int& maxSlot) {
- DIR* d=opendir("/dev/input"); if(!d) return -1; int best=-1; long bestScore=LONG_MAX; dirent* e;
- while((e=readdir(d))) { if(strncmp(e->d_name,"event",5)!=0) continue; std::string p="/dev/input/"+std::string(e->d_name); int fd=open(p.c_str(),O_RDONLY|O_CLOEXEC|O_NONBLOCK); if(fd<0) continue;
-  unsigned long ev[(EV_MAX+8*sizeof(long))/(8*sizeof(long))]={}; unsigned long ab[(ABS_MAX+8*sizeof(long))/(8*sizeof(long))]={}; unsigned long prop[(INPUT_PROP_MAX+8*sizeof(long))/(8*sizeof(long))]={};
-  bool ok=ioctl(fd,EVIOCGBIT(0,sizeof(ev)),ev)>=0 && bit(ev,EV_ABS) && ioctl(fd,EVIOCGBIT(EV_ABS,sizeof(ab)),ab)>=0 && bit(ab,ABS_MT_POSITION_X)&&bit(ab,ABS_MT_POSITION_Y)&&bit(ab,ABS_MT_SLOT)&&bit(ab,ABS_MT_TRACKING_ID)&&ioctl(fd,EVIOCGPROP(sizeof(prop)),prop)>=0&&bit(prop,INPUT_PROP_DIRECT);
-  if(!ok){close(fd);continue;} input_absinfo x{},y{},sl{}; if(ioctl(fd,EVIOCGABS(ABS_MT_POSITION_X),&x)<0||ioctl(fd,EVIOCGABS(ABS_MT_POSITION_Y),&y)<0){close(fd);continue;} if(ioctl(fd,EVIOCGABS(ABS_MT_SLOT),&sl)<0){sl.minimum=0;sl.maximum=9;}
-  double target=(rotation%2)?(double)screenH/std::max(1,screenW):(double)screenW/std::max(1,screenH); double aspect=(double)(x.maximum-x.minimum)/std::max(1,y.maximum-y.minimum); long score=(long)(std::abs(aspect-target)*1000000.0); if(score<bestScore){if(best>=0)close(best);best=fd;bestScore=score;minX=x.minimum;maxX=x.maximum;minY=y.minimum;maxY=y.maximum;minSlot=sl.minimum;maxSlot=sl.maximum;}else close(fd);
- }
- closedir(d); return best;
-}
-int createVirtual(int source) {
- int fd=open("/dev/uinput",O_WRONLY|O_NONBLOCK|O_CLOEXEC); if(fd<0) fd=open("/dev/input/uinput",O_WRONLY|O_NONBLOCK|O_CLOEXEC); if(fd<0)return -1;
- unsigned long ev[(EV_MAX+8*sizeof(long))/(8*sizeof(long))]={}; ioctl(source,EVIOCGBIT(0,sizeof(ev)),ev);
- for(int t=0;t<=EV_MAX;t++) if(bit(ev,t)) ioctl(fd,UI_SET_EVBIT,t);
- unsigned long keys[(KEY_MAX+8*sizeof(long))/(8*sizeof(long))]={}; if(bit(ev,EV_KEY)&&ioctl(source,EVIOCGBIT(EV_KEY,sizeof(keys)),keys)>=0) for(int k=0;k<=KEY_MAX;k++)if(bit(keys,k))ioctl(fd,UI_SET_KEYBIT,k);
- unsigned long abs[(ABS_MAX+8*sizeof(long))/(8*sizeof(long))]={}; if(bit(ev,EV_ABS)&&ioctl(source,EVIOCGBIT(EV_ABS,sizeof(abs)),abs)>=0) for(int a=0;a<=ABS_MAX;a++)if(bit(abs,a))ioctl(fd,UI_SET_ABSBIT,a);
- ioctl(fd,UI_SET_PROPBIT,INPUT_PROP_DIRECT);
- for(int a=0;a<=ABS_MAX;a++) if(bit(abs,a)){ input_absinfo info{}; if(ioctl(source,EVIOCGABS(a),&info)==0) { uinput_abs_setup absSetup{}; absSetup.code=(uint16_t)a; absSetup.absinfo=info; ioctl(fd,UI_ABS_SETUP,&absSetup); } }
- input_id id{}; ioctl(source,EVIOCGID,&id); uinput_setup setup{}; setup.id=id; std::strncpy(setup.name,"gs-virtual-touch",UINPUT_MAX_NAME_SIZE-1); setup.ff_effects_max=0;
- if(ioctl(fd,UI_DEV_SETUP,&setup)<0){close(fd);return -1;} if(ioctl(fd,UI_DEV_CREATE)<0){close(fd);return -1;} return fd;
-}
-bool inArea(const Config& c,int x,int y,int minX,int maxX,int minY,int maxY){
- float rx=(float)(x-minX)/std::max(1,maxX-minX), ry=(float)(y-minY)/std::max(1,maxY-minY);
- float sx=rx, sy=ry;
- switch(c.rotation){case 1:sx=ry;sy=1.f-rx;break;case 2:sx=1.f-rx;sy=1.f-ry;break;case 3:sx=1.f-ry;sy=rx;break;default:break;}
- if(c.mode==2) return true;
- if(c.mode==0) return sx<0.5f;
- if(c.mode==1) return sx>=0.5f;
- float dx=sx*c.sw-c.cx, dy=sy*c.sh-c.cy; return dx*dx+dy*dy<=c.radius*c.radius;
-}
-bool inDragArea(const Config& c,int x,int y,int minX,int maxX,int minY,int maxY){
- if(!c.dragEnabled) return false;
- float rx=(float)(x-minX)/std::max(1,maxX-minX), ry=(float)(y-minY)/std::max(1,maxY-minY);
- float sx=rx, sy=ry;
- switch(c.dragRotation){case 1:sx=ry;sy=1.f-rx;break;case 2:sx=1.f-rx;sy=1.f-ry;break;case 3:sx=1.f-ry;sy=rx;break;default:break;}
- float dx=(sx-c.dragCx)*c.dragScreenW, dy=(sy-c.dragCy)*c.dragScreenH;
- return dx*dx+dy*dy<=c.dragRadiusPx*c.dragRadiusPx;
-}
+
+void status(const std::string& message, int code) {
+    std::lock_guard<std::mutex> guard(g_error_mutex);
+    g_error = message;
+    g_status.store(code);
 }
 
-extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env,jclass,jstring pathJ){
- const char* path=env->GetStringUTFChars(pathJ,nullptr); if(!path)return -1; std::string configPath(path); env->ReleaseStringUTFChars(pathJ,path); g_stop=false; status("searching touchscreen",1);
- Config cfg; if(!loadConfig(configPath.c_str(),cfg)){status("Konfigurasi Sensitivity tidak valid atau belum tersimpan",-8);return -8;} int minX=0,maxX=0,minY=0,maxY=0,minSlot=0,maxSlot=9; int src=findTouch(cfg.sw,cfg.sh,cfg.rotation,minX,maxX,minY,maxY,minSlot,maxSlot); if(src<0){status("Tidak menemukan touchscreen direct dengan ABS_MT_POSITION_X/Y",-2);return -2;}
- int virt=createVirtual(src); if(virt<0){close(src);status("/dev/uinput tidak tersedia/ditolak; perangkat asli tidak di-grab",-3);return -3;}
- std::string configDir=configPath.substr(0,configPath.find_last_of('/')); int notifyFd=inotify_init1(IN_NONBLOCK|IN_CLOEXEC); int watchFd=notifyFd>=0?inotify_add_watch(notifyFd,configDir.c_str(),IN_CLOSE_WRITE|IN_MOVED_TO|IN_CREATE):-1;
- if(ioctl(src,EVIOCGRAB,1)<0){ioctl(virt,UI_DEV_DESTROY);close(virt);close(src);status("EVIOCGRAB ditolak; input asli tidak diambil alih",-4);return -4;}
- status("running",2); int terminalCode=0; std::string terminalMessage="stopped"; std::array<Slot,16> slots{}; int current=0; std::array<input_event,512> packet{}; size_t packetCount=0; uint64_t lastReload=0; bool reloadPending=false;
- while(!g_stop.load()){
-  if(notifyFd>=0){char events[512];ssize_t count=read(notifyFd,events,sizeof(events));if(count>0)reloadPending=true;}
-  input_event ev{}; ssize_t n=read(src,&ev,sizeof(ev)); if(n<0){if(errno==EAGAIN||errno==EINTR){usleep(1000);continue;} terminalCode=-5; terminalMessage=(errno==ENODEV)?"Touchscreen terputus":(std::string("read input gagal: ")+strerror(errno)); status(terminalMessage,terminalCode); break;} if(n==0){usleep(1000);continue;} if(n!=(ssize_t)sizeof(ev))continue;
-  if(ev.type==EV_ABS&&ev.code==ABS_MT_SLOT) current=std::clamp(ev.value-minSlot,0,(int)slots.size()-1);
-  if(packetCount>=packet.size()){terminalCode=-7;terminalMessage="Touch packet terlalu besar; melepas touchscreen";status(terminalMessage,terminalCode);break;} packet[packetCount++]=ev; if(ev.type!=EV_SYN||ev.code!=SYN_REPORT)continue;
-  uint64_t now=(uint64_t)ev.time.tv_sec*1000000ULL+(uint64_t)ev.time.tv_usec; if(reloadPending||now-lastReload>500000){Config fresh; if(loadConfig(configPath.c_str(),fresh))cfg=fresh; lastReload=now;reloadPending=false;}
-  std::array<int,16> newX{},newY{}; std::array<bool,16> hasX{},hasY{}; int scanSlot=current;
-  for(size_t pi=0;pi<packetCount;pi++){const auto& p=packet[pi]; if(p.type==EV_ABS&&p.code==ABS_MT_SLOT)scanSlot=std::clamp(p.value-minSlot,0,(int)slots.size()-1); else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_X){newX[scanSlot]=p.value;hasX[scanSlot]=true;} else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_Y){newY[scanSlot]=p.value;hasY[scanSlot]=true;} else if(p.type==EV_ABS&&p.code==ABS_MT_TRACKING_ID){if(p.value<0){slots[scanSlot]=Slot{};}else{slots[scanSlot]=Slot{};slots[scanSlot].active=true;slots[scanSlot].pending=true;slots[scanSlot].tracking=p.value;slots[scanSlot].config=cfg;}}}
-  static std::array<int,16> prevX{},prevY{}; static std::array<int64_t,16> prevT{};
-  for(size_t i=0;i<slots.size();i++) if(slots[i].active){
-    if(slots[i].pending){
-      if(hasX[i]) slots[i].rawX=newX[i];
-      if(hasY[i]) slots[i].rawY=newY[i];
-      if(hasX[i]||hasY[i]) {
-        slots[i].vx=slots[i].rawX; slots[i].vy=slots[i].rawY;
-        slots[i].inArea=inArea(slots[i].config,slots[i].rawX,slots[i].rawY,minX,maxX,minY,maxY);
-        slots[i].dragInArea=inDragArea(slots[i].config,slots[i].rawX,slots[i].rawY,minX,maxX,minY,maxY);
-        slots[i].pending=false; prevX[i]=slots[i].rawX; prevY[i]=slots[i].rawY; prevT[i]=(int64_t)now;
-      }
-    } else if(hasX[i]||hasY[i]) {
-      int dx=hasX[i]?newX[i]-prevX[i]:0; int dy=hasY[i]?newY[i]-prevY[i]:0;
-      double dt=std::max(1.0,((double)((int64_t)now-prevT[i]))/1000.0);
-      double speed=std::hypot((double)dx,(double)dy)/dt;
-      const Config& sc=slots[i].config;
-      const bool sensitivityActive=sc.enabled&&slots[i].inArea;
-      // The Drag ON/OFF bit and strength are read from the latest config so switching
-      // Drag off takes effect immediately, including when a finger is already held.
-      const bool dragActive=slots[i].dragInArea&&cfg.dragEnabled;
-      double acc=(sensitivityActive&&sc.accel?1.0+sc.gain*std::min(speed/std::max(.1f,sc.vmax),1.0):1.0);
-      if(sensitivityActive||dragActive){
-       float scaleRawX=sensitivityActive?((sc.rotation%2)?sc.sy:sc.sx):1.f;
-       float scaleRawY=sensitivityActive?((sc.rotation%2)?sc.sx:sc.sy):1.f;
-       if(dragActive){float dragGain=1.f+(float)cfg.dragStrength/100.f;scaleRawX*=dragGain;scaleRawY*=dragGain;}
-       slots[i].vx+=dx*scaleRawX*acc;slots[i].vy+=dy*scaleRawY*acc;
-      } else { if(hasX[i])slots[i].vx=newX[i]; if(hasY[i])slots[i].vy=newY[i]; }
-      if(hasX[i]){slots[i].rawX=newX[i];prevX[i]=newX[i];}
-      if(hasY[i]){slots[i].rawY=newY[i];prevY[i]=newY[i];}
-      prevT[i]=(int64_t)now;
+std::string readConfig(const char* path) {
+    std::ifstream file(path, std::ios::binary);
+    if (!file) return {};
+    std::string contents((std::istreambuf_iterator<char>(file)), {});
+    if (contents.size() > 4096) return {};
+    return contents;
+}
+
+std::string strVal(const std::string& source, const std::string& key, const std::string& fallback) {
+    std::regex pattern("\\\"" + key + "\\\"\\s*:\\s*\\\"([^\\\"]*)\\\"");
+    std::smatch match;
+    return std::regex_search(source, match, pattern) ? match[1].str() : fallback;
+}
+
+double numVal(const std::string& source, const std::string& key, double fallback) {
+    std::regex pattern("\\\"" + key + "\\\"\\s*:\\s*(-?[0-9]+(\\.[0-9]+)?)");
+    std::smatch match;
+    return std::regex_search(source, match, pattern) ? std::stod(match[1].str()) : fallback;
+}
+
+bool boolVal(const std::string& source, const std::string& key, bool fallback) {
+    std::regex pattern("\\\"" + key + "\\\"\\s*:\\s*(true|false)");
+    std::smatch match;
+    return std::regex_search(source, match, pattern) ? match[1].str() == "true" : fallback;
+}
+
+bool loadConfig(const char* path, Config& output) {
+    const std::string source = readConfig(path);
+    if (source.empty() || source.find("\"version\"") == std::string::npos ||
+        source.find("\"enabled\"") == std::string::npos ||
+        source.find("\"sx\"") == std::string::npos ||
+        source.find("\"sy\"") == std::string::npos ||
+        source.find("\"mode\"") == std::string::npos) {
+        return false;
     }
-  }
-  scanSlot=current;
-  for(size_t pi=0;pi<packetCount;pi++){
-   input_event p=packet[pi];
-   if(p.type==EV_ABS&&p.code==ABS_MT_SLOT) scanSlot=std::clamp(p.value-minSlot,0,(int)slots.size()-1);
-   else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_X&&slots[scanSlot].active&&!slots[scanSlot].pending&&((slots[scanSlot].config.enabled&&slots[scanSlot].inArea)||(cfg.dragEnabled&&slots[scanSlot].dragInArea))) p.value=std::clamp((int)std::lround(slots[scanSlot].vx),minX,maxX);
-   else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_Y&&slots[scanSlot].active&&!slots[scanSlot].pending&&((slots[scanSlot].config.enabled&&slots[scanSlot].inArea)||(cfg.dragEnabled&&slots[scanSlot].dragInArea))) p.value=std::clamp((int)std::lround(slots[scanSlot].vy),minY,maxY);
-   if(write(virt,&p,sizeof(p))!=(ssize_t)sizeof(p)){g_stop=true;terminalCode=-6;terminalMessage="write uinput gagal";status(terminalMessage,terminalCode);break;}
-  }
-  packetCount=0;
- }
- ioctl(src,EVIOCGRAB,0); if(watchFd>=0)inotify_rm_watch(notifyFd,watchFd);if(notifyFd>=0)close(notifyFd); ioctl(virt,UI_DEV_DESTROY); close(virt); close(src); if(terminalCode==0)status("stopped",0);else status(terminalMessage,terminalCode); return terminalCode;
-}
-extern "C" JNIEXPORT void JNICALL Java_com_gamespace_app_SensitivityNative_nativeStop(JNIEnv*,jclass){g_stop=true;}
-extern "C" JNIEXPORT jstring JNICALL Java_com_gamespace_app_SensitivityNative_nativeStatus(JNIEnv* env,jclass){std::lock_guard<std::mutex> l(g_error_mutex);return env->NewStringUTF(g_error.c_str());}
 
-extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativeStatusCode(JNIEnv*,jclass){return g_status.load();}
-extern "C" JNIEXPORT void JNICALL Java_com_gamespace_app_SensitivityNative_nativePrepare(JNIEnv*,jclass){g_stop=false;status("starting",0);}
+    Config next;
+    next.enabled = boolVal(source, "enabled", false);
+    next.accel = boolVal(source, "accel", false);
+    next.sx = std::clamp(static_cast<float>(numVal(source, "sx", 1.0)), .5f, 5.f);
+    next.sy = std::clamp(static_cast<float>(numVal(source, "sy", 1.0)), .5f, 5.f);
+    next.gain = std::clamp(static_cast<float>(numVal(source, "accelGain", 1.0)), 0.f, 3.f);
+    next.vmax = std::clamp(static_cast<float>(numVal(source, "accelVMax", 3.0)), .1f, 20.f);
+
+    const std::string mode = strVal(source, "mode", "all");
+    if (mode == "left") next.mode = 0;
+    else if (mode == "right") next.mode = 1;
+    else if (mode == "all") next.mode = 2;
+    else if (mode == "focus") next.mode = 3;
+    else return false;
+
+    next.cx = static_cast<float>(numVal(source, "cx", 540.0));
+    next.cy = static_cast<float>(numVal(source, "cy", 1200.0));
+    next.radius = std::clamp(static_cast<float>(numVal(source, "r", 300.0)), 1.f, 20000.f);
+    next.sw = static_cast<int>(std::clamp(numVal(source, "screenW", 1080.0), 1.0, 20000.0));
+    next.sh = static_cast<int>(std::clamp(numVal(source, "screenH", 2400.0), 1.0, 20000.0));
+    next.rotation = static_cast<int>(std::clamp(numVal(source, "rotation", 0.0), 0.0, 3.0));
+    next.engineRequired = boolVal(source, "engineRequired", next.enabled);
+
+    // Drag is an independent contact generated by the same physical-touch owner.
+    // The separate drag.json file is atomically replaced by DragShellMain.
+    const std::string configPath(path);
+    const size_t slash = configPath.find_last_of('/');
+    const std::string dragPath = slash == std::string::npos
+        ? "drag.json"
+        : configPath.substr(0, slash + 1) + "drag.json";
+    const std::string dragSource = readConfig(dragPath.c_str());
+    if (!dragSource.empty()) {
+        next.dragEnabled = boolVal(dragSource, "enabled", false);
+        next.dragStrength = static_cast<int>(std::clamp(numVal(dragSource, "strength", 3.0), 1.0, 100.0));
+        next.dragCx = static_cast<float>(std::clamp(numVal(dragSource, "x", .5), .02, .98));
+        next.dragCy = static_cast<float>(std::clamp(numVal(dragSource, "y", .5), .02, .98));
+        next.dragRadiusPx = std::clamp(static_cast<float>(numVal(dragSource, "sizePx", 120.0) / 2.0), 10.f, 1500.f);
+        next.dragScreenW = static_cast<int>(std::clamp(numVal(dragSource, "screenW", next.sw), 1.0, 20000.0));
+        next.dragScreenH = static_cast<int>(std::clamp(numVal(dragSource, "screenH", next.sh), 1.0, 20000.0));
+        next.dragRotation = static_cast<int>(std::clamp(numVal(dragSource, "rotation", next.rotation), 0.0, 3.0));
+    }
+
+    output = next;
+    return true;
+}
+
+bool bit(const unsigned long* bits, int index) {
+    return (bits[index / (8 * sizeof(unsigned long))] >> (index % (8 * sizeof(unsigned long)))) & 1UL;
+}
+
+struct TouchInfo {
+    int fd = -1;
+    int minX = 0;
+    int maxX = 0;
+    int minY = 0;
+    int maxY = 0;
+    int minSlot = 0;
+    int maxSlot = 9;
+    int minTracking = 0;
+    int maxTracking = 65535;
+};
+
+TouchInfo findTouch(int screenW, int screenH, int rotation) {
+    TouchInfo result;
+    DIR* directory = opendir("/dev/input");
+    if (!directory) return result;
+
+    int bestFd = -1;
+    long bestScore = LONG_MAX;
+    dirent* entry;
+    while ((entry = readdir(directory)) != nullptr) {
+        if (std::strncmp(entry->d_name, "event", 5) != 0) continue;
+        const std::string path = "/dev/input/" + std::string(entry->d_name);
+        const int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK);
+        if (fd < 0) continue;
+
+        unsigned long eventBits[(EV_MAX + 8 * sizeof(long)) / (8 * sizeof(long))]{};
+        unsigned long absBits[(ABS_MAX + 8 * sizeof(long)) / (8 * sizeof(long))]{};
+        unsigned long properties[(INPUT_PROP_MAX + 8 * sizeof(long)) / (8 * sizeof(long))]{};
+        const bool compatible =
+            ioctl(fd, EVIOCGBIT(0, sizeof(eventBits)), eventBits) >= 0 &&
+            bit(eventBits, EV_ABS) &&
+            ioctl(fd, EVIOCGBIT(EV_ABS, sizeof(absBits)), absBits) >= 0 &&
+            bit(absBits, ABS_MT_POSITION_X) && bit(absBits, ABS_MT_POSITION_Y) &&
+            bit(absBits, ABS_MT_SLOT) && bit(absBits, ABS_MT_TRACKING_ID) &&
+            ioctl(fd, EVIOCGPROP(sizeof(properties)), properties) >= 0 &&
+            bit(properties, INPUT_PROP_DIRECT);
+        if (!compatible) {
+            close(fd);
+            continue;
+        }
+
+        input_absinfo x{};
+        input_absinfo y{};
+        input_absinfo slot{};
+        input_absinfo tracking{};
+        if (ioctl(fd, EVIOCGABS(ABS_MT_POSITION_X), &x) < 0 ||
+            ioctl(fd, EVIOCGABS(ABS_MT_POSITION_Y), &y) < 0 ||
+            ioctl(fd, EVIOCGABS(ABS_MT_SLOT), &slot) < 0) {
+            close(fd);
+            continue;
+        }
+        if (ioctl(fd, EVIOCGABS(ABS_MT_TRACKING_ID), &tracking) < 0) {
+            close(fd);
+            continue;
+        }
+        if (slot.maximum < slot.minimum || slot.maximum >= kMaxSlots - 1) {
+            close(fd);
+            continue;
+        }
+
+        const double targetAspect = (rotation % 2)
+            ? static_cast<double>(screenH) / std::max(1, screenW)
+            : static_cast<double>(screenW) / std::max(1, screenH);
+        const double deviceAspect = static_cast<double>(x.maximum - x.minimum) /
+            std::max(1, y.maximum - y.minimum);
+        const long score = static_cast<long>(std::abs(deviceAspect - targetAspect) * 1000000.0);
+        if (score < bestScore) {
+            if (bestFd >= 0) close(bestFd);
+            bestFd = fd;
+            bestScore = score;
+            result.fd = fd;
+            result.minX = x.minimum;
+            result.maxX = x.maximum;
+            result.minY = y.minimum;
+            result.maxY = y.maximum;
+            result.minSlot = slot.minimum;
+            result.maxSlot = slot.maximum;
+            result.minTracking = tracking.minimum;
+            result.maxTracking = tracking.maximum;
+        } else {
+            close(fd);
+        }
+    }
+    closedir(directory);
+    return result;
+}
+
+int createVirtualTouch(int sourceFd, int syntheticSlot) {
+    // Non-blocking writes ensure a stalled virtual device cannot leave the real
+    // touchscreen grabbed indefinitely; any EAGAIN is handled as a fatal clean stop.
+    int virtualFd = open("/dev/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (virtualFd < 0) virtualFd = open("/dev/input/uinput", O_WRONLY | O_NONBLOCK | O_CLOEXEC);
+    if (virtualFd < 0) return -1;
+
+    unsigned long eventBits[(EV_MAX + 8 * sizeof(long)) / (8 * sizeof(long))]{};
+    if (ioctl(sourceFd, EVIOCGBIT(0, sizeof(eventBits)), eventBits) < 0) {
+        close(virtualFd);
+        return -1;
+    }
+    for (int type = 0; type <= EV_MAX; ++type) {
+        if (bit(eventBits, type)) ioctl(virtualFd, UI_SET_EVBIT, type);
+    }
+
+    unsigned long keyBits[(KEY_MAX + 8 * sizeof(long)) / (8 * sizeof(long))]{};
+    if (bit(eventBits, EV_KEY) && ioctl(sourceFd, EVIOCGBIT(EV_KEY, sizeof(keyBits)), keyBits) >= 0) {
+        for (int key = 0; key <= KEY_MAX; ++key) {
+            if (bit(keyBits, key)) ioctl(virtualFd, UI_SET_KEYBIT, key);
+        }
+    }
+
+    unsigned long absBits[(ABS_MAX + 8 * sizeof(long)) / (8 * sizeof(long))]{};
+    if (bit(eventBits, EV_ABS) && ioctl(sourceFd, EVIOCGBIT(EV_ABS, sizeof(absBits)), absBits) >= 0) {
+        for (int axis = 0; axis <= ABS_MAX; ++axis) {
+            if (bit(absBits, axis)) ioctl(virtualFd, UI_SET_ABSBIT, axis);
+        }
+    }
+
+    ioctl(virtualFd, UI_SET_PROPBIT, INPUT_PROP_DIRECT);
+    bool xConfigured = false;
+    bool yConfigured = false;
+    bool slotConfigured = false;
+    bool trackingConfigured = false;
+    for (int axis = 0; axis <= ABS_MAX; ++axis) {
+        if (!bit(absBits, axis)) continue;
+        input_absinfo info{};
+        if (ioctl(sourceFd, EVIOCGABS(axis), &info) < 0) continue;
+        if (axis == ABS_MT_SLOT) info.maximum = syntheticSlot;
+        uinput_abs_setup axisSetup{};
+        axisSetup.code = static_cast<uint16_t>(axis);
+        axisSetup.absinfo = info;
+        const bool configured = ioctl(virtualFd, UI_ABS_SETUP, &axisSetup) == 0;
+        if (axis == ABS_MT_POSITION_X) xConfigured = configured;
+        if (axis == ABS_MT_POSITION_Y) yConfigured = configured;
+        if (axis == ABS_MT_SLOT) slotConfigured = configured;
+        if (axis == ABS_MT_TRACKING_ID) trackingConfigured = configured;
+    }
+    // Do not grab the physical input unless the virtual device can reproduce
+    // the essential MT-B axes and the one spare slot required by Hold-to-Drag.
+    if (!xConfigured || !yConfigured || !slotConfigured || !trackingConfigured) {
+        close(virtualFd);
+        return -1;
+    }
+
+    input_id id{};
+    ioctl(sourceFd, EVIOCGID, &id);
+    uinput_setup setup{};
+    setup.id = id;
+    std::strncpy(setup.name, "Game Suite Virtual Touch", UINPUT_MAX_NAME_SIZE - 1);
+    setup.ff_effects_max = 0;
+    if (ioctl(virtualFd, UI_DEV_SETUP, &setup) < 0 || ioctl(virtualFd, UI_DEV_CREATE) < 0) {
+        close(virtualFd);
+        return -1;
+    }
+    usleep(150000);
+    return virtualFd;
+}
+
+bool inSensitivityArea(const Config& config, int x, int y,
+                       int minX, int maxX, int minY, int maxY) {
+    const float rx = static_cast<float>(x - minX) / std::max(1, maxX - minX);
+    const float ry = static_cast<float>(y - minY) / std::max(1, maxY - minY);
+    float sx = rx;
+    float sy = ry;
+    switch (config.rotation) {
+        case 1: sx = ry; sy = 1.f - rx; break;
+        case 2: sx = 1.f - rx; sy = 1.f - ry; break;
+        case 3: sx = 1.f - ry; sy = rx; break;
+        default: break;
+    }
+    if (config.mode == 2) return true;
+    if (config.mode == 0) return sx < .5f;
+    if (config.mode == 1) return sx >= .5f;
+    const float dx = sx * config.sw - config.cx;
+    const float dy = sy * config.sh - config.cy;
+    return dx * dx + dy * dy <= config.radius * config.radius;
+}
+
+bool inDragZone(const Config& config, int x, int y,
+                int minX, int maxX, int minY, int maxY) {
+    if (!config.dragEnabled) return false;
+    const float rx = static_cast<float>(x - minX) / std::max(1, maxX - minX);
+    const float ry = static_cast<float>(y - minY) / std::max(1, maxY - minY);
+    float sx = rx;
+    float sy = ry;
+    switch (config.dragRotation) {
+        case 1: sx = ry; sy = 1.f - rx; break;
+        case 2: sx = 1.f - rx; sy = 1.f - ry; break;
+        case 3: sx = 1.f - ry; sy = rx; break;
+        default: break;
+    }
+    const float dx = (sx - config.dragCx) * config.dragScreenW;
+    const float dy = (sy - config.dragCy) * config.dragScreenH;
+    return dx * dx + dy * dy <= config.dragRadiusPx * config.dragRadiusPx;
+}
+
+int64_t monotonicMicros() {
+    timespec value{};
+    clock_gettime(CLOCK_MONOTONIC, &value);
+    return static_cast<int64_t>(value.tv_sec) * 1000000LL + value.tv_nsec / 1000LL;
+}
+
+bool writeInputEvent(int fd, uint16_t type, uint16_t code, int32_t value) {
+    input_event event{};
+    event.type = type;
+    event.code = code;
+    event.value = value;
+    const ssize_t written = write(fd, &event, sizeof(event));
+    return written == static_cast<ssize_t>(sizeof(event));
+}
+
+bool writeSync(int fd) {
+    return writeInputEvent(fd, EV_SYN, SYN_REPORT, 0);
+}
+
+int chooseTrackingId(const std::array<Slot, kMaxSlots>& slots,
+                     int minTracking, int maxTracking, int& cursor) {
+    if (maxTracking < minTracking) return -1;
+    const int range = maxTracking - minTracking + 1;
+    const int attempts = std::min(range, kMaxSlots + 2);
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        if (cursor < minTracking || cursor > maxTracking) cursor = minTracking;
+        const int candidate = cursor++;
+        bool used = false;
+        for (const Slot& slot : slots) {
+            if (slot.active && slot.tracking == candidate) {
+                used = true;
+                break;
+            }
+        }
+        if (!used) return candidate;
+    }
+    return -1;
+}
+
+struct SyntheticDrag {
+    bool active = false;
+    int trackingId = -1;
+    int slot = -1;
+    int triggerSlot = -1;
+    double x = 0.0;
+    double y = 0.0;
+    int rotation = 0;
+    int screenH = 2400;
+    int rawXRange = 1;
+    int rawYRange = 1;
+    int64_t lastUpdateUs = 0;
+    int64_t fractionalRaw = 0;
+};
+
+bool releaseSyntheticDrag(int virtualFd, SyntheticDrag& drag) {
+    if (!drag.active) return true;
+    const bool slotOk = writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, drag.slot);
+    const bool trackingOk = writeInputEvent(virtualFd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    const bool syncOk = writeSync(virtualFd);
+    drag.active = false;
+    drag.trackingId = -1;
+    drag.triggerSlot = -1;
+    return slotOk && trackingOk && syncOk;
+}
+
+bool startSyntheticDrag(int virtualFd, SyntheticDrag& drag,
+                        const std::array<Slot, kMaxSlots>& slots,
+                        int syntheticSlot, int minTracking, int maxTracking,
+                        int& trackingCursor, int rawX, int rawY,
+                        const Config& config, int minX, int maxX, int minY, int maxY,
+                        int triggerSlot, int64_t nowUs) {
+    if (drag.active) return false;
+    const int trackingId = chooseTrackingId(slots, minTracking, maxTracking, trackingCursor);
+    if (trackingId < 0) return false;
+
+    // Mark the virtual pointer active before writing its down packet so a partial
+    // write can always be followed by a best-effort tracking-id release.
+    drag.active = true;
+    drag.trackingId = trackingId;
+    drag.slot = syntheticSlot;
+    drag.triggerSlot = triggerSlot;
+    drag.x = rawX;
+    drag.y = rawY;
+    drag.rotation = config.dragRotation;
+    drag.screenH = std::max(1, config.dragScreenH);
+    drag.rawXRange = std::max(1, maxX - minX);
+    drag.rawYRange = std::max(1, maxY - minY);
+    drag.lastUpdateUs = nowUs;
+    drag.fractionalRaw = 0;
+
+    const bool ok =
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, syntheticSlot) &&
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_TRACKING_ID, trackingId) &&
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, rawX) &&
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_Y, rawY) &&
+        writeSync(virtualFd);
+    if (!ok) {
+        releaseSyntheticDrag(virtualFd, drag);
+        return false;
+    }
+    return true;
+}
+
+bool advanceSyntheticDrag(int virtualFd, SyntheticDrag& drag,
+                          const Config& config, int minX, int maxX, int minY, int maxY,
+                          int64_t nowUs) {
+    if (!drag.active) return true;
+    if (!config.dragEnabled) return releaseSyntheticDrag(virtualFd, drag);
+    if (nowUs - drag.lastUpdateUs < kSyntheticMoveIntervalUs) return true;
+
+    const int64_t elapsedUs = std::max<int64_t>(1, nowUs - drag.lastUpdateUs);
+    drag.lastUpdateUs = nowUs;
+    // Strength is a speed control: 1 ~= 117 px/s, 100 ~= 1,800 px/s.
+    const double speedPixelsPerSecond = 100.0 + config.dragStrength * 17.0;
+    const int activeAxisRange = (drag.rotation % 2) ? drag.rawXRange : drag.rawYRange;
+    const double rawUnitsPerSecond = speedPixelsPerSecond *
+        static_cast<double>(activeAxisRange) / std::max(1, drag.screenH);
+    const double rawTravel = rawUnitsPerSecond * static_cast<double>(elapsedUs) / 1000000.0;
+    drag.fractionalRaw += static_cast<int64_t>(std::llround(rawTravel * 1000.0));
+    const int deltaRaw = static_cast<int>(drag.fractionalRaw / 1000);
+    drag.fractionalRaw %= 1000;
+    if (deltaRaw <= 0) return true;
+
+    const double oldX = drag.x;
+    const double oldY = drag.y;
+    switch (drag.rotation) {
+        case 1: drag.x += deltaRaw; break;  // screen-up maps to raw +X
+        case 2: drag.y += deltaRaw; break;  // screen-up maps to raw +Y
+        case 3: drag.x -= deltaRaw; break;  // screen-up maps to raw -X
+        default: drag.y -= deltaRaw; break; // portrait: screen-up maps to raw -Y
+    }
+    drag.x = std::clamp(drag.x, static_cast<double>(minX), static_cast<double>(maxX));
+    drag.y = std::clamp(drag.y, static_cast<double>(minY), static_cast<double>(maxY));
+    if (std::abs(drag.x - oldX) < .5 && std::abs(drag.y - oldY) < .5) return true;
+
+    return writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, drag.slot) &&
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(drag.x))) &&
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(drag.y))) &&
+        writeSync(virtualFd);
+}
+
+} // namespace
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring pathJ) {
+    const char* path = env->GetStringUTFChars(pathJ, nullptr);
+    if (!path) return -1;
+    const std::string configPath(path);
+    env->ReleaseStringUTFChars(pathJ, path);
+
+    g_stop.store(false);
+    status("searching touchscreen", 1);
+
+    Config config;
+    if (!loadConfig(configPath.c_str(), config)) {
+        status("Konfigurasi Sensitivity tidak valid atau belum tersimpan", -8);
+        return -8;
+    }
+
+    const TouchInfo touch = findTouch(config.sw, config.sh, config.rotation);
+    if (touch.fd < 0) {
+        status("Tidak menemukan touchscreen direct dengan slot multitouch kompatibel", -2);
+        return -2;
+    }
+    const int syntheticSlot = touch.maxSlot + 1;
+    const int virtualFd = createVirtualTouch(touch.fd, syntheticSlot);
+    if (virtualFd < 0) {
+        close(touch.fd);
+        status("Virtual touchscreen gagal dibuat atau slot multitouch tambahan tidak didukung", -3);
+        return -3;
+    }
+
+    const size_t slash = configPath.find_last_of('/');
+    const std::string configDirectory = slash == std::string::npos ? "." : configPath.substr(0, slash);
+    const int notifyFd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
+    const int watchFd = notifyFd >= 0
+        ? inotify_add_watch(notifyFd, configDirectory.c_str(), IN_CLOSE_WRITE | IN_MOVED_TO | IN_CREATE)
+        : -1;
+
+    if (ioctl(touch.fd, EVIOCGRAB, 1) < 0) {
+        if (watchFd >= 0) inotify_rm_watch(notifyFd, watchFd);
+        if (notifyFd >= 0) close(notifyFd);
+        ioctl(virtualFd, UI_DEV_DESTROY);
+        close(virtualFd);
+        close(touch.fd);
+        status("EVIOCGRAB ditolak; touchscreen asli tidak diambil alih", -4);
+        return -4;
+    }
+
+    status("running · shared touch owner + independent Drag contact", 2);
+    int terminalCode = 0;
+    std::string terminalMessage = "stopped";
+    std::array<Slot, kMaxSlots> slots{};
+    SyntheticDrag syntheticDrag{};
+    int activeSlot = 0;
+    int activeDragTriggerSlot = -1;
+    int trackingCursor = touch.minTracking;
+    std::array<input_event, kMaxPacketEvents> packet{};
+    size_t packetCount = 0;
+    int64_t lastConfigReloadUs = 0;
+
+    while (!g_stop.load()) {
+        if (notifyFd >= 0) {
+            char events[512];
+            if (read(notifyFd, events, sizeof(events)) > 0) lastConfigReloadUs = 0;
+        }
+
+        const int64_t nowUs = monotonicMicros();
+        if (lastConfigReloadUs == 0 || nowUs - lastConfigReloadUs >= 500000) {
+            Config latest;
+            if (loadConfig(configPath.c_str(), latest)) config = latest;
+            lastConfigReloadUs = nowUs;
+        }
+        if (!config.dragEnabled && syntheticDrag.active) {
+            if (!releaseSyntheticDrag(virtualFd, syntheticDrag)) {
+                terminalCode = -6;
+                terminalMessage = "Gagal melepas pointer Drag setelah fitur dinonaktifkan";
+                break;
+            }
+            if (activeDragTriggerSlot >= 0 && activeDragTriggerSlot < kMaxSlots) {
+                slots[activeDragTriggerSlot].dragTrigger = false;
+            }
+            activeDragTriggerSlot = -1;
+        }
+
+        pollfd descriptor{};
+        descriptor.fd = touch.fd;
+        descriptor.events = POLLIN;
+        const int pollResult = poll(&descriptor, 1, syntheticDrag.active ? 4 : 24);
+        if (pollResult < 0) {
+            if (errno == EINTR) continue;
+            terminalCode = -5;
+            terminalMessage = std::string("poll touchscreen gagal: ") + std::strerror(errno);
+            status(terminalMessage, terminalCode);
+            break;
+        }
+
+        if (pollResult > 0 && (descriptor.revents & (POLLERR | POLLHUP | POLLNVAL))) {
+            terminalCode = -5;
+            terminalMessage = "Touchscreen terputus dari event device";
+            status(terminalMessage, terminalCode);
+            break;
+        }
+
+        if (pollResult > 0 && (descriptor.revents & POLLIN)) {
+            while (!g_stop.load()) {
+                input_event event{};
+                const ssize_t count = read(touch.fd, &event, sizeof(event));
+                if (count < 0) {
+                    if (errno == EAGAIN || errno == EINTR) break;
+                    terminalCode = -5;
+                    terminalMessage = std::string("read touchscreen gagal: ") + std::strerror(errno);
+                    status(terminalMessage, terminalCode);
+                    break;
+                }
+                if (count == 0) break;
+                if (count != static_cast<ssize_t>(sizeof(event))) continue;
+
+                if (event.type == EV_ABS && event.code == ABS_MT_SLOT) {
+                    activeSlot = std::clamp(event.value - touch.minSlot, 0, kMaxSlots - 1);
+                }
+                if (packetCount >= packet.size()) {
+                    terminalCode = -7;
+                    terminalMessage = "Touch packet terlalu besar; engine dihentikan dengan pelepasan input";
+                    status(terminalMessage, terminalCode);
+                    break;
+                }
+                packet[packetCount++] = event;
+                if (event.type != EV_SYN || event.code != SYN_REPORT) continue;
+
+                const int64_t packetTimeUs = monotonicMicros();
+                std::array<int, kMaxSlots> newX{};
+                std::array<int, kMaxSlots> newY{};
+                std::array<bool, kMaxSlots> hasX{};
+                std::array<bool, kMaxSlots> hasY{};
+                int scanSlot = activeSlot;
+                bool releasedTriggerInPacket = false;
+                int newTriggerSlot = -1;
+                int newTriggerX = 0;
+                int newTriggerY = 0;
+                Config newTriggerConfig{};
+
+                for (size_t index = 0; index < packetCount; ++index) {
+                    const input_event& current = packet[index];
+                    if (current.type == EV_ABS && current.code == ABS_MT_SLOT) {
+                        scanSlot = std::clamp(current.value - touch.minSlot, 0, kMaxSlots - 1);
+                    } else if (current.type == EV_ABS && current.code == ABS_MT_POSITION_X) {
+                        newX[scanSlot] = current.value;
+                        hasX[scanSlot] = true;
+                    } else if (current.type == EV_ABS && current.code == ABS_MT_POSITION_Y) {
+                        newY[scanSlot] = current.value;
+                        hasY[scanSlot] = true;
+                    } else if (current.type == EV_ABS && current.code == ABS_MT_TRACKING_ID) {
+                        if (current.value < 0) {
+                            if (activeDragTriggerSlot == scanSlot) releasedTriggerInPacket = true;
+                            slots[scanSlot] = Slot{};
+                        } else {
+                            slots[scanSlot] = Slot{};
+                            slots[scanSlot].active = true;
+                            slots[scanSlot].pending = true;
+                            slots[scanSlot].tracking = current.value;
+                            slots[scanSlot].config = config;
+                        }
+                    }
+                }
+
+                for (int index = 0; index < kMaxSlots; ++index) {
+                    Slot& slot = slots[index];
+                    if (!slot.active) continue;
+                    if (slot.pending) {
+                        // Accumulate initial axes across packets. Some digitizers send the
+                        // new tracking ID and its X/Y coordinates in separate SYN frames.
+                        if (hasX[index]) {
+                            slot.rawX = newX[index];
+                            slot.pendingHasX = true;
+                        }
+                        if (hasY[index]) {
+                            slot.rawY = newY[index];
+                            slot.pendingHasY = true;
+                        }
+                        if (!slot.pendingHasX || !slot.pendingHasY) continue;
+                        slot.previousX = slot.rawX;
+                        slot.previousY = slot.rawY;
+                        // rawX/rawY may have arrived in different SYN packets; the
+                        // per-packet newX/newY arrays are reset for every packet.
+                        slot.virtualX = slot.rawX;
+                        slot.virtualY = slot.rawY;
+                        slot.previousTimeUs = packetTimeUs;
+                        slot.inArea = inSensitivityArea(slot.config, slot.rawX, slot.rawY,
+                            touch.minX, touch.maxX, touch.minY, touch.maxY);
+                        slot.dragEligible = inDragZone(slot.config, slot.rawX, slot.rawY,
+                            touch.minX, touch.maxX, touch.minY, touch.maxY);
+                        slot.pending = false;
+
+                        if (slot.dragEligible && slot.config.dragEnabled && activeDragTriggerSlot < 0) {
+                            activeDragTriggerSlot = index;
+                            slot.dragTrigger = true;
+                            newTriggerSlot = index;
+                            newTriggerX = slot.rawX;
+                            newTriggerY = slot.rawY;
+                            newTriggerConfig = slot.config;
+                        }
+                    } else if (hasX[index] || hasY[index]) {
+                        const int dx = hasX[index] ? newX[index] - slot.previousX : 0;
+                        const int dy = hasY[index] ? newY[index] - slot.previousY : 0;
+                        const double deltaMs = std::max(1.0,
+                            static_cast<double>(packetTimeUs - slot.previousTimeUs) / 1000.0);
+                        const double speed = std::hypot(static_cast<double>(dx), static_cast<double>(dy)) / deltaMs;
+                        const bool sensitivityActive = slot.config.enabled && slot.inArea;
+                        const double acceleration = (sensitivityActive && slot.config.accel)
+                            ? 1.0 + slot.config.gain * std::min(speed / std::max(.1f, slot.config.vmax), 1.0)
+                            : 1.0;
+
+                        if (sensitivityActive) {
+                            const float scaleX = (slot.config.rotation % 2) ? slot.config.sy : slot.config.sx;
+                            const float scaleY = (slot.config.rotation % 2) ? slot.config.sx : slot.config.sy;
+                            slot.virtualX += dx * scaleX * acceleration;
+                            slot.virtualY += dy * scaleY * acceleration;
+                        } else {
+                            if (hasX[index]) slot.virtualX = newX[index];
+                            if (hasY[index]) slot.virtualY = newY[index];
+                        }
+                        if (hasX[index]) {
+                            slot.rawX = newX[index];
+                            slot.previousX = newX[index];
+                        }
+                        if (hasY[index]) {
+                            slot.rawY = newY[index];
+                            slot.previousY = newY[index];
+                        }
+                        slot.previousTimeUs = packetTimeUs;
+                    }
+                }
+
+                scanSlot = activeSlot;
+                for (size_t index = 0; index < packetCount; ++index) {
+                    input_event outgoing = packet[index];
+                    if (outgoing.type == EV_ABS && outgoing.code == ABS_MT_SLOT) {
+                        scanSlot = std::clamp(outgoing.value - touch.minSlot, 0, kMaxSlots - 1);
+                    } else if (outgoing.type == EV_ABS && outgoing.code == ABS_MT_POSITION_X) {
+                        const Slot& slot = slots[scanSlot];
+                        if (slot.active && !slot.pending && slot.config.enabled && slot.inArea) {
+                            outgoing.value = std::clamp(static_cast<int>(std::lround(slot.virtualX)), touch.minX, touch.maxX);
+                        }
+                    } else if (outgoing.type == EV_ABS && outgoing.code == ABS_MT_POSITION_Y) {
+                        const Slot& slot = slots[scanSlot];
+                        if (slot.active && !slot.pending && slot.config.enabled && slot.inArea) {
+                            outgoing.value = std::clamp(static_cast<int>(std::lround(slot.virtualY)), touch.minY, touch.maxY);
+                        }
+                    }
+                    if (write(virtualFd, &outgoing, sizeof(outgoing)) != static_cast<ssize_t>(sizeof(outgoing))) {
+                        terminalCode = -6;
+                        terminalMessage = std::string("write uinput gagal: ") + std::strerror(errno);
+                        status(terminalMessage, terminalCode);
+                        break;
+                    }
+                }
+                packetCount = 0;
+                if (terminalCode != 0) break;
+
+                if (releasedTriggerInPacket && syntheticDrag.active) {
+                    if (!releaseSyntheticDrag(virtualFd, syntheticDrag)) {
+                        terminalCode = -6;
+                        terminalMessage = "Gagal melepas pointer Drag saat jari pemicu dilepas";
+                        status(terminalMessage, terminalCode);
+                        break;
+                    }
+                    activeDragTriggerSlot = -1;
+                }
+                if (newTriggerSlot >= 0 && config.dragEnabled) {
+                    const bool started = startSyntheticDrag(virtualFd, syntheticDrag, slots,
+                        syntheticSlot, touch.minTracking, touch.maxTracking, trackingCursor,
+                        newTriggerX, newTriggerY, newTriggerConfig,
+                        touch.minX, touch.maxX, touch.minY, touch.maxY,
+                        newTriggerSlot, packetTimeUs);
+                    if (!started) {
+                        slots[newTriggerSlot].dragTrigger = false;
+                        activeDragTriggerSlot = -1;
+                        terminalCode = -9;
+                        terminalMessage = "Kontak multitouch tambahan Drag gagal dibuat; input fisik dilepas dengan aman";
+                        status(terminalMessage, terminalCode);
+                        break;
+                    }
+                }
+            }
+        }
+
+        if (terminalCode != 0) break;
+        if (syntheticDrag.active && !advanceSyntheticDrag(virtualFd, syntheticDrag, config,
+                touch.minX, touch.maxX, touch.minY, touch.maxY, monotonicMicros())) {
+            terminalCode = -6;
+            terminalMessage = "Gagal memperbarui pointer Drag virtual";
+            status(terminalMessage, terminalCode);
+            break;
+        }
+    }
+
+    // Best-effort release before un-grabbing the physical touchscreen.
+    if (syntheticDrag.active) releaseSyntheticDrag(virtualFd, syntheticDrag);
+    ioctl(touch.fd, EVIOCGRAB, 0);
+    if (watchFd >= 0) inotify_rm_watch(notifyFd, watchFd);
+    if (notifyFd >= 0) close(notifyFd);
+    ioctl(virtualFd, UI_DEV_DESTROY);
+    close(virtualFd);
+    close(touch.fd);
+    if (terminalCode == 0) status("stopped", 0);
+    else status(terminalMessage, terminalCode);
+    return terminalCode;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_gamespace_app_SensitivityNative_nativeStop(JNIEnv*, jclass) {
+    g_stop.store(true);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_gamespace_app_SensitivityNative_nativeStatus(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> guard(g_error_mutex);
+    return env->NewStringUTF(g_error.c_str());
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_com_gamespace_app_SensitivityNative_nativeStatusCode(JNIEnv*, jclass) {
+    return g_status.load();
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_com_gamespace_app_SensitivityNative_nativePrepare(JNIEnv*, jclass) {
+    g_stop.store(false);
+    status("starting", 0);
+}

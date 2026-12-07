@@ -111,7 +111,7 @@ class PermissionGateActivity : GameSuiteActivity() {
         val micOk = micGranted()
         setStatus(R.id.txtOverlayStatus, "Overlay", overlayOk)
         findViewById<TextView>(R.id.txtShizukuStatus).apply {
-            text = "Shizuku - ${shizukuStatus.message}"
+            text = "Shizuku / NewProcess Reflection - ${shizukuStatus.message}"
             setTextColor(resources.getColor(
                 if (shizukuOk) R.color.accent else R.color.text_secondary,
                 theme

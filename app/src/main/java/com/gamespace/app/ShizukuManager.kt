@@ -536,11 +536,11 @@ object ShizukuManager {
                 }
             }
             when (action) {
-                1 -> publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro, Sensitivity, dan Drag siap.")
-                2 -> publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro, Sensitivity, dan Drag…")
-                3 -> publishStatusNow(ConnectionState.ERROR, "Izin Shizuku aktif, tetapi persiapan proses Game Suite gagal: ${failure ?: "error tidak diketahui"}")
+                1 -> publishStatusNow(ConnectionState.READY, "Shizuku aktif · NewProcess Reflection + proses Macro, Sensitivity, dan Drag siap.")
+                2 -> publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan NewProcess Reflection, Macro, Sensitivity, dan Drag…")
+                3 -> publishStatusNow(ConnectionState.ERROR, "Izin Shizuku aktif, tetapi persiapan NewProcess Reflection Game Suite gagal: ${failure ?: "error tidak diketahui"}")
                 else -> {
-                    publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro, Sensitivity, dan Drag…")
+                    publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan NewProcess Reflection, Macro, Sensitivity, dan Drag…")
                     if (context == null) {
                         finishRuntimePrewarm(generation, "Context aplikasi belum siap.")
                     } else {
@@ -602,12 +602,12 @@ object ShizukuManager {
         if (!accepted) return
         if (error == null) {
             bindError = null
-            Log.i(TAG, "Gate RPC prewarm complete: Macro + Sensitivity + Drag READY")
-            publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro, Sensitivity, dan Drag siap.")
+            Log.i(TAG, "Gate NewProcess Reflection prewarm complete: Macro + Sensitivity + Drag READY")
+            publishStatusNow(ConnectionState.READY, "Shizuku aktif · NewProcess Reflection + proses Macro, Sensitivity, dan Drag siap.")
         } else {
             bindError = error
             Log.e(TAG, "Gate RPC prewarm failed: $error")
-            publishStatusNow(ConnectionState.ERROR, "Izin Shizuku aktif, tetapi persiapan proses Game Suite gagal: $error")
+            publishStatusNow(ConnectionState.ERROR, "Izin Shizuku aktif, tetapi persiapan NewProcess Reflection Game Suite gagal: $error")
         }
     }
 

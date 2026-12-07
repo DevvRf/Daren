@@ -24,7 +24,7 @@
             android:layout_marginTop="6dp"
             android:textColor="@color/text_secondary"
             android:textSize="12sp"
-            android:text="Game Suite butuh semua izin di bawah ini. Berikan satu-satu, lalu kembali ke sini." />
+            android:text="Game Suite menyiapkan Shizuku NewProcess Reflection di Gate ini. Pastikan semua status siap sebelum masuk Library." />
 
         <LinearLayout android:id="@+id/itemOverlay" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/surface" android:padding="14dp" android:layout_marginTop="16dp">
             <TextView android:id="@+id/txtOverlayStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:text="Overlay - belum" />
@@ -32,7 +32,7 @@
         </LinearLayout>
 
         <LinearLayout android:id="@+id/itemShizuku" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/surface" android:padding="14dp" android:layout_marginTop="10dp">
-            <TextView android:id="@+id/txtShizukuStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:text="Shizuku - belum" />
+            <TextView android:id="@+id/txtShizukuStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:text="Shizuku / NewProcess Reflection - belum" />
             <Button android:id="@+id/btnShizuku" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Aktifkan Shizuku" />
         </LinearLayout>
 

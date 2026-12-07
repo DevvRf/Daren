@@ -1,53 +1,59 @@
-# Game Suite V2 — Drag Zone implementation notes
+# Game Suite V2 — Hold-to-Drag engine rebuild
 
 Date: 2026-12-07
 
-## Product boundary
+## Intended behavior
 
-This is a new Drag Zone feature, not a revival of the old Trigger → Target mapper.
+The former Drag Zone movement multiplier has been retired. Drag is now a **hold-to-drag engine** with two distinct UI states:
 
-Drag settings are stored per game profile and contain only. On first access, the old `gamesuite_drag` and `gamesuite_drag_mapping_v1` SharedPreferences stores are cleared once; old Trigger/Target coordinates are not imported:
-- Enabled
-- Strength (1–100; default 3)
-- Size (80–500 dp; default 120 dp)
-- Opacity (0–100%; default 40%)
-- Position X/Y (normalized 0.02–0.98; default 0.50/0.50)
+- **Edit Mode:** a dark space / sci-fi full-screen editor appears over the game. The Floating Panel windows are temporarily removed. The user drags the circular zone marker directly to the desired in-game control and adjusts Strength, Size, and Opacity. SAVE applies the draft to the active game profile; CANCEL discards it. Either action restores the previous expanded/collapsed Floating Panel state.
+- **Runtime:** the circle is only a visual indicator. Its window uses `FLAG_NOT_TOUCHABLE` and `FLAG_NOT_FOCUSABLE`, with window alpha capped at 0.75 for Android untrusted-touch pass-through; it does not receive the user's touch. The Library Quick Toggle remains a plain Drag ON/OFF switch.
 
-Stable Aim is a separate feature. Its Delay setting is not part of Drag. Fire/Focus Zone is also excluded. Drag has no Trigger, Target, button mapping, or synthetic tap settings.
+A physical finger-down beginning inside the configured circle is the trigger. The native engine forwards the original finger as the original contact and creates one additional, independent multitouch contact in a spare virtual touchscreen slot. That synthetic contact moves vertically upward while the trigger finger remains held. Strength maps to an approximate screen-space speed of `100 + 17 * strength` pixels/second (117–1,800 px/s). The synthetic contact is released when the trigger finger is lifted, Drag is disabled, or the native engine stops. Original contacts, including a second finger used to move the camera, continue through the same virtual device.
 
-## Shizuku process lifecycle
+The synthetic pointer can travel only within the touchscreen's reported coordinate bounds. After it reaches the top edge it cannot continue farther until the triggering touch is released and started again. There is only one synthetic Drag contact at a time; all original physical contacts are forwarded.
 
-`ShizukuManager.publishStatus(READY)` prewarms three persistent RPC hosts in sequence before the Gate publishes READY:
-1. Macro
-2. Sensitivity
-3. Drag
+## Profile model
 
-`DragShizukuClient` invokes Shizuku `newProcess` through Reflection and launches `DragShellMain` from the installed Game Suite APK. Its Reflection probe uses Android's public `InputDevice` enumeration APIs and verifies the shell process can inspect touchscreen sources. The process remains available for profile changes and in-game toggles; it does not wait until the user first presses Drag.
+Drag settings are isolated per game profile:
 
-`DragShellMain` validates shell UID 2000 and atomically writes the Drag profile to `/data/local/tmp/com.gamespace.app/drag.json`.
+- Enabled (runtime Quick Toggle)
+- Strength: 1–100 (default 3)
+- Size: 80–500 dp (default 120 dp)
+- Opacity: 0–100% (default 40%; visual only)
+- Center X/Y: normalized 0.02–0.98 (default 0.50/0.50)
 
-## Shared physical touch owner
+The old `gamesuite_drag` and `gamesuite_drag_mapping_v1` preference stores are cleared once and are not migrated. Trigger/Target mapping, Stable Aim, and Fire/Focus Zone are not part of this engine.
 
-Sensitivity's native pipeline already owns the physical touchscreen through `EVIOCGRAB` and forwards events through a virtual uinput device. A second Drag process must not independently grab the same physical touchscreen. Therefore:
+## Gate and Shizuku process lifecycle
 
-- The third Drag RPC process owns Drag lifecycle/configuration and Reflection probing.
-- The existing Sensitivity app_process remains the single native physical-touch owner.
-- The native C++ engine reads the separate `drag.json` sibling config through its existing directory inotify reload path.
-- Drag-only operation starts the shared touch owner with Sensitivity scaling disabled. Sensitivity and Drag can also be enabled together without competing for the physical device.
+The initial Gate requests the normal Game Suite Shizuku app permission. Once granted, `ShizukuManager` prewarms three persistent RPC hosts in sequence—Macro, Sensitivity, then Drag—and waits for all three `ping` responses before declaring runtime READY or entering Library. Each client invokes Shizuku's `newProcess` by Reflection. The Drag host additionally probes `InputDevice` enumeration through Reflection and validates shell UID 2000.
 
-## Drag Zone behavior implemented by Game Suite
+There is no separate Android permission named "NewProcess Reflection". The user-facing grant is the Shizuku permission at the initial Gate; Reflection setup is verified during Gate prewarm. Drag feature screens do not ask for Shizuku permission again.
 
-A touch contact is checked when its initial down position is received. If that starting position is inside the configured circle, that contact's subsequent X/Y movement deltas are scaled by `1 + strength / 100` until the contact ends. Contacts that start outside the circle are passed through unchanged. Drag ON/OFF is read live so disabling Drag takes effect for already-held contacts; a new zone position/size applies to new contacts.
+`DragShellMain` atomically writes the per-profile runtime file to `/data/local/tmp/com.gamespace.app/drag.json`.
 
-The on-screen circle is a non-touchable visual indicator; it does not intercept or synthesize touches. The app uses the same native input forwarding pipeline for touch delivery.
+## Shared native touch owner
 
-## Reverse-engineering boundary
+Sensitivity's native pipeline remains the sole process that grabs the physical touchscreen with `EVIOCGRAB`. It forwards the original events through a virtual `uinput` touchscreen and injects the independent Drag contact into one additional multitouch slot on that same virtual device. Drag does not open or grab a second physical touchscreen process.
 
-The supplied Zayon decompilation exposes the Drag profile model and editor options. It also references a proprietary native touch library whose native implementation/source is not included in the supplied material. Consequently, Game Suite implements its own documented zone-based movement multiplier and does not claim binary/native algorithm parity with Zayon.
+Before grabbing the physical device, the native engine verifies that it can create a virtual touchscreen with a spare multitouch slot. If this cannot be configured, it fails before taking over the real touchscreen. The event loop uses a fixed packet buffer, accumulates initial X/Y coordinates even if a digitizer sends them across separate SYN frames, and releases a live synthetic contact before ungrabbing/destroying the virtual device.
 
-## Validation and remaining work
+Sensitivity and Drag can run together or separately. Drag-only mode keeps the same native owner alive while Sensitivity scaling remains disabled. The runtime config is watched with inotify and has a 500 ms polling fallback.
 
-- C++17 syntax-only compilation of `sensitivity_engine.cpp`: passed after adding the Drag-only output branch.
-- Static source validation: see `validate_drag_zone.py`.
-- Full Android Gradle build: not run in this environment; the uploaded source ZIP has no Gradle wrapper script and no Android SDK is installed here.
-- Redmi 10 Android 13 runtime validation: pending. Check Drag-only mode, Drag + Sensitivity together, contacts beginning inside/outside the zone, multiple simultaneous fingers, screen rotation, and disabling Drag while a contact is held.
+## Important device/game limitations
+
+- The native implementation is a virtual multitouch injector and may be rejected or handled differently by some OEM kernels, InputReader configurations, and games.
+- Some games may treat the additional pointer differently from the fire-button pointer. The intended two-contact behavior must be tested in the target game.
+- Virtual input can be detected or disallowed by a game's anti-cheat/terms. Do not assume compatibility or use where it is prohibited.
+- The code has not been run on the target Redmi 10 Android 13 device as part of this source-edit session. Passing source checks is not proof of runtime compatibility.
+
+## Validation performed in the source-edit environment
+
+- `validate_drag_zone.py`: 56/56 source-level checks passed.
+- `validate_sensitivity_module.py`: 57/57 source-level checks passed.
+- `validate_shizuku_integration.py`: passed.
+- `clang++ -std=c++17 -Wall -Wextra -Wpedantic -fsyntax-only ... sensitivity_engine.cpp`: passed.
+- `activity_permission_gate.xml`: well-formed XML.
+
+A full Android Gradle build was not available here: the supplied project has no `gradlew` script and this environment has no installed Gradle/Android SDK. GitHub Actions build and Redmi 10 runtime tests remain required.
