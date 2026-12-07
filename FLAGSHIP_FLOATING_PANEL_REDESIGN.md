@@ -1,34 +1,36 @@
-# Game Suite V2 — Floating Panel Flagship Update
+# Game Suite — Flagship Floating Panel (Reference-Matched Layout)
 
-## Interface layout
+This update changes the expanded in-game Floating Panel to match the supplied crimson gaming HUD reference rather than the earlier stacked telemetry-card layout.
 
-- Floating Panel now uses a compact telemetry bridge at the top of the display.
-- Advanced Tools and Quick Switches are placed in two balanced decks near the bottom, leaving more of the central game area unobstructed.
-- Deck width is responsive and centered; panel height adapts between portrait and landscape.
-- Existing Advanced Tools destinations, Quick Switches, shortcuts, session tools, volume control, and brightness control are retained.
-- The original movable edge handle and normal overlay repositioning gestures remain ordinary panel navigation behavior.
+## Visual composition
 
-## Live telemetry
+- One wide horizontal top bar with the GS emblem, Game Suite branding, Flagship · Live Session subtitle, CPU, temperature, FPS, local time, Theme Studio/settings, minimize, and close controls.
+- Two equally sized main decks. Landscape places Control Deck and Quick Switches side by side; portrait uses a stacked fallback while retaining balanced side controls.
+- Slim vertical brightness control on the left and media-volume control on the right.
+- Both decks retain their bottom horizontal slider: Volume in Control Deck and Brightness in Quick Switches.
+- Dark translucent glass surfaces, fine crimson outlines, visible red edge glow, white primary text, muted gray descriptions, and restrained row dividers.
+- Android 12+ attempts a subtle blur-behind effect on the header and two main decks. Translucent glass remains the fallback where the OEM/system disables blur.
 
-- The header shows a Thermal Monitor card using the best available CPU or battery temperature reading.
-- If the device does not expose a readable temperature sensor, the value is `n/a`; it is never fabricated.
-- A Local Time card reads the device's local clock.
-- The thermometer emblem uses a subtle pulse animation; the clock emblem uses a slow rotation animation.
-- Animation callbacks are cancelled when the Floating Panel is collapsed or removed.
+## Live values and system controls
 
-## Runtime and build cleanup
+- CPU usage is sampled from the existing `SystemStatsReader`.
+- Temperature uses a real CPU or battery temperature reading; it displays `n/a` when unavailable.
+- FPS uses the existing privileged foreground-package / `dumpsys gfxinfo framestats` reader asynchronously and is throttled. It displays `n/a` when Shizuku/root access or frame data is unavailable; it is an estimate, not a fabricated or guaranteed display-refresh number.
+- Local time uses the device clock.
+- Vertical and horizontal brightness controls share `BrightnessController`, use Android `WRITE_SETTINGS`, and stay synchronized.
+- Vertical and horizontal volume controls share the Android media stream controller and stay synchronized.
 
-- The retired standalone touch-zone feature, UI destinations, profile settings, service callbacks, Shizuku host/client, JNI bridge, native implementation, and native build target are absent from the active source.
-- Shizuku Gate prewarms only the retained Macro and Sensitivity hosts.
-- CMake and GitHub Actions package only `libgamesuite_sensitivity.so`.
-- GitHub Actions runs the new Floating Panel regression suite plus the existing Sensitivity, Shizuku, and flagship regression checks.
+## Existing functionality preserved
 
-## Source validation performed
+- Quick Switches are intentionally limited to Sensitivity and Macro ON/OFF, matching the reference.
+- Other controls remain available under Control Deck → Quick System or Monitor Settings: Wi-Fi, Bluetooth, screenshot, app shortcuts, Crosshair, Monitor HUD, Do Not Disturb, Auto Brightness, Keep Screen On, Auto Rotate, and per-metric HUD settings.
+- Existing Macro and Sensitivity engines, Shizuku processes, callbacks, service lifecycle, recovery handling, and settings persistence are not rewritten by this UI update.
+- Drag remains removed, per the user's explicit decision.
 
-- Floating Panel regression: 20/20 checks passed.
-- Sensitivity regression: 55/55 checks passed.
-- Shizuku integration regression: 11/11 checks passed.
-- Flagship integration and resource regression: 64/64 checks passed.
-- Android XML parsing and the build-fix validator passed as part of the flagship regression.
+## Verification
 
-A full Gradle/APK build and on-device visual/touch test were not run in this environment because the Android SDK/Gradle toolchain is not installed here. GitHub Actions must provide the final Android build result; the redesigned layout should then be checked on the target phone in portrait and landscape.
+- `validate_floating_panel_flagship.py`: 33/33 source-level checks pass.
+- `validate_sensitivity_module.py`: 55/55 checks pass.
+- `validate_shizuku_integration.py`: source-level checks pass.
+- `validate_gamesuite_flagship_update.py`: 64/64 checks pass.
+- A full Android Gradle/APK build and physical-device visual/touch test were not available in this environment. GitHub Actions and on-device testing are still required before calling the update fully verified.

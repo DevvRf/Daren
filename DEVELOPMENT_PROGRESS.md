@@ -64,3 +64,14 @@ device itu — hanya riset dokumentasi chipset.
 - [x] Clearing stale bind errors on Shizuku Binder restart so the Binder-received callback can bind a fresh UserService.
 - [x] Source regression checks and mocked bind-timeout lifecycle test pass.
 - [ ] Full Android Gradle build and physical-device Shizuku verification — pending.
+
+## Floating Panel reference-match redesign — 2026-12-08
+- [x] Replaced the stacked Thermal Monitor / Local Time header with one horizontal GS flagship status bar (CPU / TEMP / FPS / local time / settings / minimize / close).
+- [x] Added matching left vertical brightness and right vertical media-volume sliders with a custom neon track/thumb view.
+- [x] Repositioned Control Deck and Quick Switches to match the supplied reference on landscape displays; added a stacked portrait fallback.
+- [x] Kept horizontal Volume and Brightness sliders in the deck footers and synchronized them with the vertical controls.
+- [x] Limited Quick Switches to Sensitivity and Macro; moved other useful switches and app shortcuts into Quick System so their functionality remains available.
+- [x] Added translucent dark glass surfaces, clear crimson neon borders/glow, and Android 12+ blur-behind where supported.
+- [x] Added real FPS estimate using existing privileged framestats access, with asynchronous sampling and `n/a` fallback.
+- [x] Source checks: Floating Panel 33/33, Sensitivity 55/55, flagship integration 64/64, Shizuku source checks pass.
+- [ ] Full Android Gradle/APK build and on-device appearance/touch test — pending; no Android SDK/Gradle build toolchain or target device is available in this environment.

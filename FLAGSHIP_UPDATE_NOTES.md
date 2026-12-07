@@ -22,3 +22,12 @@ Run `install_gamesuite_flagship_update.sh` from the extracted archive in Termux.
 ## Verification limits
 
 Static validation, isolated Kotlin compilation, deterministic scheduler simulation, recovery-policy harness, and installer/rollback tests are performed in the build environment. A full Android Gradle build and real Redmi 10 device test remain required because a complete Gradle wrapper/Android SDK and target device are not available here.
+
+## Floating Panel neon reference-match — 2026-12-08
+
+- The expanded overlay now uses the user's corrected reference: one horizontal GS status bar, two central decks, and matching illuminated vertical brightness/volume controls at the screen edges.
+- CPU, temperature, FPS estimate, and local time are displayed as live values with `n/a` fallbacks. FPS uses the existing Shizuku/root privileged framestats reader asynchronously.
+- Horizontal Volume and Brightness sliders remain in their deck footers, display percentages, and synchronize with the vertical controls.
+- Quick Switches now expose only Sensitivity and Macro. Other switches and app shortcuts remain inside Quick System / Monitor Settings.
+- Existing Macro and Sensitivity runtime and Shizuku integrations are retained. Drag stays removed.
+- Reference-match source validation: 34/34 Floating Panel checks, 55/55 Sensitivity checks, and 64/64 flagship integration checks pass. Android Gradle build and physical-device testing remain pending.

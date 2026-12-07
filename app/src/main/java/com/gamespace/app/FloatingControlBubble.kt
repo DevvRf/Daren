@@ -85,11 +85,18 @@ class FloatingControlBubble(
 
     private var expanded = false
     private var updateRunnable: Runnable? = null
-    private var metricsText: TextView? = null
+    private var cpuValueText: TextView? = null
     private var temperatureValueText: TextView? = null
+    private var fpsValueText: TextView? = null
     private var clockValueText: TextView? = null
     private var temperatureIconView: TextView? = null
     private var clockIconView: TextView? = null
+    private var verticalBrightnessSlider: NeonVerticalSliderView? = null
+    private var verticalVolumeSlider: NeonVerticalSliderView? = null
+    private var volumePercentText: TextView? = null
+    private var brightnessPercentText: TextView? = null
+    private var fpsReadInProgress = false
+    private var lastFpsReadAt = 0L
     private val headerAnimators = mutableListOf<ValueAnimator>()
     private var stopwatchText: TextView? = null
     private var gameTimerText: TextView? = null
@@ -222,11 +229,18 @@ class FloatingControlBubble(
 
     private fun clearPanelReferences() {
         stopHeaderAnimations()
-        metricsText = null
+        cpuValueText = null
         temperatureValueText = null
+        fpsValueText = null
         clockValueText = null
         temperatureIconView = null
         clockIconView = null
+        verticalBrightnessSlider = null
+        verticalVolumeSlider = null
+        volumePercentText = null
+        brightnessPercentText = null
+        fpsReadInProgress = false
+        lastFpsReadAt = 0L
         stopwatchText = null
         gameTimerText = null
         notesEdit = null
@@ -271,6 +285,12 @@ class FloatingControlBubble(
 
     private fun addWindow(key: String, view: View, lp: WindowManager.LayoutParams): Boolean {
         return try {
+            // Android 12+ can blur the game surface behind the main glass panels. The
+            // translucent fill remains the fallback on OEM builds that disable blur.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && key in setOf("header", "left", "right")) {
+                lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                lp.setBlurBehindRadius(dp(16))
+            }
             wm.addView(view, lp)
             windows[key] = view to lp
             notifyRecoveryEligibility()
@@ -378,27 +398,48 @@ class FloatingControlBubble(
         val dm = context.resources.displayMetrics
         val widthDp = (dm.widthPixels / dm.density).toInt()
         val heightDp = (dm.heightPixels / dm.density).toInt()
-        val landscape = isLandscape()
+        val landscape = widthDp > heightDp
+        val sideWidthDp = if (landscape) 58 else 42
+        val headerYDp = if (landscape) (heightDp * 0.095f).toInt().coerceAtLeast(8) else 10
+        val headerWidthDp = (widthDp - 28).coerceAtLeast(250)
+        val panelGapDp = if (landscape) 22 else 10
+        val panelHeightDp: Int
+        val panelWidthDp: Int
+        val leftX: Int
+        val rightX: Int
+        val leftY: Int
+        val rightY: Int
+        val sideHeightDp: Int
+        val sideYDp: Int
 
-        // Flagship layout: telemetry bridge at the top, two compact tool decks at the
-        // bottom. The central play area stays clear instead of covering the whole screen.
-        val panelGapDp = 8
-        val panelWidthDp = min(310, ((widthDp - 32 - panelGapDp) / 2).coerceAtLeast(132))
-        val groupWidthDp = panelWidthDp * 2 + panelGapDp
-        val groupStartDp = ((widthDp - groupWidthDp) / 2).coerceAtLeast(8)
-        val panelHeightDp = if (landscape) {
-            min(258, (heightDp - 178).coerceAtLeast(120))
+        if (landscape) {
+            panelHeightDp = min(330, (heightDp * 0.52f).toInt()).coerceAtLeast(170)
+            val outerGutter = sideWidthDp + 22
+            val usable = (widthDp - outerGutter * 2 - panelGapDp).coerceAtLeast(300)
+            panelWidthDp = (usable / 2).coerceAtLeast(150)
+            leftX = outerGutter
+            rightX = outerGutter + panelWidthDp + panelGapDp
+            leftY = (heightDp * 0.40f).toInt().coerceIn(headerYDp + 86, (heightDp - panelHeightDp - 10).coerceAtLeast(headerYDp + 86))
+            rightY = leftY
+            sideHeightDp = min(360, (heightDp * 0.53f).toInt()).coerceAtLeast(150)
+            sideYDp = ((heightDp - sideHeightDp) / 2).coerceAtLeast(headerYDp + 72)
         } else {
-            min(424, (heightDp * 0.51f).toInt().coerceAtLeast(260))
+            panelWidthDp = (widthDp - sideWidthDp * 2 - 26).coerceAtLeast(190)
+            panelHeightDp = min(260, ((heightDp - 210) / 2).coerceAtLeast(190))
+            leftX = sideWidthDp + 7
+            rightX = leftX
+            leftY = 112
+            rightY = leftY + panelHeightDp + panelGapDp
+            sideHeightDp = min(480, (heightDp * 0.62f).toInt()).coerceAtLeast(150)
+            sideYDp = ((heightDp - sideHeightDp) / 2).coerceAtLeast(96)
         }
-        val panelYDp = (heightDp - panelHeightDp - 14).coerceAtLeast(156)
 
         val header = buildHeader()
         val headerLp = overlayParams(
-            (widthDp - 16).coerceAtLeast(220).let(::dp),
+            dp(headerWidthDp),
             WindowManager.LayoutParams.WRAP_CONTENT,
             Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-            y = dp(9)
+            y = dp(headerYDp)
         )
         if (!addWindow("header", header, headerLp)) {
             expanded = false
@@ -409,34 +450,43 @@ class FloatingControlBubble(
         val panelHeight = dp(panelHeightDp)
         val panelWidth = dp(panelWidthDp)
         val left = buildSidePanel(left = true)
-        val leftLp = overlayParams(
-            panelWidth, panelHeight, Gravity.TOP or Gravity.START,
-            x = dp(groupStartDp), y = dp(panelYDp)
-        )
         val right = buildSidePanel(left = false)
-        val rightLp = overlayParams(
-            panelWidth, panelHeight, Gravity.TOP or Gravity.START,
-            x = dp(groupStartDp + panelWidthDp + panelGapDp), y = dp(panelYDp)
-        )
+        val leftLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.START, x = dp(leftX), y = dp(leftY))
+        val rightLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.START, x = dp(rightX), y = dp(rightY))
 
         val leftOk = addWindow("left", left, leftLp)
         val rightOk = addWindow("right", right, rightLp)
-        if (!leftOk || !rightOk) {
+        val brightnessControl = buildVerticalControl(brightness = true)
+        val volumeControl = buildVerticalControl(brightness = false)
+        val sideControlHeight = dp(sideHeightDp)
+        val leftControlLp = overlayParams(
+            dp(sideWidthDp), sideControlHeight,
+            Gravity.TOP or Gravity.START,
+            x = dp(if (landscape) 10 else 3), y = dp(sideYDp)
+        )
+        val rightControlLp = overlayParams(
+            dp(sideWidthDp), sideControlHeight,
+            Gravity.TOP or Gravity.END,
+            x = dp(if (landscape) 10 else 3), y = dp(sideYDp)
+        )
+        val brightnessOk = addWindow("brightness_side", brightnessControl, leftControlLp)
+        val volumeOk = addWindow("volume_side", volumeControl, rightControlLp)
+
+        if (!leftOk || !rightOk || !brightnessOk || !volumeOk) {
             removeAllWindows()
             expanded = false
             showEdgeIndicator()
             return
         }
-        header.alpha = 0f
-        header.translationY = -dp(8).toFloat()
-        header.animate().alpha(1f).translationY(0f).setDuration(320L)
-            .setInterpolator(DecelerateInterpolator(1.35f)).start()
-        listOf(left, right).forEachIndexed { index, panel ->
-            panel.alpha = 0f
-            panel.translationY = dp(12).toFloat()
-            panel.animate().alpha(1f).translationY(0f)
+
+        listOf(header, left, right, brightnessControl, volumeControl).forEachIndexed { index, view ->
+            view.alpha = 0f
+            view.scaleX = 0.985f
+            view.scaleY = 0.985f
+            view.translationY = dp(if (index == 0) -6 else 8).toFloat()
+            view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
                 .setStartDelay(index * 45L)
-                .setDuration(340L)
+                .setDuration(360L)
                 .setInterpolator(DecelerateInterpolator(1.35f)).start()
         }
         refreshAll()
@@ -479,165 +529,210 @@ class FloatingControlBubble(
 
     private fun buildHeader(): View {
         val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = panelBackground(22)
-            elevation = dp(18).toFloat()
+            orientation = if (isLandscape()) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(if (isLandscape()) 8 else 7), dp(10), dp(if (isLandscape()) 8 else 7))
+            background = panelBackground(27)
+            elevation = dp(20).toFloat()
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         }
 
-        val top = LinearLayout(context).apply {
+        val identityRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val logo = TextView(context).apply {
             text = "GS"
-            textSize = 16f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            textSize = 22f
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD_ITALIC)
             setTextColor(NEON)
-            setShadowLayer(dp(10).toFloat(), 0f, 0f, NEON)
+            setShadowLayer(dp(12).toFloat(), 0f, 0f, NEON)
             gravity = Gravity.CENTER
-            background = rounded(Color.argb(34, Color.red(NEON), Color.green(NEON), Color.blue(NEON)), dp(11).toFloat())
+            background = NeonGlowDrawable(dp(18).toFloat(), dp(2).toFloat(), Color.argb(42, 255, 23, 68), NEON)
             tag = "gs-accent"
         }
-        top.addView(logo, LinearLayout.LayoutParams(dp(39), dp(36)))
+        identityRow.addView(logo, LinearLayout.LayoutParams(dp(64), dp(42)))
 
         val brandColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, 0, 0)
+            setPadding(dp(10), 0, dp(12), 0)
         }
-        brandColumn.addView(TextView(context).apply {
-            text = "GAME SUITE"
-            setTextColor(Color.WHITE)
-            textSize = 12f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.10f
+        val brandTitle = TextView(context).apply {
+            text = android.text.SpannableString("Game Suite").apply {
+                setSpan(android.text.style.ForegroundColorSpan(Color.WHITE), 0, 5, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(NEON), 5, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            textSize = 17f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.01f
             maxLines = 1
-        })
-        brandColumn.addView(TextView(context).apply {
-            text = "FLAGSHIP  /  LIVE SESSION"
-            setTextColor(Color.LTGRAY)
-            textSize = 7.5f
-            letterSpacing = 0.13f
+        }
+        val brandSub = TextView(context).apply {
+            text = "Flagship  ·  Live Session"
+            textSize = 9f
+            setTextColor(Color.rgb(170, 170, 181))
+            letterSpacing = 0.05f
             maxLines = 1
-        })
-        top.addView(brandColumn, LinearLayout.LayoutParams(0, dp(36), 1f))
-        top.addView(headerButton("⌄") { collapsePanel() }, LinearLayout.LayoutParams(dp(34), dp(34)))
-        top.addView(headerButton("×") {
-            OverlayRecoveryStore.dismissForCurrentGame(context)
-            context.stopService(Intent(context, OverlayService::class.java))
-        }, LinearLayout.LayoutParams(dp(32), dp(34)))
-        root.addView(top, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(36)))
+        }
+        brandColumn.addView(brandTitle)
+        brandColumn.addView(brandSub)
+        identityRow.addView(brandColumn, LinearLayout.LayoutParams(if (isLandscape()) dp(188) else 0, dp(42), if (isLandscape()) 0f else 1f))
 
-        val telemetryRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(7), 0, dp(2))
+        if (isLandscape()) {
+            root.addView(identityRow, LinearLayout.LayoutParams(0, dp(48), 1.55f))
+            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
+            val cpu = telemetrySegment("▦", "CPU", "n/a", Color.rgb(220, 224, 235))
+            cpuValueText = cpu.second
+            root.addView(cpu.first, LinearLayout.LayoutParams(0, dp(48), 0.60f))
+            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
+            val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 35, 76))
+            temperatureValueText = temp.second
+            temperatureIconView = temp.third
+            root.addView(temp.first, LinearLayout.LayoutParams(0, dp(48), 0.68f))
+            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
+            val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(220, 224, 235))
+            fpsValueText = fps.second
+            root.addView(fps.first, LinearLayout.LayoutParams(0, dp(48), 0.58f))
+            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
+            val time = telemetrySegment("◷", "LOCAL TIME", "--:--", Color.rgb(220, 224, 235))
+            clockValueText = time.second
+            clockIconView = time.third
+            root.addView(time.first, LinearLayout.LayoutParams(0, dp(48), 0.88f))
+            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
+            root.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
+            root.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
+            root.addView(headerButton("×") {
+                OverlayRecoveryStore.dismissForCurrentGame(context)
+                context.stopService(Intent(context, OverlayService::class.java))
+            }, LinearLayout.LayoutParams(dp(36), dp(42)))
+        } else {
+            val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
+            actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
+            actions.addView(headerButton("×") {
+                OverlayRecoveryStore.dismissForCurrentGame(context)
+                context.stopService(Intent(context, OverlayService::class.java))
+            }, LinearLayout.LayoutParams(dp(32), dp(38)))
+            identityRow.addView(actions)
+            root.addView(identityRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)))
+            val metricRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val cpu = telemetrySegment("▦", "CPU", "n/a", Color.rgb(220, 224, 235))
+            cpuValueText = cpu.second
+            metricRow.addView(cpu.first, LinearLayout.LayoutParams(0, dp(40), 1f))
+            val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 35, 76))
+            temperatureValueText = temp.second
+            temperatureIconView = temp.third
+            metricRow.addView(temp.first, LinearLayout.LayoutParams(0, dp(40), 1f))
+            val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(220, 224, 235))
+            fpsValueText = fps.second
+            metricRow.addView(fps.first, LinearLayout.LayoutParams(0, dp(40), 0.8f))
+            val time = telemetrySegment("◷", "TIME", "--:--", Color.rgb(220, 224, 235))
+            clockValueText = time.second
+            clockIconView = time.third
+            metricRow.addView(time.first, LinearLayout.LayoutParams(0, dp(40), 1f))
+            root.addView(metricRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)))
         }
-        val (temperatureCard, tempValue, tempIcon) = telemetryCard(
-            icon = "🌡", label = "THERMAL MONITOR", initialValue = "--°C", accent = Color.rgb(255, 104, 72)
-        )
-        temperatureValueText = tempValue
-        temperatureIconView = tempIcon
-        telemetryRow.addView(temperatureCard, LinearLayout.LayoutParams(0, dp(47), 1f).apply { marginEnd = dp(4) })
-
-        val (clockCard, clockValue, clockIcon) = telemetryCard(
-            icon = "◷", label = "LOCAL TIME", initialValue = "--:--", accent = Color.rgb(68, 203, 255)
-        )
-        clockValueText = clockValue
-        clockIconView = clockIcon
-        telemetryRow.addView(clockCard, LinearLayout.LayoutParams(0, dp(47), 1f).apply { marginStart = dp(4) })
-        root.addView(telemetryRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(52)))
-
-        metricsText = TextView(context).apply {
-            text = "CPU n/a   •   RAM n/a   •   PING n/a"
-            setTextColor(Color.rgb(183, 195, 211))
-            textSize = 8f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            maxLines = 1
-            isSingleLine = true
-            gravity = Gravity.CENTER_VERTICAL
-            letterSpacing = 0.025f
-            setPadding(dp(3), dp(2), dp(3), dp(1))
-        }
-        root.addView(metricsText, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(17)))
-
-        val shortcutBar = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(2), 0, 0)
-        }
-        val scroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        shortcutContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        scroll.addView(shortcutContainer, FrameLayout.LayoutParams(
-            FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.MATCH_PARENT
-        ))
-        shortcutBar.addView(scroll, LinearLayout.LayoutParams(0, dp(34), 1f))
-        shortcutBar.addView(headerButton("+") { openShortcutPicker() }, LinearLayout.LayoutParams(dp(31), dp(32)))
-        shortcutBar.addView(headerButton("−") {
-            shortcutDeleteMode = !shortcutDeleteMode
-            showMessage(if (shortcutDeleteMode) "Pilih shortcut yang ingin dihapus" else "Mode hapus shortcut dimatikan")
-            refreshShortcutBar()
-        }, LinearLayout.LayoutParams(dp(30), dp(32)))
-        root.addView(shortcutBar, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(36)))
-        refreshShortcutBar()
         return root
     }
 
-    private fun telemetryCard(
+    private fun headerDivider(): View = View(context).apply {
+        setBackgroundColor(Color.argb(54, 255, 255, 255))
+    }
+
+    private fun telemetrySegment(
         icon: String,
         label: String,
         initialValue: String,
         accent: Int
     ): Triple<View, TextView, TextView> {
-        val card = LinearLayout(context).apply {
+        val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(4), dp(6), dp(4))
-            background = rounded(Color.argb(192, 19, 25, 37), dp(13).toFloat()).apply {
-                setStroke(dp(1), Color.argb(105, Color.red(accent), Color.green(accent), Color.blue(accent)))
-            }
+            gravity = Gravity.CENTER
+            setPadding(dp(4), 0, dp(4), 0)
         }
         val iconView = TextView(context).apply {
             text = icon
             textSize = 21f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(accent)
             gravity = Gravity.CENTER
-            setShadowLayer(dp(8).toFloat(), 0f, 0f, accent)
-            background = rounded(Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent)), dp(10).toFloat())
+            setShadowLayer(dp(7).toFloat(), 0f, 0f, if (accent == NEON) NEON else Color.TRANSPARENT)
         }
-        card.addView(iconView, LinearLayout.LayoutParams(dp(36), dp(35)))
+        row.addView(iconView, LinearLayout.LayoutParams(dp(28), dp(34)))
         val textColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, 0, 0)
+            setPadding(dp(4), 0, 0, 0)
         }
         textColumn.addView(TextView(context).apply {
             text = label
-            textSize = 7f
-            letterSpacing = 0.08f
+            textSize = 7.5f
+            letterSpacing = 0.04f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(164, 178, 197))
+            setTextColor(Color.rgb(168, 169, 181))
             maxLines = 1
         })
         val valueView = TextView(context).apply {
             text = initialValue
             textSize = 15f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             maxLines = 1
-            letterSpacing = 0.02f
         }
         textColumn.addView(valueView)
-        card.addView(textColumn, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
-        return Triple(card, valueView, iconView)
+        row.addView(textColumn, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
+        return Triple(row, valueView, iconView)
+    }
+
+    private fun buildVerticalControl(brightness: Boolean): View {
+        val current = if (brightness) (BrightnessController.getCurrent(context) ?: 0).coerceIn(0, 255)
+            else VolumeController.getCurrent(context, VolumeController.Stream.MEDIA).coerceIn(0, VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1))
+        val maximum = if (brightness) 255 else VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
+        val shell = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(5), dp(8), dp(5), dp(8))
+            background = panelBackground(28)
+            elevation = dp(15).toFloat()
+            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+        }
+        shell.addView(TextView(context).apply {
+            text = if (brightness) "☼" else "◖))"
+            textSize = if (brightness) 26f else 22f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setShadowLayer(dp(6).toFloat(), 0f, 0f, if (brightness) NEON else Color.TRANSPARENT)
+        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)))
+        val slider = NeonVerticalSliderView(context, NEON, current, maximum) { value ->
+            if (brightness) {
+                if (!BrightnessController.isGranted(context)) {
+                    showMessage("Izinkan WRITE_SETTINGS untuk mengubah brightness")
+                    openWriteSettings()
+                } else if (!BrightnessController.setCurrent(context, value)) showMessage("Brightness gagal diubah")
+                brightnessSeek?.progress = value
+                brightnessPercentText?.text = "${(value * 100f / 255f).toInt()}%"
+            } else {
+                if (!VolumeController.setVolume(context, VolumeController.Stream.MEDIA, value)) showMessage("Volume gagal diubah")
+                volumeSeek?.progress = value
+                val maxVolume = VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
+                volumePercentText?.text = "${(value * 100f / maxVolume).toInt()}%"
+            }
+        }.apply {
+            isEnabled = !brightness || BrightnessController.isGranted(context)
+            contentDescription = if (brightness) "System brightness" else "Media volume"
+        }
+        if (brightness) verticalBrightnessSlider = slider else verticalVolumeSlider = slider
+        shell.addView(slider, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, 0, 1f).apply {
+            topMargin = dp(5); bottomMargin = dp(5)
+        })
+        shell.addView(TextView(context).apply {
+            text = if (brightness) "☼" else "◖×"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(197, 197, 205))
+        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(30)))
+        return shell
     }
 
     private fun headerButton(label: String, action: () -> Unit) = TextView(context).apply {
@@ -646,6 +741,7 @@ class FloatingControlBubble(
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
+        background = rounded(Color.argb(22, 255, 255, 255), dp(12).toFloat())
         isClickable = true
         isFocusable = true
         setOnClickListener { animateTapFeedback(this); action() }
@@ -848,7 +944,7 @@ class FloatingControlBubble(
             elevation = dp(14).toFloat()
         }
         val title = TextView(context).apply {
-            text = if (left) "◈  CONTROL DECK" else "◈  QUICK SWITCHES"
+            text = if (left) "▰  CONTROL DECK" else "ϟ  QUICK SWITCHES"
             textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(NEON)
@@ -894,9 +990,9 @@ class FloatingControlBubble(
 
     private fun buildAdvancedTools(content: LinearLayout) {
         advancedContent = content
-        advancedTitle?.text = "◈  CONTROL DECK"
+        advancedTitle?.text = "▰  CONTROL DECK"
         content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
-        content.addView(toolRow("▤", "Monitor Settings", "Pilih indikator HUD dan ON/OFF") { renderMonitorPanel() })
+        content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
@@ -1241,6 +1337,38 @@ class FloatingControlBubble(
         content.addView(buildSystemSwitchCard("Bluetooth", bluetoothStatusText!!, { setQuickSystem("bluetooth", true) }, { setQuickSystem("bluetooth", false) }))
         content.addView(sectionLabel("CAPTURE"))
         content.addView(toolRow("▧", "Screenshot sekarang", "Tangkap layar game langsung via Shizuku") { takeScreenshot() })
+        content.addView(sectionLabel("APP SHORTCUTS"))
+        val shortcutRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val shortcutScroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        shortcutContainer = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        shortcutScroll.addView(shortcutContainer)
+        shortcutRow.addView(shortcutScroll, LinearLayout.LayoutParams(0, dp(48), 1f))
+        shortcutRow.addView(smallActionButton("+") { openShortcutPicker() }, LinearLayout.LayoutParams(dp(38), dp(38)))
+        shortcutRow.addView(smallActionButton("−") {
+            shortcutDeleteMode = !shortcutDeleteMode
+            showMessage(if (shortcutDeleteMode) "Pilih shortcut yang ingin dihapus" else "Mode hapus shortcut dimatikan")
+            refreshShortcutBar()
+        }, LinearLayout.LayoutParams(dp(38), dp(38)).apply { leftMargin = dp(5) })
+        content.addView(shortcutRow)
+        refreshShortcutBar()
+        content.addView(sectionLabel("SYSTEM SWITCHES"))
+        addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
+        addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
+        addToggle(content, "Do Not Disturb", { DndController.isDndOn(context) }) {
+            if (!DndController.isGranted(context)) showMessage("Izin DND perlu diaktifkan lewat Setelan Android sebelum bermain")
+            else if (!DndController.setDndOn(context, !DndController.isDndOn(context))) showMessage("DND gagal diubah")
+        }
+        addToggle(content, "Auto Brightness", { AutoBrightnessController.isAutoOn(context) }) {
+            val next = !AutoBrightnessController.isAutoOn(context)
+            if (!AutoBrightnessController.setAutoOn(context, next)) showMessage("Game Suite belum memiliki izin WRITE_SETTINGS")
+        }
+        addToggle(content, "Keep Screen On", { KeepAwakeController.isHeld() }) {
+            KeepAwakeController.setKeepAwake(context, !KeepAwakeController.isHeld())
+        }
+        addToggle(content, "Auto Rotate", { RotationController.isAutoRotateOn(context) }) {
+            val next = !RotationController.isAutoRotateOn(context)
+            if (!RotationController.setAutoRotate(context, next)) showMessage("Game Suite belum memiliki izin WRITE_SETTINGS")
+        }
         content.addView(smallLabel("Status dibaca ulang dari service sistem; perubahan dikonfirmasi setelah perintah selesai."))
         refreshQuickSystemStatus()
     }
@@ -1294,7 +1422,8 @@ class FloatingControlBubble(
 
     private fun renderMonitorPanel() = prepareAdvancedSubpanel("MONITOR SETTINGS") { content ->
         content.addView(sectionLabel("MONITOR HUD · INDICATOR CONTROLS"))
-        content.addView(smallLabel("Atur indikator yang ditampilkan pada Monitor HUD. ON menampilkan metrik; OFF menyembunyikannya. Pengaturan ini sekarang hanya berada di Advanced Tools."))
+        content.addView(smallLabel("Atur indikator yang ditampilkan pada Monitor HUD. ON menampilkan metrik; OFF menyembunyikannya."))
+        addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
 
         addMetricToggle(content, "FPS", { monitorMetricsProvider().fps }, trackState = false) { m ->
             onMonitorMetricsChanged(m.copy(fps = !m.fps))
@@ -1453,6 +1582,7 @@ class FloatingControlBubble(
             view.setTextColor(NEON)
             view.setShadowLayer(dp(8).toFloat(), 0f, 0f, NEON)
         }
+        if (view is NeonVerticalSliderView) view.setAccent(NEON)
         if (view is android.view.ViewGroup) {
             for (index in 0 until view.childCount) applyThemeToTree(view.getChildAt(index))
         }
@@ -1522,27 +1652,6 @@ class FloatingControlBubble(
             })
             showMessage(if (next) "Macro ON · Trigger aktif" else "Macro OFF · semua Trigger dihentikan")
         }
-        // Quick Tools are deliberately limited to simple ON/OFF actions. Advanced
-        // configuration lives in Advanced Tools → Crosshair Live Editor / Monitor Settings.
-        addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
-        addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
-        content.addView(smallLabel("Pilih indikator dan atur ON/OFF melalui Advanced Tools → Monitor Settings."))
-
-        addToggle(content, "Do Not Disturb", { DndController.isDndOn(context) }) {
-            if (!DndController.isGranted(context)) showMessage("Izin DND perlu diaktifkan lewat Setelan Android sebelum bermain")
-            else if (!DndController.setDndOn(context, !DndController.isDndOn(context))) showMessage("DND gagal diubah")
-        }
-        addToggle(content, "Auto Brightness", { AutoBrightnessController.isAutoOn(context) }) {
-            val next = !AutoBrightnessController.isAutoOn(context)
-            if (!AutoBrightnessController.setAutoOn(context, next)) showMessage("Game Suite belum memiliki izin WRITE_SETTINGS")
-        }
-        addToggle(content, "Keep Screen On", { KeepAwakeController.isHeld() }) {
-            KeepAwakeController.setKeepAwake(context, !KeepAwakeController.isHeld())
-        }
-        addToggle(content, "Auto Rotate", { RotationController.isAutoRotateOn(context) }) {
-            val next = !RotationController.isAutoRotateOn(context)
-            if (!RotationController.setAutoRotate(context, next)) showMessage("Game Suite belum memiliki izin WRITE_SETTINGS")
-        }
     }
 
     private fun addToggle(
@@ -1555,14 +1664,14 @@ class FloatingControlBubble(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(10), dp(8), dp(10))
-            background = cardBackground()
+            setPadding(dp(11), dp(10), dp(9), dp(10))
+            background = glassRowBackground()
             isClickable = true
             isFocusable = true
         }
         val label = TextView(context).apply {
             text = title
-            textSize = 11f
+            textSize = 13f
             setTextColor(Color.WHITE)
             maxLines = 2
         }
@@ -1570,10 +1679,29 @@ class FloatingControlBubble(
             textSize = 9f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(7), dp(4), dp(7), dp(4))
-            minWidth = dp(38)
+            setPadding(dp(10), dp(5), dp(10), dp(5))
+            minWidth = dp(48)
             background = rounded(Color.parseColor("#333333"), dp(16).toFloat())
         }
+        val glyph = when (title) {
+            "Sensitivity" -> "⊕"
+            "Macro" -> "⚙"
+            "Crosshair" -> "◎"
+            "Monitor HUD" -> "▥"
+            "Do Not Disturb" -> "◉"
+            "Auto Brightness" -> "☼"
+            "Keep Screen On" -> "◉"
+            "Auto Rotate" -> "↻"
+            else -> "•"
+        }
+        row.addView(TextView(context).apply {
+            text = glyph
+            textSize = 21f
+            setTextColor(NEON)
+            setShadowLayer(dp(7).toFloat(), 0f, 0f, NEON)
+            gravity = Gravity.CENTER
+            tag = "gs-accent"
+        }, LinearLayout.LayoutParams(dp(35), dp(38)))
         row.addView(label, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(status)
         row.setOnClickListener {
@@ -1611,33 +1739,62 @@ class FloatingControlBubble(
     private fun setToggleStatus(view: TextView, enabled: Boolean) {
         view.text = if (enabled) "ON" else "OFF"
         view.setTextColor(if (enabled) Color.WHITE else Color.LTGRAY)
-        view.background = rounded(if (enabled) NEON else Color.parseColor("#44444A"), dp(16).toFloat())
+        view.background = rounded(if (enabled) NEON else Color.parseColor("#45434A"), dp(16).toFloat())
+        if (enabled) view.setShadowLayer(dp(6).toFloat(), 0f, 0f, NEON) else view.clearShadowLayer()
     }
 
     private fun buildVolumeControl(): View {
-        val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(6), dp(3), dp(1)) }
-        box.addView(smallLabel("◖  VOLUME"))
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(7), dp(8), dp(2))
+        }
+        box.addView(TextView(context).apply {
+            text = "◖))"; textSize = 20f; setTextColor(Color.rgb(220, 220, 228)); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(34), dp(36)))
+        box.addView(TextView(context).apply {
+            text = "Volume"; textSize = 10.5f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(dp(58), dp(36)))
         volumeSeek = SeekBar(context).apply {
             max = VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
             progress = VolumeController.getCurrent(context, VolumeController.Stream.MEDIA).coerceIn(0, max)
             tintSeekBar(this)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser && !VolumeController.setVolume(context, VolumeController.Stream.MEDIA, progress)) showMessage("Volume gagal diubah")
+                    val percent = (progress * 100f / max.coerceAtLeast(1)).toInt()
+                    volumePercentText?.text = "$percent%"
+                    if (fromUser) {
+                        if (!VolumeController.setVolume(context, VolumeController.Stream.MEDIA, progress)) showMessage("Volume gagal diubah")
+                        verticalVolumeSlider?.setValue(progress, false)
+                    }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
-        box.addView(volumeSeek)
+        box.addView(volumeSeek, LinearLayout.LayoutParams(0, dp(34), 1f))
+        volumePercentText = TextView(context).apply {
+            text = "${(volumeSeek?.progress ?: 0) * 100 / (volumeSeek?.max ?: 1)}%"
+            textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_END
+        }
+        box.addView(volumePercentText, LinearLayout.LayoutParams(dp(44), dp(36)))
         return box
     }
 
     private fun buildBrightnessControl(): View {
-        val box = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(3), dp(6), dp(3), dp(1)) }
-        brightnessLabel = smallLabel(if (BrightnessController.isGranted(context)) "☼  BRIGHTNESS" else "☼  BRIGHTNESS · IZINKAN")
-        brightnessLabel?.setOnClickListener { if (!BrightnessController.isGranted(context)) openWriteSettings() }
-        box.addView(brightnessLabel)
+        val box = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(7), dp(8), dp(2))
+        }
+        box.addView(TextView(context).apply {
+            text = "☼"; textSize = 21f; setTextColor(NEON); tag = "gs-accent"; gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(dp(34), dp(36)))
+        brightnessLabel = TextView(context).apply {
+            text = "Brightness"; textSize = 10.5f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setOnClickListener { if (!BrightnessController.isGranted(context)) openWriteSettings() }
+        }
+        box.addView(brightnessLabel, LinearLayout.LayoutParams(dp(72), dp(36)))
         brightnessSeek = SeekBar(context).apply {
             max = 255
             progress = (BrightnessController.getCurrent(context) ?: 0).coerceIn(0, 255)
@@ -1645,16 +1802,26 @@ class FloatingControlBubble(
             tintSeekBar(this)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    if (fromUser && !BrightnessController.setCurrent(context, progress)) {
-                        showMessage("Izinkan WRITE_SETTINGS untuk mengubah brightness")
-                        openWriteSettings()
+                    val percent = (progress * 100f / 255f).toInt()
+                    brightnessPercentText?.text = "$percent%"
+                    if (fromUser) {
+                        if (!BrightnessController.setCurrent(context, progress)) {
+                            showMessage("Izinkan WRITE_SETTINGS untuk mengubah brightness")
+                            openWriteSettings()
+                        }
+                        verticalBrightnessSlider?.setValue(progress, false)
                     }
                 }
                 override fun onStartTrackingTouch(seekBar: SeekBar?) = Unit
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
-        box.addView(brightnessSeek)
+        box.addView(brightnessSeek, LinearLayout.LayoutParams(0, dp(34), 1f))
+        brightnessPercentText = TextView(context).apply {
+            text = "${((brightnessSeek?.progress ?: 0) * 100f / 255f).toInt()}%"
+            textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_END
+        }
+        box.addView(brightnessPercentText, LinearLayout.LayoutParams(dp(44), dp(36)))
         return box
     }
 
@@ -1669,15 +1836,15 @@ class FloatingControlBubble(
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(9), dp(6), dp(9))
-            background = cardBackground()
+            setPadding(dp(10), dp(10), dp(8), dp(10))
+            background = glassRowBackground()
             isClickable = true
             isFocusable = true
             setOnClickListener { animateTapFeedback(this); action() }
         }
         row.addView(TextView(context).apply {
             text = icon
-            textSize = 20f
+            textSize = 23f
             setTextColor(NEON)
             tag = "gs-accent"
             setShadowLayer(dp(8).toFloat(), 0f, 0f, NEON)
@@ -1685,10 +1852,10 @@ class FloatingControlBubble(
         }, LinearLayout.LayoutParams(dp(34), dp(42)))
         val textBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         textBox.addView(TextView(context).apply {
-            text = title; textSize = 11f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1
+            text = title; textSize = 13f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1
         })
         textBox.addView(TextView(context).apply {
-            text = subtitle; textSize = 9f; setTextColor(Color.LTGRAY); maxLines = 2
+            text = subtitle; textSize = 10f; setTextColor(Color.rgb(166, 166, 178)); maxLines = 2
         })
         row.addView(textBox, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(TextView(context).apply { text = "›"; textSize = 22f; setTextColor(Color.LTGRAY) })
@@ -1868,7 +2035,7 @@ class FloatingControlBubble(
         if (!crosshairEditorActive) return
         crosshairEditorActive = false
         editorPositionLabel = null
-        advancedTitle?.text = "◈  CONTROL DECK"
+        advancedTitle?.text = "▰  CONTROL DECK"
         advancedContent?.let { content ->
             content.removeAllViews()
             content.alpha = 0f
@@ -1890,7 +2057,7 @@ class FloatingControlBubble(
         }
         crosshairEditorActive = false
         editorPositionLabel = null
-        advancedTitle?.text = "◈  CONTROL DECK"
+        advancedTitle?.text = "▰  CONTROL DECK"
         if (rebuild) advancedContent?.let { content ->
             content.removeAllViews()
             content.alpha = 0f
@@ -1903,7 +2070,12 @@ class FloatingControlBubble(
 
     private fun openWriteSettings() {
         if (!Settings.System.canWrite(context)) {
-            showMessage("Izin WRITE_SETTINGS perlu diaktifkan lewat Setelan Android sebelum bermain")
+            showMessage("Aktifkan izin Modify system settings untuk mengubah brightness")
+            try {
+                context.startActivity(BrightnessController.requestAccessIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            } catch (_: Exception) {
+                showMessage("Buka Setelan Android → Aplikasi → Game Suite → Modify system settings")
+            }
         }
     }
 
@@ -1925,11 +2097,26 @@ class FloatingControlBubble(
                     seek.isEnabled = BrightnessController.isGranted(context)
                     if (!seek.isPressed) BrightnessController.getCurrent(context)?.let { seek.progress = it.coerceIn(0, 255) }
                 }
-                brightnessLabel?.text = if (BrightnessController.isGranted(context)) "☼  BRIGHTNESS" else "☼  BRIGHTNESS · IZINKAN"
-                volumeSeek?.let { seek ->
-                    if (!seek.isPressed) seek.progress = VolumeController.getCurrent(context, VolumeController.Stream.MEDIA).coerceIn(0, seek.max)
+                brightnessLabel?.text = "Brightness"
+                brightnessSeek?.let { seek ->
+                    seek.isEnabled = BrightnessController.isGranted(context)
+                    if (!seek.isPressed) BrightnessController.getCurrent(context)?.let {
+                        seek.progress = it.coerceIn(0, seek.max)
+                        verticalBrightnessSlider?.setValue(it, false)
+                        brightnessPercentText?.text = "${(it * 100f / 255f).toInt()}%"
+                    }
                 }
+                volumeSeek?.let { seek ->
+                    if (!seek.isPressed) {
+                        val current = VolumeController.getCurrent(context, VolumeController.Stream.MEDIA).coerceIn(0, seek.max)
+                        seek.progress = current
+                        verticalVolumeSlider?.setValue(current, false)
+                        volumePercentText?.text = "${(current * 100f / seek.max.coerceAtLeast(1)).toInt()}%"
+                    }
+                }
+                verticalBrightnessSlider?.isEnabled = BrightnessController.isGranted(context)
                 refreshToggleStates()
+                requestFpsUpdate()
                 handler.postDelayed(this, 1000L)
             }
         }
@@ -1979,13 +2166,28 @@ class FloatingControlBubble(
 
     private fun updateMetrics() {
         val snap = statsReader.snapshot(null)
-        val cpu = snap.cpuUsagePercent?.let { String.format(Locale.US, "%.0f%%", it) } ?: "n/a"
-        val ram = if (snap.ramTotalMb > 0) "${snap.ramUsedMb}/${snap.ramTotalMb}MB" else "n/a"
+        cpuValueText?.text = snap.cpuUsagePercent?.let { String.format(Locale.US, "%.0f%%", it) } ?: "n/a"
         val temp = (snap.cpuTempC ?: snap.batteryTempC)?.let { String.format(Locale.US, "%.0f°C", it) } ?: "n/a"
-        val ping = networkMonitor.latest().pingMs?.let { "~${it}ms" } ?: "n/a"
-        metricsText?.text = "CPU $cpu   •   RAM $ram   •   PING $ping"
         temperatureValueText?.text = temp
         clockValueText?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+    }
+
+    private fun requestFpsUpdate() {
+        val now = System.currentTimeMillis()
+        if (fpsReadInProgress || !expanded || now - lastFpsReadAt < 2500L) return
+        lastFpsReadAt = now
+        fpsReadInProgress = true
+        ioExecutor.execute {
+            val fps = try {
+                if (PrivilegedExec.isAvailable()) {
+                    PrivilegedExec.foregroundPackage()?.let { PrivilegedExec.estimateFps(it) }
+                } else null
+            } catch (_: Exception) { null }
+            handler.post {
+                fpsReadInProgress = false
+                if (expanded) fpsValueText?.text = fps?.let { it.toString() } ?: "n/a"
+            }
+        }
     }
 
     fun refreshAll() {
@@ -2007,17 +2209,18 @@ class FloatingControlBubble(
 
     private fun panelBackground(radius: Int = 16): Drawable = NeonGlowDrawable(
         radiusPx = dp(radius).toFloat(),
-        strokePx = dp(2).toFloat(),
-        fillColor = Color.parseColor("#F20A111C"),
+        strokePx = dp(1).coerceAtLeast(1).toFloat(),
+        fillColor = Color.parseColor("#D909090E"),
         glowColor = NEON
     )
 
-    private fun cardBackground(): Drawable = NeonGlowDrawable(
-        radiusPx = dp(11).toFloat(),
-        strokePx = dp(1).toFloat(),
-        fillColor = Color.parseColor("#E819202D"),
-        glowColor = NEON
-    )
+    private fun cardBackground(): Drawable = rounded(Color.parseColor("#E8191921"), dp(13).toFloat()).apply {
+        setStroke(dp(1), Color.argb(34, 255, 255, 255))
+    }
+
+    private fun glassRowBackground(): Drawable = rounded(Color.parseColor("#D91A171E"), dp(13).toFloat()).apply {
+        setStroke(dp(1), Color.argb(30, 255, 255, 255))
+    }
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -2056,18 +2259,20 @@ private class NeonGlowDrawable(
     private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = glowColor
-        strokeWidth = strokePx
+        alpha = 112
+        strokeWidth = strokePx * 2.7f
     }
     private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = glowColor
+        alpha = 238
         strokeWidth = strokePx
     }
 
     override fun draw(canvas: Canvas) {
-        val rect = RectF(bounds).apply { inset(strokePx * 1.5f, strokePx * 1.5f) }
+        val rect = RectF(bounds).apply { inset(strokePx * 2.2f, strokePx * 2.2f) }
         canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
-        glowPaint.setShadowLayer(strokePx * 11f, 0f, 0f, glowColor)
+        glowPaint.setShadowLayer(strokePx * 9f, 0f, 0f, glowColor)
         canvas.drawRoundRect(rect, radiusPx, radiusPx, glowPaint)
         glowPaint.clearShadowLayer()
         canvas.drawRoundRect(rect, radiusPx, radiusPx, borderPaint)

@@ -44,30 +44,29 @@ APK you built yourself.
 
 ## Install the Flagship redesign update from Termux
 
-1. Download and extract the source ZIP into a folder in `~/Download`.
-2. In Termux, run:
+1. Download `GameSuite-Flagship-Neon-Reference-Update.tar.gz` to the phone's Download folder.
+2. In Termux, run (shared storage must already be available):
    ```sh
-   termux-setup-storage
-   cd ~/Download/GameSuite-Flagship-Redesign
-   bash INSTALL_GAMESUITE_FLAGSHIP_REDESIGN.sh "$HOME/Daren"
+   mkdir -p "$HOME/GameSuite-Flagship-Neon-Update"
+   tar -xzf /sdcard/Download/GameSuite-Flagship-Neon-Reference-Update.tar.gz -C "$HOME/GameSuite-Flagship-Neon-Update"
+   bash "$HOME/GameSuite-Flagship-Neon-Update/INSTALL_GAMESUITE_FLAGSHIP_NEON_UPDATE.sh" "$HOME/Daren"
    ```
    The installer checks the Game Suite package ID, creates a timestamped backup
-   in `/sdcard/Download`, copies the updated source, and runs the included
-   regression checks when Python 3 is available. It does not commit or push.
+   in `/sdcard/Download`, applies only the files in this update, and runs the
+   source regression checks when Python 3 is available. It does not commit or push.
 3. Review the changes before publishing:
    ```sh
    cd ~/Daren
    git status --short
    git diff --check
    git diff --stat
-   git pull origin main
    ```
 4. Stage and publish after reviewing the pull result:
    ```sh
    git add -A
    git diff --cached --check
    git diff --cached --stat
-   git commit -m "Remove retired feature and redesign Floating Panel"
+   git commit -m "Match Floating Panel to flagship neon reference"
    git push origin main
    ```
 5. Open GitHub → **Actions** → latest **Build debug APK** run. Download the
@@ -117,14 +116,16 @@ resolution** button (`ResolutionRevertReceiver`) in case a game looks
 wrong and you want native resolution back immediately without reopening
 the app. Stopping the overlay (however it stops) also resets resolution.
 
-**In-game Floating Panel:** the redesigned panel opens as a premium dual-deck
-console. A compact telemetry bridge stays near the top, while Advanced Tools
-and Quick Switches sit side-by-side near the bottom to leave the center of the
-game screen clearer. The header includes a **THERMAL MONITOR** card (real CPU/battery
-sensor reading when the device exposes one) and a **LOCAL TIME** clock card. Their
-thermometer and clock emblems use subtle pulse/rotation animations; temperature
-is shown as `n/a` when the device does not expose a readable sensor. The quick
-edge handle can be repositioned vertically and opens the console with a tap.
+**In-game Floating Panel:** the expanded HUD follows the supplied flagship
+reference: one long horizontal GS / Game Suite header with live CPU, temperature,
+FPS and local-time segments; two matching Control Deck / Quick Switches panels;
+and illuminated vertical brightness and media-volume controls at the left and
+right edges. The bottom of each deck also retains its horizontal slider and live
+percentage. Dark translucent glass, thin crimson borders and visible red edge
+glow are used throughout; Android 12+ blur-behind is attempted where supported.
+Unavailable monitoring values display `n/a`. Quick Switches contain only
+Sensitivity and Macro; other system switches and app shortcuts remain under
+Quick System / Monitor Settings. The quick edge handle still reopens the HUD.
 
 **Sensitivity:** open **Advanced Tools → Sensitivity** to configure
 horizontal/vertical touch scaling (0.50×–5.00×), speed-based touch

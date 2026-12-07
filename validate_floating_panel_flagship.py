@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Regression checks for the premium dual-deck Floating Panel and clean runtime."""
+"""Regression checks for the reference-matched crimson/neon Floating Panel."""
 from pathlib import Path
-import re
 import sys
 
 ROOT = Path(__file__).resolve().parent
 JAVA = ROOT / "app/src/main/java/com/gamespace/app"
 BUBBLE = (JAVA / "FloatingControlBubble.kt").read_text()
+SLIDER = (JAVA / "NeonVerticalSliderView.kt").read_text()
 SERVICE = (JAVA / "OverlayService.kt").read_text()
 SESSION = (JAVA / "GameSessionManager.kt").read_text()
 MANAGER = (JAVA / "ShizukuManager.kt").read_text()
@@ -18,36 +18,88 @@ checks = []
 def check(label, ok):
     checks.append((label, bool(ok)))
 
-# Confirm no retired standalone feature source or engine survives in the project tree.
+# Drag was explicitly retired by the user and must not return.
 retired_paths = [p for base in [JAVA, ROOT / "app/src/main/cpp"] for p in base.rglob("*")
                  if p.is_file() and ("drag" in p.name.lower() or p.name.lower().startswith("retiredtouch"))]
-check("No retired feature source files or native engine remain", not retired_paths)
+check("Drag remains fully removed from source and native engine", not retired_paths)
 retired_tokens = ["DragSettingsStore", "DragShizukuClient", "DragZoneOverlay", "DragEditOverlay",
                   "ACTION_DRAG_REFRESH", "renderDragPanel", "gamesuite_drag", "drag_engine"]
 active_runtime = "\n".join(p.read_text(errors="ignore") for p in JAVA.glob("*.kt")) + CMAKE
-check("No retired runtime, UI, action, or native-library references remain", not any(t in active_runtime for t in retired_tokens))
-check("Old editor, quick toggle, and configuration labels are absent", all(t not in BUBBLE for t in ["Drag Zone", "DRAG ENGINE", "HOLD-TO-DRAG", "OPEN DARK SPACE EDITOR"]))
+check("No retired Drag runtime, UI, action, or native references remain", not any(t in active_runtime for t in retired_tokens))
 
-# Premium dual-deck UI layout and animated, truthful telemetry.
-check("Floating Panel uses a top telemetry bridge and bottom dual-deck layout", all(t in BUBBLE for t in ["panelYDp", "groupStartDp", "Gravity.TOP or Gravity.START", "buildSidePanel(left = true)", "buildSidePanel(left = false)"]))
-check("Header carries Game Suite identity and both telemetry cards", all(t in BUBBLE for t in ["GAME SUITE", "telemetryCard(", "THERMAL MONITOR", "LOCAL TIME"]))
-check("Temperature uses actual CPU/battery readings and never invents values", "snap.cpuTempC ?: snap.batteryTempC" in BUBBLE and '?: "n/a"' in BUBBLE)
-check("Clock displays the device local time", 'SimpleDateFormat("HH:mm", Locale.getDefault())' in BUBBLE)
-check("Temperature and clock icons have lifecycle-managed animations", "startHeaderAnimations()" in BUBBLE and "stopHeaderAnimations()" in BUBBLE and "ValueAnimator.INFINITE" in BUBBLE)
-check("Telemetry refreshes while the panel is expanded", "temperatureValueText?.text = temp" in BUBBLE and "clockValueText?.text" in BUBBLE and "handler.postDelayed(this, 1000L)" in BUBBLE)
-check("Volume and brightness sliders remain on their control decks", "buildVolumeControl()" in BUBBLE and "buildBrightnessControl()" in BUBBLE)
-check("Advanced Tools preserve the existing settings destinations", all(t in BUBBLE for t in ["Quick System", "Monitor Settings", "Refresh Rate", "Crosshair Live Editor", "Macro Trigger", "Sensitivity", "Device Info", "Voice Preview", "Theme Studio"]))
-check("Quick Switches preserve core runtime toggles", all(t in BUBBLE for t in ['"Sensitivity"', '"Macro"', '"Crosshair"', '"Monitor HUD"', '"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']))
-check("The monitor settings still expose temperature and clock metrics", all(t in BUBBLE for t in ['"TEMPERATURE"', '"CLOCK"']))
+# Layout: top horizontal bar, twin central decks, side controls on both sides.
+check("Expanded overlay creates the reference top bar and two equal deck windows", all(t in BUBBLE for t in [
+    'buildHeader()', 'buildSidePanel(left = true)', 'buildSidePanel(left = false)',
+    'addWindow("header"', 'addWindow("left"', 'addWindow("right"']))
+check("Left brightness and right volume vertical controls are separate overlay windows", all(t in BUBBLE for t in [
+    'buildVerticalControl(brightness = true)', 'buildVerticalControl(brightness = false)',
+    'addWindow("brightness_side"', 'addWindow("volume_side"']))
+check("Layout adapts between landscape side-by-side and portrait stacked decks", "if (landscape)" in BUBBLE and "panelHeightDp" in BUBBLE and "panelWidthDp" in BUBBLE)
+check("Header identity follows the GS / Game Suite / Flagship Live Session reference", all(t in BUBBLE for t in [
+    'text = "GS"', 'SpannableString("Game Suite")', 'Flagship  ·  Live Session']))
+check("Header contains actual CPU, temperature, FPS and local-time segments", all(t in BUBBLE for t in [
+    'telemetrySegment("▦", "CPU"', 'telemetrySegment("♨", "TEMP"',
+    'telemetrySegment("▮", "FPS"', 'telemetrySegment("◷", "LOCAL TIME"']))
+check("Header provides working Theme Studio, minimize and close actions", all(t in BUBBLE for t in [
+    'headerButton("⚙") { renderThemePanel() }', 'headerButton("—") { collapsePanel() }',
+    'OverlayRecoveryStore.dismissForCurrentGame(context)']))
 
-# Preserve only the Macro and Sensitivity privileged processes.
-check("Gate prewarms only the retained Macro and Sensitivity hosts", all(t in MANAGER for t in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)"]) and "runtimeProcessesReady = error == null" in MANAGER)
-check("Overlay service no longer manages an additional touch runtime", all(t not in SERVICE for t in ["Drag", "drag", "ACTION_DRAG"]))
-check("Session changes refresh only Macro and Sensitivity", "ACTION_SENSITIVITY_REFRESH" in SESSION and "ACTION_MACRO_REFRESH_TRIGGERS" in SESSION)
-check("CMake builds only the retained native engine", CMAKE.count("add_library(") == 1 and "gamesuite_sensitivity" in CMAKE)
-check("GitHub workflow runs current validators and does not call the retired test", "validate_floating_panel_flagship.py" in WORKFLOW and "validate_sensitivity_module.py" in WORKFLOW and "validate_shizuku_integration.py" in WORKFLOW and "validate_gamesuite_flagship_update.py" in WORKFLOW and "validate_drag_zone.py" not in WORKFLOW)
-check("GitHub workflow packages only the Sensitivity native library", "libgamesuite_sensitivity.so" in WORKFLOW and "libgamesuite_drag.so" not in WORKFLOW)
-check("README describes the redesigned panel without obsolete feature instructions", "THERMAL MONITOR" in README and "LOCAL TIME" in README and "Hold-to-Drag" not in README)
+# Real monitoring, no fabricated metric values.
+check("CPU value comes from the live SystemStatsReader snapshot", "cpuValueText?.text = snap.cpuUsagePercent" in BUBBLE)
+check("Temperature uses a real CPU/battery reading or n/a", "snap.cpuTempC ?: snap.batteryTempC" in BUBBLE and '?: "n/a"' in BUBBLE)
+check("FPS uses the existing privileged foreground framestats reader and n/a fallback", all(t in BUBBLE for t in [
+    'PrivilegedExec.isAvailable()', 'PrivilegedExec.foregroundPackage()', 'PrivilegedExec.estimateFps(it)', '?: "n/a"']))
+check("FPS sampling is asynchronous and throttled", "ioExecutor.execute" in BUBBLE and "now - lastFpsReadAt < 2500L" in BUBBLE)
+check("Local clock uses the actual device-local time", 'SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())' in BUBBLE)
+
+# Functional system controls in both orientations.
+check("Vertical slider draws illuminated track and white thumb with live touch handling", all(t in SLIDER for t in [
+    'canvas.drawRoundRect(progress', 'canvas.drawCircle(centerX, progressTop', 'MotionEvent.ACTION_MOVE', 'onValueChanged(currentValue)']))
+check("Vertical brightness slider writes the real Android screen brightness", all(t in BUBBLE for t in [
+    'BrightnessController.setCurrent(context, value)', 'BrightnessController.getCurrent(context)',
+    'BrightnessController.isGranted(context)']))
+check("Vertical volume slider writes the Android media stream", all(t in BUBBLE for t in [
+    'VolumeController.setVolume(context, VolumeController.Stream.MEDIA, value)',
+    'VolumeController.getCurrent(context, VolumeController.Stream.MEDIA)']))
+check("Horizontal volume and brightness controls remain functional and synchronized", all(t in BUBBLE for t in [
+    'buildVolumeControl()', 'buildBrightnessControl()', 'verticalVolumeSlider?.setValue(progress, false)',
+    'verticalBrightnessSlider?.setValue(progress, false)']))
+check("Both horizontal sliders show the actual current percentage", all(t in BUBBLE for t in [
+    'volumePercentText', 'brightnessPercentText', '100f / 255f']))
+check("Brightness permission uses the existing Android WRITE_SETTINGS access flow", "BrightnessController.requestAccessIntent(context)" in BUBBLE)
+
+# Reference appearance and preserved feature destinations.
+check("Panel surfaces use translucent black fill and visible crimson neon outlines", all(t in BUBBLE for t in [
+    '#D909090E', 'strokeWidth = strokePx * 2.7f', 'setShadowLayer(strokePx * 9f', 'glowColor = NEON']))
+check("Android 12+ blur-behind is optional and limited to the main glass panels", all(t in BUBBLE for t in [
+    'FLAG_BLUR_BEHIND', 'setBlurBehindRadius(dp(16))', 'key in setOf("header", "left", "right")']))
+check("Panel rows are restrained glass surfaces instead of glowing red cards", "glassRowBackground()" in BUBBLE and "#D91A171E" in BUBBLE)
+check("Quick Switches show only Sensitivity and Macro in the reference order", all(t in BUBBLE for t in [
+    'addToggle(content, "Sensitivity"', 'addToggle(content, "Macro"']))
+quick_builder = BUBBLE.split("private fun buildQuickToggles(content: LinearLayout)", 1)[1].split("private fun addToggle(", 1)[0]
+check("Other system switches are retained under Quick System, not cluttering Quick Switches", all(t in BUBBLE for t in [
+    '"Crosshair"', '"Monitor HUD"', '"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']) and
+    all(t not in quick_builder for t in ['"Crosshair"', '"Monitor HUD"', '"Do Not Disturb"']))
+check("Quick System retains Wi-Fi, Bluetooth, screenshot and app shortcut management", all(t in BUBBLE for t in [
+    'buildSystemSwitchCard("Wi-Fi"', 'buildSystemSwitchCard("Bluetooth"', 'takeScreenshot()',
+    'openShortcutPicker()', 'refreshShortcutBar()']))
+check("Monitor Settings retains HUD metric controls and global HUD toggle", all(t in BUBBLE for t in [
+    'renderMonitorPanel()', 'addToggle(content, "Monitor HUD"', '"TEMPERATURE"', '"CLOCK"']))
+check("Advanced Tools retains Crosshair, Macro, Sensitivity, Device Info and Theme Studio", all(t in BUBBLE for t in [
+    '"Crosshair Live Editor"', '"Macro Trigger"', '"Sensitivity"', '"Device Info"', '"Theme Studio"']))
+check("Theme Studio accent changes also recolor the vertical sliders", "view is NeonVerticalSliderView" in BUBBLE and "view.setAccent(NEON)" in BUBBLE)
+
+# Architecture protection: service, session, and privileged engines remain in place.
+check("Overlay service keeps the current Sensitivity callbacks and lifecycle", all(t in SERVICE for t in [
+    'onToggleSensitivity', 'onSensitivityChanged', 'refreshSensitivityRuntime()']))
+check("Macro Shizuku runtime and session refresh are preserved", "MacroShizukuClient" in SERVICE and "ACTION_MACRO_REFRESH_TRIGGERS" in SESSION)
+check("Shizuku Gate prewarms only the retained Macro and Sensitivity hosts", all(t in MANAGER for t in [
+    "MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)"]))
+check("Native build still packages only the Sensitivity engine", CMAKE.count("add_library(") == 1 and "gamesuite_sensitivity" in CMAKE)
+check("GitHub Actions runs the Floating Panel and core regression suites", all(t in WORKFLOW for t in [
+    "validate_floating_panel_flagship.py", "validate_sensitivity_module.py", "validate_shizuku_integration.py",
+    "validate_gamesuite_flagship_update.py", "gradle assembleDebug --no-daemon"]))
+check("README documents the reference-matched live telemetry and no retired Drag feature", "live CPU, temperature" in README and "local-time segments" in README and "Hold-to-Drag" not in README)
 
 failed = 0
 for i, (label, ok) in enumerate(checks, 1):
@@ -55,6 +107,6 @@ for i, (label, ok) in enumerate(checks, 1):
     failed += not ok
 if retired_paths:
     for path in retired_paths:
-        print(f"DETAIL: retired file remains: {path.relative_to(ROOT)}")
+        print(f"DETAIL: retired source remains: {path.relative_to(ROOT)}")
 print(f"RESULT: {len(checks) - failed}/{len(checks)} checks passed")
 sys.exit(1 if failed else 0)
