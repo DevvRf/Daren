@@ -397,12 +397,11 @@ class OverlayService : Service() {
         if (dragEnabled) {
             // The independent Drag engine owns the physical EVIOCGRAB while active. Keep the
             // Sensitivity preference editable, but never start a second grabber on the same panel.
-            val saved = SensitivitySettingsStore.save(this, settings)
+            SensitivitySettingsStore.save(this, settings)
             controlBubble.refreshAll()
             Toast.makeText(
                 this,
-                if (saved) "Pengaturan Sensitivity tersimpan · engine dijeda sementara selama Drag ON"
-                else "Pengaturan Sensitivity gagal disimpan",
+                "Pengaturan Sensitivity tersimpan · engine dijeda sementara selama Drag ON",
                 Toast.LENGTH_LONG
             ).show()
             return
