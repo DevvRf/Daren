@@ -88,9 +88,9 @@ the app. Stopping the overlay (however it stops) also resets resolution.
 
 **In-game quick toggle:** once the overlay is started, a small draggable
 "GSR" bubble appears on screen. Tap it to expand simple ON/OFF controls
-for supported tools such as **Crosshair**, **Stats**, **Macro**, and
-**Sensitivity**. Tap the bubble again to collapse it. The bubble and its
-panel can be repositioned without triggering a tap.
+for supported tools such as **Crosshair**, **Stats**, **Macro**, **Sensitivity**,
+and **Drag**. Tap the bubble again to collapse it. The bubble and its panel
+can be repositioned without triggering a tap.
 
 **Sensitivity:** open **Advanced Tools → Sensitivity** to configure
 horizontal/vertical touch scaling (0.50×–5.00×), speed-based touch
@@ -105,6 +105,16 @@ Some Android kernels deny these permissions, in which case the engine
 reports that it cannot start. Virtual input may be detected by anti-cheat;
 test in offline games/apps first.
 
+**Drag Zone:** open **Advanced Tools → Drag Zone** to set Strength, Size,
+Opacity, and the circle's X/Y position for the active game profile. A finger
+that starts inside the circle has its movement scaled until release; contacts
+starting outside pass through unchanged. The circle is a non-touchable visual
+indicator, not a Trigger → Target mapper or an automatic tap feature. Stable
+Aim is separate, and its Delay setting is not part of Drag. Drag uses a third
+persistent Shizuku `newProcess` RPC host prepared at the initial Gate. It shares
+Sensitivity's single native touchscreen owner so the two features do not race
+to grab the physical input device.
+
 ## First-run setup, in the app
 
 1. **Allow overlay** — standard "draw over other apps" permission,
@@ -113,9 +123,9 @@ test in offline games/apps first.
    [Shizuku app](https://shizuku.rikka.app/) separately (Play Store or
    GitHub release). Start it via wireless debugging or Shizuku's own
    "start via root" option, then grant Game Suite its one-time permission at
-   the initial Gate. Before entering the main app, Gate starts persistent Macro
-   and Sensitivity `newProcess()` RPC hosts and waits for both to answer ping.
-   Sensitivity communicates over stdin/stdout JSON lines. The app does not use
+   the initial Gate. Before entering the main app, Gate starts persistent Macro,
+   Sensitivity, and Drag `newProcess()` RPC hosts and waits for all three to
+   answer ping. Sensitivity communicates over stdin/stdout JSON lines. The app does not use
    Shizuku UserService, AIDL, or a separate LocalSocket handshake.
 3. **Allow color presets (adb/root)** — only needed if you're *not* using
    Shizuku. Either:
@@ -163,7 +173,7 @@ app/src/main/java/com/gamespace/app/
   GameProfile.kt            per-game settings model + JSON (de)serialization
   GameProfileStore.kt       SharedPreferences-backed list of GameProfiles
   DisplayScaler.kt          applies/resets downscale via `wm size`, persists state
-  FloatingControlBubble.kt  draggable "GSR" quick-toggle bubble (crosshair/stats)
+  FloatingControlBubble.kt  draggable "GSR" quick-toggle bubble (Crosshair/Stats/Macro/Sensitivity/Drag)
   PerfGraphView.kt          real-time scrolling CPU/RAM line graph (custom View)
   TempGaugeView.kt          real-time color-zoned temperature arc gauge
   TouchTestView.kt          records real multitouch count + sample interval
@@ -185,7 +195,11 @@ app/src/main/java/com/gamespace/app/
   SensitivityNative.kt      JNI bridge to native touch engine
   SensitivityAdvancedOverlay.kt three-column Advanced Tools redesign
   SensitivityFocusOverlay.kt plain-circle Focus editor with Opacity/Size controls
-  app/src/main/cpp/         C++17 uinput touchscreen scaling engine
+  DragSettings.kt          per-game Drag Zone Strength/Size/Opacity/X/Y settings
+  DragShizukuClient.kt     third persistent Drag RPC process via newProcess Reflection
+  DragShellMain.kt         shell-side Drag config host and InputDevice reflection probe
+  DragZoneOverlay.kt       non-touchable Drag circle indicator
+  app/src/main/cpp/         C++17 shared uinput touchscreen engine for Sensitivity + Drag
   PrivilegedExec.kt         picks Shizuku, falls back to root, exposes exec()
   ColorFilterManager.kt     applies the color-matrix presets
 ```

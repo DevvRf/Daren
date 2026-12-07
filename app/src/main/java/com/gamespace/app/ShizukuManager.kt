@@ -18,7 +18,7 @@ import java.util.concurrent.Executors
  *
  * Tidak ada service binder tambahan atau AIDL. Perintah shell dijalankan langsung lewat
  * proses remote Shizuku (Shizuku.newProcess), yang berjalan dengan hak shell (adb) atau root.
- * READY berarti: Binder/izin valid dan proses RPC Macro + Sensitivity sudah menjawab ping.
+ * READY berarti: Binder/izin valid dan proses RPC Macro, Sensitivity, dan Drag sudah menjawab ping.
  */
 object ShizukuManager {
 
@@ -536,11 +536,11 @@ object ShizukuManager {
                 }
             }
             when (action) {
-                1 -> publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro dan Sensitivity siap.")
-                2 -> publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro dan Sensitivity…")
+                1 -> publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro, Sensitivity, dan Drag siap.")
+                2 -> publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro, Sensitivity, dan Drag…")
                 3 -> publishStatusNow(ConnectionState.ERROR, "Izin Shizuku aktif, tetapi persiapan proses Game Suite gagal: ${failure ?: "error tidak diketahui"}")
                 else -> {
-                    publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro dan Sensitivity…")
+                    publishStatusNow(ConnectionState.CONNECTING, "Izin Shizuku diterima · menyiapkan proses Macro, Sensitivity, dan Drag…")
                     if (context == null) {
                         finishRuntimePrewarm(generation, "Context aplikasi belum siap.")
                     } else {
@@ -548,12 +548,16 @@ object ShizukuManager {
                             runtimePrewarmExecutor.execute {
                                 val macroError = MacroShizukuClient.prewarmNow(context)
                                 val sensitivityError = SensitivityShizukuClient.prewarmNow(context)
+                                val dragError = DragShizukuClient.prewarmNow(context)
                                 val permissionStillValid = hasBinder() && hasPermission()
+                                val failures = buildList {
+                                    if (macroError != null) add("Macro: $macroError")
+                                    if (sensitivityError != null) add("Sensitivity: $sensitivityError")
+                                    if (dragError != null) add("Drag: $dragError")
+                                }
                                 val error = when {
                                     !permissionStillValid -> "Izin atau Binder Shizuku terputus saat proses disiapkan."
-                                    macroError != null && sensitivityError != null -> "Macro: $macroError · Sensitivity: $sensitivityError"
-                                    macroError != null -> "Macro: $macroError"
-                                    sensitivityError != null -> "Sensitivity: $sensitivityError"
+                                    failures.isNotEmpty() -> failures.joinToString(" · ")
                                     else -> null
                                 }
                                 finishRuntimePrewarm(generation, error)
@@ -579,6 +583,7 @@ object ShizukuManager {
             }
             MacroShizukuClient.invalidateSession()
             SensitivityShizukuClient.invalidateSession()
+            DragShizukuClient.invalidateSession()
         }
         publishStatusNow(state, message)
     }
@@ -597,8 +602,8 @@ object ShizukuManager {
         if (!accepted) return
         if (error == null) {
             bindError = null
-            Log.i(TAG, "Gate RPC prewarm complete: Macro + Sensitivity READY")
-            publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro dan Sensitivity siap.")
+            Log.i(TAG, "Gate RPC prewarm complete: Macro + Sensitivity + Drag READY")
+            publishStatusNow(ConnectionState.READY, "Shizuku aktif · proses Macro, Sensitivity, dan Drag siap.")
         } else {
             bindError = error
             Log.e(TAG, "Gate RPC prewarm failed: $error")

@@ -28,7 +28,7 @@ data class SensitivitySettings(
     )
 
     fun toJson(): JSONObject = normalized().let { s -> JSONObject().apply {
-        put("version", 1); put("enabled", s.enabled); put("sx", s.sx.toDouble()); put("sy", s.sy.toDouble())
+        put("version", 1); put("enabled", s.enabled); put("engineRequired", s.enabled); put("sx", s.sx.toDouble()); put("sy", s.sy.toDouble())
         put("accel", s.acceleration); put("accelGain", 1.0); put("accelVMax", 3.0); put("mode", s.mode)
         put("focus", JSONObject().put("cx", s.focusCx).put("cy", s.focusCy).put("r", s.focusRadius))
         put("screenW", s.screenW); put("screenH", s.screenH); put("rotation", s.rotation)

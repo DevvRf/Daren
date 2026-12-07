@@ -25,8 +25,22 @@ std::atomic<bool> g_stop{false};
 std::atomic<int> g_status{0};
 std::mutex g_error_mutex;
 std::string g_error = "idle";
-struct Config { bool enabled=false, accel=false; float sx=1.f, sy=1.f, gain=1.f, vmax=3.f; int mode=2; float cx=540, cy=1200, radius=300; int sw=1080, sh=2400, rotation=0; };
-struct Slot { bool active=false, pending=false, inArea=false; int tracking=-1, rawX=0, rawY=0; float vx=0, vy=0; int64_t lastUs=0; Config config{}; };
+struct Config {
+ bool enabled=false, engineRequired=false, accel=false, dragEnabled=false;
+ float sx=1.f, sy=1.f, gain=1.f, vmax=3.f;
+ int mode=2;
+ float cx=540, cy=1200, radius=300;
+ int sw=1080, sh=2400, rotation=0;
+ int dragStrength=3, dragScreenW=1080, dragScreenH=2400, dragRotation=0;
+ float dragCx=.5f, dragCy=.5f, dragRadiusPx=60.f;
+};
+struct Slot {
+ bool active=false, pending=false, inArea=false, dragInArea=false;
+ int tracking=-1, rawX=0, rawY=0;
+ float vx=0, vy=0;
+ int64_t lastUs=0;
+ Config config{};
+};
 void status(const std::string& s, int code) { std::lock_guard<std::mutex> l(g_error_mutex); g_error=s; g_status=code; }
 std::string readConfig(const char* path) { std::ifstream f(path, std::ios::binary); if(!f) return {}; std::string s((std::istreambuf_iterator<char>(f)),{}); if(s.size()>4096) return {}; return s; }
 std::string strVal(const std::string& s,const std::string& key,const std::string& def) { std::regex r("\\\""+key+"\\\"\\s*:\\s*\\\"([^\\\"]*)\\\""); std::smatch m; return std::regex_search(s,m,r)?m[1].str():def; }
@@ -40,7 +54,24 @@ bool loadConfig(const char* path, Config& c) {
  next.gain=std::clamp((float)numVal(s,"accelGain",1),0.f,3.f); next.vmax=std::clamp((float)numVal(s,"accelVMax",3),.1f,20.f);
  std::string mode=strVal(s,"mode","all"); if(mode=="left")next.mode=0; else if(mode=="right")next.mode=1; else if(mode=="all")next.mode=2; else if(mode=="focus")next.mode=3; else return false;
  next.cx=(float)numVal(s,"cx",540); next.cy=(float)numVal(s,"cy",1200); next.radius=std::clamp((float)numVal(s,"r",300),1.f,20000.f);
- next.sw=(int)std::clamp(numVal(s,"screenW",1080),1.0,20000.0); next.sh=(int)std::clamp(numVal(s,"screenH",2400),1.0,20000.0); next.rotation=(int)std::clamp(numVal(s,"rotation",0),0.0,3.0); c=next; return true;
+ next.sw=(int)std::clamp(numVal(s,"screenW",1080),1.0,20000.0); next.sh=(int)std::clamp(numVal(s,"screenH",2400),1.0,20000.0); next.rotation=(int)std::clamp(numVal(s,"rotation",0),0.0,3.0);
+ next.engineRequired=boolVal(s,"engineRequired",next.enabled);
+ // Drag uses its own Shizuku app_process controller and atomic sibling config file. It is
+ // loaded by this one physical-touch owner so Drag and Sensitivity cannot race EVIOCGRAB.
+ std::string configPath(path); auto slash=configPath.find_last_of('/');
+ std::string dragPath=(slash==std::string::npos)?"drag.json":configPath.substr(0,slash+1)+"drag.json";
+ std::string ds=readConfig(dragPath.c_str());
+ if(!ds.empty()) {
+  next.dragEnabled=boolVal(ds,"enabled",false);
+  next.dragStrength=(int)std::clamp(numVal(ds,"strength",3),1.0,100.0);
+  next.dragCx=(float)std::clamp(numVal(ds,"x",.5),.02,.98);
+  next.dragCy=(float)std::clamp(numVal(ds,"y",.5),.02,.98);
+  next.dragRadiusPx=std::clamp((float)numVal(ds,"sizePx",120.0)/2.f,10.f,1500.f);
+  next.dragScreenW=(int)std::clamp(numVal(ds,"screenW",next.sw),1.0,20000.0);
+  next.dragScreenH=(int)std::clamp(numVal(ds,"screenH",next.sh),1.0,20000.0);
+  next.dragRotation=(int)std::clamp(numVal(ds,"rotation",next.rotation),0.0,3.0);
+ }
+ c=next; return true;
 }
 bool bit(const unsigned long* bits,int n) { return (bits[n/(8*sizeof(unsigned long))]>>(n%(8*sizeof(unsigned long))))&1UL; }
 int findTouch(int screenW,int screenH,int rotation,int& minX,int& maxX,int& minY,int& maxY,int& minSlot,int& maxSlot) {
@@ -73,6 +104,14 @@ bool inArea(const Config& c,int x,int y,int minX,int maxX,int minY,int maxY){
  if(c.mode==1) return sx>=0.5f;
  float dx=sx*c.sw-c.cx, dy=sy*c.sh-c.cy; return dx*dx+dy*dy<=c.radius*c.radius;
 }
+bool inDragArea(const Config& c,int x,int y,int minX,int maxX,int minY,int maxY){
+ if(!c.dragEnabled) return false;
+ float rx=(float)(x-minX)/std::max(1,maxX-minX), ry=(float)(y-minY)/std::max(1,maxY-minY);
+ float sx=rx, sy=ry;
+ switch(c.dragRotation){case 1:sx=ry;sy=1.f-rx;break;case 2:sx=1.f-rx;sy=1.f-ry;break;case 3:sx=1.f-ry;sy=rx;break;default:break;}
+ float dx=(sx-c.dragCx)*c.dragScreenW, dy=(sy-c.dragCy)*c.dragScreenH;
+ return dx*dx+dy*dy<=c.dragRadiusPx*c.dragRadiusPx;
+}
 }
 
 extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env,jclass,jstring pathJ){
@@ -95,14 +134,28 @@ extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativ
     if(slots[i].pending){
       if(hasX[i]) slots[i].rawX=newX[i];
       if(hasY[i]) slots[i].rawY=newY[i];
-      if(hasX[i]||hasY[i]) { slots[i].vx=slots[i].rawX; slots[i].vy=slots[i].rawY; slots[i].inArea=inArea(slots[i].config,slots[i].rawX,slots[i].rawY,minX,maxX,minY,maxY); slots[i].pending=false; prevX[i]=slots[i].rawX; prevY[i]=slots[i].rawY; prevT[i]=(int64_t)now; }
+      if(hasX[i]||hasY[i]) {
+        slots[i].vx=slots[i].rawX; slots[i].vy=slots[i].rawY;
+        slots[i].inArea=inArea(slots[i].config,slots[i].rawX,slots[i].rawY,minX,maxX,minY,maxY);
+        slots[i].dragInArea=inDragArea(slots[i].config,slots[i].rawX,slots[i].rawY,minX,maxX,minY,maxY);
+        slots[i].pending=false; prevX[i]=slots[i].rawX; prevY[i]=slots[i].rawY; prevT[i]=(int64_t)now;
+      }
     } else if(hasX[i]||hasY[i]) {
       int dx=hasX[i]?newX[i]-prevX[i]:0; int dy=hasY[i]?newY[i]-prevY[i]:0;
       double dt=std::max(1.0,((double)((int64_t)now-prevT[i]))/1000.0);
       double speed=std::hypot((double)dx,(double)dy)/dt;
-      const Config& sc=slots[i].config; double acc=(sc.accel?1.0+sc.gain*std::min(speed/std::max(.1f,sc.vmax),1.0):1.0);
-      if(sc.enabled&&slots[i].inArea){float scaleRawX=(sc.rotation%2)?sc.sy:sc.sx; float scaleRawY=(sc.rotation%2)?sc.sx:sc.sy; slots[i].vx+=dx*scaleRawX*acc;slots[i].vy+=dy*scaleRawY*acc;}
-      else { if(hasX[i])slots[i].vx=newX[i]; if(hasY[i])slots[i].vy=newY[i]; }
+      const Config& sc=slots[i].config;
+      const bool sensitivityActive=sc.enabled&&slots[i].inArea;
+      // The Drag ON/OFF bit and strength are read from the latest config so switching
+      // Drag off takes effect immediately, including when a finger is already held.
+      const bool dragActive=slots[i].dragInArea&&cfg.dragEnabled;
+      double acc=(sensitivityActive&&sc.accel?1.0+sc.gain*std::min(speed/std::max(.1f,sc.vmax),1.0):1.0);
+      if(sensitivityActive||dragActive){
+       float scaleRawX=sensitivityActive?((sc.rotation%2)?sc.sy:sc.sx):1.f;
+       float scaleRawY=sensitivityActive?((sc.rotation%2)?sc.sx:sc.sy):1.f;
+       if(dragActive){float dragGain=1.f+(float)cfg.dragStrength/100.f;scaleRawX*=dragGain;scaleRawY*=dragGain;}
+       slots[i].vx+=dx*scaleRawX*acc;slots[i].vy+=dy*scaleRawY*acc;
+      } else { if(hasX[i])slots[i].vx=newX[i]; if(hasY[i])slots[i].vy=newY[i]; }
       if(hasX[i]){slots[i].rawX=newX[i];prevX[i]=newX[i];}
       if(hasY[i]){slots[i].rawY=newY[i];prevY[i]=newY[i];}
       prevT[i]=(int64_t)now;
@@ -112,8 +165,8 @@ extern "C" JNIEXPORT jint JNICALL Java_com_gamespace_app_SensitivityNative_nativ
   for(size_t pi=0;pi<packetCount;pi++){
    input_event p=packet[pi];
    if(p.type==EV_ABS&&p.code==ABS_MT_SLOT) scanSlot=std::clamp(p.value-minSlot,0,(int)slots.size()-1);
-   else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_X&&slots[scanSlot].active&&!slots[scanSlot].pending&&slots[scanSlot].config.enabled&&slots[scanSlot].inArea) p.value=std::clamp((int)std::lround(slots[scanSlot].vx),minX,maxX);
-   else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_Y&&slots[scanSlot].active&&!slots[scanSlot].pending&&slots[scanSlot].config.enabled&&slots[scanSlot].inArea) p.value=std::clamp((int)std::lround(slots[scanSlot].vy),minY,maxY);
+   else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_X&&slots[scanSlot].active&&!slots[scanSlot].pending&&((slots[scanSlot].config.enabled&&slots[scanSlot].inArea)||(cfg.dragEnabled&&slots[scanSlot].dragInArea))) p.value=std::clamp((int)std::lround(slots[scanSlot].vx),minX,maxX);
+   else if(p.type==EV_ABS&&p.code==ABS_MT_POSITION_Y&&slots[scanSlot].active&&!slots[scanSlot].pending&&((slots[scanSlot].config.enabled&&slots[scanSlot].inArea)||(cfg.dragEnabled&&slots[scanSlot].dragInArea))) p.value=std::clamp((int)std::lround(slots[scanSlot].vy),minY,maxY);
    if(write(virt,&p,sizeof(p))!=(ssize_t)sizeof(p)){g_stop=true;terminalCode=-6;terminalMessage="write uinput gagal";status(terminalMessage,terminalCode);break;}
   }
   packetCount=0;

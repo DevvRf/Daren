@@ -1,4 +1,4 @@
-# GS Renji — Development Progress
+# Game Suite V2 — Development Progress
 
 Status jujur per fitur. "Done (code)" = kode sudah ditulis dan secara logika
 benar, TAPI belum pernah di-compile+jalankan di device fisik (sandbox
@@ -57,10 +57,15 @@ device itu — hanya riset dokumentasi chipset.
 - Performance Profile belum ada tombol di UI (lihat di atas)
 - Graphics Manager belum ada layar sendiri (datanya ada tapi belum ditampilkan ke user)
 
-## Drag Mapper — retired (2026-12-06)
-- The temporary Drag feature has been fully removed from active app source, including its Floating Panel controls, OverlayService runtime wiring, Shizuku clients, shell engines, overlays, settings, and Drag-only installer/validator files.
-- Generic gestures that move the Floating Panel, Macro editor, and Crosshair remain intact; Macro runtime is unchanged.
-- No replacement feature has been inserted yet.
+## Drag Zone — rebuilt (2026-12-07)
+- [x] Old Trigger → Target Drag Mapper implementation, its validator, and Drag-only backup snapshots removed.
+- [x] New per-game Drag Zone settings: Strength, Size, Opacity, Position X, and Position Y.
+- [x] Stable Aim remains a separate feature; Delay, Fire/Focus Zone, and Trigger/Target mapping are not part of Drag.
+- [x] Third persistent Shizuku `newProcess` RPC host added and prewarmed at the initial Shizuku Gate, alongside Macro and Sensitivity, before Library access.
+- [x] Reflection probe enumerates Android touchscreen devices. Drag config is written separately and consumed by the single shared native touchscreen owner used with Sensitivity.
+- [x] Native event pipeline applies the Drag multiplier only to contacts that begin inside the configured circular zone; Drag can run while Sensitivity is OFF and can coexist with Sensitivity without two processes competing for `EVIOCGRAB`.
+- [x] Native C++ syntax validation passed after the Drag-only output path was fixed.
+- [ ] Full Android Gradle build and Redmi 10 multi-touch/orientation/runtime verification — pending.
 
 ## Shizuku UserService bind hotfix — 2026-12-04
 - [x] UserService identity bumped from version 8 to 9 to recreate a stale privileged process after code updates.
@@ -68,11 +73,3 @@ device itu — hanya riset dokumentasi chipset.
 - [x] Clearing stale bind errors on Shizuku Binder restart so the Binder-received callback can bind a fresh UserService.
 - [x] Source regression checks and mocked bind-timeout lifecycle test pass.
 - [ ] Full Android Gradle build and physical-device Shizuku verification — pending.
-
-
-## Drag feature removal (2026-12-06)
-- [x] Removed the active Drag UI entries, Quick Toggle, OverlayService action and runtime lifecycle.
-- [x] Removed Drag Mapper, Drag Studio, legacy Drag bubble/editor, Shizuku clients and shell engines from `app/src/main`.
-- [x] Removed Drag-only installers, validators and current README instructions.
-- [x] Preserved generic drag gestures used to reposition Floating Panel, Macro editor, and Crosshair.
-- [x] Macro runtime remains independent and unchanged. A future replacement feature has not been added yet.

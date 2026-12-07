@@ -33,6 +33,7 @@ class OverlayService : Service() {
         const val ACTION_SET_COLOR_PRESET = "com.gamespace.app.SET_COLOR_PRESET"
         const val ACTION_MACRO_EDIT_TRIGGERS = "com.gamespace.app.MACRO_EDIT_TRIGGERS"
         const val ACTION_MACRO_REFRESH_TRIGGERS = "com.gamespace.app.MACRO_REFRESH_TRIGGERS"
+        const val ACTION_DRAG_REFRESH = "com.gamespace.app.DRAG_REFRESH"
         const val ACTION_RECOVERY_RESTORE = "com.gamespace.app.RECOVERY_RESTORE"
 
         const val EXTRA_CROSSHAIR_STYLE_JSON = "crosshair_style_json"
@@ -83,6 +84,7 @@ class OverlayService : Service() {
     private val sensitivityExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-SensitivityControl").apply { isDaemon = true } }
     private val macroMainHandler = Handler(Looper.getMainLooper())
     private var macroOverlay: MacroTriggerOverlay? = null
+    private var dragZoneOverlay: DragZoneOverlay? = null
     @Volatile private var macroEditorOpen = false
     @Volatile private var macroEditorProfileId: String? = null
     @Volatile private var activeMacroProfileId: String? = null
@@ -130,13 +132,20 @@ class OverlayService : Service() {
             isSensitivityOn = { SensitivitySettingsStore.load(this).enabled },
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
+            isDragOn = { DragSettingsStore.load(this, GameSessionManager.currentProfileId).enabled },
+            onToggleDrag = { toggleDragFromBubble() },
+            onDragSettingsChanged = { applyDragSettings(it) },
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
         activeInstance = this
-        macroMainHandler.post { refreshMacroTriggerOverlay() }
+        dragZoneOverlay = DragZoneOverlay(this)
+        macroMainHandler.post {
+            refreshMacroTriggerOverlay()
+            refreshDragForCurrentProfile()
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -192,6 +201,7 @@ class OverlayService : Service() {
             }
             ACTION_MACRO_EDIT_TRIGGERS -> openMacroTriggerEditor()
             ACTION_MACRO_REFRESH_TRIGGERS -> refreshMacroTriggerOverlay()
+            ACTION_DRAG_REFRESH -> refreshDragForCurrentProfile()
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
         }
         controlBubble.refreshAll()
@@ -209,6 +219,7 @@ class OverlayService : Service() {
             crosshairOverlay.hide()
             false
         }
+        refreshDragForCurrentProfile()
         val thermalReleased = if (ThermalFilterManager.isEnabled(this)) {
             val restored = runCatching { ThermalFilterManager.disable(this) }.getOrElse {
                 ThermalFilterManager.Result(false, true, it.message ?: "Thermal restore failed")
@@ -396,15 +407,16 @@ class OverlayService : Service() {
 
     private fun applySensitivitySettings(settings: SensitivitySettings) {
         val previous = SensitivitySettingsStore.load(this)
-        if (settings.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission())) {
-            if (ShizukuManager.hasBinder()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Izin Shizuku belum siap. Aktifkan Sensitivity setelah Gate menunjukkan READY.", Toast.LENGTH_LONG).show()
+        val profileId = GameSessionManager.currentProfileId
+        val dragEnabled = DragSettingsStore.load(this, profileId).enabled
+        val engineRequired = settings.enabled || dragEnabled
+        if (engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
+            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
+            Toast.makeText(this, "Gate Shizuku belum READY. Sensitivity/Drag belum dijalankan.", Toast.LENGTH_LONG).show()
             return
         }
 
-        // Persist settings locally when the engine is already OFF. There is no reason to
-        // create a remote process merely to save sliders while the user has not enabled it.
-        if (!settings.enabled && !previous.enabled) {
+        if (!engineRequired && !previous.enabled) {
             SensitivitySettingsStore.save(this, settings.copy(enabled = false))
             controlBubble.refreshAll()
             Toast.makeText(this, "Pengaturan Sensitivity tersimpan", Toast.LENGTH_SHORT).show()
@@ -414,24 +426,27 @@ class OverlayService : Service() {
         try {
             sensitivityExecutor.execute {
                 val error = try {
-                    SensitivityShizukuClient.apply(this, settings)
+                    SensitivityShizukuClient.apply(this, settings, engineRequired)
                 } catch (failure: Throwable) {
                     failure.message ?: failure.javaClass.simpleName
                 }
                 if (error == null) {
                     SensitivitySettingsStore.save(this, settings)
                 } else {
-                    // Never leave the Quick Toggle showing ON if the native engine did not
-                    // actually reach RUNNING. Keep the user's scale/area edits but fail OFF.
+                    // Preserve the user's scale/area edits, but never leave its toggle ON after failure.
                     SensitivitySettingsStore.save(this, settings.copy(enabled = false))
-                    android.util.Log.e("GameSuite/Sensitivity", "Activation failed: $error")
+                    Log.e("GameSuite/Sensitivity", "Shared touch engine activation failed: $error")
                 }
                 macroMainHandler.post {
                     controlBubble.refreshAll()
                     if (error == null) {
                         Toast.makeText(
                             this,
-                            if (settings.enabled) "Sensitivity ON · engine siap" else "Sensitivity OFF",
+                            when {
+                                settings.enabled -> "Sensitivity ON · touch engine siap"
+                                dragEnabled -> "Sensitivity OFF · Drag tetap aktif"
+                                else -> "Sensitivity OFF"
+                            },
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
@@ -442,8 +457,114 @@ class OverlayService : Service() {
         } catch (failure: Exception) {
             SensitivitySettingsStore.save(this, settings.copy(enabled = false))
             controlBubble.refreshAll()
-            android.util.Log.e("GameSuite/Sensitivity", "Could not queue engine operation", failure)
+            Log.e("GameSuite/Sensitivity", "Could not queue shared touch engine operation", failure)
             Toast.makeText(this, "Sensitivity gagal dijalankan. Coba buka ulang Floating Panel.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun toggleDragFromBubble() {
+        val profileId = GameSessionManager.currentProfileId
+        if (profileId.isNullOrBlank()) {
+            Toast.makeText(this, "Mulai sesi game dari Library sebelum mengaktifkan Drag.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val current = DragSettingsStore.load(this, profileId)
+        val next = current.copy(enabled = !current.enabled)
+        if (next.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
+            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
+            Toast.makeText(this, "Gate Shizuku belum READY. Proses Drag belum siap.", Toast.LENGTH_LONG).show()
+            return
+        }
+        applyDragSettings(next)
+    }
+
+    private fun applyDragSettings(settings: DragSettings) {
+        val profileId = GameSessionManager.currentProfileId
+        if (profileId.isNullOrBlank()) {
+            Toast.makeText(this, "Drag membutuhkan profil game aktif.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val normalized = settings.normalized()
+        val sensitivity = SensitivitySettingsStore.load(this)
+        val engineRequired = normalized.enabled || sensitivity.enabled
+        if (engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
+            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
+            Toast.makeText(this, "Gate Shizuku belum READY. Drag tidak diaktifkan.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!DragSettingsStore.save(this, profileId, normalized)) {
+            Toast.makeText(this, "Pengaturan Drag gagal disimpan.", Toast.LENGTH_LONG).show()
+            return
+        }
+        try {
+            sensitivityExecutor.execute {
+                val dragError = try { DragShizukuClient.apply(this, normalized) }
+                catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                val engineError = if (dragError == null) {
+                    try { SensitivityShizukuClient.apply(this, sensitivity, engineRequired) }
+                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                } else dragError
+                if (engineError != null && normalized.enabled) {
+                    DragSettingsStore.save(this, profileId, normalized.copy(enabled = false))
+                    try { DragShizukuClient.disable(this) } catch (_: Throwable) { }
+                    try { SensitivityShizukuClient.apply(this, sensitivity, sensitivity.enabled) } catch (_: Throwable) { }
+                }
+                macroMainHandler.post {
+                    if (engineError == null) {
+                        if (normalized.enabled) dragZoneOverlay?.show(normalized) else dragZoneOverlay?.hide()
+                        Toast.makeText(
+                            this,
+                            when {
+                                normalized.enabled -> "Drag ON · zona aktif (${normalized.strength}% strength)"
+                                sensitivity.enabled -> "Drag OFF · Sensitivity tetap berjalan"
+                                else -> "Drag OFF"
+                            },
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    } else {
+                        dragZoneOverlay?.hide()
+                        Log.e("GameSuite/Drag", "Drag apply failed: $engineError")
+                        Toast.makeText(this, "Drag gagal: ${engineError.replace('\n', ' ').take(90)}", Toast.LENGTH_LONG).show()
+                    }
+                    controlBubble.refreshAll()
+                }
+            }
+        } catch (failure: Exception) {
+            DragSettingsStore.save(this, profileId, normalized.copy(enabled = false))
+            dragZoneOverlay?.hide()
+            Log.e("GameSuite/Drag", "Could not queue Drag operation", failure)
+            Toast.makeText(this, "Drag gagal dijalankan. Buka ulang Floating Panel.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun refreshDragForCurrentProfile() {
+        val profileId = GameSessionManager.currentProfileId
+        val settings = DragSettingsStore.load(this, profileId)
+        // Hide the prior profile's circle immediately; the new profile is shown only after
+        // both its Drag config and shared touch-engine config have been accepted.
+        dragZoneOverlay?.hide()
+        try {
+            sensitivityExecutor.execute {
+                val dragError = try { DragShizukuClient.apply(this, settings) }
+                catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                val sensitivity = SensitivitySettingsStore.load(this)
+                val engineError = if (dragError == null) {
+                    try { SensitivityShizukuClient.apply(this, sensitivity, sensitivity.enabled || settings.enabled) }
+                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                } else dragError
+                macroMainHandler.post {
+                    if (engineError == null && settings.enabled && GameSessionManager.currentProfileId == profileId) {
+                        dragZoneOverlay?.show(settings)
+                    } else if (engineError != null) {
+                        dragZoneOverlay?.hide()
+                        Log.e("GameSuite/Drag", "Profile Drag restore failed: $engineError")
+                    }
+                    controlBubble.refreshAll()
+                }
+            }
+        } catch (failure: Exception) {
+            dragZoneOverlay?.hide()
+            Log.e("GameSuite/Drag", "Could not queue Drag profile refresh", failure)
         }
     }
 
@@ -594,6 +715,8 @@ class OverlayService : Service() {
         controlBubble.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()
+        dragZoneOverlay?.hide()
+        dragZoneOverlay = null
         val thermalWasEnabled = ThermalFilterManager.isEnabled(this)
         val thermalReleased = if (thermalWasEnabled) {
             val restored = runCatching { ThermalFilterManager.disable(this) }.getOrElse {
@@ -611,19 +734,25 @@ class OverlayService : Service() {
         gameTimer.endSession()
         KeepAwakeController.releaseAll()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        // Keep all three app_process RPC hosts alive and prewarmed for the next game session.
+        // Stop active touch work only; ShizukuManager invalidates the persistent handles on
+        // Binder/permission loss. This preserves the Gate -> Library startup contract.
         try {
-            sensitivityExecutor.execute { try { SensitivityShizukuClient.shutdown() } catch (_: Throwable) { } }
-            sensitivityExecutor.shutdown()
-        } catch (_: Exception) { try { SensitivityShizukuClient.shutdown() } catch (_: Throwable) { }; try { sensitivityExecutor.shutdownNow() } catch (_: Exception) { } }
-        try {
-            macroExecutor.execute {
-                try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { }
-                try { MacroShizukuClient.shutdown() } catch (_: Throwable) { }
+            sensitivityExecutor.execute {
+                try { DragShizukuClient.disable(this) } catch (_: Throwable) { }
+                try { SensitivityShizukuClient.stop(this) } catch (_: Throwable) { }
             }
+            sensitivityExecutor.shutdown()
+        } catch (_: Exception) {
+            try { DragShizukuClient.disable(this) } catch (_: Throwable) { }
+            try { SensitivityShizukuClient.stop(this) } catch (_: Throwable) { }
+            try { sensitivityExecutor.shutdownNow() } catch (_: Exception) { }
+        }
+        try {
+            macroExecutor.execute { try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { } }
             macroExecutor.shutdown()
         } catch (_: Exception) {
             try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { }
-            try { MacroShizukuClient.shutdown() } catch (_: Throwable) { }
             try { macroExecutor.shutdownNow() } catch (_: Exception) { }
         }
     }

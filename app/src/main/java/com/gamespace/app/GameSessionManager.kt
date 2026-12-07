@@ -56,6 +56,9 @@ object GameSessionManager {
         context.startService(Intent(context, OverlayService::class.java).apply {
             action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
         })
+        context.startService(Intent(context, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_DRAG_REFRESH
+        })
 
         // Performance tuning is intentionally handled only by GamePerformanceActivity
         // through Shizuku shell. Do not apply legacy wm-size or root-fallback tweaks here.
@@ -70,6 +73,9 @@ object GameSessionManager {
         if (OverlayService.isRunning) {
             context.startService(Intent(context, OverlayService::class.java).apply {
                 action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
+            })
+            context.startService(Intent(context, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_DRAG_REFRESH
             })
             context.startService(Intent(context, OverlayService::class.java).apply {
                 action = OverlayService.ACTION_CLEAR_CROSSHAIR

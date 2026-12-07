@@ -31,6 +31,12 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Validate Drag Zone and Shizuku integration
+        run: |
+          python3 validate_drag_zone.py
+          python3 validate_sensitivity_module.py
+          python3 validate_shizuku_integration.py
+
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 

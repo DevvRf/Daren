@@ -70,6 +70,9 @@ class FloatingControlBubble(
     private val isSensitivityOn: () -> Boolean = { SensitivitySettingsStore.load(context).enabled },
     private val onToggleSensitivity: () -> Unit = {},
     private val onSensitivityChanged: (SensitivitySettings) -> Unit = {},
+    private val isDragOn: () -> Boolean = { DragSettingsStore.load(context, GameSessionManager.currentProfileId).enabled },
+    private val onToggleDrag: () -> Unit = {},
+    private val onDragSettingsChanged: (DragSettings) -> Unit = {},
     private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -764,6 +767,7 @@ class FloatingControlBubble(
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", "Touch X/Y · Acceleration · Area control") { renderSensitivityPanel() })
+        content.addView(toolRow("◎", "Drag Zone", "Circular touch zone · Strength · Size · Opacity") { renderDragPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
@@ -868,6 +872,32 @@ class FloatingControlBubble(
         content.alpha = 0f
         content.translationY = dp(7).toFloat()
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
+    }
+
+    private fun renderDragPanel() {
+        val profileId = GameSessionManager.currentProfileId
+        prepareAdvancedSubpanel("DRAG ZONE") { content ->
+            if (profileId.isNullOrBlank()) {
+                content.addView(sectionLabel("NO ACTIVE GAME"))
+                content.addView(smallLabel("Mulai sesi game dari Library sebelum menyimpan profil Drag."))
+                return@prepareAdvancedSubpanel
+            }
+            var draft = DragSettingsStore.load(context, profileId)
+            content.addView(sectionLabel("CIRCULAR TOUCH ZONE"))
+            content.addView(smallLabel("Drag memodifikasi jarak gerakan jari yang dimulai di dalam lingkaran. Bukan Trigger → Target dan tidak membuat sentuhan otomatis."))
+            content.addView(smallLabel("Stable Aim adalah fitur terpisah. Pengaturan Delay tidak menjadi bagian dari Drag."))
+            content.addView(smallLabel(if (draft.enabled) "STATUS · DRAG ON" else "STATUS · DRAG OFF"))
+            addEditorSlider(content, "STRENGTH", 1, 100, draft.strength) { draft = draft.copy(strength = it) }
+            addEditorSlider(content, "SIZE · DP", 80, 500, draft.sizeDp) { draft = draft.copy(sizeDp = it) }
+            addEditorSlider(content, "OPACITY · %", 0, 100, draft.opacityPercent) { draft = draft.copy(opacityPercent = it) }
+            addEditorSlider(content, "POSITION X · %", 2, 98, (draft.centerX * 100f).toInt()) { draft = draft.copy(centerX = it / 100f) }
+            addEditorSlider(content, "POSITION Y · %", 2, 98, (draft.centerY * 100f).toInt()) { draft = draft.copy(centerY = it / 100f) }
+            content.addView(smallActionButton("SAVE DRAG PROFILE") {
+                onDragSettingsChanged(draft)
+                showMessage("Pengaturan Drag disimpan untuk game ini")
+            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(10) })
+            content.addView(smallLabel("Strength mengatur tambahan skala gerakan di dalam zona. Lingkaran merah adalah indikator area aktif."))
+        }
     }
 
     private fun renderSensitivityPanel() {
@@ -1468,6 +1498,7 @@ class FloatingControlBubble(
 
     private fun buildQuickToggles(content: LinearLayout) {
         addToggle(content, "Sensitivity", { isSensitivityOn() }) { onToggleSensitivity() }
+        addToggle(content, "Drag", { isDragOn() }) { onToggleDrag() }
         addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }) {
             val profileId = GameSessionManager.currentProfileId
             val next = !macroStore.isEnabled(profileId)
@@ -1927,6 +1958,7 @@ class FloatingControlBubble(
 
     private fun refreshToggleStates() {
         toggleLabels["Sensitivity"]?.let { setToggleStatus(it, isSensitivityOn()) }
+        toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Thermal Filter"]?.let { setToggleStatus(it, ThermalFilterManager.isEnabled(context)) }
