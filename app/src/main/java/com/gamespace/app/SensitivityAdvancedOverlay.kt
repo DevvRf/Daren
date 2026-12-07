@@ -262,10 +262,11 @@ class SensitivityAdvancedOverlay(
     }
 
     private fun buildRightColumn(): View {
-        val box = column()
-        box.addView(label("PENGATURAN SKALA", 10f, cyan, true).apply { setPadding(0, 0, 0, dp(6)) })
-        addScaleControl(box, "Y", "Sensitivity Y", draft.sy) { draft = draft.copy(sy = it) }
-        addScaleControl(box, "X", "Sensitivity X", draft.sx) { draft = draft.copy(sx = it) }
+        val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        content.addView(label("PENGATURAN SKALA", 10f, cyan, true).apply { setPadding(0, 0, 0, dp(6)) })
+        addScaleControl(content, "Y", "Sensitivity Y", draft.sy) { draft = draft.copy(sy = it) }
+        addScaleControl(content, "X", "Sensitivity X", draft.sx) { draft = draft.copy(sx = it) }
+        addSmoothingControl(content)
         val focusRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -279,11 +280,59 @@ class SensitivityAdvancedOverlay(
         focusTexts.addView(label("Atur posisi & ukuran lingkaran", 9f, muted))
         focusRow.addView(focusTexts, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         focusRow.addView(label("›", 25f, cyan, true).apply { gravity = Gravity.CENTER })
-        box.addView(focusRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(10)
+        content.addView(focusRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            topMargin = dp(2)
         })
-        box.addView(label("Rentang nilai: 0.50× – 5.00×", 9f, muted).apply { setPadding(dp(2), dp(7), 0, 0) })
-        return box
+        content.addView(label("Skala: 0.50× – 5.00×  ·  Smoothing: 0 – 100%", 9f, muted).apply { setPadding(dp(2), dp(7), 0, 0) })
+
+        if (!landscape) {
+            return column().apply { addView(content) }
+        }
+        // Landscape has a fixed height; with the extra Smoothing control this column scrolls.
+        return FrameLayout(context).apply {
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            background = rounded(withAlpha(card, 235), withAlpha(cyan, 90), 13)
+            addView(ScrollView(context).apply {
+                isVerticalScrollBarEnabled = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+            }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        }
+    }
+
+    /** Smoothing 0–100%: higher = steadier/slower-settling finger path. 0% leaves the touch path untouched. */
+    private fun addSmoothingControl(parent: LinearLayout) {
+        val section = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(8), dp(8), dp(8), dp(6))
+            background = rounded(mix(card, cyan, 0.12f), withAlpha(cyan, 90), 10)
+        }
+        fun text(v: Int) = if (v <= 0) "OFF" else "$v%"
+        val header = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        header.addView(label("≈  Smoothing", 11f, white, true), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        val value = label(text(draft.smoothing), 18f, white, true).apply { gravity = Gravity.END }
+        header.addView(value)
+        section.addView(header)
+        section.addView(label("Haluskan gerakan jari. Efek hanya aktif di area sensitivitas.", 9f, muted))
+        val seek = SeekBar(context).apply {
+            max = 100
+            progress = draft.smoothing.coerceIn(0, 100)
+            progressTintList = ColorStateList.valueOf(cyan)
+            thumbTintList = ColorStateList.valueOf(onAccent)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (!fromUser) return
+                    value.text = text(progress)
+                    draft = draft.copy(smoothing = progress)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+        }
+        section.addView(seek, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(34)))
+        parent.addView(section, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(9)
+        })
     }
 
     private fun addScaleControl(parent: LinearLayout, axis: String, title: String, initial: Float, update: (Float) -> Unit) {

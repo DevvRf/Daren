@@ -71,8 +71,8 @@ check("Native engine validates X/Y/slot/tracking axes before grabbing physical i
 check("Native uinput writes are non-blocking to avoid an indefinitely-held physical grab", "O_WRONLY | O_NONBLOCK | O_CLOEXEC" in cpp)
 check("Native engine emits an independent pointer-down with unique tracking ID", "startSyntheticDrag" in cpp and "chooseTrackingId" in cpp and "ABS_MT_TRACKING_ID, trackingId" in cpp)
 check("Strength controls an upward movement speed rather than scaling finger deltas", "speedPixelsPerSecond = 100.0 + config.dragStrength * 17.0" in cpp and "advanceSyntheticDrag" in cpp and "dragGain" not in cpp and "dragStrength/100" not in cpp)
-check("Partial synthetic pointer-down writes trigger a best-effort pointer release", "if (!ok) {" in cpp and "releaseSyntheticDrag(virtualFd, drag)" in cpp)
-check("Synthetic pointer is released when trigger finger is lifted", "releasedTriggerInPacket" in cpp and "releaseSyntheticDrag(virtualFd, syntheticDrag)" in cpp)
+check("Partial synthetic pointer-down writes trigger a best-effort pointer release", "if (!ok) {" in cpp and "releaseSyntheticDrag(virtualFd, drag, restoreSlotValue)" in cpp)
+check("Synthetic pointer is released when trigger finger is lifted", "releasedTriggerInPacket" in cpp and "releaseSyntheticDrag(virtualFd, syntheticDrag, fwdSlotValue)" in cpp)
 check("Synthetic pointer is released when Drag is disabled", "if (!config.dragEnabled && syntheticDrag.active)" in cpp and "releaseSyntheticDrag" in cpp)
 check("Synthetic pointer is released before native engine ungrabs touchscreen", cpp.index("if (syntheticDrag.active) releaseSyntheticDrag") < cpp.index("EVIOCGRAB, 0"))
 check("Original physical pointer events continue to be forwarded", "write(virtualFd, &outgoing, sizeof(outgoing))" in cpp and "EVIOCGRAB" in cpp)
@@ -100,6 +100,18 @@ for path in (ROOT / "app/src/main").rglob("*"):
             if token in content:
                 active_refs.append((path, token))
 check("No active reference to retired Drag engines or mappers", not active_refs)
+
+# --- Drag slot-restore / smoothing regression checks (stuck-tap fix + Sensitivity smoothing) ---
+sens_settings = read(JAVA / "SensitivitySettings.kt")
+sens_overlay = read(JAVA / "SensitivityAdvancedOverlay.kt")
+check("Synthetic frames restore the virtual device's current slot (no frozen finger / stuck tap)", cpp.count("ABS_MT_SLOT, restoreSlotValue") >= 4)
+check("Forwarded slot is tracked from forwarded events, not read-ahead state", "fwdSlotValue = outgoing.value" in cpp and "int scanSlot = fwdSlotIndex;" in cpp)
+check("Drag trigger is freed whenever its finger lifts", "releasedTriggerInPacket = true;" in cpp and "activeDragTriggerSlot = -1;\n                            }\n                            slots[scanSlot] = Slot{};" in cpp)
+check("Synthetic tracking IDs are allocated from the top of the range", "const int candidate = cursor--;" in cpp and "int trackingCursor = touch.maxTracking;" in cpp)
+check("Drag contact wraps at the top edge instead of freezing", "needRestart" in cpp and "kWrapDragAtEdge" in cpp)
+check("Smoothing is parsed, low-pass filtered, ticked and flushed on release", all(k in cpp for k in ("next.smoothing", "stepSmoothing", "smoothingTick", "flushNeeded")))
+check("Smoothing is persisted/exported and follows the Sensitivity Quick Toggle", "smoothing.coerceIn(0, 100)" in sens_settings and 'put("smoothing"' in sens_settings and 'getInt("smoothing"' in sens_settings and 'put("enabled", s.enabled)' in sens_settings and "slot.config.enabled" in cpp and "current.copy(enabled = !current.enabled)" in read(JAVA / "OverlayService.kt"))
+check("Advanced Sensitivity UI has a Smoothing control", "addSmoothingControl" in sens_overlay)
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:

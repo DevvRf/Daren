@@ -30,12 +30,17 @@ std::string g_error = "idle";
 constexpr int kMaxSlots = 64;
 constexpr int kMaxPacketEvents = 512;
 constexpr int kSyntheticMoveIntervalUs = 8333; // about 120 Hz
+constexpr int kSmoothTickIntervalUs = 8333;    // smoothing catch-up tick, about 120 Hz
+constexpr double kMaxSmoothTauUs = 60000.0;    // smoothing 100% = 60 ms time constant
+constexpr double kEdgeWrapMargin = 0.04;       // restart the synthetic contact 4% before the screen edge
+constexpr bool kWrapDragAtEdge = true;         // keep pulling upward after the top edge is reached
 
 struct Config {
     bool enabled = false;
     bool engineRequired = false;
     bool accel = false;
     bool dragEnabled = false;
+    float smoothing = 0.f; // 0..1, exponential low-pass on scaled touch position
     float sx = 1.f;
     float sy = 1.f;
     float gain = 1.f;
@@ -69,8 +74,13 @@ struct Slot {
     int rawY = 0;
     int previousX = 0;
     int previousY = 0;
-    double virtualX = 0.0;
+    double virtualX = 0.0;  // target position after sensitivity scaling
     double virtualY = 0.0;
+    double outX = 0.0;      // smoothed position that actually follows the target
+    double outY = 0.0;
+    int sentX = 0;          // last X/Y value written to the virtual device for this slot
+    int sentY = 0;
+    int64_t smoothTimeUs = 0;
     int64_t previousTimeUs = 0;
     Config config{};
 };
@@ -124,6 +134,7 @@ bool loadConfig(const char* path, Config& output) {
     next.sy = std::clamp(static_cast<float>(numVal(source, "sy", 1.0)), .5f, 5.f);
     next.gain = std::clamp(static_cast<float>(numVal(source, "accelGain", 1.0)), 0.f, 3.f);
     next.vmax = std::clamp(static_cast<float>(numVal(source, "accelVMax", 3.0)), .1f, 20.f);
+    next.smoothing = std::clamp(static_cast<float>(numVal(source, "smoothing", 0.0)) / 100.f, 0.f, 1.f);
 
     const std::string mode = strVal(source, "mode", "all");
     if (mode == "left") next.mode = 0;
@@ -388,8 +399,10 @@ int chooseTrackingId(const std::array<Slot, kMaxSlots>& slots,
     const int range = maxTracking - minTracking + 1;
     const int attempts = std::min(range, kMaxSlots + 2);
     for (int attempt = 0; attempt < attempts; ++attempt) {
-        if (cursor < minTracking || cursor > maxTracking) cursor = minTracking;
-        const int candidate = cursor++;
+        // Physical drivers count upward from the bottom of the range, so the synthetic
+        // contact allocates downward from the top to avoid duplicate tracking IDs.
+        if (cursor < minTracking || cursor > maxTracking) cursor = maxTracking;
+        const int candidate = cursor--;
         bool used = false;
         for (const Slot& slot : slots) {
             if (slot.active && slot.tracking == candidate) {
@@ -404,11 +417,14 @@ int chooseTrackingId(const std::array<Slot, kMaxSlots>& slots,
 
 struct SyntheticDrag {
     bool active = false;
+    bool needRestart = false;
     int trackingId = -1;
     int slot = -1;
     int triggerSlot = -1;
     double x = 0.0;
     double y = 0.0;
+    double originX = 0.0;
+    double originY = 0.0;
     int rotation = 0;
     int screenH = 2400;
     int rawXRange = 1;
@@ -417,15 +433,22 @@ struct SyntheticDrag {
     int64_t fractionalRaw = 0;
 };
 
-bool releaseSyntheticDrag(int virtualFd, SyntheticDrag& drag) {
+// The virtual device keeps ONE "current slot". Every write to the synthetic slot moves it, and
+// the physical driver does not repeat ABS_MT_SLOT for the finger that is already current. If the
+// current slot is not put back, the next physical X/Y/TRACKING_ID event lands on the synthetic
+// contact: the real finger freezes and its release never arrives (stuck tap). So every synthetic
+// frame ends by restoring the slot the physical stream believes is current.
+bool releaseSyntheticDrag(int virtualFd, SyntheticDrag& drag, int restoreSlotValue) {
     if (!drag.active) return true;
     const bool slotOk = writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, drag.slot);
     const bool trackingOk = writeInputEvent(virtualFd, EV_ABS, ABS_MT_TRACKING_ID, -1);
+    const bool restoreOk = writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, restoreSlotValue);
     const bool syncOk = writeSync(virtualFd);
     drag.active = false;
+    drag.needRestart = false;
     drag.trackingId = -1;
     drag.triggerSlot = -1;
-    return slotOk && trackingOk && syncOk;
+    return slotOk && trackingOk && restoreOk && syncOk;
 }
 
 bool startSyntheticDrag(int virtualFd, SyntheticDrag& drag,
@@ -433,7 +456,7 @@ bool startSyntheticDrag(int virtualFd, SyntheticDrag& drag,
                         int syntheticSlot, int minTracking, int maxTracking,
                         int& trackingCursor, int rawX, int rawY,
                         const Config& config, int minX, int maxX, int minY, int maxY,
-                        int triggerSlot, int64_t nowUs) {
+                        int triggerSlot, int64_t nowUs, int restoreSlotValue) {
     if (drag.active) return false;
     const int trackingId = chooseTrackingId(slots, minTracking, maxTracking, trackingCursor);
     if (trackingId < 0) return false;
@@ -441,11 +464,14 @@ bool startSyntheticDrag(int virtualFd, SyntheticDrag& drag,
     // Mark the virtual pointer active before writing its down packet so a partial
     // write can always be followed by a best-effort tracking-id release.
     drag.active = true;
+    drag.needRestart = false;
     drag.trackingId = trackingId;
     drag.slot = syntheticSlot;
     drag.triggerSlot = triggerSlot;
     drag.x = rawX;
     drag.y = rawY;
+    drag.originX = rawX;
+    drag.originY = rawY;
     drag.rotation = config.dragRotation;
     drag.screenH = std::max(1, config.dragScreenH);
     drag.rawXRange = std::max(1, maxX - minX);
@@ -458,9 +484,10 @@ bool startSyntheticDrag(int virtualFd, SyntheticDrag& drag,
         writeInputEvent(virtualFd, EV_ABS, ABS_MT_TRACKING_ID, trackingId) &&
         writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, rawX) &&
         writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_Y, rawY) &&
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, restoreSlotValue) &&
         writeSync(virtualFd);
     if (!ok) {
-        releaseSyntheticDrag(virtualFd, drag);
+        releaseSyntheticDrag(virtualFd, drag, restoreSlotValue);
         return false;
     }
     return true;
@@ -468,9 +495,9 @@ bool startSyntheticDrag(int virtualFd, SyntheticDrag& drag,
 
 bool advanceSyntheticDrag(int virtualFd, SyntheticDrag& drag,
                           const Config& config, int minX, int maxX, int minY, int maxY,
-                          int64_t nowUs) {
+                          int64_t nowUs, int restoreSlotValue) {
     if (!drag.active) return true;
-    if (!config.dragEnabled) return releaseSyntheticDrag(virtualFd, drag);
+    if (!config.dragEnabled) return releaseSyntheticDrag(virtualFd, drag, restoreSlotValue);
     if (nowUs - drag.lastUpdateUs < kSyntheticMoveIntervalUs) return true;
 
     const int64_t elapsedUs = std::max<int64_t>(1, nowUs - drag.lastUpdateUs);
@@ -496,12 +523,94 @@ bool advanceSyntheticDrag(int virtualFd, SyntheticDrag& drag,
     }
     drag.x = std::clamp(drag.x, static_cast<double>(minX), static_cast<double>(maxX));
     drag.y = std::clamp(drag.y, static_cast<double>(minY), static_cast<double>(maxY));
+
+    // Reached the top of the screen: the main loop lifts this contact and puts it back at its
+    // origin so the upward pull keeps going instead of freezing at the edge.
+    if (kWrapDragAtEdge) {
+        const double marginX = drag.rawXRange * kEdgeWrapMargin;
+        const double marginY = drag.rawYRange * kEdgeWrapMargin;
+        // Only wrap when the origin has room to travel; a trigger that already sits inside the
+        // edge margin would otherwise be re-created every frame.
+        switch (drag.rotation) {
+            case 1:
+                if (drag.x >= maxX - marginX && drag.originX < maxX - marginX * 2) drag.needRestart = true;
+                break;
+            case 2:
+                if (drag.y >= maxY - marginY && drag.originY < maxY - marginY * 2) drag.needRestart = true;
+                break;
+            case 3:
+                if (drag.x <= minX + marginX && drag.originX > minX + marginX * 2) drag.needRestart = true;
+                break;
+            default:
+                if (drag.y <= minY + marginY && drag.originY > minY + marginY * 2) drag.needRestart = true;
+                break;
+        }
+    }
     if (std::abs(drag.x - oldX) < .5 && std::abs(drag.y - oldY) < .5) return true;
 
     return writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, drag.slot) &&
         writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(drag.x))) &&
         writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(drag.y))) &&
+        writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, restoreSlotValue) &&
         writeSync(virtualFd);
+}
+
+// ---- Smoothing -------------------------------------------------------------------------------
+// The scaled touch position (virtualX/Y) is the target. outX/outY follow it with an exponential
+// low-pass whose time constant comes from the Smoothing slider. A catch-up tick keeps moving the
+// output while the finger is paused, and the final position is flushed right before the finger is
+// lifted, so smoothing never loses distance and never leaves the contact short of where it ended.
+inline bool smoothingActive(const Slot& slot) {
+    return slot.active && !slot.pending && slot.config.enabled && slot.inArea &&
+           slot.config.smoothing > 0.f;
+}
+
+inline int clampRaw(double value, int low, int high) {
+    return std::clamp(static_cast<int>(std::lround(value)), low, high);
+}
+
+void stepSmoothing(Slot& slot, int64_t nowUs) {
+    const double dtUs = static_cast<double>(std::max<int64_t>(0, nowUs - slot.smoothTimeUs));
+    slot.smoothTimeUs = nowUs;
+    const double tauUs = std::max(1.0, static_cast<double>(slot.config.smoothing) * kMaxSmoothTauUs);
+    const double alpha = 1.0 - std::exp(-dtUs / tauUs);
+    slot.outX += (slot.virtualX - slot.outX) * alpha;
+    slot.outY += (slot.virtualY - slot.outY) * alpha;
+    if (std::hypot(slot.virtualX - slot.outX, slot.virtualY - slot.outY) < .6) {
+        slot.outX = slot.virtualX;
+        slot.outY = slot.virtualY;
+    }
+}
+
+bool smoothingPending(const std::array<Slot, kMaxSlots>& slots, int minX, int maxX, int minY, int maxY) {
+    for (const Slot& slot : slots) {
+        if (!smoothingActive(slot)) continue;
+        if (clampRaw(slot.outX, minX, maxX) != slot.sentX || clampRaw(slot.outY, minY, maxY) != slot.sentY ||
+            slot.outX != slot.virtualX || slot.outY != slot.virtualY) return true;
+    }
+    return false;
+}
+
+bool smoothingTick(int virtualFd, std::array<Slot, kMaxSlots>& slots, int minSlot,
+                   int minX, int maxX, int minY, int maxY, int64_t nowUs, int restoreSlotValue) {
+    bool wrote = false;
+    for (int index = 0; index < kMaxSlots; ++index) {
+        Slot& slot = slots[index];
+        if (!smoothingActive(slot)) continue;
+        if (nowUs - slot.smoothTimeUs < kSmoothTickIntervalUs) continue;
+        stepSmoothing(slot, nowUs);
+        const int ix = clampRaw(slot.outX, minX, maxX);
+        const int iy = clampRaw(slot.outY, minY, maxY);
+        if (ix == slot.sentX && iy == slot.sentY) continue;
+        if (!writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, index + minSlot)) return false;
+        if (ix != slot.sentX && !writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, ix)) return false;
+        if (iy != slot.sentY && !writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_Y, iy)) return false;
+        slot.sentX = ix;
+        slot.sentY = iy;
+        wrote = true;
+    }
+    if (!wrote) return true;
+    return writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, restoreSlotValue) && writeSync(virtualFd);
 }
 
 } // namespace
@@ -557,12 +666,21 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
     std::string terminalMessage = "stopped";
     std::array<Slot, kMaxSlots> slots{};
     SyntheticDrag syntheticDrag{};
-    int activeSlot = 0;
+    // Slot the VIRTUAL device currently has selected, tracked from what was actually forwarded.
+    // fwdSlotIndex is the clamped array index, fwdSlotValue the raw ABS_MT_SLOT value.
+    int fwdSlotIndex = 0;
+    int fwdSlotValue = touch.minSlot;
     int activeDragTriggerSlot = -1;
-    int trackingCursor = touch.minTracking;
+    int trackingCursor = touch.maxTracking;
     std::array<input_event, kMaxPacketEvents> packet{};
     size_t packetCount = 0;
     int64_t lastConfigReloadUs = 0;
+
+    auto failWrite = [&](const char* what) {
+        terminalCode = -6;
+        terminalMessage = std::string(what) + ": " + std::strerror(errno);
+        status(terminalMessage, terminalCode);
+    };
 
     while (!g_stop.load()) {
         if (notifyFd >= 0) {
@@ -577,7 +695,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
             lastConfigReloadUs = nowUs;
         }
         if (!config.dragEnabled && syntheticDrag.active) {
-            if (!releaseSyntheticDrag(virtualFd, syntheticDrag)) {
+            if (!releaseSyntheticDrag(virtualFd, syntheticDrag, fwdSlotValue)) {
                 terminalCode = -6;
                 terminalMessage = "Gagal melepas pointer Drag setelah fitur dinonaktifkan";
                 break;
@@ -588,10 +706,12 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
             activeDragTriggerSlot = -1;
         }
 
+        const bool needsTick = syntheticDrag.active ||
+            smoothingPending(slots, touch.minX, touch.maxX, touch.minY, touch.maxY);
         pollfd descriptor{};
         descriptor.fd = touch.fd;
         descriptor.events = POLLIN;
-        const int pollResult = poll(&descriptor, 1, syntheticDrag.active ? 4 : 24);
+        const int pollResult = poll(&descriptor, 1, needsTick ? 4 : 24);
         if (pollResult < 0) {
             if (errno == EINTR) continue;
             terminalCode = -5;
@@ -621,9 +741,6 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                 if (count == 0) break;
                 if (count != static_cast<ssize_t>(sizeof(event))) continue;
 
-                if (event.type == EV_ABS && event.code == ABS_MT_SLOT) {
-                    activeSlot = std::clamp(event.value - touch.minSlot, 0, kMaxSlots - 1);
-                }
                 if (packetCount >= packet.size()) {
                     terminalCode = -7;
                     terminalMessage = "Touch packet terlalu besar; engine dihentikan dengan pelepasan input";
@@ -638,7 +755,13 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                 std::array<int, kMaxSlots> newY{};
                 std::array<bool, kMaxSlots> hasX{};
                 std::array<bool, kMaxSlots> hasY{};
-                int scanSlot = activeSlot;
+                // Final smoothed position to flush just before a finger lifts.
+                std::array<int, kMaxSlots> flushX{};
+                std::array<int, kMaxSlots> flushY{};
+                std::array<bool, kMaxSlots> flushNeeded{};
+                // The packet may begin with events for the slot that was already current, so the
+                // scan must start from the slot the stream was on BEFORE this packet.
+                int scanSlot = fwdSlotIndex;
                 bool releasedTriggerInPacket = false;
                 int newTriggerSlot = -1;
                 int newTriggerX = 0;
@@ -657,7 +780,20 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         hasY[scanSlot] = true;
                     } else if (current.type == EV_ABS && current.code == ABS_MT_TRACKING_ID) {
                         if (current.value < 0) {
-                            if (activeDragTriggerSlot == scanSlot) releasedTriggerInPacket = true;
+                            if (smoothingActive(slots[scanSlot])) {
+                                const Slot& ending = slots[scanSlot];
+                                flushX[scanSlot] = clampRaw(ending.virtualX, touch.minX, touch.maxX);
+                                flushY[scanSlot] = clampRaw(ending.virtualY, touch.minY, touch.maxY);
+                                flushNeeded[scanSlot] = flushX[scanSlot] != ending.sentX ||
+                                                        flushY[scanSlot] != ending.sentY;
+                            }
+                            if (activeDragTriggerSlot == scanSlot) {
+                                releasedTriggerInPacket = true;
+                                // Free the trigger now (not only when a synthetic contact exists),
+                                // otherwise a lift while Drag was inactive would block every
+                                // later trigger touch.
+                                activeDragTriggerSlot = -1;
+                            }
                             slots[scanSlot] = Slot{};
                         } else {
                             slots[scanSlot] = Slot{};
@@ -686,10 +822,13 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         if (!slot.pendingHasX || !slot.pendingHasY) continue;
                         slot.previousX = slot.rawX;
                         slot.previousY = slot.rawY;
-                        // rawX/rawY may have arrived in different SYN packets; the
-                        // per-packet newX/newY arrays are reset for every packet.
                         slot.virtualX = slot.rawX;
                         slot.virtualY = slot.rawY;
+                        slot.outX = slot.rawX;
+                        slot.outY = slot.rawY;
+                        slot.sentX = slot.rawX;
+                        slot.sentY = slot.rawY;
+                        slot.smoothTimeUs = packetTimeUs;
                         slot.previousTimeUs = packetTimeUs;
                         slot.inArea = inSensitivityArea(slot.config, slot.rawX, slot.rawY,
                             touch.minX, touch.maxX, touch.minY, touch.maxY);
@@ -721,6 +860,11 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                             const float scaleY = (slot.config.rotation % 2) ? slot.config.sx : slot.config.sy;
                             slot.virtualX += dx * scaleX * acceleration;
                             slot.virtualY += dy * scaleY * acceleration;
+                            // Keep the target inside the digitizer so it can never wind up
+                            // beyond the edge and make the smoothed output run away.
+                            slot.virtualX = std::clamp(slot.virtualX, static_cast<double>(touch.minX), static_cast<double>(touch.maxX));
+                            slot.virtualY = std::clamp(slot.virtualY, static_cast<double>(touch.minY), static_cast<double>(touch.maxY));
+                            if (slot.config.smoothing > 0.f) stepSmoothing(slot, packetTimeUs);
                         } else {
                             if (hasX[index]) slot.virtualX = newX[index];
                             if (hasY[index]) slot.virtualY = newY[index];
@@ -737,26 +881,43 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                     }
                 }
 
-                scanSlot = activeSlot;
+                scanSlot = fwdSlotIndex;
                 for (size_t index = 0; index < packetCount; ++index) {
                     input_event outgoing = packet[index];
                     if (outgoing.type == EV_ABS && outgoing.code == ABS_MT_SLOT) {
                         scanSlot = std::clamp(outgoing.value - touch.minSlot, 0, kMaxSlots - 1);
+                        fwdSlotIndex = scanSlot;
+                        fwdSlotValue = outgoing.value;
                     } else if (outgoing.type == EV_ABS && outgoing.code == ABS_MT_POSITION_X) {
-                        const Slot& slot = slots[scanSlot];
+                        Slot& slot = slots[scanSlot];
                         if (slot.active && !slot.pending && slot.config.enabled && slot.inArea) {
-                            outgoing.value = std::clamp(static_cast<int>(std::lround(slot.virtualX)), touch.minX, touch.maxX);
+                            outgoing.value = smoothingActive(slot)
+                                ? clampRaw(slot.outX, touch.minX, touch.maxX)
+                                : clampRaw(slot.virtualX, touch.minX, touch.maxX);
+                            slot.sentX = outgoing.value;
                         }
                     } else if (outgoing.type == EV_ABS && outgoing.code == ABS_MT_POSITION_Y) {
-                        const Slot& slot = slots[scanSlot];
+                        Slot& slot = slots[scanSlot];
                         if (slot.active && !slot.pending && slot.config.enabled && slot.inArea) {
-                            outgoing.value = std::clamp(static_cast<int>(std::lround(slot.virtualY)), touch.minY, touch.maxY);
+                            outgoing.value = smoothingActive(slot)
+                                ? clampRaw(slot.outY, touch.minY, touch.maxY)
+                                : clampRaw(slot.virtualY, touch.minY, touch.maxY);
+                            slot.sentY = outgoing.value;
                         }
+                    } else if (outgoing.type == EV_ABS && outgoing.code == ABS_MT_TRACKING_ID &&
+                               outgoing.value < 0 && flushNeeded[scanSlot]) {
+                        // Smoothing lag: land the finger on its true end position, as its own
+                        // frame, before the touch-up so no distance is lost on release.
+                        if (!writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, flushX[scanSlot]) ||
+                            !writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_Y, flushY[scanSlot]) ||
+                            !writeSync(virtualFd)) {
+                            failWrite("write uinput gagal (flush smoothing)");
+                            break;
+                        }
+                        flushNeeded[scanSlot] = false;
                     }
                     if (write(virtualFd, &outgoing, sizeof(outgoing)) != static_cast<ssize_t>(sizeof(outgoing))) {
-                        terminalCode = -6;
-                        terminalMessage = std::string("write uinput gagal: ") + std::strerror(errno);
-                        status(terminalMessage, terminalCode);
+                        failWrite("write uinput gagal");
                         break;
                     }
                 }
@@ -764,20 +925,19 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                 if (terminalCode != 0) break;
 
                 if (releasedTriggerInPacket && syntheticDrag.active) {
-                    if (!releaseSyntheticDrag(virtualFd, syntheticDrag)) {
+                    if (!releaseSyntheticDrag(virtualFd, syntheticDrag, fwdSlotValue)) {
                         terminalCode = -6;
                         terminalMessage = "Gagal melepas pointer Drag saat jari pemicu dilepas";
                         status(terminalMessage, terminalCode);
                         break;
                     }
-                    activeDragTriggerSlot = -1;
                 }
                 if (newTriggerSlot >= 0 && config.dragEnabled) {
                     const bool started = startSyntheticDrag(virtualFd, syntheticDrag, slots,
                         syntheticSlot, touch.minTracking, touch.maxTracking, trackingCursor,
                         newTriggerX, newTriggerY, newTriggerConfig,
                         touch.minX, touch.maxX, touch.minY, touch.maxY,
-                        newTriggerSlot, packetTimeUs);
+                        newTriggerSlot, packetTimeUs, fwdSlotValue);
                     if (!started) {
                         slots[newTriggerSlot].dragTrigger = false;
                         activeDragTriggerSlot = -1;
@@ -791,17 +951,50 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         }
 
         if (terminalCode != 0) break;
+
+        const int64_t tickUs = monotonicMicros();
         if (syntheticDrag.active && !advanceSyntheticDrag(virtualFd, syntheticDrag, config,
-                touch.minX, touch.maxX, touch.minY, touch.maxY, monotonicMicros())) {
+                touch.minX, touch.maxX, touch.minY, touch.maxY, tickUs, fwdSlotValue)) {
             terminalCode = -6;
             terminalMessage = "Gagal memperbarui pointer Drag virtual";
+            status(terminalMessage, terminalCode);
+            break;
+        }
+        if (syntheticDrag.active && syntheticDrag.needRestart) {
+            // Top edge reached: lift and re-place the contact at its origin (jari tetap menahan).
+            const int trigger = syntheticDrag.triggerSlot;
+            const double originX = syntheticDrag.originX;
+            const double originY = syntheticDrag.originY;
+            if (!releaseSyntheticDrag(virtualFd, syntheticDrag, fwdSlotValue)) {
+                terminalCode = -6;
+                terminalMessage = "Gagal me-reset pointer Drag di tepi layar";
+                status(terminalMessage, terminalCode);
+                break;
+            }
+            if (trigger >= 0 && trigger < kMaxSlots && slots[trigger].active && slots[trigger].dragTrigger) {
+                if (!startSyntheticDrag(virtualFd, syntheticDrag, slots,
+                        syntheticSlot, touch.minTracking, touch.maxTracking, trackingCursor,
+                        static_cast<int>(std::lround(originX)), static_cast<int>(std::lround(originY)),
+                        slots[trigger].config, touch.minX, touch.maxX, touch.minY, touch.maxY,
+                        trigger, monotonicMicros(), fwdSlotValue)) {
+                    terminalCode = -9;
+                    terminalMessage = "Kontak Drag gagal dibuat ulang di tepi layar";
+                    status(terminalMessage, terminalCode);
+                    break;
+                }
+            }
+        }
+        if (!smoothingTick(virtualFd, slots, touch.minSlot, touch.minX, touch.maxX,
+                touch.minY, touch.maxY, tickUs, fwdSlotValue)) {
+            terminalCode = -6;
+            terminalMessage = "Gagal memperbarui posisi smoothing";
             status(terminalMessage, terminalCode);
             break;
         }
     }
 
     // Best-effort release before un-grabbing the physical touchscreen.
-    if (syntheticDrag.active) releaseSyntheticDrag(virtualFd, syntheticDrag);
+    if (syntheticDrag.active) releaseSyntheticDrag(virtualFd, syntheticDrag, fwdSlotValue);
     ioctl(touch.fd, EVIOCGRAB, 0);
     if (watchFd >= 0) inotify_rm_watch(notifyFd, watchFd);
     if (notifyFd >= 0) close(notifyFd);
