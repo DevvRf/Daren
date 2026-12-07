@@ -9,7 +9,7 @@ This update changes the expanded in-game Floating Panel to match the supplied cr
 - Slim vertical brightness control on the left and media-volume control on the right.
 - Both decks retain their bottom horizontal slider: Volume in Control Deck and Brightness in Quick Switches.
 - Dark translucent glass surfaces, fine crimson outlines, visible red edge glow, white primary text, muted gray descriptions, and restrained row dividers.
-- Android 12+ attempts a subtle blur-behind effect on the header and two main decks. Translucent glass remains the fallback where the OEM/system disables blur.
+- The game/app backdrop stays sharp. Floating panels use translucent dark-glass surfaces and crimson neon outlines without per-window blur-behind, avoiding disconnected blurred slices.
 
 ## Live values and system controls
 

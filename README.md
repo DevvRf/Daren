@@ -122,7 +122,7 @@ FPS and local-time segments; two matching Control Deck / Quick Switches panels;
 and illuminated vertical brightness and media-volume controls at the left and
 right edges. The bottom of each deck also retains its horizontal slider and live
 percentage. Dark translucent glass, thin crimson borders and visible red edge
-glow are used throughout; Android 12+ blur-behind is attempted where supported.
+glow are used throughout; the game/app backdrop remains sharp (no per-window blur-behind).
 Unavailable monitoring values display `n/a`. Quick Switches contain only
 Sensitivity and Macro; other system switches and app shortcuts remain under
 Quick System / Monitor Settings. The quick edge handle still reopens the HUD.

@@ -71,8 +71,10 @@ check("Brightness permission uses the existing Android WRITE_SETTINGS access flo
 # Reference appearance and preserved feature destinations.
 check("Panel surfaces use translucent black fill and visible crimson neon outlines", all(t in BUBBLE for t in [
     '#D909090E', 'strokeWidth = strokePx * 2.7f', 'setShadowLayer(strokePx * 9f', 'glowColor = NEON']))
-check("Android 12+ blur-behind is optional and limited to the main glass panels", all(t in BUBBLE for t in [
-    'FLAG_BLUR_BEHIND', 'setBlurBehindRadius(dp(16))', 'key in setOf("header", "left", "right")']))
+check("Game/app backdrop stays sharp; no per-window blur-behind slices are applied", all(t not in BUBBLE for t in [
+    'FLAG_BLUR_BEHIND', 'setBlurBehindRadius(', 'setBackgroundBlurRadius(']))
+check("Floating panels retain their translucent dark-glass surface without blurring the backdrop", all(t in BUBBLE for t in [
+    'private fun panelBackground(', '#D909090E', 'private fun cardBackground()']))
 check("Panel rows are restrained glass surfaces instead of glowing red cards", "glassRowBackground()" in BUBBLE and "#D91A171E" in BUBBLE)
 check("Quick Switches show only Sensitivity and Macro in the reference order", all(t in BUBBLE for t in [
     'addToggle(content, "Sensitivity"', 'addToggle(content, "Macro"']))

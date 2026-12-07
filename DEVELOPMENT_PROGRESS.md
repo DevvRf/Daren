@@ -71,7 +71,7 @@ device itu — hanya riset dokumentasi chipset.
 - [x] Repositioned Control Deck and Quick Switches to match the supplied reference on landscape displays; added a stacked portrait fallback.
 - [x] Kept horizontal Volume and Brightness sliders in the deck footers and synchronized them with the vertical controls.
 - [x] Limited Quick Switches to Sensitivity and Macro; moved other useful switches and app shortcuts into Quick System so their functionality remains available.
-- [x] Added translucent dark glass surfaces, clear crimson neon borders/glow, and Android 12+ blur-behind where supported.
+- [x] Added translucent dark glass surfaces and clear crimson neon borders/glow; backdrop blur-behind is disabled to keep the game/app surface sharp across split overlay windows.
 - [x] Added real FPS estimate using existing privileged framestats access, with asynchronous sampling and `n/a` fallback.
 - [x] Source checks: Floating Panel 33/33, Sensitivity 55/55, flagship integration 64/64, Shizuku source checks pass.
 - [ ] Full Android Gradle/APK build and on-device appearance/touch test — pending; no Android SDK/Gradle build toolchain or target device is available in this environment.

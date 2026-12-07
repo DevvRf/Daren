@@ -13,6 +13,8 @@ import android.graphics.PixelFormat
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Path
+import android.graphics.PathMeasure
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.ColorFilter
@@ -285,12 +287,9 @@ class FloatingControlBubble(
 
     private fun addWindow(key: String, view: View, lp: WindowManager.LayoutParams): Boolean {
         return try {
-            // Android 12+ can blur the game surface behind the main glass panels. The
-            // translucent fill remains the fallback on OEM builds that disable blur.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && key in setOf("header", "left", "right")) {
-                lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                lp.setBlurBehindRadius(dp(16))
-            }
+            // Keep the game/app surface sharp. Blur-behind is intentionally disabled:
+            // Android applies it per overlay-window bounds, which can make the backdrop
+            // look like disconnected blurred slices when the HUD uses separate windows.
             wm.addView(view, lp)
             windows[key] = view to lp
             notifyRecoveryEligibility()
@@ -2256,39 +2255,65 @@ private class NeonGlowDrawable(
     private val glowColor: Int
 ) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = fillColor }
-    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    // Match the reference: a quiet graphite chassis, not a continuous red neon tube.
+    private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = glowColor
-        alpha = 112
-        strokeWidth = strokePx * 2.7f
-    }
-    private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        color = glowColor
-        alpha = 238
+        color = Color.rgb(78, 82, 94)
+        alpha = 190
         strokeWidth = strokePx
+    }
+    private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = glowColor
+        alpha = 225
+        strokeWidth = strokePx * 1.35f
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val accentGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        color = glowColor
+        alpha = 82
+        strokeWidth = strokePx * 2.8f
+        strokeCap = Paint.Cap.ROUND
     }
 
     override fun draw(canvas: Canvas) {
         val rect = RectF(bounds).apply { inset(strokePx * 2.2f, strokePx * 2.2f) }
         canvas.drawRoundRect(rect, radiusPx, radiusPx, fillPaint)
-        glowPaint.setShadowLayer(strokePx * 9f, 0f, 0f, glowColor)
-        canvas.drawRoundRect(rect, radiusPx, radiusPx, glowPaint)
-        glowPaint.clearShadowLayer()
-        canvas.drawRoundRect(rect, radiusPx, radiusPx, borderPaint)
+        canvas.drawRoundRect(rect, radiusPx, radiusPx, outlinePaint)
+
+        // Only two short sections glow red; the rest remains dark graphite.
+        val outlinePath = Path().apply {
+            addRoundRect(rect, radiusPx, radiusPx, Path.Direction.CW)
+        }
+        val measure = PathMeasure(outlinePath, false)
+        val length = measure.length
+        if (length > 0f) {
+            val accents = arrayOf(0.035f to 0.135f, 0.535f to 0.605f)
+            accents.forEach { (startFraction, endFraction) ->
+                val segment = Path()
+                measure.getSegment(length * startFraction, length * endFraction, segment, true)
+                accentGlowPaint.setShadowLayer(strokePx * 5f, 0f, 0f, glowColor)
+                canvas.drawPath(segment, accentGlowPaint)
+                accentGlowPaint.clearShadowLayer()
+                canvas.drawPath(segment, accentPaint)
+            }
+        }
     }
 
     override fun setAlpha(alpha: Int) {
         fillPaint.alpha = alpha
-        glowPaint.alpha = alpha
-        borderPaint.alpha = alpha
+        outlinePaint.alpha = (190 * alpha / 255).coerceIn(0, 255)
+        accentPaint.alpha = (225 * alpha / 255).coerceIn(0, 255)
+        accentGlowPaint.alpha = (82 * alpha / 255).coerceIn(0, 255)
         invalidateSelf()
     }
 
     override fun setColorFilter(colorFilter: ColorFilter?) {
         fillPaint.colorFilter = colorFilter
-        glowPaint.colorFilter = colorFilter
-        borderPaint.colorFilter = colorFilter
+        outlinePaint.colorFilter = colorFilter
+        accentPaint.colorFilter = colorFilter
+        accentGlowPaint.colorFilter = colorFilter
         invalidateSelf()
     }
 
