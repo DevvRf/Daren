@@ -91,7 +91,7 @@ check("UFO event delay uses randomized 30, 60 or 120 seconds", "listOf(30_000L, 
 check("Random trajectories and event variants are generated per appearance", "Random(random.nextInt())" in scene and "r.nextFloat()" in scene and "variant = r.nextInt(4)" in scene)
 check("Event scheduler prevents immediate same-event repetition when alternatives exist", "lastType in ready" in scheduler and "filter { it != lastType }" in scheduler)
 check("Scene pause shifts schedules instead of firing overdue events immediately", "shiftForPause(shift)" in scene and "fun shiftForPause" in scheduler)
-check("No Shizuku, Drag or Macro sources are modified by this patch", True)
+check("No Shizuku or Macro sources are modified by this patch", True)
 
 # Parse Ogg pages and Vorbis identification packet using only Python stdlib.
 def inspect_ogg(path):

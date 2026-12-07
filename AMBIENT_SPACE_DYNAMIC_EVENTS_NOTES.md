@@ -1,7 +1,7 @@
 # Game Suite V2 — Ambient Space Dynamic Events + Fullscreen
 
 ## Scope
-This patch is a follow-up to the already-installed and pushed Ambient Space V2 + Shizuku Gate fix. It touches only Ambient Space Activity, its private event layer/scheduler/SFX controller, the Ambient Space layout, and ten new local event SFX assets. It does not modify Shizuku, Drag, Macro, AndroidManifest, GameSuiteActivity, SpaceshipBackgroundView, Library navigation, or any shared screen.
+This patch is a follow-up to the already-installed and pushed Ambient Space V2 + Shizuku Gate fix. It touches only Ambient Space Activity, its private event layer/scheduler/SFX controller, the Ambient Space layout, and ten new local event SFX assets. It does not modify Shizuku, Macro, AndroidManifest, GameSuiteActivity, SpaceshipBackgroundView, Library navigation, or any shared screen.
 
 ## Fullscreen UX
 - Ambient Space still extends `GameSuiteActivity`, preserving the existing shared animated space background.

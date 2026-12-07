@@ -42,6 +42,37 @@ No signing is done (it's a debug build), so Android will show the usual
 "unverified developer" warning on install — that's normal for a debug
 APK you built yourself.
 
+## Install the Flagship redesign update from Termux
+
+1. Download and extract the source ZIP into a folder in `~/Download`.
+2. In Termux, run:
+   ```sh
+   termux-setup-storage
+   cd ~/Download/GameSuite-Flagship-Redesign
+   bash INSTALL_GAMESUITE_FLAGSHIP_REDESIGN.sh "$HOME/Daren"
+   ```
+   The installer checks the Game Suite package ID, creates a timestamped backup
+   in `/sdcard/Download`, copies the updated source, and runs the included
+   regression checks when Python 3 is available. It does not commit or push.
+3. Review the changes before publishing:
+   ```sh
+   cd ~/Daren
+   git status --short
+   git diff --check
+   git diff --stat
+   git pull origin main
+   ```
+4. Stage and publish after reviewing the pull result:
+   ```sh
+   git add -A
+   git diff --cached --check
+   git diff --cached --stat
+   git commit -m "Remove retired feature and redesign Floating Panel"
+   git push origin main
+   ```
+5. Open GitHub → **Actions** → latest **Build debug APK** run. Download the
+   `GameSpace-debug-apk` artifact only after the workflow shows a green check.
+
 ## Alternative: build locally in Android Studio (if you get PC access)
 
 Android Studio → Open → select the `GameSpace` folder → let Gradle sync
@@ -86,38 +117,27 @@ resolution** button (`ResolutionRevertReceiver`) in case a game looks
 wrong and you want native resolution back immediately without reopening
 the app. Stopping the overlay (however it stops) also resets resolution.
 
-**In-game quick toggle:** once the overlay is started, a small draggable
-Floating Panel bubble appears on screen. Tap it to expand simple ON/OFF controls
-for supported tools such as **Crosshair**, **Stats**, **Macro**, **Sensitivity**,
-and **Drag**. Tap the bubble again to collapse it. The bubble and its panel
-can be repositioned without triggering a tap.
+**In-game Floating Panel:** the redesigned panel opens as a premium dual-deck
+console. A compact telemetry bridge stays near the top, while Advanced Tools
+and Quick Switches sit side-by-side near the bottom to leave the center of the
+game screen clearer. The header includes a **THERMAL MONITOR** card (real CPU/battery
+sensor reading when the device exposes one) and a **LOCAL TIME** clock card. Their
+thermometer and clock emblems use subtle pulse/rotation animations; temperature
+is shown as `n/a` when the device does not expose a readable sensor. The quick
+edge handle can be repositioned vertically and opens the console with a tap.
 
 **Sensitivity:** open **Advanced Tools → Sensitivity** to configure
 horizontal/vertical touch scaling (0.50×–5.00×), speed-based touch
-acceleration, and the Left / All / Right / Focus area. The Focus editor temporarily hides the Floating Panel and shows a plain
-circular indicator with Opacity and Size controls. The circle moves only when
-the drag starts on the circle itself; tapping elsewhere does not teleport it.
-Use the Sensitivity Quick Toggle to enable or stop the engine. It only
-transforms movement deltas from the user's own fingers; it does not analyze
-the game screen or generate aiming/firing input. It requires Shizuku running
-as ADB shell and device support for direct touchscreen access plus uinput.
-Some Android kernels deny these permissions, in which case the engine
-reports that it cannot start. Virtual input may be detected by anti-cheat;
-test in offline games/apps first.
-
-**Hold-to-Drag:** open **Advanced Tools → Drag** and choose **OPEN DARK SPACE
-EDITOR**. Edit Mode hides the Floating Panel temporarily; drag the circle onto
-the desired game control and adjust Strength, Size, and Opacity. SAVE applies
-the profile and CANCEL discards the draft; both restore the previous Floating
-Panel state. Runtime Drag is still a simple ON/OFF Quick Toggle. The circle is
-a visual-only, non-touchable indicator. Holding a finger that begins inside
-its zone keeps the original physical contact forwarded and creates one
-independent virtual multitouch contact that moves upward at the Strength speed.
-The extra contact ends when the trigger finger is lifted or Drag is disabled.
-The movement is bounded by the touchscreen's top edge. Drag shares
-Sensitivity's single native touchscreen owner and does not open a second
-physical touch grab. Shizuku `newProcess` Reflection is prewarmed at the initial
-Gate before Library is unlocked.
+acceleration, and the Left / All / Right / Focus area. The Focus editor
+intentionally hides the Floating Panel and shows a plain circular indicator
+with Opacity and Size controls. The circle only moves when the initial touch
+lands inside it; tapping elsewhere does not teleport it. Use the Sensitivity
+Quick Toggle to enable or stop the engine. It only transforms movement deltas
+from the user's own fingers; it does not analyze the game screen or generate
+aiming/firing input. It requires Shizuku running as ADB shell and device
+support for direct touchscreen access plus uinput. Some Android kernels deny
+these permissions, in which case the engine reports that it cannot start.
+Virtual input may be detected by anti-cheat; test in offline games/apps first.
 
 ## First-run setup, in the app
 
@@ -127,9 +147,8 @@ Gate before Library is unlocked.
    [Shizuku app](https://shizuku.rikka.app/) separately (Play Store or
    GitHub release). Start it via wireless debugging or Shizuku's own
    "start via root" option, then grant Game Suite its one-time permission at
-   the initial Gate. Before entering the main app, Gate starts persistent Macro,
-   Sensitivity, and Drag `newProcess()` RPC hosts and waits for all three to
-   answer ping. Sensitivity communicates over stdin/stdout JSON lines. The app does not use
+   the initial Gate. Before entering the main app, Gate starts persistent Macro
+   and Sensitivity `newProcess()` RPC hosts and waits for both to answer ping. Sensitivity communicates over stdin/stdout JSON lines. The app does not use
    Shizuku UserService, AIDL, or a separate LocalSocket handshake.
 3. **Allow color presets (adb/root)** — only needed if you're *not* using
    Shizuku. Either:
@@ -177,7 +196,7 @@ app/src/main/java/com/gamespace/app/
   GameProfile.kt            per-game settings model + JSON (de)serialization
   GameProfileStore.kt       SharedPreferences-backed list of GameProfiles
   DisplayScaler.kt          applies/resets downscale via `wm size`, persists state
-  FloatingControlBubble.kt  draggable "GSR" quick-toggle bubble (Crosshair/Stats/Macro/Sensitivity/Drag)
+  FloatingControlBubble.kt  premium dual-deck HUD, live temperature/time cards, Quick Switches and Advanced Tools
   PerfGraphView.kt          real-time scrolling CPU/RAM line graph (custom View)
   TempGaugeView.kt          real-time color-zoned temperature arc gauge
   TouchTestView.kt          records real multitouch count + sample interval
@@ -187,8 +206,8 @@ app/src/main/java/com/gamespace/app/
   ResolutionRevertReceiver.kt handles the notification's "Revert resolution" button
   MainActivity.kt           permission requests screen ("Izin" button)
   OverlayService.kt         foreground service hosting both overlays
-  CrosshairOverlayView.kt   draggable crosshair window
-  StatsOverlayView.kt       draggable stats HUD window
+  CrosshairOverlayView.kt   movable crosshair window
+  StatsOverlayView.kt       compact live metrics HUD window
   SystemStatsReader.kt      CPU/RAM/temp/GPU reads (no privilege needed)
   RootUtils.kt              su wrapper (root backend) + shared output parsers
   ShizukuManager.kt         Shizuku binder/permission + newProcess Reflection
@@ -199,12 +218,7 @@ app/src/main/java/com/gamespace/app/
   SensitivityNative.kt      JNI bridge to native touch engine
   SensitivityAdvancedOverlay.kt three-column Advanced Tools redesign
   SensitivityFocusOverlay.kt plain-circle Focus editor with Opacity/Size controls
-  DragSettings.kt          per-game Drag Zone Strength/Size/Opacity/X/Y settings
-  DragShizukuClient.kt     third persistent Drag RPC process via newProcess Reflection
-  DragShellMain.kt         dedicated Drag app_process host, native loader and RPC
-  DragNative.kt            JNI bridge to the independent Drag native engine
-  DragZoneOverlay.kt       non-touchable Drag circle indicator
-  app/src/main/cpp/         separate Sensitivity and Drag C++17 uinput engines
+  app/src/main/cpp/         Sensitivity C++17 uinput engine
   PrivilegedExec.kt         picks Shizuku, falls back to root, exposes exec()
   ColorFilterManager.kt     applies the color-matrix presets
 ```

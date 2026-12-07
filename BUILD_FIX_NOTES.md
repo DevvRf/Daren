@@ -10,7 +10,7 @@ The unsupported `android:autocorrect="false"` attribute has been removed from th
 
 ## Scope protection
 
-No changes were made to the Shizuku execution path, `PrivilegedExec`, Drag, Macro, the Android manifest, or Gradle configuration.
+No changes were made to the Shizuku execution path, `PrivilegedExec`, Macro, the Android manifest, or Gradle configuration.
 
 ## Validation
 

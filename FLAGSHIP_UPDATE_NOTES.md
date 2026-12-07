@@ -1,10 +1,6 @@
 # Game Suite V2 Flagship Update — December 6, 2026
 
-> Historical notes for the December 6 flagship snapshot. On December 7, the obsolete Trigger → Target Drag Mapper was removed and replaced by a separate zone-based Drag implementation.
-
-## Current Drag status — December 7, 2026
-
-Game Suite now has a new per-game Drag Zone with Strength, Size, Opacity, Position X, and Position Y. Stable Aim is separate; its Delay setting is not included in Drag. The previous Trigger → Target Drag Mapper is not reused. Drag uses a third persistent Shizuku `newProcess` RPC session, prewarmed at Gate with Macro and Sensitivity. A shared native touchscreen owner prevents competing `EVIOCGRAB` sessions. Full device testing remains pending.
+> Historical notes for the Game Suite V2 flagship snapshot. The active runtime keeps the Macro and Sensitivity systems isolated and prewarms only the hosts required by those features.
 
 ## Included
 
@@ -18,7 +14,6 @@ Game Suite now has a new per-game Drag Zone with Strength, Size, Opacity, Positi
 
 - Ambient additions are scoped to Ambient Space; `SpaceshipBackgroundView.kt` remains unchanged.
 - The original flagship installer described the source state at the time it was applied. Its protected-file hashes are historical and are not expected to match after later feature rebuilds.
-- The former Trigger → Target Drag Mapper is retired. The new Drag Zone is independent from Macro Trigger mapping.
 
 ## Installation
 

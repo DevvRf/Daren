@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
-"""Source-level regression checks for Sensitivity, Shizuku warm-up and new Drag Zone coexistence."""
+"""Source-level regression checks for Sensitivity and Shizuku warm-up after touch-tool removal."""
 from pathlib import Path
-import re
 import sys
 
 root = Path(__file__).resolve().parent
@@ -24,19 +23,6 @@ checks = []
 def check(name, ok):
     checks.append((name, bool(ok)))
 
-legacy_drag_pattern = re.compile(r"DragBubbleOverlay|DragEditorOverlay|DragInputController|DragShellEngine|TouchscreenInputMonitor|MacroDragEngine|ACTION_SET_DRAG_ENABLED|DragMapper|DragStudio")
-legacy_drag_files = [p for p in src.glob("*.kt") if p.name in {
-    "DragBubbleOverlay.kt", "DragEditorOverlay.kt", "DragInputController.kt",
-    "DragShellEngine.kt", "TouchscreenInputMonitor.kt", "MacroDragEngine.kt"
-}]
-legacy_drag_hits = []
-for active_file in sorted(src.glob("*.kt")):
-    contents = active_file.read_text()
-    for match in legacy_drag_pattern.finditer(contents):
-        legacy_drag_hits.append((active_file.name, match.group(0)))
-
-check("Legacy Drag source files are removed", not legacy_drag_files)
-check("Legacy Drag implementation references are absent from active Kotlin", not legacy_drag_hits)
 check("Sensitivity remains a simple Quick Toggle", 'addToggle(content, "Sensitivity"' in ui)
 check("Advanced Sensitivity opens its own full-width design", "SensitivityAdvancedOverlay(" in ui and "openSensitivityAdvanced(initial)" in ui)
 check("Advanced UI contains three responsive columns", all(x in advanced for x in ["buildLeftColumn()", "buildMiddleColumn()", "buildRightColumn()", "landscape"]))
@@ -47,22 +33,22 @@ check("Scale minus/plus buttons update the same slider value", "seek.progress = 
 check("Save and Cancel actions are present", 'actionButton("BATAL"' in advanced and 'actionButton("▣  SIMPAN"' in advanced)
 check("Focus editor exposes only Opacity and Size controls", 'headerRow("Opacity"' in focus and 'headerRow("Size"' in focus and '"FOCUS ZONE"' not in focus)
 check("Focus bubble is a plain circle without icon, handle or text", "canvas.drawCircle(centerX, centerY, radius, fill)" in focus and "no icon, label, or handle" in focus)
-check("Focus drag starts only when touch is inside the bubble", "distance <= radius + 18f * density" in focus)
-check("Focus drag preserves touch offset rather than jumping to touch position", "offsetX = centerX - event.x" in focus and "centerX = (event.x + offsetX)" in focus)
+check("Focus movement starts only when touch is inside the bubble", "distance <= radius + 18f * density" in focus)
+check("Focus movement preserves touch offset rather than jumping to touch position", "offsetX = centerX - event.x" in focus and "centerX = (event.x + offsetX)" in focus)
 check("Focus circle stays inside the screen after size or rotation changes", "clampCenterIfMeasured()" in focus and "onSizeChanged" in focus)
-check("Taps outside the focus bubble do not move it", "if (dragging)" in focus and "pinching" not in focus)
+check("Taps outside the focus bubble do not move it", "if (moving)" in focus and "pinching" not in focus)
 check("Focus opacity persists separately from native radius", "focusOpacity" in settings and "putFloat(\"focusOpacity\"" in settings and '"r", s.focusRadius' in settings)
 check("Sensitivity Focus mode hides every Floating Panel window", "removeAllWindows()" in ui and '"sensitivity_focus_editor"' in ui and "sensitivityOverlayActive" in ui)
 check("Sensitivity editor lifecycle suppresses overlay recovery", "sensitivityOverlayActive" in ui and "!sensitivityOverlayActive" in ui and "return false" in ui)
 check("Quick Toggle does not persist ON before native activation succeeds", "SensitivitySettingsStore.save(this, next)" not in service and "settings.copy(enabled = false)" in service)
 check("Native errors revert Sensitivity Quick Toggle to OFF", "settings.copy(enabled = false)" in service and "controlBubble.refreshAll()" in service)
 check("Error messages are mapped to concise user-facing details", "sensitivityErrorSummary" in service and "uinput" in service and "touchscreen" in service)
-check("Shizuku READY awaits all three RPC prewarm results on a worker", all(x in manager for x in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)", "DragShizukuClient.prewarmNow(context)", "runtimePrewarmExecutor.execute"]))
+check("Shizuku READY awaits Macro and Sensitivity RPC prewarm results on a worker", all(x in manager for x in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)", "runtimePrewarmExecutor.execute"]))
 check("Macro Gate prewarm pings the persistent host without activating Macro", "fun prewarmNow(context: Context)" in macro and 'request(context.applicationContext, "ping")' in macro)
 check("Sensitivity Gate prewarm pings the host without starting native input", "fun prewarmNow(context: Context)" in client and 'request(context.applicationContext, "ping")' in client and '"start"' not in client[client.index("fun prewarmNow"):client.index("private fun ensureProcess")])
-check("Permission Gate waits for Macro, Sensitivity, and Drag before entering the app", "ShizukuManager.areRuntimeProcessesReady()" in (src / "PermissionGateActivity.kt").read_text() and "ShizukuManager.areRuntimeProcessesReady()" in (src / "SplashActivity.kt").read_text() and "DragShizukuClient.prewarmNow(context)" in manager)
+check("Permission Gate waits for Macro and Sensitivity before entering the app", "ShizukuManager.areRuntimeProcessesReady()" in (src / "PermissionGateActivity.kt").read_text() and "ShizukuManager.areRuntimeProcessesReady()" in (src / "SplashActivity.kt").read_text() and "SensitivityShizukuClient.prewarmNow(context)" in manager)
 check("Gate can retry failed prewarm without re-requesting Shizuku permission", "retryRuntimePrewarm(this)" in (src / "PermissionGateActivity.kt").read_text() and "runtimePrewarmAttempted" in manager)
-check("All three RPC process handles are invalidated when permission is lost", all(x in manager for x in ["MacroShizukuClient.invalidateSession()", "SensitivityShizukuClient.invalidateSession()", "DragShizukuClient.invalidateSession()"]))
+check("Macro and Sensitivity RPC process handles are invalidated when permission is lost", all(x in manager for x in ["MacroShizukuClient.invalidateSession()", "SensitivityShizukuClient.invalidateSession()"]))
 check("Sensitivity uses Shizuku newProcess Reflection", 'getDeclaredMethod(' in client and '"newProcess"' in client and 'app_process' in client)
 check("Sensitivity RPC uses stdin/stdout JSON lines", "System.`in`" in main and "System.out" in main and "System.err" in main)
 check("Sensitivity RPC no longer depends on LocalSocket", all(x not in client + main for x in ["LocalSocket", "LocalServerSocket", "LocalSocketAddress"]))
@@ -84,13 +70,13 @@ check("Original input is ungrabbed and virtual device destroyed on exit", "ioctl
 check("Native event hot path uses fixed buffers", "std::array<input_event, kMaxPacketEvents>" in engine and "std::vector" not in engine)
 check("Native engine handles per-slot state and packet SYN_REPORT", "std::array<Slot, kMaxSlots>" in engine and "SYN_REPORT" in engine)
 check("Touchdown snapshots settings per finger", "slots[scanSlot].config = config" in engine and "slot.config" in engine)
-check("Sensitivity native engine is isolated from Drag configuration and synthetic contacts", "drag.json" not in engine and "startSyntheticDrag" not in engine and "advanceSyntheticDrag" not in engine)
+check("Sensitivity engine does not generate secondary virtual contacts", "startSyntheticContact" not in engine and "advanceSyntheticContact" not in engine)
 check("Sensitivity owns a dedicated Reflection-launched native process", engine.count("EVIOCGRAB, 1") == 1 and "SensitivityShellMain" in client and "newProcessMethod.invoke" in client and "engineRequired" not in client)
 check("Area and acceleration transformations remain implemented", "inSensitivityArea" in engine and "std::hypot" in engine and "accel" in engine)
 check("Config reload retains inotify and polling fallback", "inotify_add_watch" in engine and "500000" in engine)
 check("Malformed or oversized config does not replace last valid config", "contents.size() > 4096" in engine and "if (loadConfig(configPath.c_str(), latest)) config = latest" in engine)
 check("NDK/CMake toolchain remains pinned", 'ndkVersion = "26.1.10909125"' in build and "ndk;26.1.10909125" in workflow and "cmake;3.22.1" in workflow)
-check("GitHub build verifies both native engines for all supported ABIs", "Verify Sensitivity and dedicated Drag native libraries are packaged" in workflow and all(token in workflow for token in ["libgamesuite_sensitivity.so", "libgamesuite_drag.so", "arm64-v8a", "armeabi-v7a", "x86_64"]) and "for abi in abis" in workflow)
+check("GitHub build verifies the Sensitivity native library for all supported ABIs", "Verify Sensitivity native library is packaged" in workflow and all(token in workflow for token in ["libgamesuite_sensitivity.so", "arm64-v8a", "armeabi-v7a", "x86_64"]) and "for abi in abis" in workflow)
 check("Macro client and runtime remain present", (src / "MacroShizukuClient.kt").exists() and (src / "MacroShellMain.kt").exists())
 
 failed = 0
@@ -98,10 +84,4 @@ for i, (name, ok) in enumerate(checks, 1):
     print(f"{'PASS' if ok else 'FAIL'} {i:02d}/{len(checks)} {name}")
     failed += not ok
 print(f"RESULT: {len(checks)-failed}/{len(checks)} checks passed")
-if legacy_drag_files:
-    for path in legacy_drag_files:
-        print(f"DETAIL legacy Drag source remains: {path.relative_to(root)}")
-if legacy_drag_hits:
-    for filename, token in legacy_drag_hits:
-        print(f"DETAIL legacy Drag reference remains: {filename}: {token}")
 sys.exit(1 if failed else 0)

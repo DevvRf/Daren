@@ -31,32 +31,29 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Validate Drag Zone and Shizuku integration
+      - name: Validate redesigned Floating Panel and core modules
         run: |
-          python3 validate_drag_zone.py
+          python3 validate_floating_panel_flagship.py
           python3 validate_sensitivity_module.py
           python3 validate_shizuku_integration.py
+          python3 validate_gamesuite_flagship_update.py
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon
 
-      - name: Verify Sensitivity and dedicated Drag native libraries are packaged
+      - name: Verify Sensitivity native library is packaged
         run: |
           python3 - <<'PYCODE'
           from zipfile import ZipFile
           apk = "app/build/outputs/apk/debug/app-debug.apk"
           abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
-          expected = {
-              f"lib/{abi}/{library}"
-              for abi in abis
-              for library in ("libgamesuite_sensitivity.so", "libgamesuite_drag.so")
-          }
+          expected = {f"lib/{abi}/libgamesuite_sensitivity.so" for abi in abis}
           with ZipFile(apk) as archive:
               entries = set(archive.namelist())
           missing = sorted(expected - entries)
           if missing:
               raise SystemExit("APK missing native library entries: " + ", ".join(missing))
-          print("PASS: Sensitivity and dedicated Drag native libraries are present for all ABIs")
+          print("PASS: Sensitivity native library is present for all ABIs")
           PYCODE
 
       - name: Upload APK artifact

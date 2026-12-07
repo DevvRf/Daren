@@ -6,7 +6,7 @@
 - The selected game's real package name and installed application icon are shown when available.
 - Existing per-game settings navigation to `GameCustomizeActivity` is preserved.
 - The old 1.5-second hold-to-play timer is replaced by `SwipeLaunchView`.
-- Swipe progress follows the user's horizontal drag; releasing before the threshold cancels and resets the control.
+- Swipe progress follows the user's horizontal swipe; releasing before the threshold cancels and resets the control.
 - A successful swipe runs the existing `GameSessionManager.applyProfile()` and `GameLaunchIntroOverlay.arm()` path before launching the selected package.
 - Swipe sound is separated into start, progress-loop, and launch-confirmation cues. Progress-loop volume and rate react to gesture progress.
 - The launch-confirmation sound is allowed to finish after the detail Activity transitions to the game.

@@ -45,11 +45,6 @@ check("Recovery skips intentional Macro editor hiding", "macroEditTemporarilyHid
 check("Recovery rebuild clears stale detached WindowManager references", "windows.values.any { it.first.isAttachedToWindow }" in bubble and "removeAllWindows()" in bubble)
 check("Recovery eligibility is published through a volatile service flag", "onRecoveryEligibilityChanged" in bubble and "panelRecoveryNeeded" in overlay and "notifyRecoveryEligibility()" in bubble)
 check("WindowManager recovery is dispatched to the main thread", "service.macroMainHandler.post" in overlay and "recoverDetachedPanel()" in monitor)
-check("Old Trigger → Target Drag runtime/action is absent", not any(token in overlay for token in ["DragRuntimeClient", "DragMappingStore", "ACTION_SET_DRAG_ENABLED", "DragBubbleOverlay", "DragShellEngine"]))
-check("Replacement Drag Zone UI and Quick Toggle are wired", "Drag Zone" in bubble and "isDragOn" in bubble and 'addToggle(content, "Drag"' in bubble and "renderDragPanel" in bubble)
-drag_settings = read("app/src/main/java/com/gamespace/app/DragSettings.kt")
-drag_fields = drag_settings.split("data class DragSettings", 1)[-1].split(") {", 1)[0].lower()
-check("Stable Aim and Delay are excluded from Drag fields", "delay" not in drag_fields and "stable" not in drag_fields and "fire" not in drag_fields)
 check("Macro Shizuku path remains present", "MacroShizukuClient" in overlay)
 
 # --- Ambient background, concurrent events, and audio ---
@@ -113,10 +108,7 @@ check("Legacy explicit transitions on Dashboard/Gate align with smooth transitio
 check("Smooth motion view-tag resource exists", 'name="gs_smooth_motion_bound"' in read("app/src/main/res/values/ids.xml"))
 
 # --- Protected subsystems and resource integrity ---
-check("Shizuku manager includes Macro, Sensitivity, and Drag Gate warm-up", (JAVA / "ShizukuManager.kt").exists() and all(x in read("app/src/main/java/com/gamespace/app/ShizukuManager.kt") for x in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)", "DragShizukuClient.prewarmNow(context)"]))
-legacy_drag_files = ["DragMappingModels.kt", "DragRuntimeEngine.kt", "DragRuntimeMain.kt", "DragRuntimeClient.kt", "DragMappingOverlay.kt", "DragStudioOverlay.kt", "DragBubbleOverlay.kt", "DragEditorOverlay.kt", "DragInputController.kt", "DragShellEngine.kt", "TouchscreenInputMonitor.kt", "MacroDragEngine.kt"]
-check("Old Drag Mapper implementation files are absent", not any((JAVA / name).exists() for name in legacy_drag_files))
-check("New Drag Zone classes are present", all((JAVA / name).is_file() for name in ["DragSettings.kt", "DragShellMain.kt", "DragShizukuClient.kt", "DragZoneOverlay.kt"]))
+check("Shizuku manager prewarms only Macro and Sensitivity", (JAVA / "ShizukuManager.kt").exists() and all(x in read("app/src/main/java/com/gamespace/app/ShizukuManager.kt") for x in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)"]))
 check("Macro client and engine sources remain present", (JAVA / "MacroShizukuClient.kt").exists() and (JAVA / "MacroShellEngine.kt").exists())
 check("Ambient-only drawable and code are not added to shared background source", "AmbientBackdropView" not in shared_bg and "AmbientSceneView" not in shared_bg)
 

@@ -11,7 +11,7 @@ Date: 5 December 2026
 - Autoplays five locally bundled original soundscapes in a shuffled deck. Each round plays all five once; the next round is shuffled and avoids repeating the previous round's final track at the new round start.
 - Minimal controls: play/pause, next sound, and volume. No game tools, telemetry, settings panels, or feature cards.
 - Audio pauses when the page loses foreground, resumes unless the user explicitly paused it, and releases MediaPlayer/audio focus when leaving.
-- No Shizuku source, Drag/Macro source, permissions, or build configuration is modified.
+- No Shizuku source, Macro source, permissions, or build configuration is modified.
 
 ## Five original audio assets
 1. `ambient_black_hole.ogg` — slow deep resonant drone and soft filtered cosmic air.

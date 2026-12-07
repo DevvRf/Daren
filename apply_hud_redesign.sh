@@ -112,7 +112,7 @@ class FloatingControlBubble(
             y = savedY
         }
         params = lp
-        attachDragAndTapHandling(handle, outer, lp)
+        attachMoveAndTapHandling(handle, outer, lp)
         windowManager.addView(outer, lp)
         refreshToggleLabels()
         refreshMonitor()
@@ -333,7 +333,7 @@ class FloatingControlBubble(
         rootView = null; params = null
     }
 
-    private fun attachDragAndTapHandling(target: TextView, windowView: LinearLayout, lp: WindowManager.LayoutParams) {
+    private fun attachMoveAndTapHandling(target: TextView, windowView: LinearLayout, lp: WindowManager.LayoutParams) {
         var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
         target.setOnTouchListener { _, event ->
             when (event.action) {

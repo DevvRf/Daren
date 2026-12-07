@@ -1,6 +1,6 @@
 # Space ROG background + legacy Shizuku restore (historical)
 
-> This file records older project history only. It is not an implementation guide. The current source launches privileged helpers with Shizuku `newProcess()` via Reflection. It does not use Shizuku UserService or AIDL. The former Drag module and its backend have been removed.
+> This file records older project history only. It is not an implementation guide. The current source launches privileged helpers with Shizuku `newProcess()` via Reflection. It does not use Shizuku UserService or AIDL.
 
 - Shared Space/ROG background remains in GameSuiteActivity for in-app screens.
 - SplashActivity opts out and uses the original GalaxySplashView layout/animation.

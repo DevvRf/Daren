@@ -34,7 +34,7 @@ Installer updates only:
 - validator and notes
 - removes the previous unused laser-themed OGG after backing it up
 
-It does not edit `AndroidManifest.xml`, `GameSuiteApplication.kt`, `ShizukuProvider`, Drag, Macro, Library navigation, other screens, or shared background classes. Every touched or removed file is backed up before mutation, and validator failure triggers rollback.
+It does not edit `AndroidManifest.xml`, `GameSuiteApplication.kt`, `ShizukuProvider`, Macro, Library navigation, other screens, or shared background classes. Every touched or removed file is backed up before mutation, and validator failure triggers rollback.
 
 ## Verification limits
 

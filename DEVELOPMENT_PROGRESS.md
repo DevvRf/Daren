@@ -57,15 +57,6 @@ device itu — hanya riset dokumentasi chipset.
 - Performance Profile belum ada tombol di UI (lihat di atas)
 - Graphics Manager belum ada layar sendiri (datanya ada tapi belum ditampilkan ke user)
 
-## Drag Zone — rebuilt (2026-12-07)
-- [x] Old Trigger → Target Drag Mapper implementation, its validator, and Drag-only backup snapshots removed.
-- [x] New per-game Drag Zone settings: Strength, Size, Opacity, Position X, and Position Y.
-- [x] Stable Aim remains a separate feature; Delay, Fire/Focus Zone, and Trigger/Target mapping are not part of Drag.
-- [x] Third persistent Shizuku `newProcess` RPC host added and prewarmed at the initial Shizuku Gate, alongside Macro and Sensitivity, before Library access.
-- [x] Reflection probe enumerates Android touchscreen devices. Drag config is written separately and consumed by the single shared native touchscreen owner used with Sensitivity.
-- [x] Native event pipeline applies the Drag multiplier only to contacts that begin inside the configured circular zone; Drag can run while Sensitivity is OFF and can coexist with Sensitivity without two processes competing for `EVIOCGRAB`.
-- [x] Native C++ syntax validation passed after the Drag-only output path was fixed.
-- [ ] Full Android Gradle build and Redmi 10 multi-touch/orientation/runtime verification — pending.
 
 ## Shizuku UserService bind hotfix — 2026-12-04
 - [x] UserService identity bumped from version 8 to 9 to recreate a stale privileged process after code updates.

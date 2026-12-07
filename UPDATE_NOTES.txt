@@ -22,7 +22,6 @@ EDITOR / VISUAL
 SHIZUKU
 - Tetap memakai MacroShizukuClient -> Shizuku.newProcess -> app_process (UID shell 2000).
 - Tidak menambahkan UserService, AIDL, Accessibility Service, root, atau libsu.
-- Patch tidak mengubah fitur Drag terpisah; arah untuk pembaruan Drag berikutnya tetap memakai sistem Shizuku langsung yang sekarang.
 
 PEMASANGAN
 Ekstrak isi arsip ke ~/Daren, lalu jalankan:

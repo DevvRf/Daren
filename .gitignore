@@ -5,5 +5,5 @@ backups_floating_panel_v2_adapted_20261202_231037/
 **/build/
 local.properties
 
-# Local safety backups created by the Drag removal installer
+# Local safety backups created by source cleanup tools
 backups_remove_drag_*/
