@@ -84,13 +84,13 @@ check("Original input is ungrabbed and virtual device destroyed on exit", "ioctl
 check("Native event hot path uses fixed buffers", "std::array<input_event, kMaxPacketEvents>" in engine and "std::vector" not in engine)
 check("Native engine handles per-slot state and packet SYN_REPORT", "std::array<Slot, kMaxSlots>" in engine and "SYN_REPORT" in engine)
 check("Touchdown snapshots settings per finger", "slots[scanSlot].config = config" in engine and "slot.config" in engine)
-check("Drag synthesizes an independent pointer while original coordinates continue through pipeline", "startSyntheticDrag" in engine and "advanceSyntheticDrag" in engine and "write(virtualFd, &outgoing, sizeof(outgoing))" in engine)
-check("Drag and Sensitivity share the existing single touchscreen owner", "drag.json" in engine and engine.count("EVIOCGRAB, 1") == 1 and "engineRequired" in client)
+check("Sensitivity native engine is isolated from Drag configuration and synthetic contacts", "drag.json" not in engine and "startSyntheticDrag" not in engine and "advanceSyntheticDrag" not in engine)
+check("Sensitivity owns a dedicated Reflection-launched native process", engine.count("EVIOCGRAB, 1") == 1 and "SensitivityShellMain" in client and "newProcessMethod.invoke" in client and "engineRequired" not in client)
 check("Area and acceleration transformations remain implemented", "inSensitivityArea" in engine and "std::hypot" in engine and "accel" in engine)
 check("Config reload retains inotify and polling fallback", "inotify_add_watch" in engine and "500000" in engine)
 check("Malformed or oversized config does not replace last valid config", "contents.size() > 4096" in engine and "if (loadConfig(configPath.c_str(), latest)) config = latest" in engine)
 check("NDK/CMake toolchain remains pinned", 'ndkVersion = "26.1.10909125"' in build and "ndk;26.1.10909125" in workflow and "cmake;3.22.1" in workflow)
-check("GitHub build verifies all ABI-specific Sensitivity libraries in APK", "Verify Sensitivity native libraries are packaged" in workflow and all(f"lib/{abi}/libgamesuite_sensitivity.so" in workflow for abi in ["arm64-v8a", "armeabi-v7a", "x86_64"]))
+check("GitHub build verifies both native engines for all supported ABIs", "Verify Sensitivity and dedicated Drag native libraries are packaged" in workflow and all(token in workflow for token in ["libgamesuite_sensitivity.so", "libgamesuite_drag.so", "arm64-v8a", "armeabi-v7a", "x86_64"]) and "for abi in abis" in workflow)
 check("Macro client and runtime remain present", (src / "MacroShizukuClient.kt").exists() and (src / "MacroShellMain.kt").exists())
 
 failed = 0

@@ -12,10 +12,10 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
 
-/** Third persistent Shizuku app_process session, dedicated to Drag zone settings and input reflection. */
+/** Persistent dedicated Drag native-engine session, launched with Shizuku.newProcess Reflection. */
 object DragShizukuClient {
     private const val TAG = "GameSuite/Drag"
-    private const val RESPONSE_TIMEOUT_MS = 5_000L
+    private const val RESPONSE_TIMEOUT_MS = 6_000L
     private val lock = Any()
     private val ids = AtomicLong(1L)
     @Volatile private var process: Process? = null
@@ -29,18 +29,19 @@ object DragShizukuClient {
         ).apply { isAccessible = true }
     }
 
-    /** Gate prewarm: launch the dedicated app_process and verify its Reflection probe responds. */
+    /** Gate prewarm loads the dedicated native library and proves Reflection RPC is ready. */
     fun prewarmNow(context: Context): String? {
         if (!ShizukuManager.hasBinder()) return "Shizuku Binder belum aktif."
         if (!ShizukuManager.hasPermission()) return "Izin Shizuku Game Suite belum diberikan."
         val response = request(context.applicationContext, "ping")
         if (!response.optBoolean("ok", false)) {
-            return response.optString("error").ifBlank { "Proses RPC Drag tidak memberi respons READY." }
+            return response.optString("error").ifBlank { "Proses native Drag tidak memberi respons READY." }
         }
         val probe = response.optJSONObject("value")
         if (probe?.optString("reflection") != "OK") {
-            return "Reflection InputManager gagal: ${probe?.optString("reflectionError", "status tidak tersedia") ?: "respons probe kosong"}"
+            return "Reflection InputDevice gagal: ${probe?.optString("reflectionError", "status tidak tersedia") ?: "respons probe kosong"}"
         }
+        if (probe.optBoolean("nativeLoaded") != true) return "Library native Drag belum termuat."
         return null
     }
 
@@ -48,12 +49,13 @@ object DragShizukuClient {
         if (process != null && writer != null && responses != null) return null
         stopProcessLocked()
         if (!ShizukuManager.hasBinder()) return "Shizuku belum berjalan."
-        if (!ShizukuManager.hasPermission()) return "Izin Shizuku belum diberikan."
+        if (!ShizukuManager.hasPermission()) return "Izin Shizuku belum diberikan ke Game Suite."
+
         return try {
-            val apkPath = context.applicationInfo.sourceDir
-            val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.DragShellMain"
+            val apkPath = context.applicationContext.applicationInfo.sourceDir
+            val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.DragShellMain ${shellQuote(apkPath)}"
             val started = newProcessMethod.invoke(null, arrayOf("sh", "-c", command), null, null) as? Process
-                ?: return "Shizuku tidak mengembalikan proses Drag."
+                ?: return "Shizuku tidak mengembalikan proses native Drag."
             val queue = LinkedBlockingQueue<String>()
             process = started
             writer = BufferedWriter(OutputStreamWriter(started.outputStream, Charsets.UTF_8))
@@ -69,32 +71,32 @@ object DragShizukuClient {
                         }
                     }
                 } catch (error: Throwable) {
-                    Log.w(TAG, "Drag stdout reader stopped", error)
+                    Log.w(TAG, "Dedicated Drag stdout reader stopped", error)
                 } finally {
                     queue.offer(JSONObject().put("id", -1).put("ok", false)
-                        .put("error", "Proses Drag app_process berhenti. ${lastStderr.take(240)}").toString())
+                        .put("error", "Proses native Drag berhenti. ${lastStderr.take(320)}").toString())
                 }
-            }, "GameSuite-Drag-RPC-stdout").apply { isDaemon = true; start() }
+            }, "GameSuite-Dedicated-Drag-RPC-stdout").apply { isDaemon = true; start() }
 
             Thread({
                 try {
                     BufferedReader(InputStreamReader(started.errorStream, Charsets.UTF_8)).use { reader ->
                         while (true) {
                             val line = reader.readLine() ?: break
-                            val cleaned = line.trim().take(400)
+                            val cleaned = line.trim().take(500)
                             if (cleaned.isNotEmpty()) {
-                                lastStderr = (lastStderr + "\n" + cleaned).takeLast(1200)
+                                lastStderr = (lastStderr + "\n" + cleaned).takeLast(1800)
                                 Log.w(TAG, cleaned)
                             }
                         }
                     }
                 } catch (_: Throwable) { }
-            }, "GameSuite-Drag-RPC-stderr").apply { isDaemon = true; start() }
+            }, "GameSuite-Dedicated-Drag-RPC-stderr").apply { isDaemon = true; start() }
             null
         } catch (error: Throwable) {
             stopProcessLocked()
             val cause = error.cause ?: error
-            "Gagal menjalankan Drag melalui Shizuku: ${cause.message ?: cause.javaClass.simpleName}"
+            "Gagal menjalankan dedicated Drag melalui Shizuku newProcess Reflection: ${cause.message ?: cause.javaClass.simpleName}${lastStderr.takeLast(320).let { if (it.isBlank()) "" else " · $it" }}"
         }
     }
 
@@ -104,40 +106,46 @@ object DragShizukuClient {
             if (error != null) return errorObject(error)
             val id = ids.getAndIncrement()
             return try {
-                val activeWriter = writer ?: return errorObject("Kanal Drag belum siap.")
-                val queue = responses ?: return errorObject("Antrean respons Drag belum siap.")
+                val activeWriter = writer ?: return errorObject("Kanal dedicated Drag belum siap.")
+                val queue = responses ?: return errorObject("Antrean respons dedicated Drag belum siap.")
                 val message = JSONObject(fields.toString()).put("id", id).put("action", action)
                 activeWriter.write(message.toString())
                 activeWriter.newLine()
                 activeWriter.flush()
                 val line = queue.poll(RESPONSE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
                     ?: run {
-                        val detail = lastStderr.takeLast(400)
+                        val detail = lastStderr.takeLast(500)
                         stopProcessLocked()
-                        return errorObject("Proses Drag tidak merespons dalam ${RESPONSE_TIMEOUT_MS / 1000} detik${if (detail.isBlank()) "" else ": $detail"}")
+                        return errorObject("Dedicated Drag tidak merespons dalam ${RESPONSE_TIMEOUT_MS / 1000} detik${if (detail.isBlank()) "" else ": $detail"}")
                     }
                 val response = JSONObject(line)
                 if (response.optLong("id", -2L) != id) {
                     stopProcessLocked()
-                    errorObject("Urutan respons Drag tidak cocok. ${lastStderr.takeLast(240)}")
+                    errorObject("Urutan respons dedicated Drag tidak cocok. ${lastStderr.takeLast(300)}")
                 } else response
             } catch (error: Throwable) {
                 stopProcessLocked()
-                errorObject("Koneksi Drag terputus: ${error.message ?: error.javaClass.simpleName}")
+                errorObject("Koneksi dedicated Drag terputus: ${error.message ?: error.javaClass.simpleName}")
             }
         }
     }
 
     fun apply(context: Context, settings: DragSettings): String? {
         val config = settings.normalized().toRuntimeJson(context)
-        val response = request(context.applicationContext, "configure", JSONObject().put("config", config))
-        return if (response.optBoolean("ok", false)) null else response.optString("error", "Konfigurasi Drag gagal.")
+        val configure = request(context.applicationContext, "configure", JSONObject().put("config", config))
+        if (!configure.optBoolean("ok", false)) return configure.optString("error", "Konfigurasi Drag gagal.")
+        val runtime = request(context.applicationContext, if (settings.enabled) "start" else "stop")
+        return if (runtime.optBoolean("ok", false)) null
+        else runtime.optString("error", "Dedicated native Drag engine gagal ${if (settings.enabled) "dimulai" else "dihentikan"}.")
     }
 
-    fun runtimeInfo(context: Context): JSONObject? = request(context.applicationContext, "ping")
+    fun runtimeInfo(context: Context): JSONObject? = request(context.applicationContext, "status")
         .takeIf { it.optBoolean("ok", false) }?.optJSONObject("value")
 
-    fun disable(context: Context): String? = apply(context, DragSettings(enabled = false))
+    fun disable(context: Context): String? {
+        val response = request(context.applicationContext, "stop")
+        return response.optString("error").takeIf { !response.optBoolean("ok", false) }
+    }
 
     fun shutdown() = synchronized(lock) {
         try {

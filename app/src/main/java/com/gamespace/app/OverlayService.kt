@@ -392,18 +392,31 @@ class OverlayService : Service() {
     }
 
     private fun applySensitivitySettings(settings: SensitivitySettings) {
-        val previous = SensitivitySettingsStore.load(this)
         val profileId = GameSessionManager.currentProfileId
         val dragEnabled = DragSettingsStore.load(this, profileId).enabled
-        val engineRequired = settings.enabled || dragEnabled
-        if (engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
-            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Gate Shizuku belum READY. Sensitivity/Drag belum dijalankan.", Toast.LENGTH_LONG).show()
+        if (dragEnabled) {
+            // The independent Drag engine owns the physical EVIOCGRAB while active. Keep the
+            // Sensitivity preference editable, but never start a second grabber on the same panel.
+            val saved = SensitivitySettingsStore.save(this, settings)
+            controlBubble.refreshAll()
+            Toast.makeText(
+                this,
+                if (saved) "Pengaturan Sensitivity tersimpan · engine dijeda sementara selama Drag ON"
+                else "Pengaturan Sensitivity gagal disimpan",
+                Toast.LENGTH_LONG
+            ).show()
             return
         }
 
-        if (!engineRequired && !previous.enabled) {
-            SensitivitySettingsStore.save(this, settings.copy(enabled = false))
+        if (settings.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
+            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
+            Toast.makeText(this, "Gate Shizuku belum READY. Sensitivity belum dijalankan.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val previous = SensitivitySettingsStore.load(this)
+        if (!settings.enabled && !previous.enabled) {
+            SensitivitySettingsStore.save(this, settings)
             controlBubble.refreshAll()
             Toast.makeText(this, "Pengaturan Sensitivity tersimpan", Toast.LENGTH_SHORT).show()
             return
@@ -412,27 +425,22 @@ class OverlayService : Service() {
         try {
             sensitivityExecutor.execute {
                 val error = try {
-                    SensitivityShizukuClient.apply(this, settings, engineRequired)
+                    SensitivityShizukuClient.apply(this, settings)
                 } catch (failure: Throwable) {
                     failure.message ?: failure.javaClass.simpleName
                 }
                 if (error == null) {
                     SensitivitySettingsStore.save(this, settings)
                 } else {
-                    // Preserve the user's scale/area edits, but never leave its toggle ON after failure.
                     SensitivitySettingsStore.save(this, settings.copy(enabled = false))
-                    Log.e("GameSuite/Sensitivity", "Shared touch engine activation failed: $error")
+                    Log.e("GameSuite/Sensitivity", "Dedicated Sensitivity engine activation failed: $error")
                 }
                 macroMainHandler.post {
                     controlBubble.refreshAll()
                     if (error == null) {
                         Toast.makeText(
                             this,
-                            when {
-                                settings.enabled -> "Sensitivity ON · touch engine siap"
-                                dragEnabled -> "Sensitivity OFF · Drag tetap aktif"
-                                else -> "Sensitivity OFF"
-                            },
+                            if (settings.enabled) "Sensitivity ON · native engine siap" else "Sensitivity OFF",
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
@@ -443,8 +451,33 @@ class OverlayService : Service() {
         } catch (failure: Exception) {
             SensitivitySettingsStore.save(this, settings.copy(enabled = false))
             controlBubble.refreshAll()
-            Log.e("GameSuite/Sensitivity", "Could not queue shared touch engine operation", failure)
+            Log.e("GameSuite/Sensitivity", "Could not queue dedicated Sensitivity operation", failure)
             Toast.makeText(this, "Sensitivity gagal dijalankan. Coba buka ulang Floating Panel.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * Raw evdev touchscreen grabbing is exclusive. Dedicated Drag and Sensitivity native
+     * processes therefore use an explicit hand-off: Drag owns the grab while ON; when Drag is
+     * OFF, the saved Sensitivity setting is restored and its own process is started again.
+     */
+    private fun applyIndependentTouchRuntime(drag: DragSettings, sensitivity: SensitivitySettings): String? {
+        return try {
+            if (drag.enabled) {
+                val sensitivityStop = SensitivityShizukuClient.stop(this)
+                if (sensitivityStop != null) {
+                    "Sensitivity tidak dapat melepas touchscreen sebelum Drag dimulai: $sensitivityStop"
+                } else {
+                    DragShizukuClient.apply(this, drag)
+                }
+            } else {
+                val dragStop = DragShizukuClient.apply(this, drag)
+                if (dragStop != null) dragStop
+                else if (sensitivity.enabled) SensitivityShizukuClient.apply(this, sensitivity)
+                else SensitivityShizukuClient.stop(this)
+            }
+        } catch (failure: Throwable) {
+            failure.message ?: failure.javaClass.simpleName
         }
     }
 
@@ -474,26 +507,12 @@ class OverlayService : Service() {
 
         try {
             sensitivityExecutor.execute {
-                val dragError = try {
-                    DragShizukuClient.apply(this, original.copy(enabled = false))
-                } catch (failure: Throwable) {
-                    failure.message ?: failure.javaClass.simpleName
-                }
                 val sensitivity = SensitivitySettingsStore.load(this)
-                val pauseError = if (dragError == null) {
-                    try { SensitivityShizukuClient.apply(this, sensitivity, sensitivity.enabled) }
-                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                } else dragError
-                // If the shared engine could not be paused/kept alive, roll Drag config back
-                // before restoring the visible indicator and Floating Panel. An RPC timeout
-                // can happen after its remote file write, so always attempt the rollback.
+                val pauseError = applyIndependentTouchRuntime(original.copy(enabled = false), sensitivity)
+                // Editor owns no touch engine. On failure, restore whichever dedicated engine
+                // owned the touchscreen before the editor was opened.
                 val rollbackError = if (pauseError != null) {
-                    val dragRestore = try { DragShizukuClient.apply(this, original) }
-                        catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                    val engineRestore = try {
-                        SensitivityShizukuClient.apply(this, sensitivity, original.enabled || sensitivity.enabled)
-                    } catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                    listOfNotNull(dragRestore, engineRestore).joinToString(" · ").ifBlank { null }
+                    applyIndependentTouchRuntime(original, sensitivity)
                 } else null
                 if (rollbackError != null) {
                     DragSettingsStore.save(this, profileId, original.copy(enabled = false))
@@ -559,7 +578,7 @@ class OverlayService : Service() {
         }
     }
 
-    /** Save draft or restore original configuration, then re-enable the shared engine as required. */
+    /** Save draft or restore original configuration, then restore the selected dedicated touch owner. */
     private fun finishDragEditor(profileId: String, original: DragSettings, edited: DragSettings?) {
         if (!dragEditorOpen || dragEditorProfileId != profileId) return
         dragEditorOpen = false
@@ -578,32 +597,19 @@ class OverlayService : Service() {
                 if (saving && !DragSettingsStore.save(this, profileId, target)) {
                     error = "Pengaturan Drag gagal disimpan ke profil."
                 }
-                if (error == null) {
-                    error = try { DragShizukuClient.apply(this, target) }
-                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                }
                 val sensitivity = SensitivitySettingsStore.load(this)
-                if (error == null) {
-                    error = try {
-                        SensitivityShizukuClient.apply(this, sensitivity, target.enabled || sensitivity.enabled)
-                    } catch (failure: Throwable) {
-                        failure.message ?: failure.javaClass.simpleName
-                    }
-                }
+                if (error == null) error = applyIndependentTouchRuntime(target, sensitivity)
+
                 var runtimeRestored = true
                 if (error != null) {
-                    // CANCEL must also recover the paused runtime. SAVE additionally rolls
-                    // the profile preferences back if any native/RPC step fails.
+                    // CANCEL and failed SAVE both restore the original Drag/Sensitivity owner.
                     if (saving) DragSettingsStore.save(this, profileId, original)
-                    val dragRestore = try { DragShizukuClient.apply(this, original) }
-                        catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                    val engineRestore = try {
-                        SensitivityShizukuClient.apply(this, sensitivity, original.enabled || sensitivity.enabled)
-                    } catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                    runtimeRestored = dragRestore == null && engineRestore == null
+                    val restoreError = applyIndependentTouchRuntime(original, sensitivity)
+                    runtimeRestored = restoreError == null
                     if (!runtimeRestored) {
                         DragSettingsStore.save(this, profileId, original.copy(enabled = false))
                         try { DragShizukuClient.disable(this) } catch (_: Throwable) { }
+                        try { SensitivityShizukuClient.stop(this) } catch (_: Throwable) { }
                     }
                 }
                 val finalError = error
@@ -657,8 +663,8 @@ class OverlayService : Service() {
         }
         val normalized = settings.normalized()
         val sensitivity = SensitivitySettingsStore.load(this)
-        val engineRequired = normalized.enabled || sensitivity.enabled
-        if (engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
+        if (normalized.enabled &&
+            (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
             Toast.makeText(this, "Drag belum siap. Selesaikan Gate Shizuku + NewProcess Reflection terlebih dahulu.", Toast.LENGTH_LONG).show()
             return
         }
@@ -668,33 +674,27 @@ class OverlayService : Service() {
         }
         try {
             sensitivityExecutor.execute {
-                val dragError = try { DragShizukuClient.apply(this, normalized) }
-                catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                val engineError = if (dragError == null) {
-                    try { SensitivityShizukuClient.apply(this, sensitivity, engineRequired) }
-                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                } else dragError
-                if (engineError != null && normalized.enabled) {
+                var runtimeError = applyIndependentTouchRuntime(normalized, sensitivity)
+                if (runtimeError != null && normalized.enabled) {
                     DragSettingsStore.save(this, profileId, normalized.copy(enabled = false))
-                    try { DragShizukuClient.disable(this) } catch (_: Throwable) { }
-                    try { SensitivityShizukuClient.apply(this, sensitivity, sensitivity.enabled) } catch (_: Throwable) { }
+                    val restoreError = applyIndependentTouchRuntime(normalized.copy(enabled = false), sensitivity)
+                    if (restoreError != null) runtimeError = "$runtimeError · pemulihan Sensitivity: $restoreError"
                 }
+                val finalError = runtimeError
                 macroMainHandler.post {
-                    if (engineError == null) {
+                    if (finalError == null) {
                         if (normalized.enabled) dragZoneOverlay?.show(normalized) else dragZoneOverlay?.hide()
-                        Toast.makeText(
-                            this,
-                            when {
-                                normalized.enabled -> "Drag ON · strength ${normalized.strength}"
-                                sensitivity.enabled -> "Drag OFF · Sensitivity tetap berjalan"
-                                else -> "Drag OFF"
-                            },
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        val message = when {
+                            normalized.enabled && sensitivity.enabled -> "Drag ON · Sensitivity dijeda sementara"
+                            normalized.enabled -> "Drag ON · strength ${normalized.strength}"
+                            sensitivity.enabled -> "Drag OFF · Sensitivity aktif kembali"
+                            else -> "Drag OFF"
+                        }
+                        Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
                     } else {
                         dragZoneOverlay?.hide()
-                        Log.e("GameSuite/Drag", "Drag apply failed: $engineError")
-                        Toast.makeText(this, "Drag gagal: ${engineError.replace('\n', ' ').take(90)}", Toast.LENGTH_LONG).show()
+                        Log.e("GameSuite/Drag", "Dedicated Drag runtime apply failed: $finalError")
+                        Toast.makeText(this, "Drag gagal: ${finalError.replace('\n', ' ').take(130)}", Toast.LENGTH_LONG).show()
                     }
                     controlBubble.refreshAll()
                 }
@@ -702,7 +702,7 @@ class OverlayService : Service() {
         } catch (failure: Exception) {
             DragSettingsStore.save(this, profileId, normalized.copy(enabled = false))
             dragZoneOverlay?.hide()
-            Log.e("GameSuite/Drag", "Could not queue Drag operation", failure)
+            Log.e("GameSuite/Drag", "Could not queue dedicated Drag operation", failure)
             Toast.makeText(this, "Drag gagal dijalankan. Buka ulang Floating Panel.", Toast.LENGTH_LONG).show()
         }
     }
@@ -710,31 +710,24 @@ class OverlayService : Service() {
     private fun refreshDragForCurrentProfile() {
         val profileId = GameSessionManager.currentProfileId
         val settings = DragSettingsStore.load(this, profileId)
-        // Hide the prior profile's circle immediately; the new profile is shown only after
-        // both its Drag config and shared touch-engine config have been accepted.
         dragZoneOverlay?.hide()
         try {
             sensitivityExecutor.execute {
-                val dragError = try { DragShizukuClient.apply(this, settings) }
-                catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
                 val sensitivity = SensitivitySettingsStore.load(this)
-                val engineError = if (dragError == null) {
-                    try { SensitivityShizukuClient.apply(this, sensitivity, sensitivity.enabled || settings.enabled) }
-                    catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
-                } else dragError
+                val runtimeError = applyIndependentTouchRuntime(settings, sensitivity)
                 macroMainHandler.post {
-                    if (engineError == null && settings.enabled && GameSessionManager.currentProfileId == profileId) {
+                    if (runtimeError == null && settings.enabled && GameSessionManager.currentProfileId == profileId) {
                         dragZoneOverlay?.show(settings)
-                    } else if (engineError != null) {
+                    } else if (runtimeError != null) {
                         dragZoneOverlay?.hide()
-                        Log.e("GameSuite/Drag", "Profile Drag restore failed: $engineError")
+                        Log.e("GameSuite/Drag", "Profile dedicated Drag restore failed: $runtimeError")
                     }
                     controlBubble.refreshAll()
                 }
             }
         } catch (failure: Exception) {
             dragZoneOverlay?.hide()
-            Log.e("GameSuite/Drag", "Could not queue Drag profile refresh", failure)
+            Log.e("GameSuite/Drag", "Could not queue dedicated Drag profile refresh", failure)
         }
     }
 

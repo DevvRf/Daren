@@ -141,22 +141,18 @@ object SensitivityShizukuClient {
         }
     }
 
-    /**
-     * The sensitivity toggle controls only sensitivity scaling. The shared native touch owner
-     * must remain running when Drag is active, so engineRequired is supplied independently.
-     */
-    fun apply(context: Context, settings: SensitivitySettings, engineRequired: Boolean = settings.enabled): String? {
+    /** Sensitivity owns its own native process and runs only while its Quick Toggle is ON. */
+    fun apply(context: Context, settings: SensitivitySettings): String? {
         val normalized = settings.normalized()
-        val runtimeConfig = normalized.toJson().put("engineRequired", engineRequired)
-        val configure = request(context, "configure", JSONObject().put("config", runtimeConfig))
+        val configure = request(context, "configure", JSONObject().put("config", normalized.toJson()))
         if (!configure.optBoolean("ok", false)) return configure.optString("error", "Konfigurasi Sensitivity gagal")
-        if (!engineRequired) {
+        if (!normalized.enabled) {
             val stopped = request(context, "stop")
             return stopped.optString("error").takeIf { !stopped.optBoolean("ok", false) }
         }
         val started = request(context, "start")
         return if (started.optBoolean("ok", false)) null
-        else started.optString("error", "Mesin input bersama gagal diaktifkan")
+        else started.optString("error", "Dedicated Sensitivity engine gagal diaktifkan")
     }
 
     fun status(context: Context): String = request(context, "ping").let { response ->

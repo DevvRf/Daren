@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
-"""Regression checks for Game Suite Hold-to-Drag + editor + shared native touch owner."""
+"""Regression checks for the dedicated Shizuku Drag native engine."""
 from pathlib import Path
 import sys
 
 ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent
 JAVA = ROOT / "app/src/main/java/com/gamespace/app"
-CPP = ROOT / "app/src/main/cpp/sensitivity_engine.cpp"
+CPP_DIR = ROOT / "app/src/main/cpp"
+CPP = CPP_DIR / "drag_engine.cpp"
+SENS_CPP = CPP_DIR / "sensitivity_engine.cpp"
+CMAKE = CPP_DIR / "CMakeLists.txt"
 
 checks: list[tuple[str, bool]] = []
 def check(name: str, ok: bool) -> None:
@@ -17,84 +20,97 @@ def read(path: Path) -> str:
 settings = read(JAVA / "DragSettings.kt")
 client = read(JAVA / "DragShizukuClient.kt")
 shell = read(JAVA / "DragShellMain.kt")
+bridge = read(JAVA / "DragNative.kt")
 overlay = read(JAVA / "DragZoneOverlay.kt")
 editor = read(JAVA / "DragEditOverlay.kt")
 service = read(JAVA / "OverlayService.kt")
 manager = read(JAVA / "ShizukuManager.kt")
 gate = read(JAVA / "PermissionGateActivity.kt")
 sensitivity_client = read(JAVA / "SensitivityShizukuClient.kt")
-session = read(JAVA / "GameSessionManager.kt")
-bubble = read(JAVA / "FloatingControlBubble.kt")
+sensitivity_shell = read(JAVA / "SensitivityShellMain.kt")
+sens_cpp = read(SENS_CPP)
 cpp = read(CPP)
+cmake = read(CMAKE)
+bubble = read(JAVA / "FloatingControlBubble.kt")
+session = read(JAVA / "GameSessionManager.kt")
 
-# Model and persistence
-required_settings = ["strength", "sizeDp", "opacityPercent", "centerX", "centerY", "enabled"]
-check("Drag profile model stores enable, strength, size, opacity and normalized position", all(x in settings for x in required_settings))
-check("Drag settings are saved per active game profile", "gamesuite_drag_zone" in settings and "profileKey(profileId)" in settings)
-check("Retired Trigger/Target mapper preferences are cleared once without migration", all(x in settings for x in ["gamesuite_drag_mapping_v1", "gamesuite_drag", ".edit().clear().commit()", "LEGACY_CLEANUP_KEY"]))
-check("Drag runtime config exports display pixels, rotation and dimensions", all(x in settings for x in ['put("sizePx"', 'put("screenW"', 'put("screenH"', 'put("rotation"']))
+# Model and persistence.
+check("Drag profile model stores enabled, strength, size, opacity and center", all(k in settings for k in ["enabled", "strength", "sizeDp", "opacityPercent", "centerX", "centerY"]))
+check("Drag settings persist independently per game profile", "gamesuite_drag_zone" in settings and "profileKey(profileId)" in settings)
+check("Retired Trigger/Target stores are cleared without migration", all(k in settings for k in ["gamesuite_drag_mapping_v1", "gamesuite_drag", ".edit().clear().commit()", "LEGACY_CLEANUP_KEY"]))
+check("Runtime config exports physical bubble diameter and screen transform", all(k in settings for k in ['put("sizePx"', 'put("screenW"', 'put("screenH"', 'put("rotation"']))
 
-# Edit Mode UX
-check("Dedicated dark space Drag editor exists", "class DragEditOverlay" in editor and "DRAG ENGINE" in editor and "EDIT MODE" in editor)
-check("Editor provides Strength, Size, Opacity, Save and Cancel", all(x in editor for x in ["STRENGTH · UPWARD SPEED", "ZONE SIZE", "VISUAL OPACITY", 'actionButton("CANCEL"', 'actionButton("SAVE CONFIG"', "speedForStrength"]))
-check("Bubble is directly draggable in editor with preserved touch offset", "distance <= radius() + 22f * density" in editor and "offsetX = centerX() - event.x" in editor and "event.x + offsetX" in editor)
-check("Editor updates the normalized saved center from the preview drag", "onMoved((cx / width).coerceIn(.02f, .98f)" in editor and "centerX = x, centerY = y" in editor)
-check("Editor panel consumes its own background touches", "isClickable = true" in editor and "isFocusable = true" in editor)
-check("Zero opacity also hides editor ring details", "Color.argb(alpha, 245, 248, 255)" in editor)
-check("Floating Panel hides all its windows while editor is active", "fun hideForDragEdit()" in bubble and "removeAllWindows()" in bubble and "dragEditTemporarilyHidden" in bubble)
-check("Floating Panel restores expanded/collapsed state after editor", "fun restoreAfterDragEdit()" in bubble and "dragEditRestoreExpandedPanel" in bubble)
-check("Advanced Drag page opens editor instead of exposing X/Y sliders", 'onEditDrag()' in bubble and "OPEN DARK SPACE EDITOR" in bubble and "POSITION X" not in bubble[bubble.find("private fun renderDragPanel"):bubble.find("private fun renderSensitivityPanel")])
-check("Library Quick Toggle keeps Drag as a simple ON/OFF toggle", 'addToggle(content, "Drag"' in bubble)
+# Editor and overlay.
+check("Dedicated Drag editor exists", "class DragEditOverlay" in editor and "DRAG ENGINE" in editor and "EDIT MODE" in editor)
+check("Editor contains Strength, Size, Opacity, Save and Cancel", all(k in editor for k in ["STRENGTH · UPWARD SPEED", "ZONE SIZE", "VISUAL OPACITY", 'actionButton("CANCEL"', 'actionButton("SAVE CONFIG"']))
+check("Editor bubble can be moved without pointer jump", "offsetX = centerX() - event.x" in editor and "event.x + offsetX" in editor)
+check("Editor persists normalized bubble center", "centerX = x, centerY = y" in editor and "onMoved((cx / width).coerceIn(.02f" in editor)
+check("Floating Panel hides all windows while Drag editor is active", "fun hideForDragEdit()" in bubble and "removeAllWindows()" in bubble)
+check("Floating Panel restores previous state after Drag editor", "fun restoreAfterDragEdit()" in bubble and "dragEditRestoreExpandedPanel" in bubble)
+check("Advanced Tools opens Drag editor rather than old X/Y controls", 'onEditDrag()' in bubble and "OPEN DARK SPACE EDITOR" in bubble)
+check("Quick Toggle exposes Drag as a simple ON/OFF switch", 'addToggle(content, "Drag"' in bubble)
+check("Runtime bubble is visual touch-through only", all(k in overlay for k in ["FLAG_NOT_TOUCHABLE", "FLAG_NOT_FOCUSABLE", "FLAG_LAYOUT_IN_SCREEN"]) and "onTouchEvent" not in overlay)
+check("Bubble drawing reflects the configured visual opacity and size", "drawCircle" in overlay and "opacityPercent * 255f / 100f" in overlay)
 
-# Runtime indicator is an input-transparent visual only
-check("Runtime Drag indicator uses Crosshair touch-through flags and a safe window alpha", all(x in overlay for x in ["FLAG_NOT_TOUCHABLE", "FLAG_NOT_FOCUSABLE", "FLAG_LAYOUT_IN_SCREEN"]) and "FLAG_NOT_TOUCH_MODAL" not in overlay and "alpha = 0.75f" in overlay)
-check("Runtime indicator has no touch handler or input listener", "onTouchEvent" not in overlay and "setOnTouchListener" not in overlay)
-check("Indicator draws a visual zone with true 0–100% opacity", "override fun onDraw" in overlay and "drawCircle" in overlay and "drawLine" in overlay and "opacityPercent * 255f / 100f" in overlay)
-
-# Gate and Shizuku NewProcess reflection
+# Gate + Reflection process.
 ordered = [manager.find("MacroShizukuClient.prewarmNow(context)"), manager.find("SensitivityShizukuClient.prewarmNow(context)"), manager.find("DragShizukuClient.prewarmNow(context)")]
-check("Initial Gate prewarms Macro, Sensitivity and Drag processes", all(i >= 0 for i in ordered) and ordered == sorted(ordered))
-check("Gate waits for all Shizuku runtime processes before Library", "areRuntimeProcessesReady()" in gate and "areRuntimeProcessesReady()" in read(JAVA / "SplashActivity.kt"))
-check("Gate status explicitly identifies NewProcess Reflection", "NewProcess Reflection" in gate and "NewProcess Reflection" in manager)
-check("Drag client launches persistent app_process through reflected Shizuku newProcess", 'getDeclaredMethod(\n            "newProcess"' in client and "newProcessMethod.invoke" in client and "app_process" in client)
-check("Gate Drag prewarm verifies reflected InputDevice probe", "fun prewarmNow(context: Context)" in client and 'probe?.optString("reflection") != "OK"' in client and 'Class.forName("android.view.InputDevice")' in shell)
-check("Drag shell host validates Shizuku shell UID", "SHELL_UID = 2000" in shell and "Process.myUid() != SHELL_UID" in shell)
-check("Drag config is atomically written to shell-accessible storage", '"/data/local/tmp/com.gamespace.app/drag.json"' in shell and "renameTo(target)" in shell)
+check("Initial Gate prewarms Macro, Sensitivity and dedicated Drag hosts", all(i >= 0 for i in ordered) and ordered == sorted(ordered))
+check("Gate waits for all runtime hosts before entering Library", "areRuntimeProcessesReady()" in gate and "areRuntimeProcessesReady()" in read(JAVA / "SplashActivity.kt"))
+check("Gate text explicitly says NewProcess Reflection", "NewProcess Reflection" in gate and "NewProcess Reflection" in manager)
+check("Drag client launches app_process with reflected Shizuku.newProcess", 'getDeclaredMethod(\n            "newProcess"' in client and "newProcessMethod.invoke" in client and "app_process" in client)
+check("Drag process receives installed APK path for native extraction", "applicationInfo.sourceDir" in client and "DragShellMain" in client and "shellQuote(apkPath)" in client)
+check("Gate prewarm validates InputDevice Reflection and native library loading", "fun prewarmNow(context: Context)" in client and 'probe?.optString("reflection") != "OK"' in client and '"nativeLoaded"' in client and '"nativeLoaded") != true' in client)
+check("Dedicated Drag shell process accepts Shizuku shell or root UID", "SHELL_UID = 2000" in shell and "ROOT_UID = 0" in shell and "callerUid != SHELL_UID && callerUid != ROOT_UID" in shell)
+check("Drag shell host extracts its own ABI-matched native library", "libgamesuite_drag.so" in shell and "ZipFile(apk)" in shell and "System.load(extracted.absolutePath)" in shell)
+check("Drag shell loads and runs its own DragNative bridge", "DragNative.nativePrepare()" in shell and "DragNative.nativeRun(CONFIG)" in shell and "libgamesuite_drag.so" in shell)
+check("Dedicated JNI bridge exposes Drag run, stop and status", all(k in bridge for k in ["nativeRun", "nativeStop", "nativeStatus", "nativeStatusCode", "nativePrepare"]))
+check("CMake builds separate Sensitivity and Drag native libraries", "add_library(gamesuite_sensitivity SHARED sensitivity_engine.cpp)" in cmake and "add_library(gamesuite_drag SHARED drag_engine.cpp)" in cmake)
+check("Drag RPC configure starts or stops its own engine", '"configure"' in shell and '"start"' in shell and '"stop"' in shell and "DragNative.nativeStop()" in shell)
+check("Drag client applies configuration then controls dedicated engine", "request(context.applicationContext, \"configure\"" in client and 'if (settings.enabled) "start" else "stop"' in client)
 
-# One shared touchscreen owner with independent additional pointer
-check("Drag and Sensitivity are explicitly routed through one shared touch engine", "SensitivityShizukuClient.apply(this, sensitivity, engineRequired)" in service and "engineRequired: Boolean" in sensitivity_client)
-check("Native engine reads sibling Drag configuration", '"drag.json"' in cpp and '"enabled"' in cpp and '"strength"' in cpp)
-check("Native engine starts Drag from any live held contact using the latest config", "auto tryStartDragFromHeldContacts" in cpp and "inDragZone(config, slot.rawX, slot.rawY" in cpp and cpp.count("tryStartDragFromHeldContacts()") >= 2 and "slot.dragEligible = inDragZone" not in cpp)
-check("Held Drag trigger is checked both after config reload and after physical touch packets", "if (!tryStartDragFromHeldContacts()) break;" in cpp and cpp.count("if (!tryStartDragFromHeldContacts()) break;") >= 2 and "latest" in cpp)
-check("Native engine preserves both split touch-down axes across SYN packets", "pendingHasX" in cpp and "pendingHasY" in cpp and "slot.virtualX = slot.rawX" in cpp and "slot.virtualY = slot.rawY" in cpp)
-check("Native engine allocates a separate virtual multitouch slot", "syntheticSlot = touch.maxSlot + 1" in cpp and "ABS_MT_SLOT" in cpp and "info.maximum = syntheticSlot" in cpp)
-check("Native engine validates X/Y/slot/tracking axes before grabbing physical input", all(x in cpp for x in ["xConfigured", "yConfigured", "slotConfigured", "trackingConfigured"]) and "!xConfigured || !yConfigured || !slotConfigured || !trackingConfigured" in cpp)
-check("Native uinput writes are non-blocking to avoid an indefinitely-held physical grab", "O_WRONLY | O_NONBLOCK | O_CLOEXEC" in cpp)
-check("Native engine emits an independent pointer-down with unique tracking ID", "startSyntheticDrag" in cpp and "chooseTrackingId" in cpp and "ABS_MT_TRACKING_ID, trackingId" in cpp)
-check("Strength controls an upward movement speed rather than scaling finger deltas", "speedPixelsPerSecond = 100.0 + config.dragStrength * 17.0" in cpp and "advanceSyntheticDrag" in cpp and "dragGain" not in cpp and "dragStrength/100" not in cpp)
-check("Partial synthetic pointer-down writes trigger a best-effort pointer release", "if (!ok) {" in cpp and "releaseSyntheticDrag(virtualFd, drag, restoreSlotValue)" in cpp)
-check("Synthetic pointer is released when trigger finger is lifted", "releasedTriggerInPacket" in cpp and "releaseSyntheticDrag(virtualFd, syntheticDrag, fwdSlotValue)" in cpp)
-check("Synthetic pointer is released when Drag is disabled", "if (!config.dragEnabled && syntheticDrag.active)" in cpp and "releaseSyntheticDrag" in cpp)
-check("Synthetic pointer is released before native engine ungrabs touchscreen", cpp.index("if (syntheticDrag.active) releaseSyntheticDrag") < cpp.index("EVIOCGRAB, 0"))
-check("Original physical pointer events continue to be forwarded", "write(virtualFd, &outgoing, sizeof(outgoing))" in cpp and "EVIOCGRAB" in cpp)
-check("Only one native EVIOCGRAB owner remains for Drag and Sensitivity", cpp.count("EVIOCGRAB, 1") == 1 and "drag.json" in cpp)
-check("Drag-only mode can keep the shared engine alive", "engineRequired: Boolean = settings.enabled" in sensitivity_client and "engineRequired" in service)
-check("Disabling Drag during edit restores Drag and Sensitivity state", "original.copy(enabled = false)" in service and "target.enabled || sensitivity.enabled" in service and "DragShizukuClient.apply(this, original)" in service)
-check("Save failure and Cancel attempt to restore the original runtime config", "if (error != null)" in service and "if (saving) DragSettingsStore.save(this, profileId, original)" in service)
-check("Edit flow has one SAVE/CANCEL finish path and Floating Panel restoration", "finishDragEditor(profileId, original, updated)" in service and "finishDragEditor(profileId, original, null)" in service and "restoreAfterDragEdit()" in service)
-check("Profile transitions refresh Drag runtime", "ACTION_DRAG_REFRESH" in session and "refreshDragForCurrentProfile()" in service)
-check("Native engine retains config polling/inotify fallback", "inotify_add_watch" in cpp and "500000" in cpp)
-check("Native engine validates slot capacity before taking physical touch", "slot.maximum >= kMaxSlots - 1" in cpp and cpp.index("createVirtualTouch(touch.fd, syntheticSlot)") < cpp.index("EVIOCGRAB, 1"))
-check("Native cleanup destroys virtual device and releases physical touch grab", "EVIOCGRAB, 0" in cpp and "UI_DEV_DESTROY" in cpp)
+# Native Drag engine and trigger semantics.
+check("Dedicated C++ Drag engine has its own JNI entry point", "Java_com_gamespace_app_DragNative_nativeRun" in cpp and "Java_com_gamespace_app_DragNative_nativeStop" in cpp)
+check("Drag native stop exposes a stopping state before releasing EVIOCGRAB", 'setStatus("stopping · melepas touchscreen", 3)' in cpp and "EVIOCGRAB, 0" in cpp)
+check("Drag native engine validates its independent versioned config fields", '\\"version\\"' in cpp and '\\"enabled\\"' in cpp and '\\"sizePx\\"' in cpp and '"sens.json"' not in cpp)
+check("Drag finds direct MT-B touchscreen and creates uinput before grabbing", "INPUT_PROP_DIRECT" in cpp and "ABS_MT_SLOT" in cpp and cpp.index("createVirtualTouch(touch.fd, syntheticSlot)") < cpp.index("EVIOCGRAB, 1"))
+check("Drag preserves the touchscreen's currently selected initial MT slot", "int currentSlot = 0" in cpp and "result.currentSlot = std::clamp(slot.value" in cpp and "touch.currentSlot - touch.minSlot" in cpp)
+check("Drag validates spare slot and essential uinput axes", all(k in cpp for k in ["xConfigured", "yConfigured", "slotConfigured", "trackingConfigured", "UI_ABS_SETUP"]))
+check("Drag config radius is derived from bubble diameter", "diameter * .5" in cpp and "config.radiusPx * config.radiusPx" in cpp)
+check("Touch activation is checked against the current bubble circle and rotation", "bool inDragZone" in cpp and "config.centerX" in cpp and "config.centerY" in cpp and "config.rotation" in cpp)
+check("Touch is detected on the first complete DOWN without a hold timer", "triggerStartedThisPacket" in cpp and "startDrag(virtualFd" in cpp and "kMoveIntervalUs" not in cpp[cpp.find("triggerStartedThisPacket") : cpp.find("triggerStartedThisPacket") + 1600])
+check("Trigger contact is converted to one synthetic pointer rather than duplicated", "contact.suppressed = true" in cpp and "triggerSuppressed" in cpp and "mtContactAxis" in cpp and "startDrag" in cpp)
+check("Original physical trigger position events are withheld from the game", "if ((triggerSuppressed || initialBuffered) && mtContactAxis) continue" in cpp)
+check("Second and subsequent non-trigger fingers are forwarded unchanged", "forwardEvent(virtualFd, outgoing)" in cpp and "triggerSuppressed" in cpp)
+check("Synthetic pointer uses one reserved multitouch slot and unique tracking ID", "syntheticSlot = touch.maxSlot + 1" in cpp and "chooseTrackingId" in cpp and "trackingCursor = touch.maxTracking" in cpp)
+check("Drag strength controls upward speed", "pixelsPerSecond = 100.0 + config.strength * 17.0" in cpp and "advanceDrag" in cpp)
+check("Drag trajectory advances continuously at approximately 120 Hz", "kMoveIntervalUs = 8333" in cpp and "advanceDrag(virtualFd" in cpp and "poll(&descriptor, 1, activeTick ? 3 : 24)" in cpp)
+check("Drag direction follows device rotation", "case 1: drag.x += delta" in cpp and "case 2: drag.y += delta" in cpp and "case 3: drag.x -= delta" in cpp and "default: drag.y -= delta" in cpp)
+check("Drag stops at screen boundary and does not wrap or restart", "std::clamp(drag.x" in cpp and "std::clamp(drag.y" in cpp and "needRestart" not in cpp and "kWrapDragAtEdge" not in cpp)
+check("Synthetic pointer remains active at the edge until physical release", "if (std::abs(drag.x - oldX) < .5 && std::abs(drag.y - oldY) < .5) return true" in cpp and "releaseDrag" in cpp)
+check("Physical trigger UP immediately releases the synthetic Drag contact", "releasedThisPacket[activeTriggerSlot]" in cpp and "releaseDrag(virtualFd, drag" in cpp)
+check("Disabling Drag and stopping its process both release the pointer", "if (!config.enabled && drag.active)" in cpp and "DragNative.nativeStop()" in shell and "cleanupEngine" in cpp)
+check("Virtual device current slot is restored after synthetic writes", "ABS_MT_SLOT, restoreSlotValue" in cpp and "forwardedCurrentSlotValue" in cpp)
+check("Split physical DOWN packets retain X/Y until complete", "pendingHasX" in cpp and "pendingHasY" in cpp and "readyThisPacket" in cpp)
+check("Configuration writes are atomic and capped at 4 KB", "renameTo(target)" in shell and "size <= 4096" in shell)
+check("Native diagnostics distinguish EVIOCGRAB failure", "EVIOCGRAB" in cpp and "dedicated Drag native engine" in cpp)
+check("Drag and Sensitivity have isolated native code and process entry points", "drag.json" not in sens_cpp and "DragNative" not in sens_cpp and "SensitivityNative" not in cpp and "SensitivityShellMain" not in shell)
+check("Exactly one EVIOCGRAB owner exists in each dedicated engine", sens_cpp.count("EVIOCGRAB, 1") == 1 and cpp.count("EVIOCGRAB, 1") == 1)
+check("Both native hosts wait for their engine thread to exit before ownership handoff", "thread.join(2_500L)" in shell and "thread.isAlive" in shell and "thread.join(2_500L)" in sensitivity_shell and "thread.isAlive" in sensitivity_shell)
+check("Each native start refuses to overlap a process that is still stopping", 'nativeStatusCode() == 2' in shell and 'nativeStatusCode() == 2' in sensitivity_shell)
+check("OverlayService hands exclusive touchscreen ownership to Drag and restores Sensitivity after OFF", "applyIndependentTouchRuntime" in service and "SensitivityShizukuClient.stop(this)" in service and "DragShizukuClient.apply(this, drag)" in service and "SensitivityShizukuClient.apply(this, sensitivity)" in service)
+check("Sensitivity preferences remain saved while its engine is paused by Drag", "engine dijeda sementara selama Drag ON" in service and "SensitivitySettingsStore.save(this, settings)" in service)
+check("Drag editor opens with both engines stopped/parked and restores the prior owner", "applyIndependentTouchRuntime(original.copy(enabled = false), sensitivity)" in service and "applyIndependentTouchRuntime(original, sensitivity)" in service)
+check("Profile transitions refresh the dedicated Drag runtime", "ACTION_DRAG_REFRESH" in session and "refreshDragForCurrentProfile()" in service)
+check("Service shutdown explicitly stops dedicated Drag and Sensitivity runtimes", "DragShizukuClient.disable(this)" in service and "SensitivityShizukuClient.stop(this)" in service)
 
-# Retired implementation references must not remain active.
+# Retired active implementation references.
 legacy_names = ["DragBubbleOverlay.kt", "DragEditorOverlay.kt", "DragInputController.kt", "DragShellEngine.kt", "TouchscreenInputMonitor.kt", "MacroDragEngine.kt", "DRAG_MAPPER_REBUILD_NOTES.md", "validate_drag_mapper.py"]
 ACTIVE_SOURCE = ROOT / "app/src/main"
 for name in legacy_names:
-    check(f"Retired Drag implementation removed from active source: {name}", not any(ACTIVE_SOURCE.rglob(name)))
+    check(f"Retired Drag implementation absent: {name}", not any(ACTIVE_SOURCE.rglob(name)))
 legacy_tokens = ["DragInputController", "DragShellEngine", "TouchscreenInputMonitor", "MacroDragEngine", "DragMapper", "DragStudio"]
 active_refs = []
-for path in (ROOT / "app/src/main").rglob("*"):
+for path in ACTIVE_SOURCE.rglob("*"):
     if path.is_file() and path.suffix in {".kt", ".java", ".xml"}:
         content = path.read_text(errors="ignore")
         for token in legacy_tokens:
@@ -102,22 +118,7 @@ for path in (ROOT / "app/src/main").rglob("*"):
                 active_refs.append((path, token))
 check("No active reference to retired Drag engines or mappers", not active_refs)
 
-# --- Drag slot-restore / smoothing regression checks (stuck-tap fix + Sensitivity smoothing) ---
-sens_settings = read(JAVA / "SensitivitySettings.kt")
-sens_overlay = read(JAVA / "SensitivityAdvancedOverlay.kt")
-check("Synthetic frames restore the virtual device's current slot (no frozen finger / stuck tap)", cpp.count("ABS_MT_SLOT, restoreSlotValue") >= 4)
-check("Forwarded slot is tracked from forwarded events, not read-ahead state", "fwdSlotValue = outgoing.value" in cpp and "int scanSlot = fwdSlotIndex;" in cpp)
-check("Drag trigger is freed whenever its finger lifts", "releasedTriggerInPacket = true;" in cpp and "activeDragTriggerSlot = -1;\n                            }\n                            slots[scanSlot] = Slot{};" in cpp)
-check("Synthetic tracking IDs are allocated from the top of the range", "const int candidate = cursor--;" in cpp and "int trackingCursor = touch.maxTracking;" in cpp)
-check("Drag contact wraps at the top edge instead of freezing", "needRestart" in cpp and "kWrapDragAtEdge" in cpp)
-check("Held physical contacts are rescanned after config arrival and each touch packet", cpp.count("tryStartDragFromHeldContacts()") >= 2 and "if (!config.dragEnabled || syntheticDrag.active || activeDragTriggerSlot >= 0)" in cpp)
-check("Synthetic Drag advances on a timed tick and emits updated X/Y coordinates", "speedPixelsPerSecond = 100.0 + config.dragStrength * 17.0" in cpp and "advanceSyntheticDrag(virtualFd, syntheticDrag, config" in cpp and "ABS_MT_POSITION_X, static_cast<int32_t>(std::lround(drag.x))" in cpp and "ABS_MT_POSITION_Y, static_cast<int32_t>(std::lround(drag.y))" in cpp)
-check("Drag client remains on Shizuku newProcess Reflection", 'getDeclaredMethod(\n            "newProcess"' in read(JAVA / "DragShizukuClient.kt") and "newProcessMethod.invoke" in read(JAVA / "DragShizukuClient.kt"))
-check("Smoothing is parsed, low-pass filtered, ticked and flushed on release", all(k in cpp for k in ("next.smoothing", "stepSmoothing", "smoothingTick", "flushNeeded")))
-check("Smoothing is persisted/exported and follows the Sensitivity Quick Toggle", "smoothing.coerceIn(0, 100)" in sens_settings and 'put("smoothing"' in sens_settings and 'getInt("smoothing"' in sens_settings and 'put("enabled", s.enabled)' in sens_settings and "slot.config.enabled" in cpp and "current.copy(enabled = !current.enabled)" in read(JAVA / "OverlayService.kt"))
-check("Advanced Sensitivity UI has a Smoothing control", "addSmoothingControl" in sens_overlay)
-
-# Thermal Filter removal and Monitor control relocation.
+# Thermal Filter removal and Monitor control relocation are preserved.
 color_manager = read(JAVA / "ColorFilterManager.kt")
 thermal_manager_path = JAVA / "ThermalFilterManager.kt"
 monitor_availability_path = JAVA / "MonitorMetricAvailabilityStore.kt"
@@ -129,12 +130,12 @@ quick_panel = bubble[quick_start:quick_end] if quick_start >= 0 and quick_end > 
 monitor_start = bubble.find("private fun renderMonitorPanel")
 monitor_end = bubble.find("private fun rebuildQuickTogglesContent", monitor_start)
 monitor_panel = bubble[monitor_start:monitor_end] if monitor_start >= 0 and monitor_end > monitor_start else ""
-check("Thermal Filter manager, validator, and obsolete feature guide are deleted", not thermal_manager_path.exists() and not thermal_validator_path.exists() and not thermal_readme_path.exists() and "renderThermalFilterPanel" not in bubble and "Thermal Filter" not in bubble)
-check("Legacy Thermal Filter display matrix is compare-before-restored then its old prefs are cleared", "restoreLegacyThermalMatrixIfNeeded" in color_manager and "sameMatrix(current, LEGACY_THERMAL_MATRIX)" in color_manager and "prefs.edit().clear().commit()" in color_manager)
+check("Thermal Filter manager, validator and obsolete guide remain deleted", not thermal_manager_path.exists() and not thermal_validator_path.exists() and not thermal_readme_path.exists() and "renderThermalFilterPanel" not in bubble and "Thermal Filter" not in bubble)
+check("Legacy Thermal Filter matrix is compare-before-restored and old prefs are cleared", "restoreLegacyThermalMatrixIfNeeded" in color_manager and "sameMatrix(current, LEGACY_THERMAL_MATRIX)" in color_manager and "prefs.edit().clear().commit()" in color_manager)
 check("Monitor Advanced Tools owns all seven metric ON/OFF controls", all(f'addMetricToggle(content, "{name}"' in monitor_panel for name in ["FPS", "CPU USAGE", "GPU CLOCK", "RAM USAGE", "TEMPERATURE", "BATTERY", "CLOCK"]) and "onMonitorMetricsChanged" in monitor_panel)
 check("Quick Toggles retains only the global Monitor HUD switch", 'addToggle(content, "Monitor HUD"' in quick_panel and "addMetricToggle" not in quick_panel and "LIVE METRICS" not in quick_panel and "Thermal Filter" not in quick_panel)
-check("Deprecated Monitor Add-to-Quick-Toggles availability store is removed", not monitor_availability_path.exists() and "MonitorMetricAvailabilityStore" not in bubble + service)
-check("Legacy standalone Monitor Settings activity and layout are removed", not (JAVA / "MonitorSettingsActivity.kt").exists() and not (ROOT / "app/src/main/res/layout/activity_monitor_settings.xml").exists() and ".MonitorSettingsActivity" not in (ROOT / "app/src/main/AndroidManifest.xml").read_text())
+check("Deprecated Monitor metric availability store is removed", not monitor_availability_path.exists() and "MonitorMetricAvailabilityStore" not in bubble + service)
+check("Legacy Monitor Settings activity and layout are removed", not (JAVA / "MonitorSettingsActivity.kt").exists() and not (ROOT / "app/src/main/res/layout/activity_monitor_settings.xml").exists() and ".MonitorSettingsActivity" not in read(ROOT / "app/src/main/AndroidManifest.xml"))
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:

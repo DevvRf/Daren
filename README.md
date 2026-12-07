@@ -201,9 +201,10 @@ app/src/main/java/com/gamespace/app/
   SensitivityFocusOverlay.kt plain-circle Focus editor with Opacity/Size controls
   DragSettings.kt          per-game Drag Zone Strength/Size/Opacity/X/Y settings
   DragShizukuClient.kt     third persistent Drag RPC process via newProcess Reflection
-  DragShellMain.kt         shell-side Drag config host and InputDevice reflection probe
+  DragShellMain.kt         dedicated Drag app_process host, native loader and RPC
+  DragNative.kt            JNI bridge to the independent Drag native engine
   DragZoneOverlay.kt       non-touchable Drag circle indicator
-  app/src/main/cpp/         C++17 shared uinput touchscreen engine for Sensitivity + Drag
+  app/src/main/cpp/         separate Sensitivity and Drag C++17 uinput engines
   PrivilegedExec.kt         picks Shizuku, falls back to root, exposes exec()
   ColorFilterManager.kt     applies the color-matrix presets
 ```

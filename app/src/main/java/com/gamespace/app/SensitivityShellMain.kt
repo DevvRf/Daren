@@ -26,9 +26,13 @@ object SensitivityShellMain {
         if (thread != null && thread.isAlive) {
             SensitivityNative.nativeStop()
             try {
-                thread.join(2_000L)
+                thread.join(2_500L)
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
+                throw IllegalStateException("Menunggu Sensitivity melepas touchscreen terinterupsi.")
+            }
+            if (thread.isAlive) {
+                throw IllegalStateException("Engine Sensitivity masih hidup dan belum mengonfirmasi pelepasan touchscreen; owner baru tidak akan dimulai.")
             }
         }
         running.set(false)
@@ -151,7 +155,11 @@ object SensitivityShellMain {
                 }
                 "start" -> {
                     val existing = engineThread
-                    if (existing == null || !existing.isAlive) {
+                    if (existing != null && existing.isAlive) {
+                        require(SensitivityNative.nativeStatusCode() == 2) {
+                            "Engine Sensitivity sebelumnya masih dalam proses berhenti; tunggu sampai touchscreen dilepas."
+                        }
+                    } else {
                         // Clear a previous native failure code before a new start attempt;
                         // otherwise the polling loop could mistake the old failure for a new one.
                         SensitivityNative.nativePrepare()
@@ -230,7 +238,9 @@ object SensitivityShellMain {
         } catch (error: Throwable) {
             System.err.println("SENS_RPC_ERROR:${error.message ?: error.javaClass.simpleName}")
         } finally {
-            stopEngine()
+            runCatching { stopEngine() }.onFailure {
+                System.err.println("SENS_STOP_ERROR:${it.message ?: it.javaClass.simpleName}")
+            }
             try { input.close() } catch (_: Throwable) { }
             try { output.flush() } catch (_: Throwable) { }
         }
