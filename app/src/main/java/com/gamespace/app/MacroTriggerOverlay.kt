@@ -130,12 +130,12 @@ class MacroTriggerOverlay(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(2), dp(2), dp(8))
         }
-        val heading = dragHeading("⠿  MACRO  ${triggers.size}/${MacroStore.MAX_TRIGGERS}")
+        val heading = moveHeading("⠿  MACRO  ${triggers.size}/${MacroStore.MAX_TRIGGERS}")
         header.addView(heading, LinearLayout.LayoutParams(0, dp(42), 1f))
         header.addView(actionButton("−", Color.parseColor("#102A40")) { minimizeEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
         header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
         header.addView(actionButton("✓", themeAccent(), darkText = true) { saveEditor() }, LinearLayout.LayoutParams(dp(44), dp(40)))
-        installPanelDrag(heading)
+        installPanelMove(heading)
         root.addView(header)
 
         val actionRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
@@ -212,12 +212,12 @@ class MacroTriggerOverlay(
         val targetLabel = if (draft.hasTarget) {
             "TARGET ${(draft.targetX!! * (size.x - 1)).roundToInt()}, ${(draft.targetY!! * (size.y - 1)).roundToInt()}"
         } else "TARGET BELUM DIPASANG"
-        val heading = dragHeading("⠿  SETELAN · TRIGGER ${triggerNumber(draft)}   $targetLabel")
+        val heading = moveHeading("⠿  SETELAN · TRIGGER ${triggerNumber(draft)}   $targetLabel")
         heading.textSize = 10f
         header.addView(heading, LinearLayout.LayoutParams(0, dp(44), 1f))
         header.addView(actionButton("−", Color.parseColor("#102A40")) { minimizeEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
         header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelTriggerSettings() }, LinearLayout.LayoutParams(dp(38), dp(40)))
-        installPanelDrag(heading)
+        installPanelMove(heading)
         root.addView(header)
 
         val body = LinearLayout(context).apply {
@@ -304,7 +304,7 @@ class MacroTriggerOverlay(
         elevation = dp(12).toFloat()
     }
 
-    private fun dragHeading(value: String) = TextView(context).apply {
+    private fun moveHeading(value: String) = TextView(context).apply {
         text = value
         textSize = 13f
         letterSpacing = 0.12f
@@ -461,21 +461,21 @@ class MacroTriggerOverlay(
     private var panelX: Int = dp(18)
     private var panelY: Int = dp(24)
 
-    private fun installPanelDrag(handle: View) {
+    private fun installPanelMove(handle: View) {
         handle.setOnTouchListener { _, event ->
             val params = editorParams ?: return@setOnTouchListener false
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
-                    dragStartX = params.x
-                    dragStartY = params.y
-                    dragRawX = event.rawX
-                    dragRawY = event.rawY
+                    moveStartX = params.x
+                    moveStartY = params.y
+                    moveRawX = event.rawX
+                    moveRawY = event.rawY
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    params.x = (dragStartX + event.rawX - dragRawX).toInt()
+                    params.x = (moveStartX + event.rawX - moveRawX).toInt()
                         .coerceIn(dp(4), (size.x - (editorParams?.width ?: dp(300)) - dp(4)).coerceAtLeast(dp(4)))
-                    params.y = (dragStartY + event.rawY - dragRawY).toInt()
+                    params.y = (moveStartY + event.rawY - moveRawY).toInt()
                         .coerceIn(dp(4), (size.y - dp(80)).coerceAtLeast(dp(4)))
                     panelX = params.x; panelY = params.y
                     editorPanel?.let { panel -> try { wm.updateViewLayout(panel, params) } catch (_: Exception) { } }
@@ -487,10 +487,10 @@ class MacroTriggerOverlay(
         }
     }
 
-    private var dragStartX = 0
-    private var dragStartY = 0
-    private var dragRawX = 0f
-    private var dragRawY = 0f
+    private var moveStartX = 0
+    private var moveStartY = 0
+    private var moveRawX = 0f
+    private var moveRawY = 0f
 
     private fun addTrigger() {
         if (triggers.size >= MacroStore.MAX_TRIGGERS) {

@@ -84,7 +84,7 @@ class SwipeLaunchView @JvmOverloads constructor(
     private var progress = 0f
     private var downX = 0f
     private var downY = 0f
-    private var dragging = false
+    private var swiping = false
     private var completed = false
     private var animator: ValueAnimator? = null
     private val threshold = 0.92f
@@ -177,14 +177,14 @@ class SwipeLaunchView @JvmOverloads constructor(
                 val travel = max(1f, width - 10f * density - handleSize)
                 val handleLeft = 5f * density + travel * progress
                 if (event.x < handleLeft - 4f * density || event.x > handleLeft + handleSize + 12f * density) return false
-                dragging = true
+                swiping = true
                 completed = false
                 listener?.onSwipeStarted()
                 parent?.requestDisallowInterceptTouchEvent(true)
                 return true
             }
             MotionEvent.ACTION_MOVE -> {
-                if (!dragging) return false
+                if (!swiping) return false
                 val dx = event.x - downX
                 val handleSize = height - 10f * density
                 val travel = max(1f, width - 10f * density - handleSize)
@@ -196,9 +196,9 @@ class SwipeLaunchView @JvmOverloads constructor(
                 return true
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (!dragging) return false
+                if (!swiping) return false
                 val wasCancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
-                dragging = false
+                swiping = false
                 parent?.requestDisallowInterceptTouchEvent(false)
                 if (!wasCancelled && progress >= threshold && !completed) {
                     completed = true

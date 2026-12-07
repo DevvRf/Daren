@@ -14,12 +14,12 @@ class CrosshairOverlayView(private val context: Context) {
     private val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var view: CrosshairDrawView? = null
     private var params: WindowManager.LayoutParams? = null
-    private var onDragEnd: ((offsetXDp: Int, offsetYDp: Int) -> Unit)? = null
+    private var onMoveEnd: ((offsetXDp: Int, offsetYDp: Int) -> Unit)? = null
     private var editable = false
 
-    fun show(style: CrosshairStyle, editable: Boolean = false, onDragEnd: ((Int, Int) -> Unit)? = null): Boolean {
+    fun show(style: CrosshairStyle, editable: Boolean = false, onMoveEnd: ((Int, Int) -> Unit)? = null): Boolean {
         hide()
-        this.onDragEnd = onDragEnd
+        this.onMoveEnd = onMoveEnd
         this.editable = editable
 
         val density = context.resources.displayMetrics.density
@@ -40,7 +40,7 @@ class CrosshairOverlayView(private val context: Context) {
             y = (style.offsetYDp * density).roundToInt()
         }
 
-        if (editable) attachDragHandling(drawView, layoutParams, density)
+        if (editable) attachMoveHandling(drawView, layoutParams, density)
         try {
             windowManager.addView(drawView, layoutParams)
             view = drawView
@@ -66,13 +66,13 @@ class CrosshairOverlayView(private val context: Context) {
         try { windowManager.updateViewLayout(target, lp) } catch (_: Exception) { }
     }
 
-    fun setEditable(value: Boolean, onDragEnd: ((Int, Int) -> Unit)? = this.onDragEnd) {
+    fun setEditable(value: Boolean, onMoveEnd: ((Int, Int) -> Unit)? = this.onMoveEnd) {
         val target = view ?: return
         val lp = params ?: return
         editable = value
-        this.onDragEnd = onDragEnd
+        this.onMoveEnd = onMoveEnd
         lp.flags = touchFlags(value)
-        if (value) attachDragHandling(target, lp, context.resources.displayMetrics.density)
+        if (value) attachMoveHandling(target, lp, context.resources.displayMetrics.density)
         else target.setOnTouchListener(null)
         try { windowManager.updateViewLayout(target, lp) } catch (_: Exception) { }
     }
@@ -85,7 +85,7 @@ class CrosshairOverlayView(private val context: Context) {
         view = null
         params = null
         editable = false
-        onDragEnd = null
+        onMoveEnd = null
         if (target != null) {
             target.setOnTouchListener(null)
             try { windowManager.removeView(target) } catch (_: Exception) { }
@@ -102,7 +102,7 @@ class CrosshairOverlayView(private val context: Context) {
         }
     }
 
-    private fun attachDragHandling(
+    private fun attachMoveHandling(
         target: CrosshairDrawView,
         layoutParams: WindowManager.LayoutParams,
         density: Float
@@ -129,7 +129,7 @@ class CrosshairOverlayView(private val context: Context) {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     val offsetXDp = (layoutParams.x / density).roundToInt()
                     val offsetYDp = (layoutParams.y / density).roundToInt()
-                    onDragEnd?.invoke(offsetXDp, offsetYDp)
+                    onMoveEnd?.invoke(offsetXDp, offsetYDp)
                     true
                 }
                 else -> false

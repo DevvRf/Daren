@@ -48,7 +48,7 @@ object GameSessionManager {
             action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
         })
         context.startService(Intent(context, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_DRAG_REFRESH
+            action = OverlayService.ACTION_SENSITIVITY_REFRESH
         })
 
         // Performance tuning is intentionally handled only by GamePerformanceActivity
@@ -66,7 +66,7 @@ object GameSessionManager {
                 action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
             })
             context.startService(Intent(context, OverlayService::class.java).apply {
-                action = OverlayService.ACTION_DRAG_REFRESH
+                action = OverlayService.ACTION_SENSITIVITY_REFRESH
             })
             context.startService(Intent(context, OverlayService::class.java).apply {
                 action = OverlayService.ACTION_CLEAR_CROSSHAIR

@@ -70,10 +70,6 @@ class FloatingControlBubble(
     private val isSensitivityOn: () -> Boolean = { SensitivitySettingsStore.load(context).enabled },
     private val onToggleSensitivity: () -> Unit = {},
     private val onSensitivityChanged: (SensitivitySettings) -> Unit = {},
-    private val isDragOn: () -> Boolean = { DragSettingsStore.load(context, GameSessionManager.currentProfileId).enabled },
-    private val onToggleDrag: () -> Unit = {},
-    private val onDragSettingsChanged: (DragSettings) -> Unit = {},
-    private val onEditDrag: () -> Unit = {},
     private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -116,8 +112,6 @@ class FloatingControlBubble(
     private var sensitivityDraft: SensitivitySettings? = null
     private var sensitivityOverlayActive = false
     private var sensitivityRestoreExpandedPanel = false
-    private var dragEditTemporarilyHidden = false
-    private var dragEditRestoreExpandedPanel = false
     private var sensitivityAdvancedView: SensitivityAdvancedOverlay? = null
     private var leftFooterControl: View? = null
     private var voiceEffect: String = "NORMAL"
@@ -136,7 +130,7 @@ class FloatingControlBubble(
 
     /** True while another full-screen editor intentionally owns the game screen. */
     private fun isIntentionalOverlayHide(): Boolean =
-        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive || dragEditTemporarilyHidden
+        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
@@ -769,7 +763,6 @@ class FloatingControlBubble(
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", "Touch X/Y · Acceleration · Area control") { renderSensitivityPanel() })
-        content.addView(toolRow("◎", "Drag Zone", "Circular touch zone · Strength · Size · Opacity") { renderDragPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
@@ -874,26 +867,6 @@ class FloatingControlBubble(
         content.alpha = 0f
         content.translationY = dp(7).toFloat()
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
-    }
-
-    private fun renderDragPanel() {
-        val profileId = GameSessionManager.currentProfileId
-        prepareAdvancedSubpanel("DRAG ENGINE") { content ->
-            if (profileId.isNullOrBlank()) {
-                content.addView(sectionLabel("NO ACTIVE GAME"))
-                content.addView(smallLabel("Mulai sesi game dari Library sebelum mengatur Drag untuk profil ini."))
-                return@prepareAdvancedSubpanel
-            }
-            val current = DragSettingsStore.load(context, profileId)
-            content.addView(sectionLabel("HOLD-TO-DRAG ENGINE"))
-            content.addView(smallLabel("Atur posisi bubble langsung di atas layar game. Saat runtime, bubble hanya indikator visual yang touch-through; engine membuat kontak swipe vertikal tambahan."))
-            content.addView(smallLabel(if (current.enabled) "RUNTIME STATUS · DRAG ON" else "RUNTIME STATUS · DRAG OFF"))
-            content.addView(smallLabel("Strength ${current.strength}  ·  Size ${current.sizeDp} dp  ·  Opacity ${current.opacityPercent}%"))
-            content.addView(smallActionButton("OPEN DARK SPACE EDITOR") {
-                onEditDrag()
-            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(44)).apply { topMargin = dp(10) })
-            content.addView(smallLabel("ON/OFF tetap di QUICK TOOLS. Editor hanya mengubah posisi, kecepatan, ukuran, dan tampilan zona."))
-        }
     }
 
     private fun renderSensitivityPanel() {
@@ -1068,51 +1041,6 @@ class FloatingControlBubble(
             })
             content.addView(smallLabel("TAP: sekali ketuk · ULANG: berulang selama Trigger ditahan · DOBEL: dua ketukan · LEPAS: ketuk saat jari dilepas. Maksimal dua Trigger per game. Semua mode menggunakan Shizuku, tanpa root/libsu."))
         }
-    }
-
-    /** Hide all Floating Panel windows while the Drag Edit overlay owns the game screen. */
-    fun hideForDragEdit() {
-        if (disposed || dragEditTemporarilyHidden) return
-        dragEditTemporarilyHidden = true
-        dragEditRestoreExpandedPanel = expanded
-        finishNotesEditing()
-        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
-        expanded = false
-        collapseInProgress = false
-        stopPeriodicUpdates()
-        removeAllWindows()
-        clearPanelReferences()
-        notifyRecoveryEligibility()
-    }
-
-    /** Restore the previous Floating Panel state after Drag SAVE/CANCEL or an editor error. */
-    fun restoreAfterDragEdit() {
-        if (disposed) return
-        val reopenExpanded = dragEditRestoreExpandedPanel
-        dragEditTemporarilyHidden = false
-        dragEditRestoreExpandedPanel = false
-        try {
-            if (reopenExpanded) {
-                expandPanel()
-                handler.postDelayed({
-                    if (!disposed && expanded) renderDragPanel()
-                }, 180L)
-            } else if (windows.isEmpty()) {
-                showEdgeIndicator()
-            }
-        } catch (_: Throwable) {
-            expanded = false
-            collapseInProgress = false
-            stopPeriodicUpdates()
-            removeAllWindows()
-            clearPanelReferences()
-        }
-        handler.postDelayed({
-            if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
-                runCatching { showEdgeIndicator() }
-            }
-        }, 450L)
-        notifyRecoveryEligibility()
     }
 
     /** Hide every Floating Panel window while the Trigger/Target editor owns the game screen. */
@@ -1447,7 +1375,6 @@ class FloatingControlBubble(
 
     private fun buildQuickToggles(content: LinearLayout) {
         addToggle(content, "Sensitivity", { isSensitivityOn() }) { onToggleSensitivity() }
-        addToggle(content, "Drag", { isDragOn() }) { onToggleDrag() }
         addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }) {
             val profileId = GameSessionManager.currentProfileId
             val next = !macroStore.isEnabled(profileId)
@@ -1681,7 +1608,7 @@ class FloatingControlBubble(
         content.removeAllViews()
         content.alpha = 0f
         advancedTitle?.text = "‹ LIVE CROSSHAIR EDITOR ›"
-        editorPositionLabel = smallLabel("Drag crosshair di layar game · X ${editingCrosshairStyle.offsetXDp} / Y ${editingCrosshairStyle.offsetYDp}")
+        editorPositionLabel = smallLabel("Geser crosshair di layar game · X ${editingCrosshairStyle.offsetXDp} / Y ${editingCrosshairStyle.offsetYDp}")
         content.addView(editorPositionLabel)
 
         content.addView(sectionLabel("SHAPE"))
@@ -1789,13 +1716,13 @@ class FloatingControlBubble(
         if (!crosshairEditorActive) return
         editingCrosshairStyle = style
         onUpdateCrosshairEdit(style)
-        editorPositionLabel?.text = "Drag crosshair di layar game · X ${style.offsetXDp} / Y ${style.offsetYDp}"
+        editorPositionLabel?.text = "Geser crosshair di layar game · X ${style.offsetXDp} / Y ${style.offsetYDp}"
     }
 
-    fun onCrosshairDragPosition(style: CrosshairStyle) {
+    fun onCrosshairMovePosition(style: CrosshairStyle) {
         if (!crosshairEditorActive) return
         editingCrosshairStyle = style
-        editorPositionLabel?.text = "Drag crosshair di layar game · X ${style.offsetXDp} / Y ${style.offsetYDp}"
+        editorPositionLabel?.text = "Geser crosshair di layar game · X ${style.offsetXDp} / Y ${style.offsetYDp}"
     }
 
     /** Exit the editor when the game session is switched/ended externally by OverlayService. */
@@ -1893,7 +1820,6 @@ class FloatingControlBubble(
 
     private fun refreshToggleStates() {
         toggleLabels["Sensitivity"]?.let { setToggleStatus(it, isSensitivityOn()) }
-        toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }

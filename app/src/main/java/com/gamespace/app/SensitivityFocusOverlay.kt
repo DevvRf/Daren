@@ -15,7 +15,7 @@ import android.widget.SeekBar
 import android.widget.TextView
 import kotlin.math.hypot
 
-/** Focus editor: a plain movable indicator and a separately draggable Opacity/Size panel. */
+/** Focus editor: a plain movable indicator and a separately movable Opacity/Size panel. */
 class SensitivityFocusOverlay(
     context: Context,
     initial: SensitivitySettings,
@@ -81,9 +81,9 @@ class SensitivityFocusOverlay(
         }
         addView(controlsPanel, params)
 
-        // This header is the only drag handle for the settings panel. The focus bubble
+        // This header is the only move handle for the settings panel. The focus bubble
         // remains untouched while the panel is moved around the screen.
-        val dragHeader = LinearLayout(context).apply {
+        val moveHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(1), dp(2), dp(9))
@@ -103,8 +103,8 @@ class SensitivityFocusOverlay(
             textSize = 10f
             setTextColor(textMuted)
         })
-        dragHeader.addView(titleBlock, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
-        dragHeader.addView(TextView(context).apply {
+        moveHeader.addView(titleBlock, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        moveHeader.addView(TextView(context).apply {
             text = "⠿  GESER"
             textSize = 10f
             setTextColor(accent)
@@ -117,8 +117,8 @@ class SensitivityFocusOverlay(
                 setStroke(dp(1), withAlpha(accent, 125))
             }
         })
-        controlsPanel.addView(dragHeader, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)))
-        installPanelDrag(dragHeader)
+        controlsPanel.addView(moveHeader, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)))
+        installPanelMove(moveHeader)
 
         val opacityHeader = headerRow("Opacity", "${(draft.focusOpacity * 100).toInt()}%")
         opacityValue = opacityHeader.second
@@ -158,7 +158,7 @@ class SensitivityFocusOverlay(
         controlsPanel.addView(actions, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42)).apply { topMargin = dp(7) })
     }
 
-    private fun installPanelDrag(handle: View) {
+    private fun installPanelMove(handle: View) {
         var startRawX = 0f
         var startRawY = 0f
         var startLeft = 0f
@@ -250,7 +250,7 @@ class SensitivityFocusOverlay(
         setOnClickListener { callback() }
     }
 
-    /** Only the circle itself can start a drag. Touching elsewhere never teleports it. */
+    /** Only the circle itself can start moving. Touching elsewhere never teleports it. */
     private class FocusBubbleView(context: Context, settings: SensitivitySettings, accent: Int) : View(context) {
         private val density = resources.displayMetrics.density
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
@@ -263,7 +263,7 @@ class SensitivityFocusOverlay(
         private var centerY = settings.focusCy.toFloat()
         private var radius = settings.focusRadius.toFloat()
         private var opacity = settings.focusOpacity
-        private var dragging = false
+        private var moving = false
         private var offsetX = 0f
         private var offsetY = 0f
         var onGeometryChanged: ((Int, Int) -> Unit)? = null
@@ -299,7 +299,7 @@ class SensitivityFocusOverlay(
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            // The focus bubble itself has no icon, label, or handle; the panel drag handle is separate.
+            // The focus bubble itself has no icon, label, or handle; the panel move handle is separate.
             canvas.drawCircle(centerX, centerY, radius, fill)
             canvas.drawCircle(centerX, centerY, radius, stroke)
         }
@@ -308,15 +308,15 @@ class SensitivityFocusOverlay(
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
                     val distance = hypot(event.x - centerX, event.y - centerY)
-                    dragging = distance <= radius + 18f * density
-                    if (dragging) {
+                    moving = distance <= radius + 18f * density
+                    if (moving) {
                         offsetX = centerX - event.x
                         offsetY = centerY - event.y
                     }
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    if (dragging) {
+                    if (moving) {
                         centerX = (event.x + offsetX).coerceIn(radius, (width - radius).coerceAtLeast(radius))
                         centerY = (event.y + offsetY).coerceIn(radius, (height - radius).coerceAtLeast(radius))
                         onGeometryChanged?.invoke(centerX.toInt(), centerY.toInt())
@@ -325,9 +325,9 @@ class SensitivityFocusOverlay(
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    val wasDragging = dragging
-                    dragging = false
-                    if (wasDragging) performClick()
+                    val wasMoving = moving
+                    moving = false
+                    if (wasMoving) performClick()
                     return true
                 }
             }
