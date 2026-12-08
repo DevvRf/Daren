@@ -88,7 +88,7 @@ fun parseSurfaceFlingerLatency(dump: String?): Int? {
     val timestamps = dump.lineSequence().drop(1).mapNotNull { line ->
         val columns = line.trim().split(Regex("\\s+"))
         columns.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L && it < Long.MAX_VALUE - 1_000_000L }
-    }.distinct().sorted()
+    }.distinct().sorted().toList()
     if (timestamps.size < 2) return null
     val sample = timestamps.takeLast(90)
     val windowNs = sample.last() - sample.first()

@@ -36,10 +36,15 @@ object PrivilegedExec {
         val gfxInfo = parseFpsFromFramestats(run("dumpsys gfxinfo $safe framestats"))
         if (gfxInfo != null) return gfxInfo
         // OpenGL games may render through SurfaceFlinger without useful gfxinfo data.
-        val latencyDump = run(
-            "dumpsys SurfaceFlinger --list | grep -F \"$safe\" | head -n 1 | " +
-                "while IFS= read -r layer; do [ -n \"$layer\" ] && dumpsys SurfaceFlinger --latency \"$layer\"; done"
-        )
+        val layer = run("dumpsys SurfaceFlinger --list")
+            ?.lineSequence()
+            ?.firstOrNull { it.contains(safe) }
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: return null
+        // The layer name comes from dumpsys, so quote it as one shell argument.
+        val quotedLayer = "'" + layer.replace("'", "'\\''") + "'"
+        val latencyDump = run("dumpsys SurfaceFlinger --latency $quotedLayer")
         return parseSurfaceFlingerLatency(latencyDump)
     }
 
