@@ -85,12 +85,14 @@ check("Game/app backdrop stays sharp; no per-window blur-behind slices are appli
 check("Floating panels retain their translucent dark-glass surface without blurring the backdrop", all(t in BUBBLE for t in [
     'private fun panelBackground(', 'Color.parseColor("#E0090B11")', 'private fun cardBackground()']))
 check("Panel rows are restrained glass surfaces instead of glowing red cards", "glassRowBackground()" in BUBBLE and "#D91A1D25" in BUBBLE)
-check("Quick Switches show only Sensitivity and Macro in the reference order", all(t in BUBBLE for t in [
-    'addToggle(content, "Sensitivity"', 'addToggle(content, "Macro"']))
+check("Quick Switches expose live ON/OFF for Sensitivity, Macro, Crosshair and Monitor HUD", all(t in BUBBLE for t in [
+    'addToggle(content, "Sensitivity"', 'addToggle(content, "Macro"',
+    'addToggle(content, "Crosshair"', 'addToggle(content, "Monitor HUD"']))
 quick_builder = BUBBLE.split("private fun buildQuickToggles(content: LinearLayout)", 1)[1].split("private fun addToggle(", 1)[0]
-check("Other system switches are retained under Quick System, not cluttering Quick Switches", all(t in BUBBLE for t in [
-    '"Crosshair"', '"Monitor HUD"', '"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']) and
-    all(t not in quick_builder for t in ['"Crosshair"', '"Monitor HUD"', '"Do Not Disturb"']))
+check("DND and display switches stay in Quick System, separate from Quick Toggles", all(t in BUBBLE for t in [
+    '"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']) and
+    all(t not in quick_builder for t in ['"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']) and
+    all(t in quick_builder for t in ['"Crosshair"', '"Monitor HUD"']))
 check("Quick System contains only system controls and screenshot, with Apps Shortcut removed", all(t in BUBBLE for t in [
     'addQuickSystemSwitchCard(content, "Wi-Fi", "wifi")',
     'addQuickSystemSwitchCard(content, "Bluetooth", "bluetooth")',

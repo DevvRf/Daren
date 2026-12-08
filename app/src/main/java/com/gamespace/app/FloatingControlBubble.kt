@@ -1877,6 +1877,8 @@ class FloatingControlBubble(
             })
             showMessage(if (next) "Macro ON · Trigger aktif" else "Macro OFF · semua Trigger dihentikan")
         }
+        addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
+        addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
     }
 
     private fun addToggle(
@@ -2608,7 +2610,9 @@ class FloatingControlBubble(
     private fun refreshToggleStates() {
         toggleLabels["Sensitivity"]?.let { setToggleStatus(it, isSensitivityOn()) }
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
-        // System switches refresh their actual state inside Advanced Tools → Quick System.
+        toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
+        toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
+        // Android system switches refresh inside Advanced Tools → Quick System.
     }
 
     private fun panelBackground(radius: Int = 16): Drawable = GameSuiteLineDrawable(
