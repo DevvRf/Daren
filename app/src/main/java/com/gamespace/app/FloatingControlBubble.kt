@@ -1158,7 +1158,7 @@ class FloatingControlBubble(
         gameModeRestoreExpandedPanel = expanded
         gameModeOverlayActive = true
         finishNotesEditing()
-        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         collapseInProgress = false
         expanded = false
         stopPeriodicUpdates()
@@ -1430,7 +1430,7 @@ class FloatingControlBubble(
         macroEditTemporarilyHidden = true
         macroRestoreExpandedPanel = expanded
         finishNotesEditing()
-        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         expanded = false
         collapseInProgress = false
         stopPeriodicUpdates()
@@ -2644,7 +2644,7 @@ class FloatingControlBubble(
         macroRestoreExpandedPanel = false
         collapseInProgress = false
         finishNotesEditing()
-        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         expanded = false
         stopPeriodicUpdates()
         removeAllWindows()
