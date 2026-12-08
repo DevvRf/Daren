@@ -5,7 +5,7 @@ import sys
 
 root = Path(__file__).resolve().parent
 src = root / "app/src/main/java/com/gamespace/app"
-cpp = root / "app/src/main/cpp/sensitivity_engine.cpp"
+cpp = root / "app/src/main/cpp/sensitivity_engine_v2.cpp"
 ui = (src / "FloatingControlBubble.kt").read_text()
 advanced = (src / "SensitivityAdvancedOverlay.kt").read_text()
 focus = (src / "SensitivityFocusOverlay.kt").read_text()
@@ -69,6 +69,10 @@ check("Failure to create uinput occurs before source grab", "if (virtualFd < 0)"
 check("Original input is ungrabbed and virtual device destroyed on exit", "ioctl(touch.fd, EVIOCGRAB, 0)" in engine and "UI_DEV_DESTROY" in engine)
 check("Native event hot path uses fixed buffers", "std::array<input_event, kMaxPacketEvents>" in engine and "std::vector" not in engine)
 check("Native engine handles per-slot state and packet SYN_REPORT", "std::array<Slot, kMaxSlots>" in engine and "SYN_REPORT" in engine)
+check("Sensitivity Engine V2 emits paired X/Y coordinates for changed contacts", "paired XY" in engine and "positionChanged[index]" in engine and "ABS_MT_POSITION_X, outputX" in engine and "ABS_MT_POSITION_Y, outputY" in engine)
+check("Sensitivity Engine V2 keeps unaccelerated movement anchored to touch-down", "originVirtualY" in engine and "targetRawY - slot.originY" in engine and "targetRawX - slot.originX" in engine)
+check("Sensitivity smoothing catch-up also emits both axes as a pair", "ABS_MT_POSITION_X, ix" in engine and "ABS_MT_POSITION_Y, iy" in engine)
+check("CMake builds V2 while retaining the previous engine source for rollback", "sensitivity_engine_v2.cpp" in (root / "app/src/main/cpp/CMakeLists.txt").read_text() and (root / "app/src/main/cpp/sensitivity_engine.cpp").exists())
 check("Touchdown snapshots settings per finger", "slots[scanSlot].config = config" in engine and "slot.config" in engine)
 check("Sensitivity engine does not generate secondary virtual contacts", "startSyntheticContact" not in engine and "advanceSyntheticContact" not in engine)
 check("Sensitivity owns a dedicated Reflection-launched native process", engine.count("EVIOCGRAB, 1") == 1 and "SensitivityShellMain" in client and "newProcessMethod.invoke" in client and "engineRequired" not in client)
