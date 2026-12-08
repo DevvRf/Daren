@@ -34,6 +34,8 @@ class GameListActivity : GameSuiteActivity() {
     private var galaxySoundId: Int = 0
     private var galaxySoundReady = false
     private var galaxyTransition: GalaxyTransitionView? = null
+    private var galaxyTransitionHost: FrameLayout? = null
+    private var transitionBrand: android.widget.LinearLayout? = null
     private var transitionInProgress = false
     private var lastCenteredPosition = RecyclerView.NO_POSITION
 
@@ -121,7 +123,7 @@ class GameListActivity : GameSuiteActivity() {
             if (position == RecyclerView.NO_POSITION) return
             if (lastCenteredPosition != RecyclerView.NO_POSITION && lastCenteredPosition != position &&
                 cardMoveSoundReady && cardMoveSoundId != 0) {
-                cardSoundPool?.play(cardMoveSoundId, 0.34f, 0.34f, 1, 0, 1.0f)
+                cardSoundPool?.play(cardMoveSoundId, 0.10f, 0.10f, 1, 0, 1.0f)
             }
             lastCenteredPosition = position
         }
@@ -235,19 +237,66 @@ class GameListActivity : GameSuiteActivity() {
         if (transitionInProgress || isFinishing || isDestroyed) return
         transitionInProgress = true
         val root = findViewById<FrameLayout>(android.R.id.content)
+        val host = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
         val transition = GalaxyTransitionView(this, profile.displayName)
         galaxyTransition = transition
-        root.addView(transition, FrameLayout.LayoutParams(
+        galaxyTransitionHost = host
+        host.addView(transition, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
+
+        // One quiet typographic brand mark; no extra logo or second intro clip.
+        val brand = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.END
+            alpha = 0f
+        }
+        brand.addView(TextView(this).apply {
+            text = "GAME SUITE"
+            textSize = 12f
+            letterSpacing = 0.22f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.WHITE)
+            gravity = android.view.Gravity.END
+        })
+        brand.addView(TextView(this).apply {
+            text = "win more game"
+            textSize = 8.5f
+            letterSpacing = 0.18f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(android.graphics.Color.rgb(145, 166, 190))
+            gravity = android.view.Gravity.END
+            setPadding(0, (3 * resources.displayMetrics.density).toInt(), 0, 0)
+        })
+        transitionBrand = brand
+        host.addView(brand, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            ViewGroup.LayoutParams.WRAP_CONTENT,
+            android.view.Gravity.TOP or android.view.Gravity.END
+        ).apply {
+            topMargin = (22 * resources.displayMetrics.density).toInt()
+            marginEnd = (28 * resources.displayMetrics.density).toInt()
+        })
+        root.addView(host, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        brand.animate().alpha(1f).setDuration(460L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
+        brand.postDelayed({
+            if (transitionBrand === brand) {
+                brand.animate().alpha(0f).setDuration(380L)
+                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
+            }
+        }, 3_300L)
+
         if (galaxySoundReady && galaxySoundId != 0) {
-            cardSoundPool?.play(galaxySoundId, 1f, 1f, 2, 0, 1f)
+            cardSoundPool?.play(galaxySoundId, 0.14f, 0.14f, 2, 0, 1f)
         }
         transition.start {
             if (!isFinishing && !isDestroyed) {
-                // The Library card must open the selected game's Swipe to Deploy page.
-                // The selected profile ID is carried through the full five-second black-hole wrap.
+                // One four-second black-hole sequence hands straight to Swipe to Deploy.
                 val intent = Intent(this, RunDashboardActivity::class.java).apply {
                     putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
                     putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
@@ -258,10 +307,17 @@ class GameListActivity : GameSuiteActivity() {
     }
 
     private fun removeGalaxyTransition() {
-        val transition = galaxyTransition ?: return
-        transition.stop()
-        (transition.parent as? ViewGroup)?.removeView(transition)
+        val transition = galaxyTransition
+        transition?.stop()
+        val host = galaxyTransitionHost
+        if (host != null) {
+            (host.parent as? ViewGroup)?.removeView(host)
+        } else {
+            (transition?.parent as? ViewGroup)?.removeView(transition)
+        }
         galaxyTransition = null
+        galaxyTransitionHost = null
+        transitionBrand = null
         transitionInProgress = false
     }
 

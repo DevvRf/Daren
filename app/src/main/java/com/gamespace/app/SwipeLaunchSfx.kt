@@ -24,14 +24,14 @@ class SwipeLaunchSfx(context: Context) {
 
     fun start() {
         if (released) return
-        soundPool.play(startId, 0.72f, 0.72f, 2, 0, 1f)
-        chargeStream = soundPool.play(chargeId, 0.05f, 0.05f, 1, -1, 1f)
+        soundPool.play(startId, 0.22f, 0.22f, 2, 0, 1f)
+        chargeStream = soundPool.play(chargeId, 0.015f, 0.015f, 1, -1, 1f)
     }
 
     fun progress(value: Float) {
         if (released || chargeStream == 0) return
         val normalized = value.coerceIn(0f, 1f)
-        val volume = 0.08f + normalized * 0.62f
+        val volume = 0.015f + normalized * 0.075f
         soundPool.setVolume(chargeStream, volume, volume)
         soundPool.setRate(chargeStream, 0.82f + normalized * 0.48f)
     }
@@ -65,7 +65,7 @@ class SwipeLaunchSfx(context: Context) {
                 activeLaunchPlayer?.release()
                 val player = MediaPlayer.create(context, R.raw.swipe_launch) ?: return
                 activeLaunchPlayer = player
-                player.setVolume(0.9f, 0.9f)
+                player.setVolume(0.18f, 0.18f)
                 player.setOnCompletionListener { completed ->
                     synchronized(this) {
                         if (activeLaunchPlayer === completed) activeLaunchPlayer = null

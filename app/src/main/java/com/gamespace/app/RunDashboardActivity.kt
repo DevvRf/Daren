@@ -48,7 +48,7 @@ class RunDashboardActivity : GameSuiteActivity() {
                 post {
                     animate().cancel()
                     animate().alpha(1f)
-                        .setDuration(430L)
+                        .setDuration(300L)
                         .setInterpolator(DecelerateInterpolator(1.35f))
                         .start()
                 }
