@@ -33,11 +33,21 @@ object GameModeProfileController {
     private const val SNAPSHOT_GAME_OVERLAY = "snapshot_game_overlay"
     private const val SNAPSHOT_GAME_OVERLAY_READY = "snapshot_game_overlay_ready"
     private const val FIXED_PERFORMANCE_OWNED = "fixed_performance_owned"
-    private const val PERFORMANCE_DOWNSCALE = "0.85"
-    private const val BATTERY_DOWNSCALE = "0.70"
+    private const val THERMAL_OVERRIDE_OWNED = "thermal_override_owned"
+    private const val SNAPSHOT_DOZE_READY = "snapshot_doze_ready"
+    private const val SNAPSHOT_DOZE_WHITELISTED = "snapshot_doze_whitelisted"
+    private const val SNAPSHOT_INACTIVE_READY = "snapshot_inactive_ready"
+    private const val SNAPSHOT_INACTIVE = "snapshot_inactive"
+    private const val SNAPSHOT_STANDBY_READY = "snapshot_standby_ready"
+    private const val SNAPSHOT_STANDBY_BUCKET = "snapshot_standby_bucket"
+    private const val SNAPSHOT_DND_READY = "snapshot_dnd_ready"
+    private const val SNAPSHOT_DND_FILTER = "snapshot_dnd_filter"
+    private const val ADAPTIVE_BATTERY_KEY = "adaptive_battery_management_enabled"
+    private const val NOTIFICATION_FILTER_ALL = 1
 
     private val globalKeys = listOf(
         "low_power",
+        ADAPTIVE_BATTERY_KEY,
         "heads_up_notifications_enabled",
         "window_animation_scale",
         "transition_animation_scale",
@@ -63,20 +73,6 @@ object GameModeProfileController {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = currentMode(context)
         val gamePackage = detectCurrentGamePackage(context)
-        val snapshotGamePackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
-        val expectedPowerSave = when (target) {
-            Mode.PERFORMANCE -> false
-            Mode.BATTERY_SAVER -> true
-            Mode.BALANCED -> null
-        }
-
-        if (target == previous && target != Mode.BALANCED &&
-            expectedPowerSave != null &&
-            isPowerSaveMode(context) == expectedPowerSave &&
-            (gamePackage == null || gamePackage == snapshotGamePackage)
-        ) {
-            return ApplyResult(true, "${target.title} sudah aktif untuk sesi ini.")
-        }
         if (target == Mode.BALANCED && previous == Mode.BALANCED &&
             !prefs.getBoolean(SNAPSHOT_READY, false)
         ) {
@@ -104,12 +100,20 @@ object GameModeProfileController {
                 .remove(SNAPSHOT_GAME_PACKAGE)
                 .remove(SNAPSHOT_GAME_OVERLAY)
                 .remove(SNAPSHOT_GAME_OVERLAY_READY)
+                .remove(SNAPSHOT_DOZE_READY)
+                .remove(SNAPSHOT_DOZE_WHITELISTED)
+                .remove(SNAPSHOT_INACTIVE_READY)
+                .remove(SNAPSHOT_INACTIVE)
+                .remove(SNAPSHOT_STANDBY_READY)
+                .remove(SNAPSHOT_STANDBY_BUCKET)
+                .remove(SNAPSHOT_DND_READY)
+                .remove(SNAPSHOT_DND_FILTER)
                 .apply()
             return restored.copy(message = "Balanced aktif. Pengaturan awal berhasil dipulihkan.")
         }
 
         if (!prefs.getBoolean(SNAPSHOT_READY, false) || previous == Mode.BALANCED) {
-            val captured = captureSnapshot(prefs, gamePackage)
+            val captured = captureSnapshot(context, prefs, gamePackage)
             if (!captured.success) return captured
         } else {
             val oldPackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
@@ -124,15 +128,16 @@ object GameModeProfileController {
             }
             if (switchingGame) {
                 prefs.edit().putBoolean(SNAPSHOT_READY, false).apply()
-                val captured = captureSnapshot(prefs, gamePackage)
+                val captured = captureSnapshot(context, prefs, gamePackage)
                 if (!captured.success) return captured
             } else {
                 prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
             }
         }
 
+        val extensionSnapshotWarnings = captureExtendedSnapshot(context, prefs, gamePackage)
         val applied = mutableListOf<String>()
-        val warnings = mutableListOf<String>()
+        val warnings = extensionSnapshotWarnings.toMutableList()
         val lowPowerValue = if (target == Mode.BATTERY_SAVER) "1" else "0"
 
         if (!applyLowPowerMode(context, lowPowerValue)) {
@@ -157,6 +162,17 @@ object GameModeProfileController {
         )
 
         if (target == Mode.PERFORMANCE) {
+            val adaptiveSnapshot = snapshotValue(prefs, "global", ADAPTIVE_BATTERY_KEY)
+            if (adaptiveSnapshot != null) {
+                if (writeAndVerify("global", ADAPTIVE_BATTERY_KEY, "0")) {
+                    applied.add("Adaptive Battery OFF · Settings.Global diverifikasi")
+                } else warnings.add("Adaptive Battery tidak dapat dimatikan/diverifikasi oleh ROM.")
+            } else {
+                warnings.add("Adaptive Battery dilewati karena baseline awal tidak tersedia.")
+            }
+        }
+
+        if (target == Mode.PERFORMANCE) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val fixed = ShizukuOnlyExecutor.execute("cmd power set-fixed-performance-mode-enabled true")
                 if (fixed.ok) {
@@ -174,7 +190,7 @@ object GameModeProfileController {
         }
 
         val gameIntervention = if (gamePackage != null) {
-            applyGameIntervention(prefs, gamePackage, target)
+            applyGameIntervention(context, prefs, gamePackage, target)
         } else {
             GameInterventionResult(
                 false,
@@ -184,6 +200,22 @@ object GameModeProfileController {
         }
         applied.addAll(gameIntervention.applied)
         warnings.addAll(gameIntervention.warnings)
+
+        if (target == Mode.PERFORMANCE) {
+            if (gamePackage != null) {
+                applyGameStandbyPolicies(prefs, gamePackage, applied, warnings)
+                val cleaned = runCatching { RamCleaner.cleanAllForGameMode(context, gamePackage) }.getOrNull()
+                when {
+                    cleaned == null -> warnings.add("Clean RAM gagal dijalankan; hasil tidak dapat diverifikasi.")
+                    cleaned.restrictedByAndroid -> warnings.add("Clean RAM dibatasi Android atau Shizuku shell tidak tersedia.")
+                    else -> applied.add("Clean RAM Background · ${cleaned.attemptedApps} aplikasi dihentikan · ${cleaned.freedMb} MB RAM tersedia bersih")
+                }
+            } else {
+                warnings.add("Doze whitelist, Standby Active, dan Clean RAM dilewati karena package game tidak terdeteksi.")
+            }
+            val thermal = applyThermalStatusOverride(prefs)
+            if (thermal.first) applied.add(thermal.second) else warnings.add(thermal.second)
+        }
 
         // ART speed-profile is a one-time, package-scoped AOT optimization.
         // It is persistent by design; Balanced does not undo compiled artifacts.
@@ -239,10 +271,17 @@ object GameModeProfileController {
         )
         var animationCount = 0
         animationKeys.forEach { key ->
-            if (writeAndVerify("global", key, "0.5")) animationCount++
+            if (writeAndVerify("global", key, "0")) animationCount++
             else warnings.add("Animasi sistem: ${key} tidak dapat diverifikasi")
         }
-        if (animationCount > 0) applied.add("Animasi sistem 0.5x (${animationCount}/3)")
+        if (animationCount > 0) applied.add("Animasi sistem OFF · 0x (${animationCount}/3)")
+
+        if (DndController.isGranted(context)) {
+            if (DndController.setGameDndOn(context, true)) applied.add("Game DND · semua gangguan dibisukan (interruption filter NONE)")
+            else warnings.add("Game DND ditolak/tidak dapat diverifikasi oleh Android.")
+        } else {
+            warnings.add("Game DND dilewati: Notification Policy Access belum diberikan; heads-up tetap dimatikan lewat setting sistem jika didukung.")
+        }
 
         val originalHeadsUp = snapshotValue(prefs, "global", "heads_up_notifications_enabled")
         if (originalHeadsUp == "0" || originalHeadsUp == "1") {
@@ -276,7 +315,7 @@ object GameModeProfileController {
         )
     }
 
-    private fun captureSnapshot(prefs: SharedPreferences, gamePackage: String?): ApplyResult {
+    private fun captureSnapshot(context: Context, prefs: SharedPreferences, gamePackage: String?): ApplyResult {
         val values = linkedMapOf<String, String>()
         (globalKeys.map { "global" to it } + systemKeys.map { "system" to it }).forEach { (namespace, key) ->
             val read = readSetting(namespace, key)
@@ -288,9 +327,10 @@ object GameModeProfileController {
 
         val editor = prefs.edit()
         values.forEach { (key, value) -> editor.putString(key, value) }
-        editor.remove(SNAPSHOT_GAME_PACKAGE)
-            .remove(SNAPSHOT_GAME_OVERLAY)
+        editor.remove(SNAPSHOT_GAME_OVERLAY)
             .putBoolean(SNAPSHOT_GAME_OVERLAY_READY, false)
+        if (gamePackage != null) editor.putString(SNAPSHOT_GAME_PACKAGE, gamePackage)
+        else editor.remove(SNAPSHOT_GAME_PACKAGE)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && gamePackage != null) {
             val overlay = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
@@ -301,29 +341,103 @@ object GameModeProfileController {
             }
         }
 
-        editor.putBoolean(SNAPSHOT_READY, true).apply()
-        return ApplyResult(true, "Snapshot pengaturan sistem tersimpan.")
+        editor.remove(SNAPSHOT_DOZE_READY)
+            .remove(SNAPSHOT_DOZE_WHITELISTED)
+            .remove(SNAPSHOT_INACTIVE_READY)
+            .remove(SNAPSHOT_INACTIVE)
+            .remove(SNAPSHOT_STANDBY_READY)
+            .remove(SNAPSHOT_STANDBY_BUCKET)
+            .remove(SNAPSHOT_DND_READY)
+            .remove(SNAPSHOT_DND_FILTER)
+            .putBoolean(SNAPSHOT_READY, true)
+            .apply()
+        captureExtendedSnapshot(context, prefs, gamePackage)
+        return ApplyResult(true, "Snapshot pengaturan sistem dan kebijakan sesi tersimpan.")
+    }
+
+    /** Captures optional policy baselines for new installs and older persisted Game Mode sessions. */
+    private fun captureExtendedSnapshot(context: Context, prefs: SharedPreferences, gamePackage: String?): List<String> {
+        val warnings = mutableListOf<String>()
+        val editor = prefs.edit()
+        val adaptiveKey = snapshotKey("global", ADAPTIVE_BATTERY_KEY)
+        if (!prefs.contains(adaptiveKey)) {
+            val read = readSetting("global", ADAPTIVE_BATTERY_KEY)
+            if (read.ok) editor.putString(adaptiveKey, read.output.trim().ifBlank { "null" })
+            else warnings.add("Adaptive Battery baseline tidak dapat dibaca; nilai ini tidak akan diubah.")
+        }
+
+        if (gamePackage != null) {
+            if (!prefs.contains(SNAPSHOT_GAME_PACKAGE)) editor.putString(SNAPSHOT_GAME_PACKAGE, gamePackage)
+            if (!prefs.contains(SNAPSHOT_DOZE_READY)) {
+                val whitelist = ShizukuOnlyExecutor.execute("cmd deviceidle whitelist")
+                if (whitelist.ok) {
+                    editor.putBoolean(SNAPSHOT_DOZE_READY, true)
+                        .putBoolean(SNAPSHOT_DOZE_WHITELISTED, containsExactPackage(whitelist.output, gamePackage))
+                } else {
+                    editor.putBoolean(SNAPSHOT_DOZE_READY, false)
+                    warnings.add("Doze whitelist baseline tidak dapat dibaca; perubahan whitelist dilewati.")
+                }
+            }
+            if (!prefs.contains(SNAPSHOT_INACTIVE_READY)) {
+                val inactive = ShizukuOnlyExecutor.execute("am get-inactive ${gamePackage}")
+                val value = inactive.output.trim().lineSequence().lastOrNull()?.trim()?.lowercase()
+                if (inactive.ok && (value == "true" || value == "false")) {
+                    editor.putBoolean(SNAPSHOT_INACTIVE_READY, true).putString(SNAPSHOT_INACTIVE, value)
+                } else {
+                    editor.putBoolean(SNAPSHOT_INACTIVE_READY, false)
+                    warnings.add("App inactive baseline tidak dapat dibaca; perubahan standby inactive dilewati.")
+                }
+            }
+            if (!prefs.contains(SNAPSHOT_STANDBY_READY)) {
+                val standby = ShizukuOnlyExecutor.execute("am get-standby-bucket ${gamePackage}")
+                val value = standby.output.trim().lineSequence().lastOrNull()?.trim()?.substringBefore(' ')?.lowercase()
+                if (standby.ok && normalizeStandbyBucket(value) != null) {
+                    editor.putBoolean(SNAPSHOT_STANDBY_READY, true).putString(SNAPSHOT_STANDBY_BUCKET, value)
+                } else {
+                    editor.putBoolean(SNAPSHOT_STANDBY_READY, false)
+                    warnings.add("Standby bucket baseline tidak dapat dibaca; perubahan bucket dilewati.")
+                }
+            }
+        } else {
+            if (!prefs.contains(SNAPSHOT_DOZE_READY)) {
+                editor.putBoolean(SNAPSHOT_DOZE_READY, false)
+                warnings.add("Package game aktif tidak terdeteksi; Doze whitelist dan standby dilewati.")
+            }
+            if (!prefs.contains(SNAPSHOT_INACTIVE_READY)) editor.putBoolean(SNAPSHOT_INACTIVE_READY, false)
+            if (!prefs.contains(SNAPSHOT_STANDBY_READY)) editor.putBoolean(SNAPSHOT_STANDBY_READY, false)
+        }
+
+        if (!prefs.contains(SNAPSHOT_DND_READY)) {
+            val filter = DndController.currentInterruptionFilter(context)
+            if (filter != null) editor.putBoolean(SNAPSHOT_DND_READY, true).putInt(SNAPSHOT_DND_FILTER, filter)
+            else {
+                editor.putBoolean(SNAPSHOT_DND_READY, false)
+                warnings.add("Status DND awal tidak dapat dibaca; restore DND tidak tersedia.")
+            }
+        }
+        editor.apply()
+        return warnings
     }
 
     private fun restoreSnapshot(context: Context, prefs: SharedPreferences): ApplyResult {
-        if (!prefs.getBoolean(SNAPSHOT_READY, false)) {
-            return ApplyResult(true, "Tidak ada snapshot mode yang perlu dipulihkan.")
-        }
-
+        if (!prefs.getBoolean(SNAPSHOT_READY, false)) return ApplyResult(true, "Tidak ada snapshot mode yang perlu dipulihkan.")
         val warnings = mutableListOf<String>()
         val lowPower = snapshotValue(prefs, "global", "low_power")
-        val restorePower = if (lowPower == "1") "1" else "0"
-        if (!applyLowPowerMode(context, restorePower)) {
+        if (!applyLowPowerMode(context, if (lowPower == "1") "1" else "0")) {
             warnings.add("Status Battery Saver belum dapat dipulihkan melalui PowerManager")
         }
 
         if (prefs.getBoolean(FIXED_PERFORMANCE_OWNED, false)) {
             val fixedOff = ShizukuOnlyExecutor.execute("cmd power set-fixed-performance-mode-enabled false")
-            if (fixedOff.ok) {
-                prefs.edit().remove(FIXED_PERFORMANCE_OWNED).apply()
-            } else {
-                warnings.add("Fixed Performance Mode gagal dimatikan saat pemulihan: ${fixedOff.reason ?: fixedOff.output}")
-            }
+            if (fixedOff.ok) prefs.edit().remove(FIXED_PERFORMANCE_OWNED).apply()
+            else warnings.add("Fixed Performance Mode gagal dimatikan saat pemulihan: ${fixedOff.reason ?: fixedOff.output}")
+        }
+        if (prefs.getBoolean(THERMAL_OVERRIDE_OWNED, false)) {
+            val reset = ShizukuOnlyExecutor.execute("cmd thermalservice reset")
+            val state = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
+            val stillOverridden = state.ok && Regex("(?i)IsStatusOverride\\\\s*:\\\\s*true").containsMatchIn(state.output)
+            if (reset.ok && !stillOverridden) prefs.edit().remove(THERMAL_OVERRIDE_OWNED).apply()
+            else warnings.add("Thermal Status Override belum berhasil di-reset; coba Balanced lagi setelah Shizuku siap.")
         }
 
         val gamePackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
@@ -334,33 +448,32 @@ object GameModeProfileController {
             val readBack = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
             val expected = baselineOverlay.trim().ifBlank { "null" }
             val actual = readBack.output.trim().ifBlank { "null" }
-            if (!restoreOverlay.ok || !readBack.ok || actual != expected) {
-                warnings.add("Game Mode intervention ${gamePackage} gagal dipulihkan")
-            }
-            if (!standard.ok) {
-                warnings.add("GameManager tidak menerima mode standard untuk ${gamePackage}: ${standard.reason ?: standard.output}")
-            }
+            if (!restoreOverlay.ok || !readBack.ok || actual != expected) warnings.add("Game Mode intervention ${gamePackage} gagal dipulihkan")
+            if (!standard.ok) warnings.add("GameManager tidak menerima mode standard untuk ${gamePackage}: ${standard.reason ?: standard.output}")
         }
+        if (gamePackage != null) restoreGameStandbyPolicies(prefs, gamePackage, warnings)
 
-        (globalKeys.filterNot { it == "low_power" }.map { "global" to it } +
-            systemKeys.map { "system" to it }).forEach { (namespace, key) ->
-            val original = snapshotValue(prefs, namespace, key) ?: return@forEach
-            val current = readSetting(namespace, key)
-            val currentValue = current.output.trim().ifBlank { "null" }
-            if ((!current.ok || !valuesMatch(original, currentValue)) &&
-                !writeAndVerify(namespace, key, original)
-            ) warnings.add("${namespace}/${key} gagal dipulihkan")
+        (globalKeys.filterNot { it == "low_power" }.map { "global" to it } + systemKeys.map { "system" to it })
+            .forEach { (namespace, key) ->
+                val original = snapshotValue(prefs, namespace, key) ?: return@forEach
+                val current = readSetting(namespace, key)
+                val currentValue = current.output.trim().ifBlank { "null" }
+                if ((!current.ok || !valuesMatch(original, currentValue)) && !writeAndVerify(namespace, key, original)) {
+                    warnings.add("${namespace}/${key} gagal dipulihkan")
+                }
+            }
+
+        if (prefs.getBoolean(SNAPSHOT_DND_READY, false)) {
+            val filter = prefs.getInt(SNAPSHOT_DND_FILTER, NOTIFICATION_FILTER_ALL)
+            if (!DndController.restoreInterruptionFilter(context, filter)) {
+                warnings.add("Notification Interruption Filter asli gagal dipulihkan; periksa Notification Policy Access.")
+            }
         }
 
         return if (warnings.isEmpty()) {
-            ApplyResult(
-                true,
-                "Semua nilai sistem berhasil dikembalikan.",
-                applied = listOf("Battery Saver", "Fixed Performance Mode", "Game Mode", "Refresh Rate", "Animation scale", "Brightness", "Notification focus")
-            )
-        } else {
-            ApplyResult(false, "Sebagian pengaturan belum dapat dipulihkan. Mode baru tidak diaktifkan.", warnings = warnings)
-        }
+            ApplyResult(true, "Semua nilai sistem dan kebijakan game berhasil dikembalikan.",
+                applied = listOf("Battery Saver", "Adaptive Battery", "Fixed Performance Mode", "Thermal Override", "GameManager", "Doze whitelist", "App Standby", "Refresh Rate", "Animation scale", "DND", "Brightness"))
+        } else ApplyResult(false, "Sebagian pengaturan belum dapat dipulihkan. Mode baru tidak diaktifkan.", warnings = warnings)
     }
 
     /**
@@ -431,58 +544,36 @@ object GameModeProfileController {
     }
 
     private fun applyGameIntervention(
+        context: Context,
         prefs: SharedPreferences,
         gamePackage: String,
         target: Mode
     ): GameInterventionResult {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            return GameInterventionResult(
-                false,
-                warnings = listOf("GameManager intervention memerlukan Android 12 atau lebih baru; tweak sistem lain tetap diterapkan.")
-            )
+            return GameInterventionResult(false, warnings = listOf("GameManager intervention memerlukan Android 12 atau lebih baru; tweak sistem lain tetap diterapkan."))
         }
-        if (prefs.getString(SNAPSHOT_GAME_PACKAGE, null) != gamePackage ||
-            !prefs.getBoolean(SNAPSHOT_GAME_OVERLAY_READY, false)
-        ) {
-            return GameInterventionResult(
-                false,
-                warnings = listOf("GameManager dilewati: konfigurasi Game Overlay asli tidak berhasil dicadangkan, jadi aman untuk tidak menimpanya.")
-            )
+        if (prefs.getString(SNAPSHOT_GAME_PACKAGE, null) != gamePackage || !prefs.getBoolean(SNAPSHOT_GAME_OVERLAY_READY, false)) {
+            return GameInterventionResult(false, warnings = listOf("GameManager dilewati: konfigurasi Game Overlay asli tidak berhasil dicadangkan, jadi aman untuk tidak menimpanya."))
         }
 
         val current = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
-        if (!current.ok) {
-            return GameInterventionResult(
-                false,
-                warnings = listOf("Tidak dapat membaca Game Overlay: ${current.reason ?: current.output}")
-            )
-        }
-
+        if (!current.ok) return GameInterventionResult(false, warnings = listOf("Tidak dapat membaca Game Overlay: ${current.reason ?: current.output}"))
         val original = current.output.trim().ifBlank { "null" }
-        val angleAvailable = if (target == Mode.PERFORMANCE) {
-            val angle = ShizukuOnlyExecutor.execute("pm path com.android.angle")
-            angle.ok && angle.output.contains("package:")
-        } else false
 
-        val updated = mergeGameOverlay(original, target, angleAvailable)
+        // Game Tuner alone owns Performance-mode downscale. Game Mode never adds or changes it.
+        val tunerDownscale = target == Mode.PERFORMANCE &&
+            context.getSharedPreferences("performance_tuner_${gamePackage}", Context.MODE_PRIVATE)
+                .getString("downscale", null)?.toFloatOrNull()?.let { it < 0.999f } == true
+        val updated = mergeGameOverlay(original, target, preserveTunerDownscale = tunerDownscale)
         val write = writeGameOverlayValue(gamePackage, updated)
-        if (!write.ok) {
-            return GameInterventionResult(
-                false,
-                warnings = listOf("Game Overlay gagal ditulis: ${write.reason ?: write.output}")
-            )
-        }
+        if (!write.ok) return GameInterventionResult(false, warnings = listOf("Game Overlay gagal ditulis: ${write.reason ?: write.output}"))
 
         val readBack = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
         if (!readBack.ok || readBack.output.trim() != updated) {
             writeGameOverlayValue(gamePackage, original)
-            return GameInterventionResult(
-                false,
-                warnings = listOf("Game Overlay tidak cocok saat dibaca ulang; perubahan dibatalkan.")
-            )
+            return GameInterventionResult(false, warnings = listOf("Game Overlay tidak cocok saat dibaca ulang; perubahan dibatalkan."))
         }
-
-        try { Thread.sleep(240L) } catch (_: InterruptedException) {
+        try { Thread.sleep(180L) } catch (_: InterruptedException) {
             Thread.currentThread().interrupt()
             writeGameOverlayValue(gamePackage, original)
             return GameInterventionResult(false, warnings = listOf("Penerapan GameManager dibatalkan karena proses terinterupsi."))
@@ -493,65 +584,37 @@ object GameModeProfileController {
         if (!mode.ok) {
             writeGameOverlayValue(gamePackage, original)
             ShizukuOnlyExecutor.execute("cmd game mode standard ${gamePackage}")
-            return GameInterventionResult(
-                false,
-                warnings = listOf("Android menolak GameManager mode ${modeName}: ${mode.reason ?: mode.output}. Konfigurasi awal dipulihkan.")
-            )
+            return GameInterventionResult(false, warnings = listOf("Android menolak GameManager mode ${modeName}: ${mode.reason ?: mode.output}. Konfigurasi awal dipulihkan."))
         }
-
         val finalRead = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
         if (!finalRead.ok || finalRead.output.trim() != updated) {
             writeGameOverlayValue(gamePackage, original)
             ShizukuOnlyExecutor.execute("cmd game mode standard ${gamePackage}")
-            return GameInterventionResult(
-                false,
-                warnings = listOf("GameManager menerima perintah tetapi konfigurasi tidak bertahan saat verifikasi; perubahan dibatalkan.")
-            )
+            return GameInterventionResult(false, warnings = listOf("GameManager menerima perintah tetapi konfigurasi tidak bertahan saat verifikasi; perubahan dibatalkan."))
         }
 
         val applied = mutableListOf<String>()
         if (target == Mode.PERFORMANCE) {
             applied.add("Android GameManager PERFORMANCE · ${gamePackage}")
-            applied.add("GPU backbuffer downscale 0.85x · perlu restart game")
-            applied.add("FPS throttling intervention disabled")
-            if (angleAvailable) {
-                applied.add("ANGLE Game Driver diminta · jika game dan ROM mengizinkan")
-            }
+            applied.add("FPS throttling disabled · Game Mode tidak memasang cap buatan")
+            if (tunerDownscale) applied.add("Downscale tetap dikelola Game Tuner · tidak diubah Game Mode")
         } else {
             applied.add("Android GameManager BATTERY · ${gamePackage}")
-            applied.add("GPU backbuffer downscale 0.70x · perlu restart game")
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                applied.add("Game FPS target 60 · jika didukung game/ROM")
-            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) applied.add("Game FPS target 60 · jika didukung game/ROM")
         }
-
-        val warnings = if (target == Mode.PERFORMANCE && !angleAvailable) {
-            listOf("ANGLE dilewati: paket com.android.angle tidak ditemukan; driver native dipertahankan.")
-        } else emptyList()
-        return GameInterventionResult(true, applied, warnings)
+        return GameInterventionResult(true, applied, emptyList())
     }
 
-    /**
-     * Merges only the selected mode block and preserves other OEM/device-config entries.
-     * The performance block intentionally requests 0.85 scaling, no GameManager FPS cap,
-     * and ANGLE only when its system package exists.
-     */
-    private fun mergeGameOverlay(existingRaw: String, target: Mode, angleAvailable: Boolean): String {
-        val segments = existingRaw.trim()
-            .takeUnless { it.isBlank() || it == "null" }
-            ?.split(':')
-            ?.filter { it.isNotBlank() }
-            ?.toMutableList()
-            ?: mutableListOf()
-
+    /** Writes FPS intervention only. Downscale is exclusively owned by Game Tuner. */
+    private fun mergeGameOverlay(existingRaw: String, target: Mode, preserveTunerDownscale: Boolean): String {
+        val segments = existingRaw.trim().takeUnless { it.isBlank() || it == "null" }
+            ?.split(':')?.filter { it.isNotBlank() }?.toMutableList() ?: mutableListOf()
         val modeId = if (target == Mode.PERFORMANCE) "2" else "3"
         val index = segments.indexOfFirst { segment ->
             segment.split(',').any { token ->
-                token.substringBefore('=').trim() == "mode" &&
-                    token.substringAfter('=', "").trim() == modeId
+                token.substringBefore('=').trim() == "mode" && token.substringAfter('=', "").trim() == modeId
             }
         }
-
         val values = linkedMapOf<String, String>()
         if (index >= 0) {
             segments[index].split(',').forEach { token ->
@@ -561,18 +624,98 @@ object GameModeProfileController {
             }
         }
         values["mode"] = modeId
-        if (target == Mode.PERFORMANCE) {
-            values["downscaleFactor"] = PERFORMANCE_DOWNSCALE
-            values["fps"] = "disable"
-            values["useAngle"] = angleAvailable.toString()
-        } else {
-            values["downscaleFactor"] = BATTERY_DOWNSCALE
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) values["fps"] = "60"
-        }
-
+        if (!preserveTunerDownscale) values.remove("downscaleFactor")
+        if (target == Mode.PERFORMANCE) values["fps"] = "disable"
+        else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) values["fps"] = "60"
         val replacement = values.entries.joinToString(",") { "${it.key}=${it.value}" }
         if (index >= 0) segments[index] = replacement else segments.add(replacement)
         return segments.joinToString(":")
+    }
+
+    private fun applyGameStandbyPolicies(
+        prefs: SharedPreferences,
+        gamePackage: String,
+        applied: MutableList<String>,
+        warnings: MutableList<String>
+    ) {
+        if (prefs.getBoolean(SNAPSHOT_DOZE_READY, false)) {
+            val add = ShizukuOnlyExecutor.execute("cmd deviceidle whitelist +${gamePackage}")
+            val read = ShizukuOnlyExecutor.execute("cmd deviceidle whitelist")
+            if (add.ok && read.ok && containsExactPackage(read.output, gamePackage)) applied.add("Doze Whitelist · game dikecualikan dari idle")
+            else warnings.add("Doze whitelist gagal diterapkan/diverifikasi: ${add.reason ?: read.reason ?: read.output}")
+        } else warnings.add("Doze whitelist dilewati karena baseline awal tidak berhasil dicadangkan.")
+
+        if (prefs.getBoolean(SNAPSHOT_INACTIVE_READY, false)) {
+            val set = ShizukuOnlyExecutor.execute("am set-inactive ${gamePackage} false")
+            val read = ShizukuOnlyExecutor.execute("am get-inactive ${gamePackage}")
+            if (set.ok && read.ok && read.output.trim().equals("false", true)) applied.add("App Standby Active · inactive=false")
+            else warnings.add("App Standby Active gagal diterapkan/diverifikasi: ${set.reason ?: read.reason ?: read.output}")
+        } else warnings.add("App Standby Active dilewati karena baseline inactive tidak tersedia.")
+
+        if (prefs.getBoolean(SNAPSHOT_STANDBY_READY, false)) {
+            val set = ShizukuOnlyExecutor.execute("am set-standby-bucket ${gamePackage} active")
+            val read = ShizukuOnlyExecutor.execute("am get-standby-bucket ${gamePackage}")
+            val actual = read.output.trim().lineSequence().lastOrNull()?.trim()?.substringBefore(' ')?.lowercase()
+            if (set.ok && read.ok && normalizeStandbyBucket(actual) == "active") applied.add("Standby Bucket · ACTIVE")
+            else warnings.add("Standby Bucket ACTIVE gagal diterapkan/diverifikasi: ${set.reason ?: read.reason ?: read.output}")
+        } else warnings.add("Standby Bucket dilewati karena baseline bucket tidak tersedia.")
+    }
+
+    private fun restoreGameStandbyPolicies(prefs: SharedPreferences, gamePackage: String, warnings: MutableList<String>) {
+        if (prefs.getBoolean(SNAPSHOT_DOZE_READY, false)) {
+            val shouldWhitelist = prefs.getBoolean(SNAPSHOT_DOZE_WHITELISTED, false)
+            val set = ShizukuOnlyExecutor.execute("cmd deviceidle whitelist ${if (shouldWhitelist) "+" else "-"}${gamePackage}")
+            val read = ShizukuOnlyExecutor.execute("cmd deviceidle whitelist")
+            val actual = read.ok && containsExactPackage(read.output, gamePackage)
+            if (!set.ok || !read.ok || actual != shouldWhitelist) warnings.add("Doze whitelist asli gagal dipulihkan untuk ${gamePackage}.")
+        }
+        if (prefs.getBoolean(SNAPSHOT_INACTIVE_READY, false)) {
+            val original = prefs.getString(SNAPSHOT_INACTIVE, null)
+            if (original == "true" || original == "false") {
+                val set = ShizukuOnlyExecutor.execute("am set-inactive ${gamePackage} ${original}")
+                val read = ShizukuOnlyExecutor.execute("am get-inactive ${gamePackage}")
+                if (!set.ok || !read.ok || !read.output.trim().equals(original, true)) warnings.add("App inactive asli gagal dipulihkan untuk ${gamePackage}.")
+            }
+        }
+        if (prefs.getBoolean(SNAPSHOT_STANDBY_READY, false)) {
+            val original = normalizeStandbyBucket(prefs.getString(SNAPSHOT_STANDBY_BUCKET, null))
+            if (original != null) {
+                val set = ShizukuOnlyExecutor.execute("am set-standby-bucket ${gamePackage} ${original}")
+                val read = ShizukuOnlyExecutor.execute("am get-standby-bucket ${gamePackage}")
+                val actual = read.output.trim().lineSequence().lastOrNull()?.trim()?.substringBefore(' ')?.lowercase()
+                if (!set.ok || !read.ok || normalizeStandbyBucket(actual) != original) warnings.add("Standby bucket asli gagal dipulihkan untuk ${gamePackage}.")
+            }
+        }
+    }
+
+    private fun normalizeStandbyBucket(raw: String?): String? = when (raw?.trim()?.lowercase()?.substringBefore(' ')) {
+        "10", "active" -> "active"
+        "20", "working_set", "working-set" -> "working_set"
+        "30", "frequent" -> "frequent"
+        "40", "rare" -> "rare"
+        "45", "restricted" -> "restricted"
+        "50", "never" -> "never"
+        else -> null
+    }
+
+    private fun containsExactPackage(output: String, packageName: String): Boolean =
+        Regex("(?<![A-Za-z0-9_.])${Regex.escape(packageName)}(?![A-Za-z0-9_.])").containsMatchIn(output)
+
+    private fun applyThermalStatusOverride(prefs: SharedPreferences): Pair<Boolean, String> {
+        val before = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
+        val alreadyOverridden = before.ok && Regex("(?i)IsStatusOverride\\\\s*:\\\\s*true").containsMatchIn(before.output)
+        if (alreadyOverridden && !prefs.getBoolean(THERMAL_OVERRIDE_OWNED, false)) {
+            return false to "Thermal Override dilewati: override lain sudah aktif dan bukan milik Game Suite."
+        }
+        val command = ShizukuOnlyExecutor.execute("cmd thermalservice override-status 0")
+        if (!command.ok) return false to "Thermal Status Override 0 ditolak/tidak tersedia: ${command.reason ?: command.output}"
+        prefs.edit().putBoolean(THERMAL_OVERRIDE_OWNED, true).apply()
+        val verify = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
+        val verified = verify.ok &&
+            Regex("(?i)IsStatusOverride\\\\s*:\\\\s*true").containsMatchIn(verify.output) &&
+            Regex("(?i)Thermal Status\\\\s*:\\\\s*0").containsMatchIn(verify.output)
+        return if (verified) true to "Thermal Status Override · framework status dipaksa ke 0"
+        else false to "Thermal Override 0 telah diminta; dump thermalservice OEM tidak mengonfirmasi statusnya. Reset tetap dijadwalkan saat Balanced."
     }
 
     private fun writeGameOverlayValue(gamePackage: String, value: String): ShizukuOnlyExecutor.Result {

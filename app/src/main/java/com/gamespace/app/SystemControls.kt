@@ -28,6 +28,34 @@ object DndController {
         )
         return true
     }
+    /** Current filter used to restore the user's exact policy after a game session. */
+    fun currentInterruptionFilter(context: Context): Int? = runCatching {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.currentInterruptionFilter
+    }.getOrNull()
+
+    /** Full silence for Game Mode; distinct from the ordinary Priority-only DND quick toggle. */
+    fun setGameDndOn(context: Context, on: Boolean): Boolean {
+        if (!isGranted(context)) return false
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        val expected = if (on) NotificationManager.INTERRUPTION_FILTER_NONE
+            else NotificationManager.INTERRUPTION_FILTER_ALL
+        return runCatching {
+            nm.setInterruptionFilter(expected)
+            nm.currentInterruptionFilter == expected
+        }.getOrDefault(false)
+    }
+
+    /** Restores a previously captured Android interruption-filter value. */
+    fun restoreInterruptionFilter(context: Context, filter: Int): Boolean {
+        if (!isGranted(context)) return false
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return runCatching {
+            nm.setInterruptionFilter(filter)
+            nm.currentInterruptionFilter == filter
+        }.getOrDefault(false)
+    }
+
 
     fun requestAccessIntent(): android.content.Intent =
         android.content.Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)

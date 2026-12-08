@@ -51,7 +51,7 @@ class GameModeOverlay(
         pendingMode = mode
         statusText?.text = "APPLYING  ·  ${mode.title.uppercase()}"
         statusText?.setTextColor(modeColor(mode))
-        detailsText?.text = "Menerapkan tweak sistem melalui Shizuku dan memeriksa nilai aktual…"
+        detailsText?.text = "Menerapkan tweak saat game tetap berjalan, lalu memeriksa hasil aktual melalui Shizuku…"
         renderCards()
         radar?.setMode(mode)
     }
@@ -194,7 +194,7 @@ class GameModeOverlay(
         body.addView(detailsText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
 
         body.addView(TextView(context).apply {
-            text = "Performance mengaktifkan optimasi Power HAL dan GameManager bila didukung. GPU downscale dan ANGLE dapat memerlukan restart game."
+            text = "Performance mengaktifkan optimasi Power HAL dan GameManager bila didukung. Game Mode tidak mengatur resolusi; downscale hanya tersedia di Game Tuner. Perubahan diterapkan saat game berjalan sejauh didukung Android/ROM."
             textSize = 9f
             setTextColor(0xFF667286.toInt())
             gravity = Gravity.CENTER

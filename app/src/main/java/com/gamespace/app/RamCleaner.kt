@@ -36,6 +36,13 @@ object RamCleaner {
     fun canCleanThirdPartyApps(): Boolean =
         !isThirdPartyCleanupRestricted() || PrivilegedExec.isAvailable()
 
+    /** Game Mode is gated by Shizuku UID 2000; never use a root fallback here. */
+    private fun canCleanThirdPartyAppsForGameMode(): Boolean =
+        !isThirdPartyCleanupRestricted() || runCatching {
+            val uid = ShizukuOnlyExecutor.execute("id -u")
+            uid.ok && uid.output.trim() == "2000"
+        }.getOrDefault(false)
+
     private fun memInfo(context: Context): ActivityManager.MemoryInfo {
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val info = ActivityManager.MemoryInfo()
@@ -50,7 +57,7 @@ object RamCleaner {
      * (Debug.MemoryInfo via ActivityManager), sorted by actual usage.
      * Only processes Android itself reports as backgrounded are included.
      */
-    private fun protectedPackages(context: Context): Set<String> {
+    private fun protectedPackages(context: Context, extraProtected: Set<String> = emptySet()): Set<String> {
         val protected = mutableSetOf(
             context.packageName,
             "android",
@@ -61,6 +68,8 @@ object RamCleaner {
             "com.android.providers.media",
             "com.android.providers.downloads"
         )
+
+        protected.addAll(extraProtected)
 
         // Never offer the currently selected game for cleanup.
         val activeGamePackage = GameSessionManager.currentProfileId?.let { activeId ->
@@ -88,12 +97,19 @@ object RamCleaner {
             packageName.startsWith("com.miui.securitycenter")
     }
 
-    fun listBackgroundApps(context: Context): List<BackgroundApp> {
-        // On Android 14+, require Shizuku/root for an explicit per-app shell stop.
-        if (!canCleanThirdPartyApps()) return emptyList()
+    fun listBackgroundApps(context: Context): List<BackgroundApp> =
+        listBackgroundAppsInternal(context, emptySet(), shizukuOnly = false)
+
+    private fun listBackgroundAppsInternal(
+        context: Context,
+        extraProtected: Set<String>,
+        shizukuOnly: Boolean
+    ): List<BackgroundApp> {
+        if (shizukuOnly && !canCleanThirdPartyAppsForGameMode()) return emptyList()
+        if (!shizukuOnly && !canCleanThirdPartyApps()) return emptyList()
         val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
         val pm = context.packageManager
-        val protected = protectedPackages(context)
+        val protected = protectedPackages(context, extraProtected)
         val processes = am.runningAppProcesses ?: return emptyList()
         val backgroundProcesses = processes.filter {
             it.importance >= ActivityManager.RunningAppProcessInfo.IMPORTANCE_CACHED &&
@@ -120,14 +136,24 @@ object RamCleaner {
         }.distinctBy { it.packageName }.sortedByDescending { it.estimatedMb }
     }
 
-    private fun stopBackground(context: Context, packageName: String, protected: Set<String>): Boolean {
+    private fun stopBackground(
+        context: Context,
+        packageName: String,
+        protected: Set<String>,
+        shizukuOnly: Boolean = false
+    ): Boolean {
         val safePackage = ShellSafety.sanitizedPackageNameOrNull(packageName) ?: return false
         if (safePackage != packageName || isSystemOrProtectedPackage(packageName, protected)) return false
         return try {
             if (isThirdPartyCleanupRestricted()) {
-                if (!PrivilegedExec.isAvailable()) return false
                 val marker = "GAMESUITE_FORCE_STOP_OK:$safePackage"
-                PrivilegedExec.run("am force-stop $safePackage && echo $marker")?.contains(marker) == true
+                if (shizukuOnly) {
+                    val result = ShizukuOnlyExecutor.execute("am force-stop $safePackage && echo $marker")
+                    result.ok && result.output.contains(marker)
+                } else {
+                    if (!PrivilegedExec.isAvailable()) return false
+                    PrivilegedExec.run("am force-stop $safePackage && echo $marker")?.contains(marker) == true
+                }
             } else {
                 val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
                 am.killBackgroundProcesses(packageName)
@@ -155,6 +181,24 @@ object RamCleaner {
         val protected = protectedPackages(context)
         val attempted = candidates.count { app -> stopBackground(context, app.packageName, protected) }
         // Give Android time to reclaim memory before reading the real post-cleanup value.
+        try { Thread.sleep(450L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        val after = availableMb(context)
+        return CleanResult(attempted, before, after)
+    }
+
+    /** Reuses the safe measured cleaner while protecting the foreground game and using Shizuku only. */
+    fun cleanAllForGameMode(context: Context, activeGamePackage: String): CleanResult {
+        val before = availableMb(context)
+        val safeGame = ShellSafety.sanitizedPackageNameOrNull(activeGamePackage)
+        if (safeGame == null || !canCleanThirdPartyAppsForGameMode()) {
+            return CleanResult(0, before, before, restrictedByAndroid = true)
+        }
+        val protectedExtra = setOf(safeGame)
+        val candidates = listBackgroundAppsInternal(context, protectedExtra, shizukuOnly = true)
+        val protected = protectedPackages(context, protectedExtra)
+        val attempted = candidates.count { app ->
+            stopBackground(context, app.packageName, protected, shizukuOnly = true)
+        }
         try { Thread.sleep(450L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
         val after = availableMb(context)
         return CleanResult(attempted, before, after)
