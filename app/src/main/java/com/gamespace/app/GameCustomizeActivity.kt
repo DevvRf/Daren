@@ -4,6 +4,7 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.ViewGroup
 import android.widget.Button
 import android.widget.RadioGroup
 import android.widget.SeekBar
@@ -16,6 +17,7 @@ class GameCustomizeActivity : GameSuiteActivity() {
 
     companion object {
         const val EXTRA_GAME_ID = "game_id"
+        const val EXTRA_REVEAL_FROM_LIBRARY = "reveal_from_library"
         private const val REQ_EDIT_CROSSHAIR = 501
     }
 
@@ -34,6 +36,19 @@ class GameCustomizeActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_game_customize)
+        if (intent.getBooleanExtra(EXTRA_REVEAL_FROM_LIBRARY, false) && android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            val destination = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
+            destination?.apply {
+                alpha = 0f
+                post {
+                    animate().cancel()
+                    animate().alpha(1f)
+                        .setDuration(520L)
+                        .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f))
+                        .start()
+                }
+            }
+        }
         val themeButton = findViewById<Button>(R.id.btnGameThemeStudio)
         findViewById<TextView>(R.id.txtGameTitle).tag = "gs-accent"
         fun applyGameAccent() = GameSuiteTheme.applyTree(findViewById(android.R.id.content), GameSuiteTheme.color(this))

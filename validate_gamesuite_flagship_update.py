@@ -5,6 +5,7 @@ import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
+import wave
 
 ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parent
 APP = ROOT / "app/src/main"
@@ -85,7 +86,25 @@ check("Left-side Game Lab and upper-right permission/settings buttons removed", 
 check("Only requested top-right Game Lab entry remains", game_list_layout.count('android:id="@+id/btnGameLab"') == 1 and "R.id.btnGameLab" in game_list)
 check("Library contains Ambient Space entry", 'android:id="@+id/navAmbientSpace"' in game_list_layout and "R.id.navAmbientSpace" in game_list)
 check("Game carousel scrolls horizontally with snap-to-center", "RecyclerView.HORIZONTAL" in game_list and "LinearSnapHelper" in game_list)
-check("Static center arrow marks the selector position", 'android:text="⌄"' in game_list_layout)
+check("Library title clutter and static center arrow are removed so the game card moves upward", 'SELECT A TITLE  ·  OPEN ITS GAME PROFILE' not in game_list_layout and 'android:text="⌄"' not in game_list_layout)
+check("Game card fills the available Library viewport instead of being clipped", 'android:layout_height="match_parent"' in read("app/src/main/res/layout/item_game.xml"))
+transition = read("app/src/main/java/com/gamespace/app/GalaxyTransitionView.kt")
+customize = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
+floating = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
+check("Game Card wrapping transition runs for five seconds", 'duration = 5000L' in transition)
+check("Game Card selection and wrapping use separate retro and full-power SFX", 'R.raw.game_card_retro' in game_list and 'R.raw.game_card_wrap_power' in game_list)
+check("Game Card click enters the selected game's Personal Game Settings directly", 'Intent(this, GameCustomizeActivity::class.java)' in game_list and 'EXTRA_GAME_ID, profile.id' in game_list)
+check("Personal Game Settings fades in after the wrapping transition", 'EXTRA_REVEAL_FROM_LIBRARY' in customize and '.setDuration(520L)' in customize)
+check("Sensitivity Advanced and Focus overlays reveal after WindowManager attach", 'sensitivityOverlayActive && windows[key]?.first === view' in floating and '.alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)' in floating)
+check("System Status Thermal and Network captions use compact non-clipping labels", 'ANDROID · UNKNOWN' in game_list_layout and 'WAITING FOR DATA' in game_list_layout and 'TEST UNAVAILABLE' in game_list)
+def wav_duration(path):
+    try:
+        with wave.open(str(ROOT / path), "rb") as audio:
+            return audio.getnframes() / audio.getframerate()
+    except Exception:
+        return -1.0
+check("Full-power wrapping SFX is a five-second PCM effect", abs(wav_duration("app/src/main/res/raw/game_card_wrap_power.wav") - 5.0) < 0.01)
+check("Game card selector has a short retro-pixel PCM sound", 0.08 <= wav_duration("app/src/main/res/raw/game_card_retro.wav") <= 0.25)
 check("Only centered game card is interactive", "holder.itemView.isClickable = selected" in game_adapter and "holder.itemView.setOnClickListener(if (selected)" in game_adapter)
 check("Game card selection is locked while carousel is moving", "RecyclerView.SCROLL_STATE_IDLE" in game_list and "adapter.setSelectedPosition(RecyclerView.NO_POSITION)" in game_list)
 check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO SELECT" in game_adapter)

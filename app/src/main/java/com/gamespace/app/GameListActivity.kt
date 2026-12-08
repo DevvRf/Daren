@@ -30,6 +30,7 @@ class GameListActivity : GameSuiteActivity() {
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
     private var cardSoundPool: SoundPool? = null
     private var cardMoveSoundId: Int = 0
+    private var cardMoveSoundReady = false
     private var galaxySoundId: Int = 0
     private var galaxySoundReady = false
     private var galaxyTransition: GalaxyTransitionView? = null
@@ -45,11 +46,11 @@ class GameListActivity : GameSuiteActivity() {
             if (tenths >= 0) {
                 val celsius = tenths / 10f
                 value.text = String.format(java.util.Locale.US, "%.1f°C", celsius)
-                status.text = "BATTERY SENSOR · ANDROID THERMAL: ${thermalStatusLabel()}"
+                status.text = "ANDROID · ${thermalStatusLabel()}"
                 sidebar.text = String.format(java.util.Locale.US, "BATTERY TEMP  •  %.1f°C", celsius)
             } else {
                 value.text = "N/A"
-                status.text = "BATTERY SENSOR N/A · ANDROID THERMAL: ${thermalStatusLabel()}"
+                status.text = "BATTERY N/A · ${thermalStatusLabel()}"
                 sidebar.text = "BATTERY TEMP  •  N/A"
             }
         }
@@ -76,7 +77,7 @@ class GameListActivity : GameSuiteActivity() {
                 network.text = "NETWORK  •  ${reading.ms} ms  /  $label"
             } else {
                 ping.text = "N/A"
-                quality.text = "TCP TEST UNAVAILABLE"
+                quality.text = "TEST UNAVAILABLE"
                 network.text = "NETWORK  •  UNAVAILABLE"
             }
             uiHandler.postDelayed(this, 1500L)
@@ -92,10 +93,13 @@ class GameListActivity : GameSuiteActivity() {
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         ).build()
-        cardMoveSoundId = cardSoundPool?.load(this, R.raw.swipe_start, 1) ?: 0
-        galaxySoundId = cardSoundPool?.load(this, R.raw.library_galaxy_enter, 1) ?: 0
+        cardMoveSoundId = cardSoundPool?.load(this, R.raw.game_card_retro, 1) ?: 0
+        galaxySoundId = cardSoundPool?.load(this, R.raw.game_card_wrap_power, 1) ?: 0
         cardSoundPool?.setOnLoadCompleteListener { _, sampleId, status ->
-            if (sampleId == galaxySoundId && status == 0) galaxySoundReady = true
+            if (status == 0) {
+                if (sampleId == cardMoveSoundId) cardMoveSoundReady = true
+                if (sampleId == galaxySoundId) galaxySoundReady = true
+            }
         }
         findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
             tag = "gs-line-button"
@@ -115,8 +119,9 @@ class GameListActivity : GameSuiteActivity() {
         snapHelper.attachToRecyclerView(recycler)
         fun recordCardMove(position: Int) {
             if (position == RecyclerView.NO_POSITION) return
-            if (lastCenteredPosition != RecyclerView.NO_POSITION && lastCenteredPosition != position && cardMoveSoundId != 0) {
-                cardSoundPool?.play(cardMoveSoundId, 0.28f, 0.28f, 1, 0, 1.0f)
+            if (lastCenteredPosition != RecyclerView.NO_POSITION && lastCenteredPosition != position &&
+                cardMoveSoundReady && cardMoveSoundId != 0) {
+                cardSoundPool?.play(cardMoveSoundId, 0.34f, 0.34f, 1, 0, 1.0f)
             }
             lastCenteredPosition = position
         }
@@ -192,14 +197,14 @@ class GameListActivity : GameSuiteActivity() {
                 val power = getSystemService(Context.POWER_SERVICE) as PowerManager
                 thermalListener = PowerManager.OnThermalStatusChangedListener { status ->
                     val label = thermalStatusLabel(status)
-                    findViewById<TextView>(R.id.txtThermalStatus).text = "BATTERY SENSOR · ANDROID THERMAL: $label"
+                    findViewById<TextView>(R.id.txtThermalStatus).text = "ANDROID · $label"
                     findViewById<ThermalStatusGaugeView>(R.id.thermalGauge).setThermalStatus(status)
                 }
                 power.addThermalStatusListener(mainExecutor, thermalListener!!)
             }
         } catch (_: Exception) {
             findViewById<TextView>(R.id.txtBatteryTempValue).text = "N/A"
-            findViewById<TextView>(R.id.txtThermalStatus).text = "BATTERY SENSOR UNAVAILABLE"
+            findViewById<TextView>(R.id.txtThermalStatus).text = "THERMAL · UNAVAILABLE"
         }
     }
 
@@ -230,20 +235,22 @@ class GameListActivity : GameSuiteActivity() {
         if (transitionInProgress || isFinishing || isDestroyed) return
         transitionInProgress = true
         val root = findViewById<FrameLayout>(android.R.id.content)
-        val transition = GalaxyTransitionView(this)
+        val transition = GalaxyTransitionView(this, profile.displayName)
         galaxyTransition = transition
         root.addView(transition, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
         if (galaxySoundReady && galaxySoundId != 0) {
-            cardSoundPool?.play(galaxySoundId, 0.78f, 0.78f, 2, 0, 1f)
+            cardSoundPool?.play(galaxySoundId, 1f, 1f, 2, 0, 1f)
         }
         transition.start {
             if (!isFinishing && !isDestroyed) {
-                val intent = Intent(this, RunDashboardActivity::class.java).apply {
-                    putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
-                    putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
+                // The Library card opens the selected game's personal settings directly.
+                // The transition's own five-second clock is the only pre-navigation delay.
+                val intent = Intent(this, GameCustomizeActivity::class.java).apply {
+                    putExtra(GameCustomizeActivity.EXTRA_GAME_ID, profile.id)
+                    putExtra(GameCustomizeActivity.EXTRA_REVEAL_FROM_LIBRARY, true)
                 }
                 startActivityWithoutDefaultTransition(intent)
             }

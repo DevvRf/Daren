@@ -1188,7 +1188,22 @@ class FloatingControlBubble(
             Gravity.TOP or Gravity.START,
             extraFlags = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
         )
-        return addWindow(key, view, params)
+        val attached = addWindow(key, view, params)
+        if (attached) {
+            // addWindow() intentionally starts overlay windows transparent; unlike the main
+            // Floating Panel, this full-screen editor has its own reveal path.
+            view.post {
+                if (!disposed && sensitivityOverlayActive && windows[key]?.first === view && view.isAttachedToWindow) {
+                    view.animate().cancel()
+                    view.animate()
+                        .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                        .setDuration(280L)
+                        .setInterpolator(DecelerateInterpolator(1.45f))
+                        .start()
+                }
+            }
+        }
+        return attached
     }
 
     private fun openSensitivityFocusEditor(settings: SensitivitySettings) {
