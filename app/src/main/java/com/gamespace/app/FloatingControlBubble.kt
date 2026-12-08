@@ -1039,7 +1039,7 @@ class FloatingControlBubble(
         advancedContent = content
         advancedTitle?.text = "▰  CONTROL DECK"
         content.addView(toolRow("◈", "Game Mode", "Performance · Balanced · Battery Saver") { openGameModeSelector() })
-        content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
+        content.addView(toolRow("⌘", "Quick System", "Wireless · Display · Focus · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
