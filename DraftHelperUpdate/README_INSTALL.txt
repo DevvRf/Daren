@@ -1,0 +1,1 @@
+Game Suite Draft Helper update package is being integrated into the main branch. The installable ZIP and complete Termux instructions are provided in the ChatGPT project conversation. This repository file is a placeholder only; do not treat it as a completed Draft Helper source integration.
