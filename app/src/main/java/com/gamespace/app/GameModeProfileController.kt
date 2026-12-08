@@ -217,7 +217,11 @@ object GameModeProfileController {
         (globalKeys.filterNot { it == "low_power" }.map { "global" to it } +
             systemKeys.map { "system" to it }).forEach { (namespace, key) ->
             val original = snapshotValue(prefs, namespace, key) ?: return@forEach
-            if (!writeAndVerify(namespace, key, original)) warnings.add("${namespace}/${key} gagal dipulihkan")
+            val current = readSetting(namespace, key)
+            val currentValue = current.output.trim().ifBlank { "null" }
+            if ((!current.ok || !valuesMatch(original, currentValue)) &&
+                !writeAndVerify(namespace, key, original)
+            ) warnings.add("${namespace}/${key} gagal dipulihkan")
         }
 
         return if (warnings.isEmpty()) {
@@ -235,6 +239,14 @@ object GameModeProfileController {
     private fun readSetting(namespace: String, key: String): ShizukuOnlyExecutor.Result =
         ShizukuOnlyExecutor.execute("settings get ${namespace} ${key}")
 
+    private fun valuesMatch(expected: String, actual: String): Boolean {
+        if (expected == actual) return true
+        val expectedNumber = expected.toFloatOrNull()
+        val actualNumber = actual.toFloatOrNull()
+        return expectedNumber != null && actualNumber != null &&
+            abs(expectedNumber - actualNumber) < 0.02f
+    }
+
     private fun writeAndVerify(namespace: String, key: String, value: String): Boolean {
         val write = if (value == "null") {
             ShizukuOnlyExecutor.execute("settings delete ${namespace} ${key}")
@@ -246,10 +258,6 @@ object GameModeProfileController {
         if (!read.ok) return false
         val actual = read.output.trim().ifBlank { "null" }
         if (value == "null") return actual == "null"
-        val expectedNumber = value.toFloatOrNull()
-        val actualNumber = actual.toFloatOrNull()
-        return if (expectedNumber != null && actualNumber != null) {
-            abs(expectedNumber - actualNumber) < 0.02f
-        } else actual == value
+        return valuesMatch(value, actual)
     }
 }

@@ -331,6 +331,13 @@ class GamePerformanceActivity : GameSuiteActivity() {
             val configuredDownscale = prefs.getString("downscale", null)?.toFloatOrNull()
                 ?.takeIf { it < 0.999f }
             val overlayConfig = ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
+            if (!overlayConfig.ok) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(
+                    false,
+                    overlayConfig.output,
+                    "Konfigurasi overlay tidak bisa dibaca. FPS-only cmd game set dibatalkan supaya downscale yang ada tidak berubah."
+                )
+            }
             val overlayDownscale = Regex("(?i)downscaleFactor\\s*=\\s*([0-9.]+)")
                 .find(overlayConfig.output)?.groupValues?.getOrNull(1)?.toFloatOrNull()
                 ?.takeIf { it < 0.999f }
