@@ -152,6 +152,10 @@ class GameListActivity : GameSuiteActivity() {
         findViewById<Button>(R.id.btnGameLab).setOnClickListener {
             startActivity(Intent(this, TouchTestActivity::class.java))
         }
+        findViewById<Button>(R.id.btnDraftHelper).apply {
+            tag = "gs-primary-button"
+            setOnClickListener { startActivity(Intent(this@GameListActivity, DraftHelperActivity::class.java)) }
+        }
         findViewById<Button>(R.id.btnAddGame).setOnClickListener {
             startActivity(Intent(this, AddGameActivity::class.java))
         }

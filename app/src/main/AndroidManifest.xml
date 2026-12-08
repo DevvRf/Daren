@@ -14,6 +14,7 @@
 
     <!-- Keep the overlay service alive while a game is running -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Needed to change the system color-matrix (vivid / ocean / etc. presets).
@@ -81,6 +82,13 @@
 
         <activity
             android:name=".GameListActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.GameSpace" />
+
+        <activity
+            android:name=".DraftHelperActivity"
             android:exported="false"
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
@@ -171,6 +179,11 @@
             android:name=".VoiceChangerActivity"
             android:exported="false"
             android:theme="@style/Theme.GameSpace" />
+
+        <service
+            android:name=".DraftCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
 
         <service
             android:name=".GameMonitorService"

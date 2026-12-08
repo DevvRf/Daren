@@ -140,6 +140,16 @@ support for direct touchscreen access plus uinput. Some Android kernels deny
 these permissions, in which case the engine reports that it cannot start.
 Virtual input may be detected by anti-cheat; test in offline games/apps first.
 
+## Draft Helper — MPL-weighted 5v5 draft analysis
+
+Open **DRAFT AI** from the Game Library. The offline-first tool includes all 133 heroes in the 8 December 2026 live roster, five draft lanes per team, a six-axis radar for each hero, teamfight composition analysis, pick suggestions, synergy and counter logic.
+
+The pick score is weighted **32.5% MPL Indonesia S18 + 32.5% MPL Philippines S18 + 10% Moonton ranked snapshot + 10% live-patch adjustment + 10% team-composition fit + 5% direct counter advantage**. The research notes and auditable 133-row hero data are in `DRAFT_HELPER_RESEARCH.md` and `docs/draft-helper/hero-research.csv`.
+
+**Screen capture:** choose a 1, 3, or 5 second delay, grant the Android screen-capture prompt, then switch to the in-game draft screen. A one-shot MediaProjection foreground service saves the screenshot and shows a preview when you return. This first version saves the screenshot for reference; hero recognition from the image is not yet automatic, so fill the draft slots manually.
+
+The six-axis hero radar and teamfight metrics are tactical hero-kit assessments, not official per-hero damage telemetry or a win-probability prediction. MPL pick/ban/win evidence, current ranked snapshot and confirmed live patch signals are shown separately; low-sample win rates are shrunk toward 50% and missing MPL exposure is neutral.
+
 ## First-run setup, in the app
 
 1. **Allow overlay** — standard "draw over other apps" permission,
