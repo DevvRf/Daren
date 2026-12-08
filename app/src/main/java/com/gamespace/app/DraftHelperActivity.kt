@@ -1,5 +1,6 @@
 package com.gamespace.app
 
+import android.app.AlertDialog
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -7,13 +8,10 @@ import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
-import android.media.projection.MediaProjectionManager
-import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
-import android.widget.ArrayAdapter
 import android.widget.AutoCompleteTextView
 import android.widget.Button
 import android.widget.ImageView
@@ -22,10 +20,10 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.core.content.ContextCompat
 import java.io.File
+import java.util.concurrent.Executors
 
 /** Offline-first 5v5 draft workspace. All team calculations run locally on the device. */
 class DraftHelperActivity : GameSuiteActivity() {
-    companion object { private const val REQUEST_SCREEN_CAPTURE = 7603 }
     private val allyInputs = linkedMapOf<String, AutoCompleteTextView>()
     private val enemyInputs = linkedMapOf<String, AutoCompleteTextView>()
     private lateinit var resultContainer: LinearLayout
@@ -33,6 +31,9 @@ class DraftHelperActivity : GameSuiteActivity() {
     private lateinit var statusText: TextView
     private lateinit var captureStatus: TextView
     private lateinit var capturePreview: ImageView
+    private lateinit var detectedProfiles: LinearLayout
+    private lateinit var selectedProfilePreview: LinearLayout
+    private val visionExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-Draft-HeroVision").apply { isDaemon = true } }
     private val captureDelayButtons = linkedMapOf<Int, Button>()
     private var selectedCaptureDelay = 3
     private var captureReceiverRegistered = false
@@ -44,9 +45,9 @@ class DraftHelperActivity : GameSuiteActivity() {
                 DraftCaptureService.ACTION_PROGRESS -> {
                     val seconds = intent.getIntExtra(DraftCaptureService.EXTRA_REMAINING, -1)
                     captureStatus.text = if (seconds > 0) {
-                        "SCREENSHOT DALAM $seconds DETIK · PINDAH KE LAYAR DRAFT SEKARANG"
+                        "SHIZUKU CAPTURE DALAM $seconds DETIK · PINDAH KE LAYAR DRAFT"
                     } else {
-                        "MENGAMBIL SCREENSHOT…"
+                        "SHIZUKU SEDANG MEMBACA FRAME LAYAR…"
                     }
                 }
                 DraftCaptureService.ACTION_SAVED -> {
@@ -119,6 +120,12 @@ class DraftHelperActivity : GameSuiteActivity() {
         resultContainer = resultCopy
         metrics.addView(resultCopy, LinearLayout.LayoutParams(0,-2,1f))
         resultCard.addView(metrics, lp(-1,-2))
+        selectedProfilePreview = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+            setPadding(0, dp(7), 0, dp(3))
+        }
+        resultCard.addView(selectedProfilePreview, lp(-1, -2))
         resultCard.addView(label("TOP PICK RECOMMENDATIONS", 10, accent, true).apply { setPadding(0,dp(9),0,dp(5)) })
         val recList = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         resultCard.addView(recList, lp(-1,-2))
@@ -138,7 +145,7 @@ class DraftHelperActivity : GameSuiteActivity() {
             background = surface(accent, 13f, 0.28f)
         }
         card.addView(label("SCREEN CAPTURE · DRAFT INPUT", 10, Color.WHITE, true))
-        card.addView(label("Pilih jeda 1 / 3 / 5 detik. Setelah izin diberikan, pindah ke layar draft MLBB; screenshot disimpan dan ditampilkan di sini.", 8, 0xFF91A0B2.toInt(), false).apply {
+        card.addView(label("Capture read-only memakai Shizuku screencap. Pilih jeda 1 / 3 / 5 detik, tekan capture, lalu pindah ke draft MLBB. AI Vision mengenali 5 slot tiap tim dari portrait; unduhan model pertama sekitar 47 MB. Konfirmasi hasil sebelum analisis. Tanpa MediaProjection atau Accessibility.", 8, 0xFF91A0B2.toInt(), false).apply {
             setPadding(0, dp(4), 0, dp(7))
         })
 
@@ -168,11 +175,14 @@ class DraftHelperActivity : GameSuiteActivity() {
             contentDescription = "Captured MLBB draft screenshot"
         }
         previewRow.addView(capturePreview, lp(142, 78))
-        captureStatus = label("CAPTURE IDLE · DEFAULT DELAY 3 SECONDS", 8, 0xFF9AA7B7.toInt(), false).apply {
+        captureStatus = label("SHIZUKU CAPTURE IDLE · DEFAULT DELAY 3 SECONDS", 8, 0xFF9AA7B7.toInt(), false).apply {
             setPadding(dp(9), 0, 0, 0)
         }
         previewRow.addView(captureStatus, LinearLayout.LayoutParams(0, -2, 1f))
         card.addView(previewRow, lp(-1, 82))
+        detectedProfiles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(8), 0, 0) }
+        detectedProfiles.addView(label("HERO VISION · MENUNGGU SCREENSHOT DRAFT", 8, 0xFF7F91A8.toInt(), true))
+        card.addView(detectedProfiles, lp(-1, -2))
         updateCaptureDelayButtons()
         return card
     }
@@ -191,36 +201,23 @@ class DraftHelperActivity : GameSuiteActivity() {
     }
 
     private fun requestScreenCapture() {
-        try {
-            val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            captureStatus.text = "MENUNGGU IZIN SCREEN CAPTURE…"
-            @Suppress("DEPRECATION")
-            startActivityForResult(manager.createScreenCaptureIntent(), REQUEST_SCREEN_CAPTURE)
-        } catch (error: Exception) {
-            captureStatus.text = "SCREEN CAPTURE TIDAK TERSEDIA · ${error.message ?: "Unknown error"}"
+        if (!ShizukuManager.hasBinder()) {
+            captureStatus.text = "SHIZUKU BELUM BERJALAN · AKTIFKAN SHIZUKU TERLEBIH DAHULU"
+            return
         }
-    }
-
-    @Deprecated("Uses the platform MediaProjection consent result")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        super.onActivityResult(requestCode, resultCode, data)
-        if (requestCode != REQUEST_SCREEN_CAPTURE) return
-        if (resultCode != RESULT_OK || data == null) {
-            captureStatus.text = "IZIN SCREEN CAPTURE DIBATALKAN"
+        if (!ShizukuManager.hasPermission()) {
+            captureStatus.text = "IZIN SHIZUKU GAME SUITE BELUM DIBERIKAN · BUKA LAYAR IZIN"
             return
         }
         val serviceIntent = Intent(this, DraftCaptureService::class.java).apply {
             action = DraftCaptureService.ACTION_START
-            putExtra(DraftCaptureService.EXTRA_RESULT_CODE, resultCode)
-            putExtra(DraftCaptureService.EXTRA_RESULT_DATA, data)
             putExtra(DraftCaptureService.EXTRA_DELAY_SECONDS, selectedCaptureDelay)
         }
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) ContextCompat.startForegroundService(this, serviceIntent)
-            else startService(serviceIntent)
-            captureStatus.text = "PERMISSION OK · HITUNG MUNDUR ${selectedCaptureDelay} DETIK"
+            ContextCompat.startForegroundService(this, serviceIntent)
+            captureStatus.text = "SHIZUKU SIAP · HITUNG MUNDUR ${selectedCaptureDelay} DETIK · PINDAH KE MLBB"
         } catch (error: Exception) {
-            captureStatus.text = "CAPTURE SERVICE GAGAL · ${error.message ?: "Tidak dapat dimulai"}"
+            captureStatus.text = "SHIZUKU CAPTURE GAGAL DIMULAI · ${error.message ?: "Periksa izin Shizuku"}"
         }
     }
 
@@ -231,17 +228,123 @@ class DraftHelperActivity : GameSuiteActivity() {
         }
         val file = File(path)
         if (!file.exists()) {
-            captureStatus.text = "SCREENSHOT TIDAK DITEMUKAN · $path"
+            getSharedPreferences("draft_helper", Context.MODE_PRIVATE).edit().remove("last_capture_path").apply()
+            captureStatus.text = "SCREENSHOT TIDAK DITEMUKAN · CAPTURE ULANG"
             return
         }
-        val bitmap = BitmapFactory.decodeFile(path)
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        val sample = maxOf(bounds.outWidth / 1600, bounds.outHeight / 900, 1)
+        val bitmap = BitmapFactory.decodeFile(path, BitmapFactory.Options().apply { inSampleSize = sample })
+        file.delete()
+        getSharedPreferences("draft_helper", Context.MODE_PRIVATE).edit()
+            .remove("last_capture_path").apply()
         if (bitmap == null) {
-            captureStatus.text = "SCREENSHOT TERSIMPAN · PREVIEW GAGAL DIBUKA"
+            captureStatus.text = "SCREENSHOT DIBACA · PREVIEW GAGAL DIBUKA"
             return
         }
         capturePreview.setImageBitmap(bitmap)
         lastPreviewPath = file.absolutePath
-        captureStatus.text = "SCREENSHOT BERHASIL · ${file.name}\nPilih hero secara manual untuk analisis; pengenalan hero otomatis belum diaktifkan."
+        captureStatus.text = "SCREENSHOT DITERIMA · MENYIAPKAN AI HERO VISION OFFLINE…"
+        detectedProfiles.removeAllViews()
+        detectedProfiles.addView(label("MODEL UINT8 MLBB HERO VISION · DOWNLOAD PERTAMA KALI ±50 MB + INDEX VISUAL", 8, GameSuiteTheme.color(this), true))
+        visionExecutor.execute {
+            try {
+                val result = DraftVisionEngine.analyze(this@DraftHelperActivity, bitmap) { progress ->
+                    runOnUiThread {
+                        if (!isFinishing && !isDestroyed) captureStatus.text = progress
+                    }
+                }
+                val profilesReady = runCatching { DraftHeroProfiles.all(this@DraftHelperActivity) }.isSuccess
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    if (!profilesReady) {
+                        captureStatus.text = "VISION BERHASIL, TAPI KATALOG PROFIL HERO GAGAL DIMUAT"
+                        return@runOnUiThread
+                    }
+                    renderDetectedProfiles(result.detections)
+                    val found = result.detections.count { it.accepted }
+                    captureStatus.text = "AI HERO VISION · $found/10 HERO TERDETEKSI · ${result.elapsedMs}ms · OOD + CONFIDENCE GATES AKTIF"
+                    if (found > 0) {
+                        statusText.text = "AI mengenali $found slot hero. Periksa profil dan tekan ADD BLUE/RED untuk mengonfirmasi sebelum analisis 5v5."
+                    }
+                }
+            } catch (error: Throwable) {
+                runOnUiThread {
+                    if (isFinishing || isDestroyed) return@runOnUiThread
+                    val message = (error.message ?: "Model vision belum siap").take(180)
+                    captureStatus.text = "AI VISION GAGAL · $message"
+                    detectedProfiles.removeAllViews()
+                    detectedProfiles.addView(label("MODEL TIDAK DAPAT DIMUAT. Periksa koneksi internet untuk unduhan awal model, lalu capture ulang. Input manual tetap tersedia.", 8, 0xFFFFB76D.toInt(), false))
+                }
+            }
+        }
+    }
+
+    private fun renderDetectedProfiles(detections: List<DraftVisionEngine.Detection>) {
+        detectedProfiles.removeAllViews()
+        val accepted = detections.filter { it.accepted && !it.heroName.isNullOrBlank() }
+        if (accepted.isEmpty()) {
+            val reasons = detections.map { it.reason }.filter { it != "accepted" }.distinct().take(4)
+            detectedProfiles.addView(label("BELUM ADA HERO YANG LOLOS VERIFIKASI · ${reasons.joinToString(" · ")}", 8, 0xFFFFB76D.toInt(), true))
+            detectedProfiles.addView(label("Pastikan layar sedang berada di fase draft pick/ban dan panel hero tim terlihat. Sistem menolak tebakan dengan confidence rendah.", 8, 0xFF9AA7B7.toInt(), false))
+            return
+        }
+        detectedProfiles.addView(label("AI HERO MATCHES · PROFIL + PORTRAIT · KONFIRMASI BLUE / RED", 8, GameSuiteTheme.color(this), true).apply { setPadding(0, 0, 0, dp(6)) })
+        accepted.take(10).forEach { detection ->
+            val heroName = detection.heroName ?: return@forEach
+            val profile = DraftHeroProfiles.find(this, heroName) ?: return@forEach
+            val hero = DraftHeroDatabase.find(heroName) ?: return@forEach
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(6), dp(6), dp(6), dp(6))
+                background = surface(GameSuiteTheme.color(this@DraftHelperActivity), 10f, 0.20f)
+            }
+            val portrait = ImageView(this).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                background = inputBackground(GameSuiteTheme.color(this@DraftHelperActivity))
+                contentDescription = "$heroName hero portrait"
+            }
+            row.addView(portrait, lp(54, 62))
+            DraftHeroPortraitRepository.load(this, heroName, portrait)
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(8), 0, dp(5), 0) }
+            details.addView(label(heroName.uppercase(), 10, Color.WHITE, true))
+            details.addView(label("${profile.title} · ${profile.roles.joinToString("/")} · ${profile.lanes.joinToString("/")}", 8, 0xFFB7C3D2.toInt(), false).apply { setPadding(0, dp(2), 0, 0) })
+            details.addView(label("${profile.specialties.joinToString(" / ")} · ${profile.damageType} · ${profile.attackType} · ${profile.region}", 7, 0xFF8494A8.toInt(), false).apply { setPadding(0, dp(2), 0, 0) })
+            details.addView(label("DUR ${hero.durability} · DMG ${hero.damage} · CC ${hero.crowdControl} · MOB ${hero.mobility} · UTIL ${hero.utility} · DIFF ${hero.difficulty}", 7, 0xFF8494A8.toInt(), false).apply { setPadding(0, dp(3), 0, 0) })
+            details.addView(label("${detection.side} SLOT ${detection.slot} · MATCH ${(detection.confidence * 100).toInt()}%", 7, GameSuiteTheme.color(this@DraftHelperActivity), true))
+            details.setOnClickListener { showHeroProfile(profile) }
+            row.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            val actions = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            actions.addView(button("+ BLUE", GameSuiteTheme.color(this), 70, 29).apply {
+                textSize = 8f
+                setOnClickListener { applyDetectedHero(hero, allyInputs, "YOUR TEAM") }
+            }, lp(70, 29))
+            actions.addView(button("+ RED", 0xFFFF647C.toInt(), 70, 29).apply {
+                textSize = 8f
+                setOnClickListener { applyDetectedHero(hero, enemyInputs, "ENEMY TEAM") }
+            }, lp(70, 29))
+            row.addView(actions, lp(70, 62))
+            detectedProfiles.addView(row, lp(-1, -2))
+            detectedProfiles.addView(View(this), lp(1, dp(4)))
+        }
+    }
+
+    private fun applyDetectedHero(hero: DraftHero, target: Map<String, AutoCompleteTextView>, teamName: String) {
+        val alreadyUsed = (allyInputs.values + enemyInputs.values).any { it.text.toString().equals(hero.name, true) }
+        if (alreadyUsed) {
+            captureStatus.text = "${hero.name} SUDAH ADA DI DRAFT"
+            return
+        }
+        val lane = hero.lanes.firstOrNull { target[it]?.text.isNullOrBlank() || target[it]?.text.toString() == "— empty —" }
+        if (lane == null) {
+            captureStatus.text = "TIDAK ADA SLOT KOSONG YANG COCOK UNTUK ${hero.name} DI $teamName"
+            return
+        }
+        target[lane]?.setText(hero.name, false)
+        updateRadarFromSelection(hero.name)
+        captureStatus.text = "${hero.name} DITAMBAHKAN KE $teamName · $lane · KONFIRMASI ROLE SEBELUM ANALISIS"
     }
 
     override fun onResume() {
@@ -303,8 +406,15 @@ class DraftHelperActivity : GameSuiteActivity() {
                 setPadding(dp(9),0,dp(8),0)
                 background = inputBackground(accent)
                 tag = "gs-draft-input"
-                setAdapter(ArrayAdapter(this@DraftHelperActivity, android.R.layout.simple_dropdown_item_1line, names))
-                setOnItemClickListener { _, _, _, _ -> updateRadarFromSelection(text.toString()) }
+                setAdapter(DraftHeroSuggestionAdapter(this@DraftHelperActivity, names))
+                setOnItemClickListener { _, _, position, _ ->
+                    val selectedName = adapter?.getItem(position)?.toString() ?: text.toString()
+                    updateRadarFromSelection(selectedName)
+                }
+                setOnLongClickListener {
+                    DraftHeroProfiles.find(this@DraftHelperActivity, text.toString())?.let(::showHeroProfile)
+                    true
+                }
                 setOnFocusChangeListener { _, focused -> if (focused) updateRadarFromSelection(text.toString()) }
             }
             target[lane] = input
@@ -384,6 +494,7 @@ class DraftHelperActivity : GameSuiteActivity() {
         resultContainer.removeAllViews()
         findRecList(findViewById(android.R.id.content))?.removeAllViews()
         radar.setHero(null)
+        renderSelectedProfile(null)
     }
 
     private fun updateRadarFromSelection(preferredName: String? = null) {
@@ -391,6 +502,87 @@ class DraftHelperActivity : GameSuiteActivity() {
             ?: allyInputs.values.firstNotNullOfOrNull { DraftHeroDatabase.find(it.text.toString()) }
             ?: enemyInputs.values.firstNotNullOfOrNull { DraftHeroDatabase.find(it.text.toString()) }
         radar.setHero(selected)
+        renderSelectedProfile(DraftHeroProfiles.find(this, selected?.name))
+    }
+
+    /** Compact profile remains visible under the radar; tap it for the complete draft profile. */
+    private fun renderSelectedProfile(profile: DraftHeroProfile?) {
+        selectedProfilePreview.removeAllViews()
+        if (profile == null) {
+            selectedProfilePreview.visibility = View.GONE
+            return
+        }
+        selectedProfilePreview.visibility = View.VISIBLE
+        val hero = DraftHeroDatabase.find(profile.name) ?: return
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = surface(GameSuiteTheme.color(this@DraftHelperActivity), 11f, 0.28f)
+            isClickable = true
+            setOnClickListener { showHeroProfile(profile) }
+            contentDescription = "Buka profil ${profile.name}"
+        }
+        val portrait = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = inputBackground(GameSuiteTheme.color(this@DraftHelperActivity))
+            contentDescription = "${profile.name} portrait"
+        }
+        card.addView(portrait, lp(48, 58))
+        DraftHeroPortraitRepository.load(this, profile.name, portrait)
+        val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(9), 0, 0, 0) }
+        copy.addView(label("${profile.name.uppercase()} · ${profile.title}", 10, Color.WHITE, true))
+        copy.addView(label("${profile.roles.joinToString(" / ")} · ${profile.lanes.joinToString(" / ")}", 8, 0xFFB8C6D8.toInt(), true).apply { setPadding(0, dp(3), 0, 0) })
+        copy.addView(label("${profile.specialties.joinToString(" · ")} · ${profile.damageType} DAMAGE · ${profile.attackType}", 8, 0xFF8FA1B6.toInt(), false).apply { setPadding(0, dp(2), 0, 0) })
+        copy.addView(label("DUR ${hero.durability} · DMG ${hero.damage} · CC ${hero.crowdControl} · MOB ${hero.mobility} · UTIL ${hero.utility} · DIFF ${hero.difficulty}", 7, 0xFF8FA1B6.toInt(), false).apply { setPadding(0, dp(3), 0, 0) })
+        copy.addView(label("TAP UNTUK PROFIL LENGKAP + MPL ID/PH S18", 7, GameSuiteTheme.color(this@DraftHelperActivity), true).apply { setPadding(0, dp(4), 0, 0) })
+        card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        selectedProfilePreview.addView(card, lp(-1, -2))
+    }
+
+    private fun showHeroProfile(profile: DraftHeroProfile) {
+        val hero = DraftHeroDatabase.find(profile.name) ?: return
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), dp(13), dp(16), dp(14))
+            setBackgroundColor(0xFF090D15.toInt())
+        }
+        val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val portrait = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            background = inputBackground(GameSuiteTheme.color(this@DraftHelperActivity))
+            contentDescription = "${profile.name} official hero portrait"
+        }
+        header.addView(portrait, lp(78, 94))
+        DraftHeroPortraitRepository.load(this, profile.name, portrait)
+        val headCopy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, 0, 0) }
+        headCopy.addView(label(profile.name.uppercase(), 17, Color.WHITE, true))
+        headCopy.addView(label(profile.title, 10, GameSuiteTheme.color(this), true).apply { setPadding(0, dp(3), 0, 0) })
+        headCopy.addView(label(profile.roles.joinToString(" / "), 9, 0xFFCAD4E2.toInt(), true).apply { setPadding(0, dp(7), 0, 0) })
+        headCopy.addView(label("LANE · ${profile.lanes.joinToString(" / ")}", 8, 0xFF9EADBF.toInt(), false).apply { setPadding(0, dp(3), 0, 0) })
+        header.addView(headCopy, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header, lp(-1, 100))
+        root.addView(label("HERO PROFILE", 10, GameSuiteTheme.color(this), true).apply { setPadding(0, dp(12), 0, dp(5)) })
+        root.addView(label("${profile.specialties.joinToString(" · ")}\n${profile.damageType} damage · ${profile.attackType} basic attacks\nRegion / lore: ${profile.region}", 9, 0xFFD1D9E5.toInt(), false))
+        root.addView(label("SIX-AXIS HERO RADAR", 10, GameSuiteTheme.color(this), true).apply { setPadding(0, dp(13), 0, 0) })
+        root.addView(DraftRadarView(this).apply { setHero(hero) }, lp(-1, 230))
+        root.addView(label("TEAMFIGHT ROLE PROFILE", 10, GameSuiteTheme.color(this), true).apply { setPadding(0, dp(7), 0, dp(4)) })
+        root.addView(label("Teamfight ${hero.teamfight} · Frontline ${hero.frontline} · Engage ${hero.engage}\nControl ${hero.crowdControl} · Peel ${hero.peel} · Sustain ${hero.sustain}\nAOE ${hero.aoe} · Burst ${hero.burst} · Poke ${hero.poke} · Dive ${hero.dive} · Objective ${hero.objective}", 8, 0xFFC3CFDE.toInt(), false))
+
+        fun proLine(league: String, stats: DraftProStats?): String {
+            if (stats == null || stats.picks + stats.bans == 0) return "$league S18 · no pick/ban sample in recorded dataset"
+            val wr = stats.winRate?.let { "${"%.1f".format(java.util.Locale.US, it)}% WR" } ?: "WR n/a"
+            val wins = stats.wins?.let { "$it wins" } ?: "wins n/a"
+            return "$league S18 · ${stats.picks} picks · ${stats.bans} bans · $wins · $wr"
+        }
+        root.addView(label("PRO DATA · MPL ID / PH S18", 10, GameSuiteTheme.color(this), true).apply { setPadding(0, dp(13), 0, dp(4)) })
+        root.addView(label(proLine("MPL ID", DraftHeroDatabase.proStats(profile.name, "ID")) + "\n" + proLine("MPL PH", DraftHeroDatabase.proStats(profile.name, "PH")), 8, 0xFFC3CFDE.toInt(), false))
+        root.addView(label("Data draft dan radar adalah estimasi analitis Game Suite; sampel MPL ditampilkan apa adanya dan tidak dianggap sebagai statistik mekanik resmi hero.", 7, 0xFF74849A.toInt(), false).apply { setPadding(0, dp(9), 0, 0) })
+        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
+        AlertDialog.Builder(this)
+            .setView(scroll)
+            .setPositiveButton("CLOSE", null)
+            .show()
     }
 
     private fun findRecList(view: View): LinearLayout? {
@@ -431,4 +623,18 @@ class DraftHelperActivity : GameSuiteActivity() {
 
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density).toInt()
+    override fun onDestroy() {
+        visionExecutor.shutdownNow()
+        Thread({
+            try {
+                if (visionExecutor.awaitTermination(200, java.util.concurrent.TimeUnit.SECONDS)) {
+                    DraftVisionEngine.release()
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            }
+        }, "GameSuite-DraftVision-Release").apply { isDaemon = true }.start()
+        super.onDestroy()
+    }
+
 }

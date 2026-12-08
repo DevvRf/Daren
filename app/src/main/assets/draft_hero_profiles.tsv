@@ -1,0 +1,134 @@
+id	name	title	roles	lanes	specialties	damage_type	attack_type	region
+Aamon	Aamon	Duke of Shards	Assassin	JUNGLE	Chase, Magic Damage	Magic	Melee	Moniyan Empire
+akai	Akai	Panda Warrior	Tank	ROAM,JUNGLE	Guard, Crowd Control	Physical	Melee	Cadia Riverlands
+aldous	Aldous	Soul Contractor	Fighter	EXP,JUNGLE	Burst, Support	Physical	Melee	Agelta Drylands
+alice	Alice	Queen of Blood	Tank, Mage	EXP,MID	Charge, Regen	Magic	Melee	Abyss
+alpha	Alpha	Blade of Enmity	Fighter	EXP,JUNGLE	Charge, Damage	Physical	Melee	Laboratory 1718
+alucard	Alucard	Demon Hunter	Fighter, Assassin	JUNGLE	Chase, Damage	Physical	Melee	Moniyan Empire
+angela	Angela	Bunnylove	Support	ROAM	Guard, Support	Magic	Ranged	Laboratory 1718
+argus	Argus	Dark Angel	Fighter	EXP	Charge, Burst	Physical	Melee	Abyss
+arlott	Arlott	Lone Lancer	Fighter, Assassin	EXP,ROAM	Charge, Burst	Physical	Melee	Moniyan Empire
+atlas	Atlas	Ocean Gladiator	Tank	ROAM	Crowd Control, Initiator	Magic	Melee	Northern Vale
+aulus	Aulus	Warrior of Ferocity	Fighter	JUNGLE,EXP	Damage, Charge	Physical	Melee	The Barren Lands
+aurora	Aurora	Maiden of the Glacier	Mage	MID	Crowd Control, Poke	Magic	Ranged	Northern Vale
+badang	Badang	Tribal Warrior	Fighter	EXP	Charge, Burst	Physical	Melee	Vonetis Sea
+balmond	Balmond	Bloody Beast	Fighter	EXP,JUNGLE	Damage, Regen	Physical	Melee	The Barren Lands
+bane	Bane	Frozen King	Fighter, Mage	EXP,JUNGLE	Push, Burst	Mixed	Melee	Northern Vale
+barats	Barats	Dino Rider	Tank, Fighter	JUNGLE,EXP	Damage, Crowd Control	Physical	Melee	Agelta Drylands
+baxia	Baxia	Mystic Tortoise	Tank	ROAM,JUNGLE	Support, Damage	Magic	Melee	Cadia Riverlands
+beatrix	Beatrix	Dawnbreak Soldier	Marksman	GOLD	Finisher, Damage	Physical	Ranged	Eruditio
+belerick	Belerick	Guard of Nature	Tank	ROAM	Crowd Control, Regen	Magic	Melee	Agelta Drylands
+benedetta	Benedetta	Shadow Ranger	Fighter, Assassin	EXP,JUNGLE	Chase, Burst	Physical	Melee	The Barren Lands
+brody	Brody	The Lone Star	Marksman	GOLD	Burst, Finisher	Physical	Ranged	The Barren Lands
+bruno	Bruno	The Protector	Marksman	GOLD	Finisher, Burst	Physical	Ranged	Eruditio
+carmilla	Carmilla	Shadow of Twilight	Tank, Support	ROAM	Crowd Control, Damage	Magic	Melee	Moniyan Empire
+cecilion	Cecilion	Embrace of Night	Mage	MID	Poke, Burst	Magic	Ranged	Moniyan Empire
+chang-e	Chang'e	Moon Palace Immortal	Mage	MID,GOLD	Poke, Burst	Magic	Ranged	Cadia Riverlands
+chip	Chip	Phase Technician	Tank, Support	ROAM	Support, Crowd Control	Magic	Hybrid	Laboratory 1718
+chou	Chou	Kung Fu Boy	Fighter	EXP,ROAM	Chase, Control	Physical	Melee	Agelta Drylands
+cici	Cici	Buoyant Performer	Fighter	EXP	Damage, Regen	Physical	Melee	Moniyan Empire
+claude	Claude	Master Thief	Marksman	GOLD	Burst, Chase	Physical	Ranged	Los Pecados
+clint	Clint	West Justice	Marksman	GOLD	Finisher, Burst	Physical	Ranged	Agelta Drylands
+cyclops	Cyclops	Starsoul Magician	Mage	MID,JUNGLE	Poke, Control	Magic	Ranged	Nebula Chronorift
+diggie	Diggie	Timekeeper	Support	ROAM	Guard, Poke	Magic	Ranged	Eruditio
+dyrroth	Dyrroth	Prince of the Abyss	Fighter	EXP,JUNGLE	Charge, Burst	Physical	Melee	Abyss
+edith	Edith	Ancient Guard	Tank, Marksman	EXP,ROAM	Control, Burst	Mixed	Hybrid	Sanctum Island
+esmeralda	Esmeralda	Astrologer	Tank, Mage	EXP	Regen, Mixed Damage	Mixed	Melee	Agelta Drylands
+estes	Estes	Moon Elf King	Support	ROAM	Regen, Guard	Magic	Ranged	Azrya Woodlands
+eudora	Eudora	Lightning Weaver	Mage	MID	Control, Burst	Magic	Ranged	Northern Vale
+fanny	Fanny	Blade Dancer	Assassin	JUNGLE	Chase, Finisher	Physical	Melee	Moniyan Empire
+faramis	Faramis	Soul Binder	Mage, Support	ROAM,MID	Guard, Charge	Magic	Ranged	The Barren Lands
+floryn	Floryn	The Budding Hope	Support	ROAM	Poke, Guard	Magic	Ranged	Agelta Drylands
+franco	Franco	Frozen Warrior	Tank	ROAM	Initiator, Control	Physical	Melee	Northern Vale
+fredrinn	Fredrinn	Rogue Appraiser	Tank, Fighter	JUNGLE,EXP	Damage, Chase	Physical	Melee	Los Pecados
+freya	Freya	Valkyrie	Fighter	EXP,JUNGLE	Chase, Damage	Physical	Melee	Northern Vale
+gatotkaca	Gatotkaca	Mighty Legend	Tank, Fighter	ROAM,EXP	Crowd Control, Burst	Magic	Melee	Nebula Chronorift
+gloo	Gloo	Swamp Spirits	Tank	EXP,ROAM	Regen, Control	Magic	Melee	Azrya Woodlands
+gord	Gord	Professor of the Mystics	Mage	MID	Poke, Burst	Magic	Ranged	Northern Vale
+granger	Granger	Death Chanter	Marksman	JUNGLE,GOLD	Burst, Finisher	Physical	Ranged	Moniyan Empire
+grock	Grock	Fortress Titan	Tank, Fighter	ROAM,EXP	Crowd Control, Initiator	Physical	Melee	The Barren Lands
+guinevere	Guinevere	Ms. Violet	Fighter	EXP,JUNGLE	Burst, Magic Damage	Magic	Melee	Moniyan Empire
+gusion	Gusion	Holy Blade	Assassin	JUNGLE	Burst, Magic Damage	Magic	Melee	Moniyan Empire
+hanabi	Hanabi	Scarlet Flower	Marksman	GOLD	Finisher, Damage	Physical	Ranged	Cadia Riverlands
+hanzo	Hanzo	Akuma Ninja	Assassin	JUNGLE	Burst, Poke	Physical	Melee	Cadia Riverlands
+harith	Harith	Time Traveler	Mage	GOLD,MID	Chase, Damage	Magic	Ranged	Moniyan Empire
+harley	Harley	Mage Genius	Assassin, Mage	JUNGLE	Burst, Poke	Magic	Ranged	Northern Vale
+hayabusa	Hayabusa	Crimson Shadow	Assassin	JUNGLE	Chase, Burst	Physical	Melee	Cadia Riverlands
+helcurt	Helcurt	Shadowbringer	Assassin	JUNGLE	Push, Burst	Physical	Melee	Abyss
+hilda	Hilda	Power of Megalith	Tank, Fighter	EXP,ROAM	Damage, Regen	Physical	Melee	Northern Vale
+hirara	Hirara	Fallen Scarlet	Assassin	JUNGLE	Chase, Finisher	Physical	Melee	Cadia Riverlands
+hylos	Hylos	Grand Warden	Tank	ROAM,EXP	Guard, Initiator	Magic	Melee	Agelta Drylands
+irithel	Irithel	Jungle Heart	Marksman	GOLD	Finisher, Burst	Physical	Ranged	Azrya Woodlands
+ixia	Ixia	Arclight Outlaw	Marksman	GOLD	Finisher, Damage	Physical	Ranged	Eruditio
+jawhead	Jawhead	Steel Sweetheart	Fighter	EXP,ROAM	Charge, Burst	Physical	Melee	Laboratory 1718
+johnson	Johnson	Wild Engine	Tank, Support	ROAM	Support, Crowd Control	Magic	Melee	Eruditio
+joy	Joy	Flash of Miracle	Assassin	JUNGLE,EXP	Chase, Damage	Magic	Melee	Azrya Woodlands
+julian	Julian	Scarlet Raven	Fighter, Assassin	JUNGLE,EXP	Chase, Magic Damage	Magic	Melee	Moniyan Empire
+kadita	Kadita	Ocean Goddess	Assassin, Mage	MID,ROAM	Burst, Charge	Magic	Ranged	Vonetis Sea
+kagura	Kagura	Onmyouji Master	Mage	MID	Poke, Finisher	Magic	Ranged	Cadia Riverlands
+kaja	Kaja	Nazar King	Support	ROAM,EXP	Initiator, Charge	Magic	Melee	Celestial Palace
+kalea	Kalea	Surging Wave	Fighter, Support	ROAM,EXP	Control, Regen	Physical	Melee	Vonetis Sea
+karina	Karina	Shadow Blade	Assassin	JUNGLE	Finisher, Magic Damage	Magic	Melee	Azrya Woodlands
+karrie	Karrie	Lost Star	Marksman	GOLD	Finisher, Damage	Physical	Ranged	Alaghat
+khaleed	Khaleed	Desert Scimitar	Fighter	EXP,ROAM	Damage, Regen	Physical	Melee	Agelta Drylands
+khufra	Khufra	Desert Tyrant	Tank	ROAM	Initiator, Crowd Control	Mixed	Hybrid	Agelta Drylands
+kimmy	Kimmy	Hoverjet Outrider	Mage, Marksman	GOLD,MID	Damage, Magic Damage	Magic	Ranged	Eruditio
+lancelot	Lancelot	Blade of Roses	Assassin	JUNGLE	Chase, Burst	Physical	Melee	Moniyan Empire
+lapu-lapu	Lapu-Lapu	Courageous Blade	Fighter	EXP	Chase, Burst	Physical	Melee	Vonetis Sea
+layla	Layla	Energy Gunner	Marksman	GOLD	Finisher, Damage	Physical	Ranged	Eruditio
+leomord	Leomord	Sworn Sword	Fighter	JUNGLE,EXP	Chase, Burst	Physical	Melee	The Barren Lands
+lesley	Lesley	Deadly Sniper	Assassin, Marksman	GOLD	Finisher, Burst	Physical	Ranged	Moniyan Empire
+ling	Ling	Cyan Finch	Assassin	JUNGLE	Chase, Burst	Physical	Melee	Cadia Riverlands
+lolita	Lolita	Steel Elf	Tank, Support	ROAM	Guard, Crowd Control	Physical	Melee	Eruditio
+lukas	Lukas	Beast of Light	Fighter	EXP,JUNGLE	Regen, Damage	Physical	Melee	Moniyan Empire
+lunox	Lunox	Twilight Goddess	Mage	MID,GOLD	Burst, Damage	Magic	Ranged	Agelta Drylands
+luo-yi	Luo Yi	Yin-yang Geomancer	Mage	MID	Support, Crowd Control	Magic	Ranged	Cadia Riverlands
+lylia	Lylia	Little Witch	Mage	MID	Push, Damage	Magic	Ranged	Northern Vale
+marcel	Marcel	Soul Photographer	Support	ROAM	Crowd Control, Support	Physical	Melee	Moniyan Empire
+martis	Martis	Ashura King	Fighter	JUNGLE,EXP	Finisher, Charge	Physical	Melee	Nebula Chronorift
+masha	Masha	Wild-oats Fist	Tank, Fighter	EXP	Push, Damage	Physical	Melee	Northern Vale
+mathilda	Mathilda	Swift Plume	Assassin, Support	ROAM	Initiator, Guard	Magic	Ranged	Los Pecados
+melissa	Melissa	Cursed Needle	Marksman	GOLD	Finisher, Damage	Mixed	Ranged	Moniyan Empire
+minotaur	Minotaur	Son of Minos	Tank, Support	ROAM	Crowd Control	Physical	Melee	Agelta Drylands
+minsitthar	Minsitthar	Courageous Warrior	Fighter	EXP,ROAM	Initiator, Crowd Control	Physical	Melee	Vonetis Sea
+miya	Miya	Moonlight Archer	Marksman	GOLD	Finisher, Damage	Physical	Ranged	Azrya Woodlands
+moskov	Moskov	Spear of Quiescence	Marksman	GOLD	Finisher, Chase	Physical	Ranged	Agelta Drylands
+nana	Nana	Sweet Leonin	Mage	MID	Poke, Burst	Magic	Ranged	Azrya Woodlands
+natalia	Natalia	Bright Claw	Assassin	ROAM,JUNGLE	Chase, Finisher	Physical	Melee	Moniyan Empire
+natan	Natan	Spacetime Walker	Marksman	GOLD	Burst, Magic Damage	Magic	Ranged	Agelta Drylands
+nolan	Nolan	Cosmic Wayfinder	Assassin	JUNGLE	Chase, Burst	Physical	Melee	Eruditio
+novaria	Novaria	Star Rebel	Mage	MID	Burst, Poke	Magic	Ranged	Eruditio
+obsidia	Obsidia	Sovereign of Dark's End	Marksman	GOLD	Finisher, Damage	Physical	Ranged	Abyss
+odette	Odette	Swan Princess	Mage	MID	Burst, Poke	Magic	Ranged	Moniyan Empire
+paquito	Paquito	The Heavenly Fist	Fighter, Assassin	EXP,JUNGLE	Chase, Damage	Physical	Melee	The Barren Lands
+pharsa	Pharsa	Wings of Vengeance	Mage	MID	Burst, Poke	Magic	Ranged	The Barren Lands
+phoveus	Phoveus	Chains of Sin	Fighter	EXP	Regen, Damage	Mixed	Melee	The Barren Lands
+popol-and-kupa	Popol and Kupa	Icefield Companions	Marksman	GOLD,JUNGLE	Push, Burst	Mixed	Ranged	Northern Vale
+rafaela	Rafaela	Wings of Holiness	Support	ROAM	Regen, Guard	Magic	Ranged	Moniyan Empire
+roger	Roger	Dire Wolf Hunter	Fighter, Marksman	JUNGLE,GOLD	Finisher, Burst	Physical	Hybrid	Moniyan Empire
+ruby	Ruby	Little Red Hood	Fighter	EXP,ROAM	Crowd Control, Regen	Physical	Melee	Moniyan Empire
+saber	Saber	Wandering Sword	Assassin	JUNGLE	Charge, Finisher	Physical	Melee	Laboratory 1718
+selena	Selena	Abyssal Witch	Assassin, Mage	ROAM,JUNGLE	Initiator, Finisher	Magic	Hybrid	Abyss
+silvanna	Silvanna	Imperial Knightess	Fighter	EXP	Initiator, Magic Damage	Magic	Melee	Moniyan Empire
+sora	Sora	Shifting Cloud	Fighter, Assassin	EXP,JUNGLE	Charge, Burst	Physical	Melee	Agelta Drylands
+sun	Sun	Monkey King	Fighter	EXP,JUNGLE	Push, Damage	Physical	Melee	Cadia Riverlands
+suyou	Suyou	Mask of the Immortal	Fighter, Assassin	JUNGLE,EXP	Chase, Burst	Physical	Melee	Cadia Riverlands
+terizla	Terizla	Executioner	Tank, Fighter	EXP	Burst, Crowd Control	Physical	Melee	Abyss
+thamuz	Thamuz	Lord Lava	Fighter	EXP	Chase, Damage	Physical	Melee	Abyss
+tigreal	Tigreal	Warrior of Dawn	Tank	ROAM	Crowd Control	Physical	Melee	Moniyan Empire
+uranus	Uranus	Aesthereal Defender	Tank	EXP	Regen	Magic	Melee	Celestial Palace
+vale	Vale	Windtalker	Mage	MID	Burst, Crowd Control	Magic	Ranged	Agelta Drylands
+valentina	Valentina	Prophetess of the Night	Mage	MID	Burst, Finisher	Magic	Ranged	Moniyan Empire
+valir	Valir	Son of Flames	Mage	MID	Damage, Guard	Magic	Ranged	Agelta Drylands
+vexana	Vexana	Shimmer of Hope	Mage	MID	Poke, Control	Magic	Ranged	The Barren Lands
+wanwan	Wanwan	Agile Tiger	Marksman	GOLD	Finisher, Burst	Physical	Ranged	Cadia Riverlands
+x-borg	X.Borg	Firaga Armor	Fighter	EXP	Regen, Burst	Physical	Hybrid	Eruditio
+xavier	Xavier	Defier of Light	Mage	MID	Damage, Guard	Magic	Ranged	Cadia Riverlands
+yi-sun-shin	Yi Sun-shin	Paenlong Legend	Assassin, Marksman	JUNGLE	Finisher, Chase	Physical	Hybrid	Cadia Riverlands
+yin	Yin	Martial Genius	Fighter, Assassin	JUNGLE,EXP	Burst, Control	Physical	Melee	Cadia Riverlands
+yu-zhong	Yu Zhong	Black Dragon	Fighter	EXP	Regen, Damage	Physical	Melee	Cadia Riverlands
+yve	Yve	Astrowarden	Mage	MID	Burst, Poke	Magic	Ranged	Northern Vale
+zetian	Zetian	Celestial Empress	Mage	MID	Damage, Crowd Control	Magic	Ranged	Cadia Riverlands
+zhask	Zhask	The King of Swarms	Mage	MID	Chase, Damage	Magic	Ranged	Kastiya
+zhuxin	Zhuxin	Beacon of Spirits	Mage	MID	Damage, Crowd Control	Magic	Ranged	Cadia Riverlands
+zilong	Zilong	Spear of Dragon	Fighter, Assassin	EXP,JUNGLE	Chase, Damage	Physical	Melee	Cadia Riverlands

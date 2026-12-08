@@ -47,6 +47,8 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-service:2.8.3")
+    // Offline MLBB Hero Vision (INT8 ONNX model).
+    implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
 
     // Shizuku: run privileged shell commands without full root, via the
     // separate Shizuku app the user installs and starts themselves.

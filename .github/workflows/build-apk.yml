@@ -39,6 +39,7 @@ jobs:
           python3 validate_shizuku_integration.py
           python3 validate_gamesuite_flagship_update.py
           python3 validate_draft_helper.py
+          python3 validate_draft_vision.py
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon

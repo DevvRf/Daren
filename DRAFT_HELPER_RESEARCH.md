@@ -75,3 +75,18 @@ The 5v5 readout separately estimates frontline, engage, area control, peel, sust
 - Current hero skill/role cross-check: https://lab.mhqsquad.com/id/hero/marcel and https://www.mlbbguides.com/id/heroes/hirara/
 
 The accompanying `docs/draft-helper/hero-research.csv` contains the normalized hero-level values embedded in this update. Zero exposure means the hero was not picked or banned in the corresponding S18 table; it is not a claim that the hero is weak.
+
+
+## Screen capture implementation boundary
+
+The capture adapter is a user-started, one-shot foreground service that invokes `screencap -p` through reflected `Shizuku.newProcess()` with the already-granted Shizuku shell identity. It reads PNG bytes from remote stdout, applies a 24 MB upper bound and 15-second timeout, then writes the image to the app-private cache only so the Activity can decode a preview. The preview path is removed from preferences and the file is deleted immediately after decode. No MediaProjection consent, Accessibility service, root fallback, game-memory access, persistent shared-storage screenshot, or game input automation is part of this design. Existing ShizukuManager, SensitivityShizukuClient, MacroShizukuClient, and their RPC/prewarm paths remain untouched; Draft Helper owns a separate short-lived `newProcess()` invocation.
+
+## Visual recognition engine (8 December 2026 implementation)
+
+The screenshot is now passed to `DraftVisionEngine`, which uses the `sansaks/mlbb-hero-vision` ConvNeXt-Tiny ONNX student model rather than OCR or pixel-template matching. The app prefers the INT8 `hero_student_int8.onnx` artifact (publisher-reported size 46.73 MB) and downloads its ordered label list, 1,725-vector float16 retrieval index, and retrieval metadata on first use. Companion artifacts use the Hugging Face repository first and the upstream GitHub v1.1.0 release as a fallback, with two bounded attempts per source and strict size checks. Artifacts are stored in the app-private `filesDir/draft-vision-v1.1` directory. Inference uses CPU ONNX Runtime and the model's 224×224 ImageNet-normalized RGB input.
+
+The classifier is evaluated with the model's confidence, top-two margin, prototype-logit, nearest-retrieval similarity, and entropy gates. It also rejects `EMPTY_OR_UNKNOWN`, hero names absent from the app's current 133-hero roster, and classifier/retrieval disagreements. A rejection is preferable to filling a draft slot with a guessed hero. The model's own benchmark figures are publisher-reported; they have not yet been independently reproduced on the Redmi 10.
+
+The first slot locator scans five normalized portrait positions on each outer team rail of the standard landscape draft screen. It does not claim arbitrary full-screen object detection, ban-slot recognition, or support for every custom/alternate UI layout. Real Redmi 10 captures are still required to validate and, if needed, calibrate these crop coordinates. Each accepted match is displayed with a hero portrait and profile; the user confirms BLUE or RED before the hero enters the 5v5 analyzer.
+
+Portraits are resolved from Moonton's public GMS hero catalog (`api.gms.moontontech.com`, source `2669606/2756564`) and cached privately. The 133-row textual profile manifest remains bundled locally. The model and inference reference implementation are MIT-licensed; the required notice is in `THIRD_PARTY_NOTICES.md`. No game screenshot is uploaded by this pipeline. Network access is used only for first-run model assets and optional portrait downloads; recognition itself is local.

@@ -14,7 +14,6 @@
 
     <!-- Keep the overlay service alive while a game is running -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Needed to change the system color-matrix (vivid / ocean / etc. presets).
@@ -93,6 +92,7 @@
             android:screenOrientation="landscape"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.GameSpace" />
+
 
         <activity
             android:name=".AmbientSpaceActivity"
@@ -180,10 +180,15 @@
             android:exported="false"
             android:theme="@style/Theme.GameSpace" />
 
+
         <service
             android:name=".DraftCaptureService"
-            android:exported="false"
-            android:foregroundServiceType="mediaProjection" />
+            android:foregroundServiceType="specialUse"
+            android:exported="false">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="user-requested one-shot Shizuku screencap for MLBB draft reference" />
+        </service>
 
         <service
             android:name=".GameMonitorService"
