@@ -38,6 +38,7 @@ jobs:
           python3 validate_sensitivity_module.py
           python3 validate_shizuku_integration.py
           python3 validate_gamesuite_flagship_update.py
+          python3 validate_game_mode_profiles.py
 
       - name: Build debug APK
         run: gradle assembleDebug --no-daemon

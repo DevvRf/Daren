@@ -194,7 +194,7 @@ class GameModeOverlay(
         body.addView(detailsText, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(1) })
 
         body.addView(TextView(context).apply {
-            text = "Tidak ada downscale, FPS cap, compile, atau tweak yang menunggu restart di panel ini."
+            text = "Performance mengaktifkan optimasi Power HAL dan GameManager bila didukung. GPU downscale dan ANGLE dapat memerlukan restart game."
             textSize = 9f
             setTextColor(0xFF667286.toInt())
             gravity = Gravity.CENTER

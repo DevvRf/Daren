@@ -2,6 +2,8 @@ package com.gamespace.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.Build
+import android.os.PowerManager
 import kotlin.math.abs
 
 /**
@@ -10,7 +12,7 @@ import kotlin.math.abs
  */
 object GameModeProfileController {
     enum class Mode(val title: String, val subtitle: String) {
-        PERFORMANCE("Performance", "Prioritaskan respons dan refresh rate"),
+        PERFORMANCE("Performance", "Dorong CPU/GPU, refresh rate, dan respons"),
         BALANCED("Balanced", "Kembalikan preferensi sistem normal"),
         BATTERY_SAVER("Battery Saver", "Kurangi konsumsi daya selama bermain")
     }
@@ -27,6 +29,12 @@ object GameModeProfileController {
     private const val ACTIVE_MODE = "active_mode"
     private const val POWER_VERIFY_ATTEMPTS = 9
     private const val POWER_VERIFY_DELAY_MS = 220L
+    private const val SNAPSHOT_GAME_PACKAGE = "snapshot_game_package"
+    private const val SNAPSHOT_GAME_OVERLAY = "snapshot_game_overlay"
+    private const val SNAPSHOT_GAME_OVERLAY_READY = "snapshot_game_overlay_ready"
+    private const val FIXED_PERFORMANCE_OWNED = "fixed_performance_owned"
+    private const val PERFORMANCE_DOWNSCALE = "0.85"
+    private const val BATTERY_DOWNSCALE = "0.70"
 
     private val globalKeys = listOf(
         "low_power",
@@ -54,17 +62,25 @@ object GameModeProfileController {
     fun apply(context: Context, target: Mode): ApplyResult {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = currentMode(context)
+        val gamePackage = detectCurrentGamePackage(context)
+        val snapshotGamePackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
+        val expectedPowerSave = when (target) {
+            Mode.PERFORMANCE -> false
+            Mode.BATTERY_SAVER -> true
+            Mode.BALANCED -> null
+        }
 
-        if (target == previous) {
-            val desiredLowPower = when (target) {
-                Mode.BATTERY_SAVER -> "1"
-                Mode.PERFORMANCE -> "0"
-                Mode.BALANCED -> null
-            }
-            val actual = desiredLowPower?.let { readSetting("global", "low_power") }
-            if (desiredLowPower == null || (actual?.ok == true && actual.output.trim() == desiredLowPower)) {
-                return ApplyResult(true, "${target.title} sudah aktif.")
-            }
+        if (target == previous && target != Mode.BALANCED &&
+            expectedPowerSave != null &&
+            isPowerSaveMode(context) == expectedPowerSave &&
+            (gamePackage == null || gamePackage == snapshotGamePackage)
+        ) {
+            return ApplyResult(true, "${target.title} sudah aktif untuk sesi ini.")
+        }
+        if (target == Mode.BALANCED && previous == Mode.BALANCED &&
+            !prefs.getBoolean(SNAPSHOT_READY, false)
+        ) {
+            return ApplyResult(true, "Balanced sudah aktif.")
         }
 
         val uid = ShizukuOnlyExecutor.execute("id -u")
@@ -75,50 +91,123 @@ object GameModeProfileController {
             )
         }
 
-
         if (target == Mode.BALANCED) {
             if (!prefs.getBoolean(SNAPSHOT_READY, false)) {
                 prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
                 return ApplyResult(true, "Balanced aktif sebagai mode default. Belum ada tweak profil yang perlu dipulihkan.")
             }
-            val restored = restoreSnapshot(prefs)
+            val restored = restoreSnapshot(context, prefs)
             if (!restored.success) return restored
-            prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
-            return restored.copy(message = "Balanced aktif. Semua pengaturan awal berhasil dipulihkan.")
+            prefs.edit()
+                .putString(ACTIVE_MODE, Mode.BALANCED.name)
+                .putBoolean(SNAPSHOT_READY, false)
+                .remove(SNAPSHOT_GAME_PACKAGE)
+                .remove(SNAPSHOT_GAME_OVERLAY)
+                .remove(SNAPSHOT_GAME_OVERLAY_READY)
+                .apply()
+            return restored.copy(message = "Balanced aktif. Pengaturan awal berhasil dipulihkan.")
         }
 
         if (!prefs.getBoolean(SNAPSHOT_READY, false) || previous == Mode.BALANCED) {
-            val captured = captureSnapshot(prefs)
+            val captured = captureSnapshot(prefs, gamePackage)
             if (!captured.success) return captured
         } else {
-            // Switching between non-balanced profiles starts from the same original baseline.
-            val restored = restoreSnapshot(prefs)
+            val oldPackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
+            val switchingGame = gamePackage != null && gamePackage != oldPackage
+            val restored = restoreSnapshot(context, prefs)
             if (!restored.success) {
-                return ApplyResult(false, "Tidak bisa berpindah mode karena baseline belum berhasil dipulihkan.", warnings = restored.warnings)
+                return ApplyResult(
+                    false,
+                    "Tidak bisa berpindah mode karena baseline sebelumnya belum berhasil dipulihkan.",
+                    warnings = restored.warnings
+                )
             }
-            // If the new profile fails below, the restored baseline is the truthful active state.
-            prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
+            if (switchingGame) {
+                prefs.edit().putBoolean(SNAPSHOT_READY, false).apply()
+                val captured = captureSnapshot(prefs, gamePackage)
+                if (!captured.success) return captured
+            } else {
+                prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
+            }
         }
 
         val applied = mutableListOf<String>()
         val warnings = mutableListOf<String>()
         val lowPowerValue = if (target == Mode.BATTERY_SAVER) "1" else "0"
 
-        val powerApplied = applyLowPowerMode(lowPowerValue)
-        if (!powerApplied) {
-            val restored = restoreSnapshot(prefs)
+        if (!applyLowPowerMode(context, lowPowerValue)) {
+            val restored = restoreSnapshot(context, prefs)
             val reason = if (restored.success) {
-                "Android tidak mengonfirmasi perubahan mode daya. Pengaturan awal sudah dipulihkan."
+                "Android tidak mengonfirmasi status Battery Saver melalui PowerManager. Pengaturan awal sudah dipulihkan."
             } else {
-                "Android tidak mengonfirmasi perubahan mode daya dan sebagian pengaturan awal gagal dipulihkan."
+                "Android tidak mengonfirmasi Battery Saver dan sebagian pengaturan awal gagal dipulihkan."
             }
             return ApplyResult(
                 false,
                 reason,
-                warnings = restored.warnings + "PowerManager/low_power tidak cocok dengan target $lowPowerValue"
+                warnings = restored.warnings + "PowerManager.isPowerSaveMode tidak cocok dengan target $lowPowerValue"
             )
         }
-        applied.add(if (target == Mode.PERFORMANCE) "Battery Saver OFF · PowerManager terverifikasi" else "Battery Saver ON · PowerManager terverifikasi")
+        applied.add(
+            if (target == Mode.PERFORMANCE) {
+                "Android Battery Saver OFF · PowerManager terverifikasi"
+            } else {
+                "Android Battery Saver ON · PowerManager terverifikasi"
+            }
+        )
+
+        if (target == Mode.PERFORMANCE) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val fixed = ShizukuOnlyExecutor.execute("cmd power set-fixed-performance-mode-enabled true")
+                if (fixed.ok) {
+                    prefs.edit().putBoolean(FIXED_PERFORMANCE_OWNED, true).apply()
+                    applied.add("Fixed Performance Mode · Power HAL menerima permintaan CPU/GPU")
+                    warnings.add("Fixed Performance Mode dapat menaikkan suhu; thermal protection Android tetap aktif dan tidak dimatikan.")
+                } else {
+                    warnings.add(
+                        "Fixed Performance Mode tidak tersedia/ditolak Power HAL: ${fixed.reason ?: fixed.output}"
+                    )
+                }
+            } else {
+                warnings.add("Fixed Performance Mode memerlukan Android 11 atau lebih baru.")
+            }
+        }
+
+        val gameIntervention = if (gamePackage != null) {
+            applyGameIntervention(prefs, gamePackage, target)
+        } else {
+            GameInterventionResult(
+                false,
+                emptyList(),
+                listOf("Tweak GameManager dilewati: package game aktif tidak dapat dideteksi. Berikan Usage Access atau buka panel dari dalam game.")
+            )
+        }
+        applied.addAll(gameIntervention.applied)
+        warnings.addAll(gameIntervention.warnings)
+
+        // ART speed-profile is a one-time, package-scoped AOT optimization.
+        // It is persistent by design; Balanced does not undo compiled artifacts.
+        if (target == Mode.PERFORMANCE && gamePackage != null) {
+            val artKey = "art_speed_profile_$gamePackage"
+            if (!prefs.getBoolean(artKey, false)) {
+                val compile = ShizukuOnlyExecutor.execute("cmd package compile -m speed-profile -f $gamePackage")
+                if (!compile.ok || !compile.output.trim().equals("Success", true)) {
+                    warnings.add("ART Speed Profile tidak diterapkan: ${compile.reason ?: compile.output.ifBlank { "Android tidak mengembalikan Success" }}")
+                } else {
+                    val status = ShizukuOnlyExecutor.execute("dumpsys package $gamePackage")
+                    val statusLine = status.output.lineSequence().firstOrNull { it.contains("status=") }?.trim()
+                    if (status.ok && !statusLine.isNullOrBlank()) {
+                        prefs.edit().putBoolean(artKey, true).apply()
+                        applied.add("ART Speed Profile · ${gamePackage}")
+                        warnings.add("ART Speed Profile adalah optimasi kompilasi tersimpan; Balanced tidak menghapus hasil kompilasi.")
+                    } else {
+                        warnings.add("ART compile mengembalikan Success tetapi status package tidak dapat diverifikasi; tidak ditandai aktif.")
+                    }
+                }
+            } else {
+                applied.add("ART Speed Profile sudah diterapkan sebelumnya · ${gamePackage}")
+            }
+        }
 
         val supportedRates = runCatching { DisplayController.supportedRefreshRates(context) }
             .getOrDefault(emptyList())
@@ -171,27 +260,23 @@ object GameModeProfileController {
                 val modeOk = writeAndVerify("system", "screen_brightness_mode", "0")
                 val valueOk = writeAndVerify("system", "screen_brightness", "100")
                 if (modeOk && valueOk) applied.add("Brightness dibatasi ke 100/255")
-                else warnings.add("Redupin layar tidak dapat diverifikasi")
+                else warnings.add("Redupkan layar tidak dapat diverifikasi")
             } else {
                 warnings.add("Brightness tidak diturunkan: nilainya sudah rendah atau sensor tidak terbaca")
             }
         }
 
-        val cleanup = ShizukuOnlyExecutor.execute("am kill-all")
-        if (cleanup.ok) applied.add("Kill cached background processes")
-        else warnings.add("Android menolak am kill-all: ${cleanup.reason ?: cleanup.output}")
-
         prefs.edit().putString(ACTIVE_MODE, target.name).apply()
         val warningText = if (warnings.isEmpty()) "" else " Catatan: " + warnings.joinToString("; ") + "."
         return ApplyResult(
             true,
-            "${target.title} aktif. ${applied.size} tweak berhasil diterapkan.$warningText",
+            "${target.title} aktif. ${applied.size} tweak berhasil diterapkan/diverifikasi.$warningText",
             applied,
             warnings
         )
     }
 
-    private fun captureSnapshot(prefs: SharedPreferences): ApplyResult {
+    private fun captureSnapshot(prefs: SharedPreferences, gamePackage: String?): ApplyResult {
         val values = linkedMapOf<String, String>()
         (globalKeys.map { "global" to it } + systemKeys.map { "system" to it }).forEach { (namespace, key) ->
             val read = readSetting(namespace, key)
@@ -200,14 +285,27 @@ object GameModeProfileController {
             }
             values[snapshotKey(namespace, key)] = read.output.trim().ifBlank { "null" }
         }
-        val edit = prefs.edit()
-        values.forEach { (key, value) -> edit.putString(key, value) }
-        edit.putBoolean(SNAPSHOT_READY, true)
-        edit.apply()
+
+        val editor = prefs.edit()
+        values.forEach { (key, value) -> editor.putString(key, value) }
+        editor.remove(SNAPSHOT_GAME_PACKAGE)
+            .remove(SNAPSHOT_GAME_OVERLAY)
+            .putBoolean(SNAPSHOT_GAME_OVERLAY_READY, false)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && gamePackage != null) {
+            val overlay = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
+            if (overlay.ok) {
+                editor.putString(SNAPSHOT_GAME_PACKAGE, gamePackage)
+                    .putString(SNAPSHOT_GAME_OVERLAY, overlay.output.trim().ifBlank { "null" })
+                    .putBoolean(SNAPSHOT_GAME_OVERLAY_READY, true)
+            }
+        }
+
+        editor.putBoolean(SNAPSHOT_READY, true).apply()
         return ApplyResult(true, "Snapshot pengaturan sistem tersimpan.")
     }
 
-    private fun restoreSnapshot(prefs: SharedPreferences): ApplyResult {
+    private fun restoreSnapshot(context: Context, prefs: SharedPreferences): ApplyResult {
         if (!prefs.getBoolean(SNAPSHOT_READY, false)) {
             return ApplyResult(true, "Tidak ada snapshot mode yang perlu dipulihkan.")
         }
@@ -215,8 +313,33 @@ object GameModeProfileController {
         val warnings = mutableListOf<String>()
         val lowPower = snapshotValue(prefs, "global", "low_power")
         val restorePower = if (lowPower == "1") "1" else "0"
-        if (!applyLowPowerMode(restorePower)) {
-            warnings.add("Status Battery Saver belum dapat dipulihkan")
+        if (!applyLowPowerMode(context, restorePower)) {
+            warnings.add("Status Battery Saver belum dapat dipulihkan melalui PowerManager")
+        }
+
+        if (prefs.getBoolean(FIXED_PERFORMANCE_OWNED, false)) {
+            val fixedOff = ShizukuOnlyExecutor.execute("cmd power set-fixed-performance-mode-enabled false")
+            if (fixedOff.ok) {
+                prefs.edit().remove(FIXED_PERFORMANCE_OWNED).apply()
+            } else {
+                warnings.add("Fixed Performance Mode gagal dimatikan saat pemulihan: ${fixedOff.reason ?: fixedOff.output}")
+            }
+        }
+
+        val gamePackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
+        if (gamePackage != null && prefs.getBoolean(SNAPSHOT_GAME_OVERLAY_READY, false)) {
+            val baselineOverlay = prefs.getString(SNAPSHOT_GAME_OVERLAY, "null") ?: "null"
+            val standard = ShizukuOnlyExecutor.execute("cmd game mode standard ${gamePackage}")
+            val restoreOverlay = writeGameOverlayValue(gamePackage, baselineOverlay)
+            val readBack = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
+            val expected = baselineOverlay.trim().ifBlank { "null" }
+            val actual = readBack.output.trim().ifBlank { "null" }
+            if (!restoreOverlay.ok || !readBack.ok || actual != expected) {
+                warnings.add("Game Mode intervention ${gamePackage} gagal dipulihkan")
+            }
+            if (!standard.ok) {
+                warnings.add("GameManager tidak menerima mode standard untuk ${gamePackage}: ${standard.reason ?: standard.output}")
+            }
         }
 
         (globalKeys.filterNot { it == "low_power" }.map { "global" to it } +
@@ -230,37 +353,39 @@ object GameModeProfileController {
         }
 
         return if (warnings.isEmpty()) {
-            ApplyResult(true, "Semua nilai sistem berhasil dikembalikan.", applied = listOf("Battery Saver", "Refresh Rate", "Animation scale", "Brightness", "Notification focus"))
+            ApplyResult(
+                true,
+                "Semua nilai sistem berhasil dikembalikan.",
+                applied = listOf("Battery Saver", "Fixed Performance Mode", "Game Mode", "Refresh Rate", "Animation scale", "Brightness", "Notification focus")
+            )
         } else {
             ApplyResult(false, "Sebagian pengaturan belum dapat dipulihkan. Mode baru tidak diaktifkan.", warnings = warnings)
         }
     }
 
     /**
-     * MIUI and some Android builds update low_power asynchronously. Try PowerManager first,
-     * then its global-setting fallback, and verify the setting and PowerManager state over
-     * a short window before declaring the mode active.
+     * Use Android's real PowerManager state as the source of truth. The Settings key alone
+     * is not enough: some ROMs accept the write without switching the system Battery Saver.
      */
-    private fun applyLowPowerMode(value: String): Boolean {
-        val command = ShizukuOnlyExecutor.execute("cmd power set-mode $value")
-        if (waitForLowPowerValue(value)) return true
-        val fallback = ShizukuOnlyExecutor.execute("settings put global low_power $value")
-        if (!command.ok && !fallback.ok) return false
-        if (waitForLowPowerValue(value)) return true
+    private fun applyLowPowerMode(context: Context, value: String): Boolean {
+        ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
+        if (waitForPowerSaveMode(context, value)) return true
 
-        val dump = ShizukuOnlyExecutor.execute("dumpsys power")
-        val expected = if (value == "1") "true" else "false"
-        val actualFlag = Regex("(?im)mLowPowerModeEnabled\\s*=\\s*(true|false)")
-            .find(dump.output)?.groupValues?.get(1)
-            ?: Regex("(?im)mBatterySaverEnabled\\s*=\\s*(true|false)")
-                .find(dump.output)?.groupValues?.get(1)
-        return dump.ok && actualFlag?.equals(expected, ignoreCase = true) == true
+        // Compatibility fallback for ROMs that observe the global setting. It is still
+        // accepted only when PowerManager reports the requested state afterwards.
+        ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
+        return waitForPowerSaveMode(context, value)
     }
 
-    private fun waitForLowPowerValue(value: String): Boolean {
+    private fun isPowerSaveMode(context: Context): Boolean? =
+        runCatching {
+            (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isPowerSaveMode
+        }.getOrNull()
+
+    private fun waitForPowerSaveMode(context: Context, value: String): Boolean {
+        val expected = value == "1"
         repeat(POWER_VERIFY_ATTEMPTS) {
-            val read = readSetting("global", "low_power")
-            if (read.ok && read.output.trim() == value) return true
+            if (isPowerSaveMode(context) == expected) return true
             try {
                 Thread.sleep(POWER_VERIFY_DELAY_MS)
             } catch (_: InterruptedException) {
@@ -269,6 +394,195 @@ object GameModeProfileController {
             }
         }
         return false
+    }
+
+    private data class GameInterventionResult(
+        val success: Boolean,
+        val applied: List<String> = emptyList(),
+        val warnings: List<String> = emptyList()
+    )
+
+    /**
+     * Detects the game underneath the non-activity Floating Panel. UsageStats is preferred;
+     * dumpsys is only a Shizuku shell fallback. No root/PrivilegedExec path is used.
+     */
+    private fun detectCurrentGamePackage(context: Context): String? {
+        val usagePackage = ForegroundAppDetector.detectUsageStatsOnly(context)
+        val validUsagePackage = sanitizeGamePackage(usagePackage, context)
+        if (validUsagePackage != null) return validUsagePackage
+
+        val dump = ShizukuOnlyExecutor.execute("dumpsys activity activities")
+        if (!dump.ok) return null
+        val activityLine = dump.output.lineSequence().firstOrNull {
+            it.contains("mResumedActivity") ||
+                it.contains("topResumedActivity") ||
+                it.contains("mCurrentFocus") ||
+                it.contains("mFocusedApp")
+        } ?: return null
+        val match = Regex("""(?:u\d+\s+)?([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/""")
+            .find(activityLine) ?: return null
+        return sanitizeGamePackage(match.groupValues.getOrNull(1), context)
+    }
+
+    private fun sanitizeGamePackage(candidate: String?, context: Context): String? {
+        val sanitized = candidate?.let { ShellSafety.sanitizedPackageNameOrNull(it) } ?: return null
+        if (sanitized == context.packageName || sanitized.startsWith("com.android.systemui")) return null
+        return sanitized
+    }
+
+    private fun applyGameIntervention(
+        prefs: SharedPreferences,
+        gamePackage: String,
+        target: Mode
+    ): GameInterventionResult {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+            return GameInterventionResult(
+                false,
+                warnings = listOf("GameManager intervention memerlukan Android 12 atau lebih baru; tweak sistem lain tetap diterapkan.")
+            )
+        }
+        if (prefs.getString(SNAPSHOT_GAME_PACKAGE, null) != gamePackage ||
+            !prefs.getBoolean(SNAPSHOT_GAME_OVERLAY_READY, false)
+        ) {
+            return GameInterventionResult(
+                false,
+                warnings = listOf("GameManager dilewati: konfigurasi Game Overlay asli tidak berhasil dicadangkan, jadi aman untuk tidak menimpanya.")
+            )
+        }
+
+        val current = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
+        if (!current.ok) {
+            return GameInterventionResult(
+                false,
+                warnings = listOf("Tidak dapat membaca Game Overlay: ${current.reason ?: current.output}")
+            )
+        }
+
+        val original = current.output.trim().ifBlank { "null" }
+        val angleAvailable = if (target == Mode.PERFORMANCE) {
+            val angle = ShizukuOnlyExecutor.execute("pm path com.android.angle")
+            angle.ok && angle.output.contains("package:")
+        } else false
+
+        val updated = mergeGameOverlay(original, target, angleAvailable)
+        val write = writeGameOverlayValue(gamePackage, updated)
+        if (!write.ok) {
+            return GameInterventionResult(
+                false,
+                warnings = listOf("Game Overlay gagal ditulis: ${write.reason ?: write.output}")
+            )
+        }
+
+        val readBack = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
+        if (!readBack.ok || readBack.output.trim() != updated) {
+            writeGameOverlayValue(gamePackage, original)
+            return GameInterventionResult(
+                false,
+                warnings = listOf("Game Overlay tidak cocok saat dibaca ulang; perubahan dibatalkan.")
+            )
+        }
+
+        try { Thread.sleep(240L) } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+            writeGameOverlayValue(gamePackage, original)
+            return GameInterventionResult(false, warnings = listOf("Penerapan GameManager dibatalkan karena proses terinterupsi."))
+        }
+
+        val modeName = if (target == Mode.PERFORMANCE) "performance" else "battery"
+        val mode = ShizukuOnlyExecutor.execute("cmd game mode ${modeName} ${gamePackage}")
+        if (!mode.ok) {
+            writeGameOverlayValue(gamePackage, original)
+            ShizukuOnlyExecutor.execute("cmd game mode standard ${gamePackage}")
+            return GameInterventionResult(
+                false,
+                warnings = listOf("Android menolak GameManager mode ${modeName}: ${mode.reason ?: mode.output}. Konfigurasi awal dipulihkan.")
+            )
+        }
+
+        val finalRead = ShizukuOnlyExecutor.execute("device_config get game_overlay ${gamePackage}")
+        if (!finalRead.ok || finalRead.output.trim() != updated) {
+            writeGameOverlayValue(gamePackage, original)
+            ShizukuOnlyExecutor.execute("cmd game mode standard ${gamePackage}")
+            return GameInterventionResult(
+                false,
+                warnings = listOf("GameManager menerima perintah tetapi konfigurasi tidak bertahan saat verifikasi; perubahan dibatalkan.")
+            )
+        }
+
+        val applied = mutableListOf<String>()
+        if (target == Mode.PERFORMANCE) {
+            applied.add("Android GameManager PERFORMANCE · ${gamePackage}")
+            applied.add("GPU backbuffer downscale 0.85x · perlu restart game")
+            applied.add("FPS throttling intervention disabled")
+            if (angleAvailable) {
+                applied.add("ANGLE Game Driver diminta · jika game dan ROM mengizinkan")
+            }
+        } else {
+            applied.add("Android GameManager BATTERY · ${gamePackage}")
+            applied.add("GPU backbuffer downscale 0.70x · perlu restart game")
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                applied.add("Game FPS target 60 · jika didukung game/ROM")
+            }
+        }
+
+        val warnings = if (target == Mode.PERFORMANCE && !angleAvailable) {
+            listOf("ANGLE dilewati: paket com.android.angle tidak ditemukan; driver native dipertahankan.")
+        } else emptyList()
+        return GameInterventionResult(true, applied, warnings)
+    }
+
+    /**
+     * Merges only the selected mode block and preserves other OEM/device-config entries.
+     * The performance block intentionally requests 0.85 scaling, no GameManager FPS cap,
+     * and ANGLE only when its system package exists.
+     */
+    private fun mergeGameOverlay(existingRaw: String, target: Mode, angleAvailable: Boolean): String {
+        val segments = existingRaw.trim()
+            .takeUnless { it.isBlank() || it == "null" }
+            ?.split(':')
+            ?.filter { it.isNotBlank() }
+            ?.toMutableList()
+            ?: mutableListOf()
+
+        val modeId = if (target == Mode.PERFORMANCE) "2" else "3"
+        val index = segments.indexOfFirst { segment ->
+            segment.split(',').any { token ->
+                token.substringBefore('=').trim() == "mode" &&
+                    token.substringAfter('=', "").trim() == modeId
+            }
+        }
+
+        val values = linkedMapOf<String, String>()
+        if (index >= 0) {
+            segments[index].split(',').forEach { token ->
+                val key = token.substringBefore('=').trim()
+                val value = token.substringAfter('=', "").trim()
+                if (key.isNotBlank() && value.isNotBlank()) values[key] = value
+            }
+        }
+        values["mode"] = modeId
+        if (target == Mode.PERFORMANCE) {
+            values["downscaleFactor"] = PERFORMANCE_DOWNSCALE
+            values["fps"] = "disable"
+            values["useAngle"] = angleAvailable.toString()
+        } else {
+            values["downscaleFactor"] = BATTERY_DOWNSCALE
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) values["fps"] = "60"
+        }
+
+        val replacement = values.entries.joinToString(",") { "${it.key}=${it.value}" }
+        if (index >= 0) segments[index] = replacement else segments.add(replacement)
+        return segments.joinToString(":")
+    }
+
+    private fun writeGameOverlayValue(gamePackage: String, value: String): ShizukuOnlyExecutor.Result {
+        val safePackage = ShellSafety.sanitizedPackageNameOrNull(gamePackage)
+            ?: return ShizukuOnlyExecutor.Result(false, "", "Package game tidak valid.")
+        return if (value.trim().isBlank() || value.trim() == "null") {
+            ShizukuOnlyExecutor.execute("device_config delete game_overlay ${safePackage}")
+        } else {
+            ShizukuOnlyExecutor.execute("device_config put game_overlay ${safePackage} '${value}'")
+        }
     }
 
     private fun snapshotValue(prefs: SharedPreferences, namespace: String, key: String): String? =
