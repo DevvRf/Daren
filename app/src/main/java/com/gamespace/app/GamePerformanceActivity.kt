@@ -36,6 +36,9 @@ class GamePerformanceActivity : GameSuiteActivity() {
     private var loopStreamId = 0
     private var soundFadeAnimator: ValueAnimator? = null
     private var recoveryPrompted = false
+    private var fpsCapStatusText: TextView? = null
+    private var fpsCapOptionsContainer: LinearLayout? = null
+    private var fpsCapCheckInProgress = false
     private val prefs by lazy { getSharedPreferences("performance_tuner_${profile.packageName ?: profile.id}", MODE_PRIVATE) }
     private val globalPrefs by lazy { getSharedPreferences("performance_tuner_global_owner", MODE_PRIVATE) }
 
@@ -124,6 +127,8 @@ class GamePerformanceActivity : GameSuiteActivity() {
         }
         content.addView(downscaleGrid)
         content.addView(actionButton("RESET DOWNSCALE", false) { resetDownscale() }, margin(top = 8, bottom = 4))
+
+        addGameFpsCapSection()
 
         addSection("COMPILER", "Kompilasi Android Runtime untuk package game yang dipilih.")
         addFeatureHeader("Runtime Compiler", "Menjalankan cmd package compile. Speed mengoptimalkan kompilasi AOT dengan penggunaan penyimpanan lebih besar; Speed Profile memakai profil penggunaan; Verify memverifikasi bytecode. Hasil bergantung versi Android dan ART.")
@@ -237,6 +242,149 @@ class GamePerformanceActivity : GameSuiteActivity() {
     /** Keep fractional downscale values exact (for example 0.45 and 0.4). */
     private fun normalizeDownscaleFactor(factor: String): String =
         factor.toBigDecimalOrNull()?.stripTrailingZeros()?.toPlainString() ?: factor
+
+
+    /**
+     * Game Mode FPS intervention only; deliberately does not pass a downscale argument.
+     * Android reads interventions on game launch, so a restart is required after changing it.
+     */
+    private fun addGameFpsCapSection() {
+        addSection("GAME MODE · FPS CAP", "FPS cap per game through cmd game set. Separate from Downscale Factor above.")
+        addFeatureHeader(
+            "FPS Throttling",
+            "Sets only the FPS intervention for this package. It does not alter downscale. Android applies Game Mode interventions when the game starts; restart this game after changing the cap."
+        )
+        fpsCapStatusText = label("Checking cmd game --fps support…", textMuted, 11f)
+        content.addView(fpsCapStatusText, margin(top = 4, bottom = 6))
+        fpsCapOptionsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        content.addView(fpsCapOptionsContainer)
+        content.addView(actionButton("RECHECK DEVICE SUPPORT", false) {
+            checkGameFpsCapSupport()
+        }, margin(top = 7, bottom = 4))
+        checkGameFpsCapSupport()
+    }
+
+    private fun checkGameFpsCapSupport() {
+        if (fpsCapCheckInProgress || isFinishing || isDestroyed) return
+        fpsCapCheckInProgress = true
+        fpsCapStatusText?.text = "Checking Android Game Manager…"
+        thread(name = "game-fps-cap-probe") {
+            val help = ShizukuOnlyExecutor.execute("cmd game help")
+            val supported = help.ok && help.output.contains("--fps", ignoreCase = true)
+            val legacySyntax = help.output.contains("set --mode", ignoreCase = true)
+            val listConfigSupported = help.output.contains("list-configs", ignoreCase = true)
+            val rates = DisplayController.supportedRefreshRates(this)
+                .filter { it > 0f }
+                .maxOrNull()
+                ?.toInt()
+            runOnUiThread {
+                fpsCapCheckInProgress = false
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                val options = fpsCapOptionsContainer ?: return@runOnUiThread
+                options.removeAllViews()
+                if (!help.ok) {
+                    fpsCapStatusText?.text = help.reason ?: "Shizuku belum siap untuk memeriksa cmd game."
+                    options.addView(info("Berikan izin Shizuku UID 2000 lalu tekan RECHECK DEVICE SUPPORT."))
+                    return@runOnUiThread
+                }
+                if (!supported) {
+                    fpsCapStatusText?.text = "UNSUPPORTED · Perintah --fps tidak ditemukan pada build Android ini."
+                    options.addView(info("Tidak ada perintah yang dijalankan. Game dan downscale yang sudah ada tetap tidak diubah."))
+                    return@runOnUiThread
+                }
+                if (rates == null) {
+                    fpsCapStatusText?.text = "FPS CAP AVAILABLE · refresh rate perangkat tidak terbaca."
+                    options.addView(info("Tidak bisa menyusun opsi FPS yang aman tanpa informasi refresh rate aktual."))
+                    return@runOnUiThread
+                }
+                val allowed = when {
+                    rates >= 120 -> listOf(120, 60, 40, 30)
+                    rates >= 90 -> listOf(90, 45, 30)
+                    else -> listOf(60, 30)
+                }
+                val disableValue = if (help.output.contains("0 to disable", ignoreCase = true)) "0" else "disable"
+                val saved = prefs.getString("game_fps_cap", "default") ?: "default"
+                val optionsList = listOf("Device Default" to "default") +
+                    allowed.map { "${it} FPS" to it.toString() } +
+                    listOf("Disable FPS Cap" to disableValue)
+                fpsCapStatusText?.text =
+                    "SUPPORTED · ${rates} Hz display · ${if (legacySyntax) "legacy mode syntax" else "custom intervention syntax"}" +
+                        if (listConfigSupported) " · read-back available" else " · shell acceptance only"
+                options.addView(optionGrid(optionsList, saved) { value ->
+                    applyGameFpsCap(value)
+                })
+                options.addView(info("FPS cap membatasi frame rate; tidak bisa menaikkan FPS game melebihi kemampuan engine. Restart game diperlukan setelah perubahan."))
+            }
+        }
+    }
+
+    private fun applyGameFpsCap(value: String) {
+        runWithLoading("Applying Game FPS Cap", "Mengirim cmd game set --fps ke package ini…") {
+            val pkg = safePackage()
+                ?: return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "Package game tidak valid.")
+            val help = ShizukuOnlyExecutor.execute("cmd game help")
+            if (!help.ok || !help.output.contains("--fps", ignoreCase = true)) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(false, help.output, help.reason ?: "Build Android tidak mendukung cmd game set --fps.")
+            }
+            val configuredDownscale = prefs.getString("downscale", null)?.toFloatOrNull()
+                ?.takeIf { it < 0.999f }
+            val overlayConfig = ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
+            val overlayDownscale = Regex("(?i)downscaleFactor\\s*=\\s*([0-9.]+)")
+                .find(overlayConfig.output)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+                ?.takeIf { it < 0.999f }
+            if (configuredDownscale != null || overlayDownscale != null) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(
+                    false,
+                    "Saved downscale: ${configuredDownscale ?: "not recorded"}\nDevice overlay downscale: ${overlayDownscale ?: "not detected"}",
+                    "FPS-only cmd game set would reset this Game Mode's existing scaling factor on this Android implementation. Downscale dibiarkan utuh; FPS cap tidak dijalankan."
+                )
+            }
+
+            val fpsArg = when (value) {
+                "default" -> if (help.output.contains("0 to disable", true)) "0" else "disable"
+                else -> value.toIntOrNull()?.takeIf { it in listOf(30, 40, 45, 60, 90, 120) }?.toString()
+                    ?: return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "FPS cap tidak valid.")
+            }
+            val command = if (help.output.contains("set --mode", ignoreCase = true)) {
+                "cmd game set --mode performance --fps ${fpsArg} ${pkg}"
+            } else {
+                "cmd game set --fps ${fpsArg} ${pkg}"
+            }
+            val set = ShizukuOnlyExecutor.execute(command)
+            if (!set.ok) return@runWithLoading set
+
+            val listConfigsSupported = help.output.contains("list-configs", ignoreCase = true)
+            val verify = if (listConfigsSupported) {
+                ShizukuOnlyExecutor.execute("cmd game list-configs ${pkg}")
+            } else {
+                ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
+            }
+            val numericConfig = Regex("(?i)fps\\s*[=:]\\s*(\\d+)").find(verify.output)?.groupValues?.getOrNull(1)
+            val readbackAvailable = verify.ok && verify.output.isNotBlank() && verify.output.trim() != "null" &&
+                verify.output.contains("fps", ignoreCase = true)
+            if (readbackAvailable) {
+                val matches = if (value == "default" || fpsArg == "0" || fpsArg == "disable") {
+                    numericConfig == null || numericConfig == "0"
+                } else numericConfig == value
+                if (!matches) {
+                    return@runWithLoading ShizukuOnlyExecutor.Result(
+                        false,
+                        "Command: ${command}\nRead-back: ${verify.output}",
+                        "Android menerima perintah tetapi konfigurasi FPS yang dibaca tidak cocok. Status tidak disimpan sebagai aktif."
+                    )
+                }
+            }
+            prefs.edit().putString("game_fps_cap", value).apply()
+            val detail = if (readbackAvailable) "Konfigurasi FPS terbaca kembali dari Game Manager."
+                else "Shell menerima perintah, tetapi build ini tidak menyediakan read-back konfigurasi yang bisa dipakai."
+            ShizukuOnlyExecutor.Result(
+                true,
+                "${detail}\n${if (value == "default") "FPS cap dikembalikan ke default." else "FPS cap disetel ke ${value} FPS."}\nRestart game diperlukan agar intervensi dibaca."
+            )
+        }
+    }
 
     private fun applyDownscale(factor: String) {
         if (factor == "1.0") { resetDownscale(); return }

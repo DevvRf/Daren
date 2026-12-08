@@ -127,6 +127,9 @@ class FloatingControlBubble(
     private var sensitivityOverlayActive = false
     private var sensitivityRestoreExpandedPanel = false
     private var sensitivityAdvancedView: SensitivityAdvancedOverlay? = null
+    private var gameModeOverlayActive = false
+    private var gameModeRestoreExpandedPanel = false
+    private var gameModeOverlayView: GameModeOverlay? = null
     private var leftFooterControl: View? = null
     private var voiceEffect: String = "NORMAL"
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
@@ -164,7 +167,7 @@ class FloatingControlBubble(
 
     /** True while another full-screen editor intentionally owns the game screen. */
     private fun isIntentionalOverlayHide(): Boolean =
-        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive
+        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive || gameModeOverlayActive
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
@@ -175,7 +178,7 @@ class FloatingControlBubble(
 
     fun show() {
         disposed = false
-        if (sensitivityOverlayActive) return
+        if (sensitivityOverlayActive || gameModeOverlayActive) return
         if (windows.values.any { it.first.isAttachedToWindow }) return
         // A WindowManager detach can leave stale View references in the local map.
         if (windows.isNotEmpty()) {
@@ -636,6 +639,7 @@ class FloatingControlBubble(
             root.addView(time.first, LinearLayout.LayoutParams(0, dp(48), 0.88f))
             root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
             root.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
+            root.addView(headerButton("›") { openGameModeSelector() }, LinearLayout.LayoutParams(dp(38), dp(42)))
             root.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
             root.addView(headerButton("×") {
                 OverlayRecoveryStore.dismissForCurrentGame(context)
@@ -644,6 +648,7 @@ class FloatingControlBubble(
         } else {
             val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
+            actions.addView(headerButton("›") { openGameModeSelector() }, LinearLayout.LayoutParams(dp(34), dp(38)))
             actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
             actions.addView(headerButton("×") {
                 OverlayRecoveryStore.dismissForCurrentGame(context)
@@ -1022,6 +1027,7 @@ class FloatingControlBubble(
     private fun buildAdvancedTools(content: LinearLayout) {
         advancedContent = content
         advancedTitle?.text = "▰  CONTROL DECK"
+        content.addView(toolRow("◈", "Game Mode", "Performance · Balanced · Battery Saver") { openGameModeSelector() })
         content.addView(toolRow("⌘", "Quick System", "Wi-Fi · Bluetooth · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
@@ -1132,6 +1138,90 @@ class FloatingControlBubble(
         content.alpha = 0f
         content.translationY = dp(7).toFloat()
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
+    }
+
+
+    /** Hide every Floating Panel window while the full-screen Game Mode selector is open. */
+    private fun openGameModeSelector() {
+        if (disposed || gameModeOverlayActive) return
+        gameModeRestoreExpandedPanel = expanded
+        gameModeOverlayActive = true
+        finishNotesEditing()
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false)
+        collapseInProgress = false
+        expanded = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+
+        val view = GameModeOverlay(
+            context = context,
+            initialMode = GameModeProfileController.currentMode(context),
+            accent = NEON,
+            onDismiss = { closeGameModeSelector() },
+            onModeSelected = { mode ->
+                val owner = gameModeOverlayView
+                if (owner != null) ioExecutor.execute {
+                    val result = try {
+                        GameModeProfileController.apply(context.applicationContext, mode)
+                    } catch (error: Throwable) {
+                        GameModeProfileController.ApplyResult(
+                            false,
+                            "Gagal menerapkan mode: ${error.message ?: error.javaClass.simpleName}"
+                        )
+                    }
+                    handler.post {
+                        if (!disposed && gameModeOverlayActive && gameModeOverlayView === owner) {
+                            owner.setResult(mode, result)
+                            if (result.success) showMessage(result.message)
+                            else showMessage("${mode.title} gagal diterapkan")
+                        }
+                    }
+                }
+            }
+        )
+        gameModeOverlayView = view
+        val params = overlayParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            Gravity.TOP or Gravity.START,
+            extraFlags = WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+        )
+        if (!addWindow("game_mode_overlay", view, params)) {
+            gameModeOverlayView = null
+            gameModeOverlayActive = false
+            restorePanelAfterGameMode()
+            showMessage("Game Mode tidak bisa dibuka. Periksa izin overlay.")
+            return
+        }
+        view.post {
+            if (!disposed && gameModeOverlayActive && windows["game_mode_overlay"]?.first === view) {
+                view.animate().cancel()
+                view.animate()
+                    .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setDuration(280L)
+                    .setInterpolator(DecelerateInterpolator(1.45f))
+                    .start()
+            }
+        }
+    }
+
+    private fun closeGameModeSelector() {
+        if (!gameModeOverlayActive) return
+        removeWindow("game_mode_overlay")
+        gameModeOverlayView = null
+        gameModeOverlayActive = false
+        restorePanelAfterGameMode()
+    }
+
+    private fun restorePanelAfterGameMode() {
+        if (disposed) return
+        val restoreExpanded = gameModeRestoreExpandedPanel
+        gameModeRestoreExpandedPanel = false
+        expanded = false
+        clearPanelReferences()
+        if (restoreExpanded) expandPanel() else showEdgeIndicator()
+        notifyRecoveryEligibility()
     }
 
     private fun renderSensitivityPanel() {
@@ -2241,6 +2331,9 @@ class FloatingControlBubble(
         sensitivityOverlayActive = false
         sensitivityRestoreExpandedPanel = false
         sensitivityAdvancedView = null
+        gameModeOverlayActive = false
+        gameModeRestoreExpandedPanel = false
+        gameModeOverlayView = null
         macroEditTemporarilyHidden = false
         macroRestoreExpandedPanel = false
         collapseInProgress = false
