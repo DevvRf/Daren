@@ -246,11 +246,11 @@ class GameListActivity : GameSuiteActivity() {
         }
         transition.start {
             if (!isFinishing && !isDestroyed) {
-                // The Library card opens the selected game's personal settings directly.
-                // The transition's own five-second clock is the only pre-navigation delay.
-                val intent = Intent(this, GameCustomizeActivity::class.java).apply {
-                    putExtra(GameCustomizeActivity.EXTRA_GAME_ID, profile.id)
-                    putExtra(GameCustomizeActivity.EXTRA_REVEAL_FROM_LIBRARY, true)
+                // The Library card must open the selected game's Swipe to Deploy page.
+                // The selected profile ID is carried through the full five-second black-hole wrap.
+                val intent = Intent(this, RunDashboardActivity::class.java).apply {
+                    putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
+                    putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
                 }
                 startActivityWithoutDefaultTransition(intent)
             }
