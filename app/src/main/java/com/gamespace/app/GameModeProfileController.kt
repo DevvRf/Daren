@@ -28,7 +28,6 @@ object GameModeProfileController {
 
     private val globalKeys = listOf(
         "low_power",
-        "low_power_sticky",
         "heads_up_notifications_enabled",
         "window_animation_scale",
         "transition_animation_scale",

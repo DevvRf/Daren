@@ -299,11 +299,8 @@ class GamePerformanceActivity : GameSuiteActivity() {
                     options.addView(info("Tidak bisa menyusun opsi FPS yang aman tanpa informasi refresh rate aktual."))
                     return@runOnUiThread
                 }
-                val allowed = when {
-                    rates >= 120 -> listOf(120, 60, 40, 30)
-                    rates >= 90 -> listOf(90, 45, 30)
-                    else -> listOf(60, 30)
-                }
+                // AOSP GameManager FPS interventions document these caps only.
+                val allowed = listOf(120, 90, 60, 45, 30).filter { it <= rates }
                 val disableValue = if (help.output.contains("0 to disable", ignoreCase = true)) "0" else "disable"
                 val saved = prefs.getString("game_fps_cap", "default") ?: "default"
                 val optionsList = listOf("Device Default" to "default") +
