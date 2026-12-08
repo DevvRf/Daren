@@ -69,7 +69,7 @@ class DraftHelperActivity : GameSuiteActivity() {
     private fun buildScreen() {
         val accent = GameSuiteTheme.color(this)
         val scroll = ScrollView(this).apply {
-            fillViewport = true
+            isFillViewport = true
             setBackgroundColor(Color.rgb(6, 8, 13))
             isVerticalScrollBarEnabled = false
         }
@@ -77,7 +77,7 @@ class DraftHelperActivity : GameSuiteActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(18))
         }
-        scroll.addView(page, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(page, ViewGroup.LayoutParams(-1, -2))
         val header = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val back = button("‹", accent, 42, 38).apply { setOnClickListener { finish() } }
         header.addView(back, lp(42,38))
