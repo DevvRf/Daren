@@ -376,8 +376,12 @@ class GamePerformanceActivity : GameSuiteActivity() {
             } else {
                 ShizukuOnlyExecutor.execute("cmd game list ${pkg}")
             }
-            val numericConfig = Regex("(?i)fps(?:-override)?\\s*[=:]\\s*(-?\\d+)")
-                .find(verify.output)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            val fpsConfigText = Regex("(?i)fps(?:-override)?\\s*[=:]\\s*(disable|-?\\d+)")
+                .find(verify.output)?.groupValues?.getOrNull(1)
+            val numericConfig = when {
+                fpsConfigText.equals("disable", ignoreCase = true) -> 0
+                else -> fpsConfigText?.toIntOrNull()
+            }
             if (!verify.ok || numericConfig == null) {
                 return@runWithLoading ShizukuOnlyExecutor.Result(
                     false,
