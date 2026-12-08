@@ -7,3 +7,5 @@ local.properties
 
 # Local safety backups created by source cleanup tools
 backups_remove_drag_*/
+__pycache__/
+*.pyc
