@@ -1,10 +1,13 @@
 package com.gamespace.app
 
 import android.content.Intent
+import android.animation.ValueAnimator
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -15,6 +18,7 @@ class RunDashboardActivity : GameSuiteActivity() {
 
     companion object {
         const val EXTRA_GAME_ID = "game_id"
+        const val EXTRA_REVEAL_FROM_GALAXY = "reveal_from_galaxy"
     }
 
     private lateinit var store: GameProfileStore
@@ -25,6 +29,8 @@ class RunDashboardActivity : GameSuiteActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var launching = false
     private var swipeSoundActive = false
+    private var dashboardActive = false
+    private var statsRefresh: Runnable? = null
 
     private lateinit var txtCpu: TextView
     private lateinit var txtTemp: TextView
@@ -35,6 +41,19 @@ class RunDashboardActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_run_dashboard)
+        if (intent.getBooleanExtra(EXTRA_REVEAL_FROM_GALAXY, false) && ValueAnimator.areAnimatorsEnabled()) {
+            val page = findViewById<View>(android.R.id.content).getChildAt(0)
+            page?.apply {
+                alpha = 0f
+                post {
+                    animate().cancel()
+                    animate().alpha(1f)
+                        .setDuration(430L)
+                        .setInterpolator(DecelerateInterpolator(1.35f))
+                        .start()
+                }
+            }
+        }
 
         store = GameProfileStore(this)
         val gameId = intent.getStringExtra(EXTRA_GAME_ID)
@@ -94,8 +113,6 @@ class RunDashboardActivity : GameSuiteActivity() {
             }
         }
 
-        pingTracker.start(intervalMs = 2500L)
-        startStatsRefresh()
     }
 
     private fun resolveGameIcon(): Drawable? {
@@ -156,9 +173,10 @@ class RunDashboardActivity : GameSuiteActivity() {
     }
 
     private fun startStatsRefresh() {
+        statsRefresh?.let { handler.removeCallbacks(it) }
         val runnable = object : Runnable {
             override fun run() {
-                if (isFinishing || isDestroyed) return
+                if (!dashboardActive || isFinishing || isDestroyed) return
                 val snap = statsReader.snapshot(null)
                 txtCpu.text = snap.cpuUsagePercent?.let { "%.0f%%".format(it) } ?: "N/A"
                 txtTemp.text = when {
@@ -179,21 +197,33 @@ class RunDashboardActivity : GameSuiteActivity() {
                 handler.postDelayed(this, 1500L)
             }
         }
+        statsRefresh = runnable
         handler.post(runnable)
     }
 
     override fun onPause() {
-        findViewById<GsHologramView>(R.id.profileNeonX).stop()
+        dashboardActive = false
+        statsRefresh?.let { handler.removeCallbacks(it) }
+        statsRefresh = null
+        pingTracker.stop()
+        if (::profile.isInitialized) findViewById<GsHologramView>(R.id.profileNeonX).stop()
         super.onPause()
     }
 
     override fun onResume() {
         super.onResume()
-        if (::profile.isInitialized) findViewById<GsHologramView>(R.id.profileNeonX).start(LibraryAnimationSettings.get(this))
+        if (::profile.isInitialized) {
+            dashboardActive = true
+            pingTracker.start(intervalMs = 2500L)
+            startStatsRefresh()
+            findViewById<GsHologramView>(R.id.profileNeonX).start(LibraryAnimationSettings.get(this))
+        }
     }
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        statsRefresh = null
+        dashboardActive = false
         pingTracker.stop()
         if (::swipeSfx.isInitialized) swipeSfx.release()
         super.onDestroy()

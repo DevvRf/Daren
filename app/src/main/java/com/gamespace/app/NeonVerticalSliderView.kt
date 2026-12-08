@@ -38,7 +38,6 @@ class NeonVerticalSliderView(
     init {
         isClickable = true
         isFocusable = false
-        setLayerType(LAYER_TYPE_SOFTWARE, null)
     }
 
     fun setAccent(color: Int) {
@@ -71,14 +70,15 @@ class NeonVerticalSliderView(
         canvas.drawRoundRect(track, trackWidth, trackWidth, trackPaint)
 
         val progress = RectF(centerX - trackWidth / 2f, progressTop, centerX + trackWidth / 2f, bottom)
-        glowPaint.setShadowLayer(10f * density, 0f, 0f, accentColor)
-        canvas.drawRoundRect(progress, trackWidth, trackWidth, glowPaint)
-        glowPaint.clearShadowLayer()
+        glowPaint.alpha = 36
+        val softProgress = RectF(progress).apply { inset(-2.2f * density, -1f * density) }
+        canvas.drawRoundRect(softProgress, trackWidth, trackWidth, glowPaint)
+        glowPaint.alpha = 255
         canvas.drawRoundRect(progress, trackWidth, trackWidth, progressPaint)
 
-        glowPaint.setShadowLayer(7f * density, 0f, 0f, accentColor)
-        canvas.drawCircle(centerX, progressTop, 7f * density, glowPaint)
-        glowPaint.clearShadowLayer()
+        glowPaint.alpha = 42
+        canvas.drawCircle(centerX, progressTop, 8f * density, glowPaint)
+        glowPaint.alpha = 255
         canvas.drawCircle(centerX, progressTop, 6f * density, thumbPaint)
     }
 

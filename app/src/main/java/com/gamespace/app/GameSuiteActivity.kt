@@ -12,15 +12,43 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Shared Activity shell: every non-splash Game Suite screen receives the same animated spaceship-observation background. */
+/** Shared Activity shell: every non-splash Game Suite screen receives a lifecycle-paused spaceship background. */
 abstract class GameSuiteActivity : AppCompatActivity() {
     /** Set false only for the original splash/intro scene, which must remain untouched. */
     protected open val repeatAmbientBackground: Boolean = true
     private var wrappedContent = false
+    private var ambientBackground: SpaceshipBackgroundView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyImmersiveFullscreen()
+    }
+
+    override fun onPostCreate(savedInstanceState: Bundle?) {
+        super.onPostCreate(savedInstanceState)
+        GameSuiteTheme.install(this)
+    }
+
+    override fun onPostResume() {
+        super.onPostResume()
+        GameSuiteTheme.install(this)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        ambientBackground?.resumeAnimation()
+    }
+
+    override fun onPause() {
+        ambientBackground?.pauseAnimation()
+        super.onPause()
+    }
+
+    /** Starts a transition whose visual is already rendered by the source/destination screens. */
+    protected fun startActivityWithoutDefaultTransition(intent: Intent) {
+        super.startActivity(intent)
+        @Suppress("DEPRECATION")
+        overridePendingTransition(0, 0)
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -76,8 +104,10 @@ abstract class GameSuiteActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
+        val backgroundView = SpaceshipBackgroundView(this)
+        ambientBackground = backgroundView
         shell.addView(
-            SpaceshipBackgroundView(this),
+            backgroundView,
             FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT,
                 ViewGroup.LayoutParams.MATCH_PARENT

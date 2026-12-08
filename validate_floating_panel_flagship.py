@@ -69,14 +69,14 @@ check("Both horizontal sliders show the actual current percentage", all(t in BUB
 check("Brightness permission uses the existing Android WRITE_SETTINGS access flow", "BrightnessController.requestAccessIntent(context)" in BUBBLE)
 
 # Reference appearance and preserved feature destinations.
-check("Panel surfaces use translucent black fill, graphite outlines and animated theme-colored neon accents", all(t in BUBBLE for t in [
-    '#D909090E', 'color = Color.rgb(78, 82, 94)', 'glowColor = NEON',
-    'SystemClock.uptimeMillis() % 2600L', 'scheduleSelf({ invalidateSelf() }']))
+check("Panel surfaces use translucent graphite fill and static selective theme-colored neon line accents", all(t in BUBBLE for t in [
+    'private fun panelBackground(', 'GameSuiteLineDrawable(', 'fillColor = Color.parseColor("#E0090B11")',
+    'private class NeonGlowDrawable(', 'Two fixed accent cuts']) and 'scheduleSelf({ invalidateSelf() }' not in BUBBLE)
 check("Game/app backdrop stays sharp; no per-window blur-behind slices are applied", all(t not in BUBBLE for t in [
     'FLAG_BLUR_BEHIND', 'setBlurBehindRadius(', 'setBackgroundBlurRadius(']))
 check("Floating panels retain their translucent dark-glass surface without blurring the backdrop", all(t in BUBBLE for t in [
-    'private fun panelBackground(', '#D909090E', 'private fun cardBackground()']))
-check("Panel rows are restrained glass surfaces instead of glowing red cards", "glassRowBackground()" in BUBBLE and "#D91A171E" in BUBBLE)
+    'private fun panelBackground(', 'Color.parseColor("#E0090B11")', 'private fun cardBackground()']))
+check("Panel rows are restrained glass surfaces instead of glowing red cards", "glassRowBackground()" in BUBBLE and "#D91A1D25" in BUBBLE)
 check("Quick Switches show only Sensitivity and Macro in the reference order", all(t in BUBBLE for t in [
     'addToggle(content, "Sensitivity"', 'addToggle(content, "Macro"']))
 quick_builder = BUBBLE.split("private fun buildQuickToggles(content: LinearLayout)", 1)[1].split("private fun addToggle(", 1)[0]

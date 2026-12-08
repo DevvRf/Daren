@@ -82,11 +82,9 @@ class GameSettingsActivity : GameSuiteActivity() {
         val sidebar = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(4), dp(4), dp(10), dp(4))
-            background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(0xCC101015.toInt())
-                setStroke(dp(1), 0x66FF1744)
-                cornerRadius = dp(14).toFloat()
-            }
+            background = GameSuiteLineDrawable(
+                GameSuiteTheme.color(this@GameSettingsActivity), dp(14).toFloat(), 0xE8101118.toInt(), 0.36f
+            )
         }
         sidebar.addView(TextView(this).apply {
             text = "GS"
@@ -107,10 +105,7 @@ class GameSettingsActivity : GameSuiteActivity() {
                 isAllCaps = false
                 textSize = 10f
                 setTextColor(0xFFBFC0C8.toInt())
-                background = android.graphics.drawable.GradientDrawable().apply {
-                    setColor(0x331A1A22)
-                    cornerRadius = dp(9).toFloat()
-                }
+                background = GameSuiteTheme.buttonBackground(this@GameSettingsActivity, 9f, 0xCC11131A.toInt(), 0.42f)
                 setOnClickListener { page = target; renderPage() }
             }
             navButtons[target] = item
@@ -149,13 +144,14 @@ class GameSettingsActivity : GameSuiteActivity() {
     private fun renderPage() {
         navButtons.forEach { (target, button) ->
             val selected = target == page
+            button.tag = if (selected) "gs-primary-button" else "gs-quiet-button"
             button.setTextColor(if (selected) 0xFFFFFFFF.toInt() else 0xFFBFC0C8.toInt())
-            button.background = android.graphics.drawable.GradientDrawable().apply {
-                setColor(if (selected) 0xCC5B1026.toInt() else 0x331A1A22)
-                setStroke(dp(1), if (selected) 0xFFFF1744.toInt() else 0x3344444A)
-                cornerRadius = dp(9).toFloat()
-            }
-            button.elevation = if (selected) dp(4).toFloat() else 0f
+            button.background = GameSuiteLineDrawable(
+                GameSuiteTheme.color(this), dp(9).toFloat(),
+                if (selected) 0xE51A1B23.toInt() else 0xCC11131A.toInt(),
+                if (selected) 1.0f else 0.24f
+            )
+            button.elevation = 0f
         }
         body.removeAllViews()
         when (page) {
@@ -265,7 +261,12 @@ class GameSettingsActivity : GameSuiteActivity() {
     private fun section(text: String) = TextView(this).apply { this.text = text; textSize = 16f; setTextColor(0xFFFF1744.toInt()); typeface = android.graphics.Typeface.DEFAULT_BOLD; setPadding(0, dp(8), 0, dp(10)) }
     private fun info(label: String, value: String) = TextView(this).apply { text = "$label\n$value"; textSize = 12f; setTextColor(0xFFE8E8EC.toInt()); setPadding(dp(12), dp(10), dp(12), dp(10)); setBackgroundColor(0xAA17171D.toInt()); layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) } }
     private fun metric(label: String, value: String, tagName: String) = TextView(this).apply { tag = tagName; text = "$label\n$value"; textSize = 12f; setTextColor(0xFFFFFFFF.toInt()); setPadding(dp(10), dp(10), dp(8), dp(10)); setBackgroundColor(0xCC1A1A22.toInt()); layoutParams = LinearLayout.LayoutParams(-1, dp(72)).apply { bottomMargin = dp(6) } }
-    private fun action(label: String, click: () -> Unit) = Button(this).apply { text = label; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt()); setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xFFFF1744.toInt())); setOnClickListener { click() }; layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) } }
+    private fun action(label: String, click: () -> Unit) = Button(this).apply {
+        text = label; isAllCaps = false; setTextColor(0xFFFFFFFF.toInt())
+        background = GameSuiteTheme.buttonBackground(this@GameSettingsActivity, 9f, 0xE4101219.toInt(), 0.9f)
+        setOnClickListener { click() }
+        layoutParams = LinearLayout.LayoutParams(-1, dp(44)).apply { bottomMargin = dp(8) }
+    }
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
 

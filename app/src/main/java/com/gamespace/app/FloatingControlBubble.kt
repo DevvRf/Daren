@@ -294,7 +294,7 @@ class FloatingControlBubble(
             windows[key] = view to lp
             notifyRecoveryEligibility()
             if (key != "indicator") {
-                view.setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                // Keep the overlay GPU-composited; its border no longer needs software blur layers.
                 view.alpha = 0f
                 view.scaleX = 0.975f
                 view.scaleY = 0.975f
@@ -533,7 +533,6 @@ class FloatingControlBubble(
             setPadding(dp(12), dp(if (isLandscape()) 8 else 7), dp(10), dp(if (isLandscape()) 8 else 7))
             background = panelBackground(27)
             elevation = dp(20).toFloat()
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         }
 
         val identityRow = LinearLayout(context).apply {
@@ -694,7 +693,6 @@ class FloatingControlBubble(
             setPadding(dp(5), dp(8), dp(5), dp(8))
             background = panelBackground(28)
             elevation = dp(15).toFloat()
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
         }
         shell.addView(TextView(context).apply {
             text = if (brightness) "☼" else "◖))"
@@ -740,7 +738,7 @@ class FloatingControlBubble(
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         gravity = Gravity.CENTER
         setTextColor(Color.WHITE)
-        background = rounded(Color.argb(22, 255, 255, 255), dp(12).toFloat())
+        background = GameSuiteLineDrawable(NEON, dp(12).toFloat(), Color.argb(224, 15, 17, 23), 0.82f)
         isClickable = true
         isFocusable = true
         setOnClickListener { animateTapFeedback(this); action() }
@@ -939,7 +937,6 @@ class FloatingControlBubble(
             orientation = LinearLayout.VERTICAL
             setPadding(dp(8), dp(8), dp(8), dp(7))
             background = panelBackground(18)
-            setLayerType(View.LAYER_TYPE_SOFTWARE, null)
             elevation = dp(14).toFloat()
         }
         val title = TextView(context).apply {
@@ -1556,7 +1553,7 @@ class FloatingControlBubble(
     }
 
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
-        content.addView(smallLabel("Atur warna neon HUD. Outline graphite tetap gelap; aksen neon dan light sweep mengikuti warna tema secara langsung."))
+        content.addView(smallLabel("Atur warna aksen HUD. Permukaan graphite tetap gelap; garis neon, indikator, dan detail cahaya mengikuti warna tema."))
         val themes = listOf(
             "CRIMSON" to "#FF1744",
             "ICE BLUE" to "#31C8FF",
@@ -1664,7 +1661,7 @@ class FloatingControlBubble(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(11), dp(10), dp(9), dp(10))
-            background = glassRowBackground()
+            background = GameSuiteLineDrawable(NEON, dp(13).toFloat(), Color.argb(224, 18, 19, 26), 0.66f)
             isClickable = true
             isFocusable = true
         }
@@ -1680,7 +1677,7 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(5), dp(10), dp(5))
             minWidth = dp(48)
-            background = rounded(Color.parseColor("#333333"), dp(16).toFloat())
+            background = GameSuiteLineDrawable(NEON, dp(16).toFloat(), Color.argb(218, 18, 20, 26), 0.28f)
         }
         val glyph = when (title) {
             "Sensitivity" -> "⊕"
@@ -1737,9 +1734,11 @@ class FloatingControlBubble(
 
     private fun setToggleStatus(view: TextView, enabled: Boolean) {
         view.text = if (enabled) "ON" else "OFF"
-        view.setTextColor(if (enabled) Color.WHITE else Color.LTGRAY)
-        view.background = rounded(if (enabled) NEON else Color.parseColor("#45434A"), dp(16).toFloat())
-        if (enabled) view.setShadowLayer(dp(6).toFloat(), 0f, 0f, NEON) else view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        view.setTextColor(if (enabled) NEON else Color.rgb(150, 156, 166))
+        view.background = GameSuiteLineDrawable(
+            NEON, dp(16).toFloat(), Color.argb(224, 15, 17, 23), if (enabled) 0.92f else 0.20f
+        )
+        if (enabled) view.setShadowLayer(dp(2).toFloat(), 0f, 0f, NEON) else view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
     }
 
     private fun buildVolumeControl(): View {
@@ -1836,7 +1835,7 @@ class FloatingControlBubble(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(10), dp(8), dp(10))
-            background = glassRowBackground()
+            background = GameSuiteLineDrawable(NEON, dp(13).toFloat(), Color.argb(222, 19, 20, 27), 0.72f)
             isClickable = true
             isFocusable = true
             setOnClickListener { animateTapFeedback(this); action() }
@@ -1871,7 +1870,7 @@ class FloatingControlBubble(
 
     private fun smallActionButton(label: String, action: () -> Unit) = TextView(context).apply {
         text = label; gravity = Gravity.CENTER; textSize = 10f; setTextColor(Color.WHITE)
-        setPadding(dp(5), dp(6), dp(5), dp(6)); background = cardBackground()
+        setPadding(dp(5), dp(6), dp(5), dp(6)); background = GameSuiteLineDrawable(NEON, dp(9).toFloat(), Color.argb(224, 16, 18, 24), 0.76f)
         isClickable = true
         isFocusable = true
         setOnClickListener { animateTapFeedback(this); action() }
@@ -2206,20 +2205,20 @@ class FloatingControlBubble(
         toggleLabels["Auto Rotate"]?.let { setToggleStatus(it, RotationController.isAutoRotateOn(context)) }
     }
 
-    private fun panelBackground(radius: Int = 16): Drawable = NeonGlowDrawable(
-        radiusPx = dp(radius).toFloat(),
-        strokePx = dp(1).coerceAtLeast(1).toFloat(),
-        fillColor = Color.parseColor("#D909090E"),
-        glowColor = NEON
+    private fun panelBackground(radius: Int = 16): Drawable = GameSuiteLineDrawable(
+        accentColor = NEON,
+        cornerRadiusPx = dp(radius).toFloat(),
+        fillColor = Color.parseColor("#E0090B11"),
+        emphasis = 0.82f
     )
 
-    private fun cardBackground(): Drawable = rounded(Color.parseColor("#E8191921"), dp(13).toFloat()).apply {
-        setStroke(dp(1), Color.argb(34, 255, 255, 255))
-    }
+    private fun cardBackground(): Drawable = GameSuiteLineDrawable(
+        NEON, dp(13).toFloat(), Color.parseColor("#E8191C24"), 0.34f
+    )
 
-    private fun glassRowBackground(): Drawable = rounded(Color.parseColor("#D91A171E"), dp(13).toFloat()).apply {
-        setStroke(dp(1), Color.argb(30, 255, 255, 255))
-    }
+    private fun glassRowBackground(): Drawable = GameSuiteLineDrawable(
+        NEON, dp(13).toFloat(), Color.parseColor("#D91A1D25"), 0.25f
+    )
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
@@ -2247,7 +2246,7 @@ class FloatingControlBubble(
 
 }
 
-/** Software-rendered glow border; only a few HUD windows use this drawable. */
+/** Static, low-cost graphite border with two short neon light strokes. */
 private class NeonGlowDrawable(
     private val radiusPx: Float,
     private val strokePx: Float,
@@ -2258,22 +2257,22 @@ private class NeonGlowDrawable(
     // Match the reference: a quiet graphite chassis, not a continuous red neon tube.
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        color = Color.rgb(78, 82, 94)
-        alpha = 190
+        color = Color.rgb(72, 78, 90)
+        alpha = 150
         strokeWidth = strokePx
     }
     private val accentPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = glowColor
-        alpha = 225
-        strokeWidth = strokePx * 1.35f
+        alpha = 208
+        strokeWidth = strokePx * 1.15f
         strokeCap = Paint.Cap.ROUND
     }
     private val accentGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         color = glowColor
-        alpha = 82
-        strokeWidth = strokePx * 2.8f
+        alpha = 35
+        strokeWidth = strokePx * 2.2f
         strokeCap = Paint.Cap.ROUND
     }
 
@@ -2294,47 +2293,18 @@ private class NeonGlowDrawable(
             accents.forEach { (startFraction, endFraction) ->
                 val segment = Path()
                 measure.getSegment(length * startFraction, length * endFraction, segment, true)
-                accentGlowPaint.setShadowLayer(strokePx * 5f, 0f, 0f, glowColor)
                 canvas.drawPath(segment, accentGlowPaint)
-                accentGlowPaint.clearShadowLayer()
                 canvas.drawPath(segment, accentPaint)
             }
 
-            // A restrained traveling highlight gives the neon a live flagship finish.
-            // It moves along the perimeter without turning the entire border red.
-            val phase = (android.os.SystemClock.uptimeMillis() % 2600L) / 2600f
-            val sweepStart = phase * length
-            val sweepLength = length * 0.055f
-            val sweep = Path()
-            val end = sweepStart + sweepLength
-            if (end <= length) {
-                measure.getSegment(sweepStart, end, sweep, true)
-            } else {
-                measure.getSegment(sweepStart, length, sweep, true)
-                measure.getSegment(0f, end - length, sweep, true)
-            }
-            accentGlowPaint.alpha = 118
-            accentGlowPaint.strokeWidth = strokePx * 3.8f
-            accentGlowPaint.setShadowLayer(strokePx * 7f, 0f, 0f, glowColor)
-            canvas.drawPath(sweep, accentGlowPaint)
-            accentGlowPaint.clearShadowLayer()
-            accentPaint.alpha = 245
-            accentPaint.strokeWidth = strokePx * 1.7f
-            canvas.drawPath(sweep, accentPaint)
-            // Restore base paint values for the next frame.
-            accentGlowPaint.alpha = 82
-            accentGlowPaint.strokeWidth = strokePx * 2.8f
-            accentPaint.alpha = 225
-            accentPaint.strokeWidth = strokePx * 1.35f
-            if (isVisible) scheduleSelf({ invalidateSelf() }, android.os.SystemClock.uptimeMillis() + 48L)
         }
     }
 
     override fun setAlpha(alpha: Int) {
         fillPaint.alpha = alpha
-        outlinePaint.alpha = (190 * alpha / 255).coerceIn(0, 255)
-        accentPaint.alpha = (225 * alpha / 255).coerceIn(0, 255)
-        accentGlowPaint.alpha = (82 * alpha / 255).coerceIn(0, 255)
+        outlinePaint.alpha = (150 * alpha / 255).coerceIn(0, 255)
+        accentPaint.alpha = (208 * alpha / 255).coerceIn(0, 255)
+        accentGlowPaint.alpha = (35 * alpha / 255).coerceIn(0, 255)
         invalidateSelf()
     }
 

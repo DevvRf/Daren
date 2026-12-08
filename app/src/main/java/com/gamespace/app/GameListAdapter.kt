@@ -7,7 +7,6 @@ import android.view.ViewGroup
 import android.widget.ImageView
 import android.widget.TextView
 import android.graphics.Color
-import android.graphics.drawable.GradientDrawable
 import androidx.recyclerview.widget.RecyclerView
 
 class GameListAdapter(
@@ -67,16 +66,15 @@ class GameListAdapter(
         holder.selectorRight.visibility = if (selected) View.VISIBLE else View.INVISIBLE
         holder.selectorHint.text = if (selected) "TAP TO OPEN PROFILE" else "SWIPE TO SELECT"
         val density = holder.itemView.resources.displayMetrics.density
-        val cardBackground = GradientDrawable(
-            GradientDrawable.Orientation.TOP_BOTTOM,
-            if (selected) intArrayOf(0xE8172B43.toInt(), 0xD40B182B.toInt(), 0xE808111F.toInt())
-            else intArrayOf(0xAA182435.toInt(), 0xAA080E18.toInt())
-        ).apply {
-            cornerRadius = 20f * density
-            val edge = if (selected) accentColor else Color.argb(78, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor))
-            setStroke((if (selected) 1.7f else 1f).let { (it * density).toInt().coerceAtLeast(1) }, edge)
-        }
-        holder.itemView.background = cardBackground
+        val cardFill = if (selected) Color.argb(238, 18, 22, 31) else Color.argb(220, 12, 15, 22)
+        holder.itemView.background = GameSuiteLineDrawable(
+            accentColor = accentColor,
+            cornerRadiusPx = 20f * density,
+            fillColor = cardFill,
+            emphasis = if (selected) 1.08f else 0.28f
+        )
+        holder.selectorLeft.background = GameSuiteLineDrawable(accentColor, 9f * density, Color.argb(224, 13, 16, 22), if (selected) 0.78f else 0.22f)
+        holder.selectorRight.background = GameSuiteLineDrawable(accentColor, 9f * density, Color.argb(224, 13, 16, 22), if (selected) 0.78f else 0.22f)
         holder.itemView.alpha = if (selected) 1f else 0.50f
         holder.itemView.scaleX = if (selected) 1f else 0.91f
         holder.itemView.scaleY = if (selected) 1f else 0.91f
@@ -88,7 +86,7 @@ class GameListAdapter(
         val pkg = profile.packageName
         val realIcon = if (pkg != null) runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull() else null
         if (realIcon != null) holder.icon.setImageDrawable(realIcon)
-        else holder.icon.setImageResource(R.drawable.ic_logo_z)
+        else holder.icon.setImageResource(R.drawable.gs_icon)
     }
 
     override fun getItemCount(): Int = items.size

@@ -12,6 +12,8 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.widget.TextView
 import android.widget.Button
+import android.view.ViewGroup
+import android.widget.FrameLayout
 import android.media.SoundPool
 import android.media.AudioAttributes
 import androidx.recyclerview.widget.LinearLayoutManager
@@ -27,6 +29,10 @@ class GameListActivity : GameSuiteActivity() {
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
     private var cardSoundPool: SoundPool? = null
     private var cardMoveSoundId: Int = 0
+    private var galaxySoundId: Int = 0
+    private var galaxySoundReady = false
+    private var galaxyTransition: GalaxyTransitionView? = null
+    private var transitionInProgress = false
     private var lastCenteredPosition = RecyclerView.NO_POSITION
 
     private val batteryReceiver = object : BroadcastReceiver() {
@@ -81,14 +87,20 @@ class GameListActivity : GameSuiteActivity() {
         setContentView(R.layout.activity_game_list)
 
         store = GameProfileStore(this)
-        cardSoundPool = SoundPool.Builder().setMaxStreams(1).setAudioAttributes(
+        cardSoundPool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
         ).build()
         cardMoveSoundId = cardSoundPool?.load(this, R.raw.swipe_start, 1) ?: 0
-        findViewById<TextView>(R.id.btnLibraryThemeStudio).setOnClickListener {
-            GameSuiteTheme.showPicker(this) { applyLibraryAccent() }
+        galaxySoundId = cardSoundPool?.load(this, R.raw.library_galaxy_enter, 1) ?: 0
+        cardSoundPool?.setOnLoadCompleteListener { _, sampleId, status ->
+            if (sampleId == galaxySoundId && status == 0) galaxySoundReady = true
         }
+        findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
+            tag = "gs-line-button"
+            setOnClickListener { GameSuiteTheme.showPicker(this@GameListActivity) { applyLibraryAccent() } }
+        }
+        findViewById<Button>(R.id.btnAddGame).tag = "gs-primary-button"
 
         val recycler = findViewById<RecyclerView>(R.id.recyclerGames)
         val listManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
@@ -121,9 +133,7 @@ class GameListActivity : GameSuiteActivity() {
             }
         })
         adapter = GameListAdapter(store.loadAll(), packageManager) { profile ->
-            val intent = Intent(this, RunDashboardActivity::class.java)
-            intent.putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
-            startActivity(intent)
+            launchWithGalaxyTransition(profile)
         }
         recycler.adapter = adapter
         recycler.post { updateCenteredSelection() }
@@ -141,11 +151,12 @@ class GameListActivity : GameSuiteActivity() {
             startActivity(Intent(this, ThermalDetailsActivity::class.java))
         }
         findViewById<TextView>(R.id.navMonitor).setOnClickListener { startActivity(Intent(this, NetworkDetailsActivity::class.java)) }
-        findViewById<TextView>(R.id.navAbout).setOnClickListener {
-            androidx.appcompat.app.AlertDialog.Builder(this).setTitle("Game Suite V2")
-                .setMessage("Gaming Control Center\nTelemetry displays only measurements available from Android and the device. Unsupported values are shown as N/A.")
-                .setPositiveButton("OK", null).show()
+        findViewById<TextView>(R.id.navAbout).apply {
+            tag = "gs-nav-button"
+            setOnClickListener { startActivity(Intent(this@GameListActivity, LibraryAboutActivity::class.java)) }
         }
+        findViewById<TextView>(R.id.navMonitor).tag = "gs-nav-button"
+        findViewById<TextView>(R.id.navAmbientSpace).tag = "gs-nav-button"
 
         findViewById<TextView>(R.id.navAmbientSpace).setOnClickListener {
             startActivity(Intent(this, AmbientSpaceActivity::class.java))
@@ -190,18 +201,48 @@ class GameListActivity : GameSuiteActivity() {
         val accent = GameSuiteTheme.color(this)
         val brand = findViewById<TextView>(R.id.txtLibraryBrand)
         brand.setTextColor(accent)
-        brand.setShadowLayer(9f, 0f, 0f, accent)
-        findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
-            setTextColor(accent)
-            backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
-        }
-        findViewById<Button>(R.id.btnAddGame).backgroundTintList = android.content.res.ColorStateList.valueOf(accent)
-        findViewById<TextView>(R.id.navAmbientSpace).setTextColor(accent)
+        brand.setShadowLayer(3f, 0f, 0f, android.graphics.Color.argb(74, android.graphics.Color.red(accent), android.graphics.Color.green(accent), android.graphics.Color.blue(accent)))
+        findViewById<TextView>(R.id.btnLibraryThemeStudio).tag = "gs-line-button"
+        findViewById<TextView>(R.id.navLibrary).background = GameSuiteLineDrawable(accent, 8f * resources.displayMetrics.density, android.graphics.Color.argb(126, 17, 19, 26), 0.85f)
+        findViewById<TextView>(R.id.navLibrary).setTextColor(android.graphics.Color.WHITE)
         adapter.setAccentColor(accent)
         GameSuiteTheme.applyTree(findViewById(android.R.id.content), accent)
     }
 
+    private fun launchWithGalaxyTransition(profile: GameProfile) {
+        if (transitionInProgress || isFinishing || isDestroyed) return
+        transitionInProgress = true
+        val root = findViewById<FrameLayout>(android.R.id.content)
+        val transition = GalaxyTransitionView(this)
+        galaxyTransition = transition
+        root.addView(transition, FrameLayout.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT
+        ))
+        if (galaxySoundReady && galaxySoundId != 0) {
+            cardSoundPool?.play(galaxySoundId, 0.78f, 0.78f, 2, 0, 1f)
+        }
+        transition.start {
+            if (!isFinishing && !isDestroyed) {
+                val intent = Intent(this, RunDashboardActivity::class.java).apply {
+                    putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
+                    putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
+                }
+                startActivityWithoutDefaultTransition(intent)
+            }
+        }
+    }
+
+    private fun removeGalaxyTransition() {
+        val transition = galaxyTransition ?: return
+        transition.stop()
+        (transition.parent as? ViewGroup)?.removeView(transition)
+        galaxyTransition = null
+        transitionInProgress = false
+    }
+
     override fun onPause() {
+        removeGalaxyTransition()
         pingUpdatesActive = false
         uiHandler.removeCallbacks(pingUiUpdate)
         pingTracker.stop()

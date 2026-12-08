@@ -234,7 +234,18 @@ internal class SpaceshipBackgroundView @JvmOverloads constructor(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (animator != null || !animationsAllowed()) return
+        resumeAnimation()
+    }
+
+    /** Pause the decorative scene whenever its Activity leaves the foreground. */
+    fun pauseAnimation() {
+        animator?.cancel()
+        animator = null
+    }
+
+    /** Resume only while attached and while Android animations are enabled. */
+    fun resumeAnimation() {
+        if (!isAttachedToWindow || animator != null || !animationsAllowed()) return
         animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 29_000L
             repeatCount = ValueAnimator.INFINITE
@@ -248,8 +259,7 @@ internal class SpaceshipBackgroundView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        animator?.cancel()
-        animator = null
+        pauseAnimation()
         super.onDetachedFromWindow()
     }
 
