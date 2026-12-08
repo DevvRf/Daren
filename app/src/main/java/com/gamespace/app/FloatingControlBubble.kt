@@ -1556,7 +1556,7 @@ class FloatingControlBubble(
     }
 
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
-        content.addView(smallLabel("Pilih accent HUD. Tema diterapkan ke Floating Panel secara langsung."))
+        content.addView(smallLabel("Atur warna neon HUD. Outline graphite tetap gelap; aksen neon dan light sweep mengikuti warna tema secara langsung."))
         val themes = listOf(
             "CRIMSON" to "#FF1744",
             "ICE BLUE" to "#31C8FF",
@@ -2289,6 +2289,7 @@ private class NeonGlowDrawable(
         val measure = PathMeasure(outlinePath, false)
         val length = measure.length
         if (length > 0f) {
+            // Two fixed accent cuts preserve the graphite-first reference.
             val accents = arrayOf(0.035f to 0.135f, 0.535f to 0.605f)
             accents.forEach { (startFraction, endFraction) ->
                 val segment = Path()
@@ -2298,6 +2299,34 @@ private class NeonGlowDrawable(
                 accentGlowPaint.clearShadowLayer()
                 canvas.drawPath(segment, accentPaint)
             }
+
+            // A restrained traveling highlight gives the neon a live flagship finish.
+            // It moves along the perimeter without turning the entire border red.
+            val phase = (android.os.SystemClock.uptimeMillis() % 2600L) / 2600f
+            val sweepStart = phase * length
+            val sweepLength = length * 0.055f
+            val sweep = Path()
+            val end = sweepStart + sweepLength
+            if (end <= length) {
+                measure.getSegment(sweepStart, end, sweep, true)
+            } else {
+                measure.getSegment(sweepStart, length, sweep, true)
+                measure.getSegment(0f, end - length, sweep, true)
+            }
+            accentGlowPaint.alpha = 118
+            accentGlowPaint.strokeWidth = strokePx * 3.8f
+            accentGlowPaint.setShadowLayer(strokePx * 7f, 0f, 0f, glowColor)
+            canvas.drawPath(sweep, accentGlowPaint)
+            accentGlowPaint.clearShadowLayer()
+            accentPaint.alpha = 245
+            accentPaint.strokeWidth = strokePx * 1.7f
+            canvas.drawPath(sweep, accentPaint)
+            // Restore base paint values for the next frame.
+            accentGlowPaint.alpha = 82
+            accentGlowPaint.strokeWidth = strokePx * 2.8f
+            accentPaint.alpha = 225
+            accentPaint.strokeWidth = strokePx * 1.35f
+            if (isVisible) scheduleSelf({ invalidateSelf() }, android.os.SystemClock.uptimeMillis() + 48L)
         }
     }
 

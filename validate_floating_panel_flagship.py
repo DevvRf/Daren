@@ -69,8 +69,9 @@ check("Both horizontal sliders show the actual current percentage", all(t in BUB
 check("Brightness permission uses the existing Android WRITE_SETTINGS access flow", "BrightnessController.requestAccessIntent(context)" in BUBBLE)
 
 # Reference appearance and preserved feature destinations.
-check("Panel surfaces use translucent black fill and visible crimson neon outlines", all(t in BUBBLE for t in [
-    '#D909090E', 'strokeWidth = strokePx * 2.7f', 'setShadowLayer(strokePx * 9f', 'glowColor = NEON']))
+check("Panel surfaces use translucent black fill, graphite outlines and animated theme-colored neon accents", all(t in BUBBLE for t in [
+    '#D909090E', 'color = Color.rgb(78, 82, 94)', 'glowColor = NEON',
+    'SystemClock.uptimeMillis() % 2600L', 'scheduleSelf({ invalidateSelf() }']))
 check("Game/app backdrop stays sharp; no per-window blur-behind slices are applied", all(t not in BUBBLE for t in [
     'FLAG_BLUR_BEHIND', 'setBlurBehindRadius(', 'setBackgroundBlurRadius(']))
 check("Floating panels retain their translucent dark-glass surface without blurring the backdrop", all(t in BUBBLE for t in [
