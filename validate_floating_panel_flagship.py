@@ -34,7 +34,15 @@ check("Expanded overlay creates the reference top bar and two equal deck windows
 check("Left brightness and right volume vertical controls are separate overlay windows", all(t in BUBBLE for t in [
     'buildVerticalControl(brightness = true)', 'buildVerticalControl(brightness = false)',
     'addWindow("brightness_side"', 'addWindow("volume_side"']))
-check("Layout adapts between landscape side-by-side and portrait stacked decks", "if (landscape)" in BUBBLE and "panelHeightDp" in BUBBLE and "panelWidthDp" in BUBBLE)
+check("Layout adapts between safe-area landscape decks and stacked compact layouts", all(t in BUBBLE for t in [
+    'val sideBySide = physicalLandscape && safeWidthDp >= 620', 'if (sideBySide)', 'safeDisplayBounds()',
+    'panelHeightDp', 'panelWidthDp']))
+check("Overlay geometry no longer forces minimum panel sizes that can exceed narrow displays", all(t not in BUBBLE for t in [
+    'coerceAtLeast(300)', 'coerceAtLeast(190)', 'coerceAtLeast(150)']) and 'WindowInsets.Type.displayCutout()' in BUBBLE)
+check("Window reveal animates once after attach and avoids competing long animators", all(t in BUBBLE for t in [
+    'One coordinated reveal', '.setDuration(420L)', 'view.alpha = 0f']) and 'setDuration(1300L)' not in BUBBLE)
+check("Floating Panel decorative header loops are removed and polling is bounded", 'ValueAnimator.INFINITE' not in BUBBLE and 'handler.postDelayed(this, 1500L)' in BUBBLE)
+
 check("Header identity follows the GS / Game Suite / Flagship Live Session reference", all(t in BUBBLE for t in [
     'text = "GS"', 'SpannableString("Game Suite")', 'Flagship  ·  Live Session']))
 check("Header contains actual CPU, temperature, FPS and local-time segments", all(t in BUBBLE for t in [

@@ -1,7 +1,6 @@
 package com.gamespace.app
 
 import android.Manifest
-import android.animation.ValueAnimator
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.IntentFilter
@@ -13,6 +12,7 @@ import android.graphics.PixelFormat
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.Rect
 import android.graphics.Path
 import android.graphics.PathMeasure
 import android.graphics.drawable.Drawable
@@ -29,8 +29,8 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.view.WindowInsets
 import android.view.animation.DecelerateInterpolator
-import android.view.animation.LinearInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -43,7 +43,6 @@ import android.widget.Toast
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import kotlin.math.abs
-import kotlin.math.max
 import kotlin.math.min
 import java.util.Locale
 import java.text.SimpleDateFormat
@@ -91,15 +90,12 @@ class FloatingControlBubble(
     private var temperatureValueText: TextView? = null
     private var fpsValueText: TextView? = null
     private var clockValueText: TextView? = null
-    private var temperatureIconView: TextView? = null
-    private var clockIconView: TextView? = null
     private var verticalBrightnessSlider: NeonVerticalSliderView? = null
     private var verticalVolumeSlider: NeonVerticalSliderView? = null
     private var volumePercentText: TextView? = null
     private var brightnessPercentText: TextView? = null
     private var fpsReadInProgress = false
     private var lastFpsReadAt = 0L
-    private val headerAnimators = mutableListOf<ValueAnimator>()
     private var stopwatchText: TextView? = null
     private var gameTimerText: TextView? = null
     private var notesEdit: EditText? = null
@@ -145,6 +141,26 @@ class FloatingControlBubble(
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+
+    /**
+     * Use the actual safe display rectangle so overlay windows stay clear of status bars,
+     * navigation bars and display cutouts. Older Android versions use display metrics.
+     */
+    private fun safeDisplayBounds(): Rect {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val metrics = wm.currentWindowMetrics
+                val bounds = Rect(metrics.bounds)
+                val insets = metrics.windowInsets.getInsets(
+                    WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout()
+                )
+                bounds.inset(insets.left, insets.top, insets.right, insets.bottom)
+                if (bounds.width() > 0 && bounds.height() > 0) return bounds
+            }
+        }
+        val dm = context.resources.displayMetrics
+        return Rect(0, 0, dm.widthPixels, dm.heightPixels)
+    }
 
     /** True while another full-screen editor intentionally owns the game screen. */
     private fun isIntentionalOverlayHide(): Boolean =
@@ -230,13 +246,10 @@ class FloatingControlBubble(
     }
 
     private fun clearPanelReferences() {
-        stopHeaderAnimations()
         cpuValueText = null
         temperatureValueText = null
         fpsValueText = null
         clockValueText = null
-        temperatureIconView = null
-        clockIconView = null
         verticalBrightnessSlider = null
         verticalVolumeSlider = null
         volumePercentText = null
@@ -287,24 +300,18 @@ class FloatingControlBubble(
 
     private fun addWindow(key: String, view: View, lp: WindowManager.LayoutParams): Boolean {
         return try {
-            // Keep the game/app surface sharp. Blur-behind is intentionally disabled:
-            // Android applies it per overlay-window bounds, which can make the backdrop
-            // look like disconnected blurred slices when the HUD uses separate windows.
+            // Set the initial state before attaching to WindowManager to avoid a one-frame flash.
+            // The reveal is started exactly once after every panel window has been placed.
+            if (key != "indicator") {
+                view.alpha = 0f
+                view.scaleX = 0.982f
+                view.scaleY = 0.982f
+                view.translationY = if (key == "header") -dp(7).toFloat() else dp(9).toFloat()
+            }
+            // Keep the game/app surface sharp; no blur-behind slices or software rendering.
             wm.addView(view, lp)
             windows[key] = view to lp
             notifyRecoveryEligibility()
-            if (key != "indicator") {
-                // Keep the overlay GPU-composited; its border no longer needs software blur layers.
-                view.alpha = 0f
-                view.scaleX = 0.975f
-                view.scaleY = 0.975f
-                view.translationY = if (key == "header") -dp(10).toFloat() else dp(14).toFloat()
-                // Header starts immediately; side panels stagger so the complete open sequence is 1.5s.
-                val delay = when (key) { "left" -> 100L; "right" -> 200L; else -> 0L }
-                view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                    .setStartDelay(delay).setDuration(1300L)
-                    .setInterpolator(DecelerateInterpolator(1.65f)).start()
-            }
             true
         } catch (e: Exception) {
             notifyRecoveryEligibility()
@@ -394,16 +401,38 @@ class FloatingControlBubble(
         if (expanded) return
         removeWindow("indicator")
         expanded = true
+
         val dm = context.resources.displayMetrics
-        val widthDp = (dm.widthPixels / dm.density).toInt()
-        val heightDp = (dm.heightPixels / dm.density).toInt()
-        val landscape = widthDp > heightDp
-        val sideWidthDp = if (landscape) 58 else 42
-        val headerYDp = if (landscape) (heightDp * 0.095f).toInt().coerceAtLeast(8) else 10
-        val headerWidthDp = (widthDp - 28).coerceAtLeast(250)
-        val panelGapDp = if (landscape) 22 else 10
-        val panelHeightDp: Int
+        val density = dm.density.coerceAtLeast(0.1f)
+        val screenWidthDp = (dm.widthPixels / density).toInt()
+        val safe = safeDisplayBounds()
+        val safeLeftDp = (safe.left / density).toInt()
+        val safeTopDp = (safe.top / density).toInt()
+        val safeRightDp = (safe.right / density).toInt()
+        val safeBottomDp = (safe.bottom / density).toInt()
+        val safeWidthDp = (safe.width() / density).toInt().coerceAtLeast(160)
+        val safeHeightDp = (safe.height() / density).toInt().coerceAtLeast(180)
+        val physicalLandscape = isLandscape()
+        // On narrow landscape windows, stacked decks are safer than forcing two columns
+        // into the same space. This removes the old 150dp minimum that caused collisions.
+        val sideBySide = physicalLandscape && safeWidthDp >= 620
+        val headerHeightEstimate = if (physicalLandscape) 60 else 96
+        val headerWidthDp = (safeWidthDp - 16).coerceAtLeast(1)
+        val headerX = safeLeftDp + 8
+        val headerY = safeTopDp + 6
+
+        val sideWidthDp = when {
+            sideBySide -> 52
+            safeWidthDp < 360 -> 32
+            else -> 38
+        }
+        val railGapDp = if (sideBySide) 12 else 7
+        val leftRailX = safeLeftDp + 3
+        val rightRailInset = (screenWidthDp - safeRightDp + 3).coerceAtLeast(0)
+        val panelGapDp = if (sideBySide) 14 else 12
+
         val panelWidthDp: Int
+        val panelHeightDp: Int
         val leftX: Int
         val rightX: Int
         val leftY: Int
@@ -411,34 +440,42 @@ class FloatingControlBubble(
         val sideHeightDp: Int
         val sideYDp: Int
 
-        if (landscape) {
-            panelHeightDp = min(330, (heightDp * 0.52f).toInt()).coerceAtLeast(170)
-            val outerGutter = sideWidthDp + 22
-            val usable = (widthDp - outerGutter * 2 - panelGapDp).coerceAtLeast(300)
-            panelWidthDp = (usable / 2).coerceAtLeast(150)
-            leftX = outerGutter
-            rightX = outerGutter + panelWidthDp + panelGapDp
-            leftY = (heightDp * 0.40f).toInt().coerceIn(headerYDp + 86, (heightDp - panelHeightDp - 10).coerceAtLeast(headerYDp + 86))
-            rightY = leftY
-            sideHeightDp = min(360, (heightDp * 0.53f).toInt()).coerceAtLeast(150)
-            sideYDp = ((heightDp - sideHeightDp) / 2).coerceAtLeast(headerYDp + 72)
+        if (sideBySide) {
+            val centerWidth = (safeWidthDp - 2 * (sideWidthDp + railGapDp) - panelGapDp).coerceAtLeast(0)
+            panelWidthDp = (centerWidth / 2).coerceAtLeast(1)
+            val availableBelowHeader = (safeHeightDp - headerHeightEstimate - 24).coerceAtLeast(1)
+            panelHeightDp = min(320, availableBelowHeader).coerceAtLeast(1)
+            val deckTop = safeTopDp + headerHeightEstimate + 12 +
+                ((availableBelowHeader - panelHeightDp) / 2).coerceAtLeast(0)
+            leftX = safeLeftDp + sideWidthDp + railGapDp
+            rightX = leftX + panelWidthDp + panelGapDp
+            leftY = deckTop
+            rightY = deckTop
+            sideHeightDp = min(panelHeightDp, 340)
+            sideYDp = deckTop + ((panelHeightDp - sideHeightDp) / 2)
         } else {
-            panelWidthDp = (widthDp - sideWidthDp * 2 - 26).coerceAtLeast(190)
-            panelHeightDp = min(260, ((heightDp - 210) / 2).coerceAtLeast(190))
-            leftX = sideWidthDp + 7
+            panelWidthDp = (safeWidthDp - 2 * (sideWidthDp + railGapDp)).coerceAtLeast(1)
+            val topGap = if (physicalLandscape) 14 else 12
+            val bottomGap = 12
+            val stackAvailable = (safeHeightDp - headerHeightEstimate - topGap - bottomGap).coerceAtLeast(0)
+            val calculatedHeight = ((stackAvailable - panelGapDp) / 2).coerceAtLeast(1)
+            panelHeightDp = min(248, calculatedHeight)
+            val stackHeight = panelHeightDp * 2 + panelGapDp
+            val stackTop = safeTopDp + headerHeightEstimate + topGap
+            leftX = safeLeftDp + sideWidthDp + railGapDp
             rightX = leftX
-            leftY = 112
-            rightY = leftY + panelHeightDp + panelGapDp
-            sideHeightDp = min(480, (heightDp * 0.62f).toInt()).coerceAtLeast(150)
-            sideYDp = ((heightDp - sideHeightDp) / 2).coerceAtLeast(96)
+            leftY = stackTop
+            rightY = stackTop + panelHeightDp + panelGapDp
+            sideHeightDp = min(stackHeight, 480)
+            sideYDp = stackTop + ((stackHeight - sideHeightDp) / 2).coerceAtLeast(0)
         }
 
         val header = buildHeader()
         val headerLp = overlayParams(
             dp(headerWidthDp),
             WindowManager.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.CENTER_HORIZONTAL,
-            y = dp(headerYDp)
+            Gravity.TOP or Gravity.START,
+            x = dp(headerX), y = dp(headerY)
         )
         if (!addWindow("header", header, headerLp)) {
             expanded = false
@@ -452,21 +489,21 @@ class FloatingControlBubble(
         val right = buildSidePanel(left = false)
         val leftLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.START, x = dp(leftX), y = dp(leftY))
         val rightLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.START, x = dp(rightX), y = dp(rightY))
-
         val leftOk = addWindow("left", left, leftLp)
         val rightOk = addWindow("right", right, rightLp)
+
         val brightnessControl = buildVerticalControl(brightness = true)
         val volumeControl = buildVerticalControl(brightness = false)
         val sideControlHeight = dp(sideHeightDp)
         val leftControlLp = overlayParams(
             dp(sideWidthDp), sideControlHeight,
             Gravity.TOP or Gravity.START,
-            x = dp(if (landscape) 10 else 3), y = dp(sideYDp)
+            x = dp(leftRailX), y = dp(sideYDp)
         )
         val rightControlLp = overlayParams(
             dp(sideWidthDp), sideControlHeight,
             Gravity.TOP or Gravity.END,
-            x = dp(if (landscape) 10 else 3), y = dp(sideYDp)
+            x = dp(rightRailInset), y = dp(sideYDp)
         )
         val brightnessOk = addWindow("brightness_side", brightnessControl, leftControlLp)
         val volumeOk = addWindow("volume_side", volumeControl, rightControlLp)
@@ -478,15 +515,17 @@ class FloatingControlBubble(
             return
         }
 
-        listOf(header, left, right, brightnessControl, volumeControl).forEachIndexed { index, view ->
-            view.alpha = 0f
-            view.scaleX = 0.985f
-            view.scaleY = 0.985f
-            view.translationY = dp(if (index == 0) -6 else 8).toFloat()
-            view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                .setStartDelay(index * 45L)
-                .setDuration(360L)
-                .setInterpolator(DecelerateInterpolator(1.35f)).start()
+        // One coordinated reveal replaces the previous competing 1.3s + 360ms animators.
+        val revealOrder = listOf("header", "left", "right", "brightness_side", "volume_side")
+        revealOrder.forEachIndexed { index, key ->
+            val view = windows[key]?.first ?: return@forEachIndexed
+            view.animate().cancel()
+            view.animate()
+                .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                .setStartDelay(index * 34L)
+                .setDuration(420L)
+                .setInterpolator(DecelerateInterpolator(1.45f))
+                .start()
         }
         refreshAll()
         startPeriodicUpdates()
@@ -512,8 +551,8 @@ class FloatingControlBubble(
             entry.first.animate()
                 .alpha(0f).scaleX(0.975f).scaleY(0.975f)
                 .translationY(dp(10).toFloat())
-                .setDuration(360L)
-                .setInterpolator(DecelerateInterpolator(1.4f))
+                .setDuration(230L)
+                .setInterpolator(android.view.animation.AccelerateInterpolator(1.2f))
                 .withEndAction {
                     removeWindow(key)
                     remaining -= 1
@@ -586,7 +625,6 @@ class FloatingControlBubble(
             root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
             val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 35, 76))
             temperatureValueText = temp.second
-            temperatureIconView = temp.third
             root.addView(temp.first, LinearLayout.LayoutParams(0, dp(48), 0.68f))
             root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
             val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(220, 224, 235))
@@ -595,7 +633,6 @@ class FloatingControlBubble(
             root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
             val time = telemetrySegment("◷", "LOCAL TIME", "--:--", Color.rgb(220, 224, 235))
             clockValueText = time.second
-            clockIconView = time.third
             root.addView(time.first, LinearLayout.LayoutParams(0, dp(48), 0.88f))
             root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
             root.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
@@ -620,14 +657,12 @@ class FloatingControlBubble(
             metricRow.addView(cpu.first, LinearLayout.LayoutParams(0, dp(40), 1f))
             val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 35, 76))
             temperatureValueText = temp.second
-            temperatureIconView = temp.third
             metricRow.addView(temp.first, LinearLayout.LayoutParams(0, dp(40), 1f))
             val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(220, 224, 235))
             fpsValueText = fps.second
             metricRow.addView(fps.first, LinearLayout.LayoutParams(0, dp(40), 0.8f))
             val time = telemetrySegment("◷", "TIME", "--:--", Color.rgb(220, 224, 235))
             clockValueText = time.second
-            clockIconView = time.third
             metricRow.addView(time.first, LinearLayout.LayoutParams(0, dp(40), 1f))
             root.addView(metricRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)))
         }
@@ -643,7 +678,7 @@ class FloatingControlBubble(
         label: String,
         initialValue: String,
         accent: Int
-    ): Triple<View, TextView, TextView> {
+    ): Pair<View, TextView> {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -680,7 +715,7 @@ class FloatingControlBubble(
         }
         textColumn.addView(valueView)
         row.addView(textColumn, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
-        return Triple(row, valueView, iconView)
+        return row to valueView
     }
 
     private fun buildVerticalControl(brightness: Boolean): View {
@@ -2083,7 +2118,6 @@ class FloatingControlBubble(
 
     private fun startPeriodicUpdates() {
         stopPeriodicUpdates()
-        startHeaderAnimations()
         val runnable = object : Runnable {
             override fun run() {
                 if (!expanded) return
@@ -2091,10 +2125,6 @@ class FloatingControlBubble(
                 stopwatchText?.text = "Stopwatch ${stopwatch.formatted()}"
                 gameTimerText?.text = "Play time ${gameTimer.formatted()}"
                 if (!stopwatch.isRunning()) { /* state text remains truthful; user can start it */ }
-                brightnessSeek?.let { seek ->
-                    seek.isEnabled = BrightnessController.isGranted(context)
-                    if (!seek.isPressed) BrightnessController.getCurrent(context)?.let { seek.progress = it.coerceIn(0, 255) }
-                }
                 brightnessLabel?.text = "Brightness"
                 brightnessSeek?.let { seek ->
                     seek.isEnabled = BrightnessController.isGranted(context)
@@ -2115,7 +2145,7 @@ class FloatingControlBubble(
                 verticalBrightnessSlider?.isEnabled = BrightnessController.isGranted(context)
                 refreshToggleStates()
                 requestFpsUpdate()
-                handler.postDelayed(this, 1000L)
+                handler.postDelayed(this, 1500L)
             }
         }
         updateRunnable = runnable
@@ -2125,41 +2155,6 @@ class FloatingControlBubble(
     private fun stopPeriodicUpdates() {
         updateRunnable?.let { handler.removeCallbacks(it) }
         updateRunnable = null
-        stopHeaderAnimations()
-    }
-
-    private fun startHeaderAnimations() {
-        stopHeaderAnimations()
-        temperatureIconView?.let { icon ->
-            headerAnimators += ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 920L
-                repeatCount = ValueAnimator.INFINITE
-                repeatMode = ValueAnimator.REVERSE
-                addUpdateListener { animator ->
-                    val scale = 1f + (animator.animatedValue as Float) * 0.10f
-                    icon.scaleX = scale
-                    icon.scaleY = scale
-                    icon.alpha = 0.90f + (animator.animatedValue as Float) * 0.10f
-                }
-                start()
-            }
-        }
-        clockIconView?.let { icon ->
-            headerAnimators += ValueAnimator.ofFloat(0f, 360f).apply {
-                duration = 18000L
-                repeatCount = ValueAnimator.INFINITE
-                interpolator = LinearInterpolator()
-                addUpdateListener { animator -> icon.rotation = animator.animatedValue as Float }
-                start()
-            }
-        }
-    }
-
-    private fun stopHeaderAnimations() {
-        headerAnimators.forEach { it.cancel() }
-        headerAnimators.clear()
-        temperatureIconView?.apply { scaleX = 1f; scaleY = 1f; alpha = 1f }
-        clockIconView?.rotation = 0f
     }
 
     private fun updateMetrics() {

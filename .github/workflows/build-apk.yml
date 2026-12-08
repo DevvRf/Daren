@@ -34,6 +34,7 @@ jobs:
       - name: Validate redesigned Floating Panel and core modules
         run: |
           python3 validate_floating_panel_flagship.py
+          python3 validate_floating_panel_layout.py
           python3 validate_sensitivity_module.py
           python3 validate_shizuku_integration.py
           python3 validate_gamesuite_flagship_update.py

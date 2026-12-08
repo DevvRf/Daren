@@ -8,6 +8,7 @@ import android.widget.ImageView
 import android.widget.TextView
 import android.graphics.Color
 import androidx.recyclerview.widget.RecyclerView
+import android.view.animation.DecelerateInterpolator
 
 class GameListAdapter(
     private var items: List<GameProfile>,
@@ -64,20 +65,32 @@ class GameListAdapter(
         holder.selectorState.visibility = if (selected) View.VISIBLE else View.INVISIBLE
         holder.selectorLeft.visibility = if (selected) View.VISIBLE else View.INVISIBLE
         holder.selectorRight.visibility = if (selected) View.VISIBLE else View.INVISIBLE
-        holder.selectorHint.text = if (selected) "TAP TO OPEN PROFILE" else "SWIPE TO SELECT"
+        holder.selectorHint.text = if (selected) "OPEN GAME PROFILE  ›" else "SWIPE TO SELECT"
+        holder.selectorHint.setTextColor(if (selected) accentColor else Color.rgb(132, 142, 156))
         val density = holder.itemView.resources.displayMetrics.density
-        val cardFill = if (selected) Color.argb(238, 18, 22, 31) else Color.argb(220, 12, 15, 22)
+        val cardFill = if (selected) Color.argb(244, 20, 23, 31) else Color.argb(226, 13, 16, 22)
         holder.itemView.background = GameSuiteLineDrawable(
             accentColor = accentColor,
             cornerRadiusPx = 20f * density,
             fillColor = cardFill,
-            emphasis = if (selected) 1.08f else 0.28f
+            emphasis = if (selected) 0.92f else 0.20f
         )
-        holder.selectorLeft.background = GameSuiteLineDrawable(accentColor, 9f * density, Color.argb(224, 13, 16, 22), if (selected) 0.78f else 0.22f)
-        holder.selectorRight.background = GameSuiteLineDrawable(accentColor, 9f * density, Color.argb(224, 13, 16, 22), if (selected) 0.78f else 0.22f)
-        holder.itemView.alpha = if (selected) 1f else 0.50f
-        holder.itemView.scaleX = if (selected) 1f else 0.91f
-        holder.itemView.scaleY = if (selected) 1f else 0.91f
+        holder.selectorLeft.background = GameSuiteLineDrawable(accentColor, 9f * density, Color.argb(232, 13, 16, 22), if (selected) 0.68f else 0.16f)
+        holder.selectorRight.background = GameSuiteLineDrawable(accentColor, 9f * density, Color.argb(232, 13, 16, 22), if (selected) 0.68f else 0.16f)
+        val targetAlpha = if (selected) 1f else 0.74f
+        val targetScale = if (selected) 1f else 0.94f
+        holder.itemView.animate().cancel()
+        if (holder.itemView.isLaidOut) {
+            holder.itemView.animate()
+                .alpha(targetAlpha).scaleX(targetScale).scaleY(targetScale)
+                .setDuration(230L)
+                .setInterpolator(DecelerateInterpolator(1.45f))
+                .start()
+        } else {
+            holder.itemView.alpha = targetAlpha
+            holder.itemView.scaleX = targetScale
+            holder.itemView.scaleY = targetScale
+        }
         holder.itemView.isClickable = selected
         holder.itemView.isFocusable = selected
         holder.itemView.setOnClickListener(if (selected) View.OnClickListener { onClick(profile) } else null)

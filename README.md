@@ -234,3 +234,10 @@ app/src/main/java/com/gamespace/app/
 - Crosshair size/opacity controls, a slider for HUD update interval, and
   saving the chosen preset across restarts (`SharedPreferences`) are the
   natural next additions — the current build keeps state in memory only.
+
+
+## December 8, 2026 — Library and Floating Panel layout refinement
+
+The Library selector now uses graphite surfaces, restrained Theme Studio accents and a 230 ms selection transition without competing RecyclerView cross-fades. Thermal/network surfaces and the ping graph use the currently selected accent.
+
+Floating Panel geometry uses the safe display area and switches to vertically stacked decks on compact landscape screens. This prevents the two decks from intruding into the left brightness and right volume rails. Window reveal is coordinated once at 420 ms, collapse is 230 ms, decorative in-game header loops are removed, and expanded-panel telemetry refreshes every 1.5 seconds. Run `python3 validate_floating_panel_layout.py` to check common display layouts.

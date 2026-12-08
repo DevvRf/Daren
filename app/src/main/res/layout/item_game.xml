@@ -25,22 +25,22 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:text="◆  CENTER SELECTED"
-                android:textColor="#FFB8D9FF"
+                android:textColor="#DCE2EB"
                 android:textSize="9sp"
                 android:letterSpacing="0.08"
                 android:textStyle="bold" />
             <TextView
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:text="GS / 02"
-                android:textColor="#66B8D9FF"
+                android:text="GS / PROFILE"
+                android:textColor="#778394"
                 android:textSize="8sp" />
         </LinearLayout>
 
         <FrameLayout
             android:layout_width="76dp"
             android:layout_height="76dp"
-            android:layout_marginTop="9dp"
+            android:layout_marginTop="8dp"
             android:background="@drawable/bg_game_icon_halo"
             android:padding="8dp">
             <ImageView
@@ -71,8 +71,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
             android:gravity="center"
-            android:text="OFF · 100% SCALE"
-            android:textColor="#91A9C4"
+            android:text="PROFILE  ·  100% SCALE"
+            android:textColor="#A4ADBA"
             android:textSize="9sp" />
 
         <TextView
@@ -82,10 +82,10 @@
             android:layout_weight="1"
             android:gravity="bottom|center"
             android:paddingBottom="2dp"
-            android:text="TAP TO OPEN PROFILE"
-            android:textColor="#FF9FC8F3"
+            android:text="OPEN GAME PROFILE  ›"
+            android:textColor="#DCE2EB"
             android:textSize="8sp"
-            android:letterSpacing="0.08"
+            android:letterSpacing="0.12"
             android:textStyle="bold" />
     </LinearLayout>
 
@@ -96,7 +96,7 @@
         android:layout_gravity="center_vertical|start"
         android:gravity="center"
         android:text="‹"
-        android:textColor="#FFDAECFF"
+        android:textColor="#E4E8EF"
         android:textSize="30sp"
         android:textStyle="bold"
         android:background="@drawable/bg_selector_arrow" />
@@ -108,7 +108,7 @@
         android:layout_gravity="center_vertical|end"
         android:gravity="center"
         android:text="›"
-        android:textColor="#FFDAECFF"
+        android:textColor="#E4E8EF"
         android:textSize="30sp"
         android:textStyle="bold"
         android:background="@drawable/bg_selector_arrow" />

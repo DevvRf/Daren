@@ -27,7 +27,7 @@
         <View android:layout_width="1dp" android:layout_height="28dp"
             android:layout_marginStart="17dp" android:layout_marginEnd="14dp" android:background="#4B535E" />
         <TextView android:id="@+id/txtLibraryBrand" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:text="GAME LIBRARY  /  SYSTEM READY"
+            android:layout_weight="1" android:text="GAME LIBRARY  /  SESSION CONTROL"
             android:textColor="#FF526F" android:textSize="10sp" android:textStyle="bold"
             android:letterSpacing="0.13" android:shadowColor="#66FF1744" android:shadowRadius="3" />
         <TextView android:id="@+id/btnLibraryThemeStudio" android:layout_width="92dp" android:layout_height="35dp"
@@ -95,21 +95,21 @@
                 <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
                     android:layout_weight="1" android:orientation="vertical">
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:text="YOUR GAME SPACE" android:textColor="#F1F3F7" android:textSize="16sp"
+                        android:text="GAME LIBRARY" android:textColor="#F1F3F7" android:textSize="16sp"
                         android:textStyle="bold" android:letterSpacing="0.055" />
                     <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp" android:text="SELECT A GAME  ·  OPEN ITS DEPLOY BAY"
+                        android:layout_marginTop="2dp" android:text="SELECT A TITLE  ·  OPEN ITS GAME PROFILE"
                         android:textColor="#84909E" android:textSize="7sp" android:letterSpacing="0.13" />
                 </LinearLayout>
                 <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"
-                    android:text="01  /  LIBRARY" android:textColor="#8E97A5" android:textSize="8sp"
+                    android:text="01  /  GAME LIBRARY" android:textColor="#8E97A5" android:textSize="8sp"
                     android:letterSpacing="0.1" />
             </LinearLayout>
             <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
                 <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerGames"
                     android:layout_width="match_parent" android:layout_height="match_parent"
                     android:clipToPadding="false" android:overScrollMode="never" android:scrollbars="none"
-                    android:paddingStart="92dp" android:paddingEnd="92dp"
+                    android:paddingStart="104dp" android:paddingEnd="104dp"
                     android:paddingTop="3dp" android:paddingBottom="3dp" />
                 <TextView android:layout_width="24dp" android:layout_height="22dp"
                     android:layout_gravity="top|center_horizontal" android:gravity="center"
@@ -124,20 +124,20 @@
         </LinearLayout>
 
         <!-- Compact telemetry / device state -->
-        <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.92"
+        <LinearLayout android:id="@+id/cardLibraryTelemetry" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.92"
             android:orientation="vertical" android:gravity="center_horizontal" android:padding="10dp"
             android:background="@drawable/card_game_bg">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="LIVE SYSTEM TELEMETRY" android:textColor="#E7EAF0"
+                android:text="SYSTEM STATUS" android:textColor="#E7EAF0"
                 android:textStyle="bold" android:textSize="9sp" android:letterSpacing="0.05" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:layout_marginTop="3dp" android:text="DEVICE THERMAL &amp; NETWORK SIGNAL"
+                android:layout_marginTop="3dp" android:text="THERMAL  ·  NETWORK  ·  HEALTH"
                 android:textColor="#858E9B" android:textSize="7sp" android:letterSpacing="0.06" />
             <View android:layout_width="match_parent" android:layout_height="1dp"
                 android:layout_marginTop="7dp" android:background="#35404C" />
             <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1"
                 android:orientation="horizontal" android:gravity="center_vertical" android:layout_marginTop="7dp">
-                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                <LinearLayout android:id="@+id/cardThermal" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                     android:orientation="vertical" android:gravity="center" android:padding="5dp"
                     android:background="@drawable/card_game_bg">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -155,7 +155,7 @@
                         android:textSize="7sp" />
                 </LinearLayout>
                 <View android:layout_width="6dp" android:layout_height="1dp" />
-                <LinearLayout android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
+                <LinearLayout android:id="@+id/cardNetwork" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
                     android:orientation="vertical" android:gravity="center" android:padding="5dp"
                     android:background="@drawable/card_game_bg">
                     <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
@@ -179,7 +179,7 @@
             <com.gamespace.app.GsHologramView android:id="@+id/neonX"
                 android:layout_width="match_parent" android:layout_height="74dp" android:layout_marginTop="3dp" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center" android:text="PLAY  ·  TUNE  ·  DEPLOY"
+                android:gravity="center" android:text="PLAY  ·  TUNE  ·  CONTROL"
                 android:textColor="#7D8795" android:textSize="7sp" android:letterSpacing="0.13" />
         </LinearLayout>
     </LinearLayout>

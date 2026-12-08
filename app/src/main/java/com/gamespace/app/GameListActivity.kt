@@ -13,6 +13,7 @@ import android.content.Context
 import android.widget.TextView
 import android.widget.Button
 import android.view.ViewGroup
+import android.view.View
 import android.widget.FrameLayout
 import android.media.SoundPool
 import android.media.AudioAttributes
@@ -78,7 +79,7 @@ class GameListActivity : GameSuiteActivity() {
                 quality.text = "TCP TEST UNAVAILABLE"
                 network.text = "NETWORK  •  UNAVAILABLE"
             }
-            uiHandler.postDelayed(this, 1000L)
+            uiHandler.postDelayed(this, 1500L)
         }
     }
 
@@ -103,6 +104,11 @@ class GameListActivity : GameSuiteActivity() {
         findViewById<Button>(R.id.btnAddGame).tag = "gs-primary-button"
 
         val recycler = findViewById<RecyclerView>(R.id.recyclerGames)
+        // Cards animate their own selection state; disable the default cross-fades to avoid
+        // stacked RecyclerView and ViewPropertyAnimator transitions while snapping.
+        recycler.itemAnimator = null
+        recycler.setHasFixedSize(true)
+        recycler.setItemViewCacheSize(5)
         val listManager = LinearLayoutManager(this, RecyclerView.HORIZONTAL, false)
         recycler.layoutManager = listManager
         val snapHelper = androidx.recyclerview.widget.LinearSnapHelper()
@@ -206,6 +212,17 @@ class GameListActivity : GameSuiteActivity() {
         findViewById<TextView>(R.id.navLibrary).background = GameSuiteLineDrawable(accent, 8f * resources.displayMetrics.density, android.graphics.Color.argb(126, 17, 19, 26), 0.85f)
         findViewById<TextView>(R.id.navLibrary).setTextColor(android.graphics.Color.WHITE)
         adapter.setAccentColor(accent)
+        findViewById<PingHistoryGraph>(R.id.libraryPingGraph).setAccentColor(accent)
+        fun surface(viewId: Int, radiusDp: Float, fill: Int, emphasis: Float) {
+            findViewById<View>(viewId).background = GameSuiteLineDrawable(
+                accent, radiusDp * resources.displayMetrics.density, fill, emphasis
+            )
+        }
+        surface(R.id.cardLibraryTelemetry, 16f, android.graphics.Color.argb(226, 14, 17, 24), 0.42f)
+        surface(R.id.cardThermal, 12f, android.graphics.Color.argb(218, 18, 21, 29), 0.28f)
+        surface(R.id.cardNetwork, 12f, android.graphics.Color.argb(218, 18, 21, 29), 0.28f)
+        surface(R.id.txtLibraryNetwork, 10f, android.graphics.Color.argb(210, 18, 21, 28), 0.20f)
+        surface(R.id.txtLibraryThermal, 10f, android.graphics.Color.argb(210, 18, 21, 28), 0.20f)
         GameSuiteTheme.applyTree(findViewById(android.R.id.content), accent)
     }
 

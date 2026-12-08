@@ -39,11 +39,16 @@ class PingRadarView @JvmOverloads constructor(context: Context, attrs: Attribute
     }
     fun start(qualitySetting: LibraryAnimationSettings.Quality) {
         stop()
+        if (qualitySetting == LibraryAnimationSettings.Quality.OFF || !ValueAnimator.areAnimatorsEnabled()) {
+            angle = 0f
+            invalidate()
+            return
+        }
         val duration = when (qualitySetting) {
-            LibraryAnimationSettings.Quality.HIGH -> 3200L
-            LibraryAnimationSettings.Quality.MEDIUM -> 5200L
-            LibraryAnimationSettings.Quality.LOW -> 7200L
-            LibraryAnimationSettings.Quality.OFF -> 9000L
+            LibraryAnimationSettings.Quality.HIGH -> 4200L
+            LibraryAnimationSettings.Quality.MEDIUM -> 6400L
+            LibraryAnimationSettings.Quality.LOW -> 9000L
+            LibraryAnimationSettings.Quality.OFF -> return
         }
         animator = ValueAnimator.ofFloat(0f, 360f).apply {
             this.duration = duration; repeatCount = ValueAnimator.INFINITE; interpolator = LinearInterpolator()
@@ -155,6 +160,8 @@ class GsHologramView @JvmOverloads constructor(context: Context, attrs: Attribut
 class PingHistoryGraph @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val values = mutableListOf<Long>()
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var accentColor: Int = Color.rgb(255, 23, 68)
+    fun setAccentColor(color: Int) { accentColor = color; invalidate() }
     fun submit(samples: List<Long>) { values.clear(); values.addAll(samples.takeLast(30)); invalidate() }
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -165,7 +172,7 @@ class PingHistoryGraph @JvmOverloads constructor(context: Context, attrs: Attrib
         if(values.size<2){ paint.color=0xFF999999.toInt(); paint.textSize=12f; paint.style=Paint.Style.FILL; canvas.drawText("Waiting for successful samples",left, (top+bottom)/2f,paint); return }
         val max=values.maxOrNull()?.coerceAtLeast(1L)?.toFloat() ?: 1f
         val path=Path(); values.forEachIndexed { i,v -> val x=left+(right-left)*i/(values.size-1).toFloat(); val y=bottom-(bottom-top)*(v/max).coerceIn(0f,1f); if(i==0)path.moveTo(x,y) else path.lineTo(x,y) }
-        paint.color=0xFFFF1744.toInt(); paint.strokeWidth=2.5f; paint.style=Paint.Style.STROKE; canvas.drawPath(path,paint)
+        paint.color=accentColor; paint.strokeWidth=2.5f; paint.style=Paint.Style.STROKE; canvas.drawPath(path,paint)
     }
 }
 

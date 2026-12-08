@@ -89,7 +89,16 @@ check("Static center arrow marks the selector position", 'android:text="⌄"' in
 check("Only centered game card is interactive", "holder.itemView.isClickable = selected" in game_adapter and "holder.itemView.setOnClickListener(if (selected)" in game_adapter)
 check("Game card selection is locked while carousel is moving", "RecyclerView.SCROLL_STATE_IDLE" in game_list and "adapter.setSelectedPosition(RecyclerView.NO_POSITION)" in game_list)
 check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO SELECT" in game_adapter)
-check("Game cards use active and idle premium selector visuals", "holder.itemView.background = GameSuiteLineDrawable(" in game_adapter and "emphasis = if (selected) 1.08f else 0.28f" in game_adapter and "holder.itemView.alpha = if (selected) 1f else 0.50f" in game_adapter and "holder.itemView.scaleX = if (selected) 1f else 0.91f" in game_adapter)
+check("Game cards use graphite selector surfaces with restrained active/idle accents", "holder.itemView.background = GameSuiteLineDrawable(" in game_adapter and "emphasis = if (selected) 0.92f else 0.20f" in game_adapter and "val targetAlpha = if (selected) 1f else 0.74f" in game_adapter and "val targetScale = if (selected) 1f else 0.94f" in game_adapter)
+check("Game card selection uses a single smooth animator without RecyclerView cross-fade conflicts", "holder.itemView.animate().cancel()" in game_adapter and ".setDuration(230L)" in game_adapter and "recycler.itemAnimator = null" in game_list)
+check("Run dashboard fade-in uses a ViewGroup content root", 'findViewById<ViewGroup>(android.R.id.content).getChildAt(0)' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
+check("Library telemetry cards and device chips use Theme Studio graphite line surfaces", all(t in game_list for t in [
+    'surface(R.id.cardLibraryTelemetry', 'surface(R.id.cardThermal', 'surface(R.id.cardNetwork',
+    'setAccentColor(accent)']) and all(t in game_list_layout for t in [
+    'android:id="@+id/cardLibraryTelemetry"', 'android:id="@+id/cardThermal"', 'android:id="@+id/cardNetwork"']))
+check("Library ping graph follows the selected accent and radar can remain still in OFF mode", all(t in read("app/src/main/java/com/gamespace/app/LibraryVisuals.kt") for t in [
+    'fun setAccentColor(color: Int)', 'paint.color=accentColor', 'qualitySetting == LibraryAnimationSettings.Quality.OFF']))
+
 check("Add Game opens dedicated flagship app-hangar Activity", "AddGameActivity::class.java" in game_list and "class AddGameActivity : GameSuiteActivity()" in add_activity)
 check("Add Game Activity is registered as non-exported", 'android:name=".AddGameActivity"' in manifest and 'android:exported="false"' in manifest)
 check("Add Game picker lists launchable apps and excludes Game Suite", "queryIntentActivities" in add_activity and "activityInfo.packageName != packageName" in add_activity)

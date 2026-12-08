@@ -6,7 +6,7 @@ import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.View
+import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
@@ -42,7 +42,7 @@ class RunDashboardActivity : GameSuiteActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_run_dashboard)
         if (intent.getBooleanExtra(EXTRA_REVEAL_FROM_GALAXY, false) && ValueAnimator.areAnimatorsEnabled()) {
-            val page = findViewById<View>(android.R.id.content).getChildAt(0)
+            val page = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
             page?.apply {
                 alpha = 0f
                 post {
