@@ -14,7 +14,7 @@ checks = {
     "Performance mode uses 0.85 downscale": 'PERFORMANCE_DOWNSCALE = "0.85"' in controller,
     "Performance disables GameManager FPS throttling": 'values["fps"] = "disable"' in controller,
     "ANGLE is conditional on the system driver package": 'pm path com.android.angle' in controller and 'values["useAngle"] = angleAvailable.toString()' in controller,
-    "ART speed-profile compilation is actually invoked": 'cmd package compile -m speed-profile -f $gamePackage' in controller and 'ART Speed Profile' in controller,
+    "ART speed-profile compilation is actually invoked only after GameManager accepts the game": 'cmd package compile -m speed-profile -f $gamePackage' in controller and 'ART Speed Profile' in controller and 'gamePackage != null && gameIntervention.success' in controller,
     "Foreground package parser uses Kotlin raw-regex escapes": r"(?:u\\d+\\s+)" not in controller and r"(?:u\d+\s+)" in controller,
     "Battery GameManager mode has a 0.70 downscale": 'BATTERY_DOWNSCALE = "0.70"' in controller,
     "No misleading cached-process kill tweak": "am kill-all" not in controller,

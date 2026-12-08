@@ -187,7 +187,7 @@ object GameModeProfileController {
 
         // ART speed-profile is a one-time, package-scoped AOT optimization.
         // It is persistent by design; Balanced does not undo compiled artifacts.
-        if (target == Mode.PERFORMANCE && gamePackage != null) {
+        if (target == Mode.PERFORMANCE && gamePackage != null && gameIntervention.success) {
             val artKey = "art_speed_profile_$gamePackage"
             if (!prefs.getBoolean(artKey, false)) {
                 val compile = ShizukuOnlyExecutor.execute("cmd package compile -m speed-profile -f $gamePackage")
