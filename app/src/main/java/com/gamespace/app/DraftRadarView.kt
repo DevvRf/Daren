@@ -19,7 +19,7 @@ class DraftRadarView @JvmOverloads constructor(
     private var selectedName = "SELECT A HERO"
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(1f); color = 0x405E7188 }
     private val dataPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL; color = 0x55FF1744 }
-    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2f); color = 0xFFFF1744 }
+    private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2f); color = 0xFFFF1744.toInt() }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(9f); color = 0xFFB9C3D2.toInt(); textAlign = Paint.Align.CENTER }
     private val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { textSize = dp(12f); color = Color.WHITE; textAlign = Paint.Align.CENTER; typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD) }
 
