@@ -17,7 +17,7 @@ object GameLaunchSfx {
                 val player = MediaPlayer.create(context.applicationContext, R.raw.game_launch_engine)
                     ?: return@post
                 activePlayer = player
-                player.setVolume(0.82f, 0.82f)
+                player.setVolume(0.18f, 0.18f)
                 player.setOnCompletionListener { completed ->
                     if (activePlayer === completed) activePlayer = null
                     try { completed.release() } catch (_: Exception) { }

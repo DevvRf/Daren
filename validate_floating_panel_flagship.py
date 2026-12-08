@@ -40,7 +40,7 @@ check("Layout adapts between safe-area landscape decks and stacked compact layou
 check("Overlay geometry no longer forces minimum panel sizes that can exceed narrow displays", all(t not in BUBBLE for t in [
     'coerceAtLeast(300)', 'coerceAtLeast(190)', 'coerceAtLeast(150)']) and 'WindowInsets.Type.displayCutout()' in BUBBLE)
 check("Window reveal animates once after attach and avoids competing long animators", all(t in BUBBLE for t in [
-    'One coordinated reveal', '.setDuration(420L)', 'view.alpha = 0f']) and 'setDuration(1300L)' not in BUBBLE)
+    'One coordinated reveal', '.setDuration(360L)', 'view.alpha = 0f']) and 'setDuration(1300L)' not in BUBBLE)
 check("Floating Panel decorative header loops are removed and polling is bounded", 'ValueAnimator.INFINITE' not in BUBBLE and 'handler.postDelayed(this, 1500L)' in BUBBLE)
 
 check("Header identity follows the GS / Game Suite / Flagship Live Session reference", all(t in BUBBLE for t in [
@@ -91,13 +91,19 @@ quick_builder = BUBBLE.split("private fun buildQuickToggles(content: LinearLayou
 check("Other system switches are retained under Quick System, not cluttering Quick Switches", all(t in BUBBLE for t in [
     '"Crosshair"', '"Monitor HUD"', '"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']) and
     all(t not in quick_builder for t in ['"Crosshair"', '"Monitor HUD"', '"Do Not Disturb"']))
-check("Quick System retains Wi-Fi, Bluetooth, screenshot and app shortcut management", all(t in BUBBLE for t in [
-    'buildSystemSwitchCard("Wi-Fi"', 'buildSystemSwitchCard("Bluetooth"', 'takeScreenshot()',
-    'openShortcutPicker()', 'refreshShortcutBar()']))
+check("Quick System contains only system controls and screenshot, with Apps Shortcut removed", all(t in BUBBLE for t in [
+    'addQuickSystemSwitchCard(content, "Wi-Fi", "wifi")',
+    'addQuickSystemSwitchCard(content, "Bluetooth", "bluetooth")',
+    'addQuickSystemSwitchCard(content, "Do Not Disturb", "dnd")',
+    'addQuickSystemSwitchCard(content, "Auto Rotate", "auto_rotate")',
+    'addQuickSystemSwitchCard(content, "Auto Brightness", "auto_brightness")',
+    'addQuickSystemSwitchCard(content, "Keep Screen On", "keep_screen")',
+    'takeScreenshot()']) and 'APP SHORTCUTS' not in BUBBLE)
 check("Monitor Settings retains HUD metric controls and global HUD toggle", all(t in BUBBLE for t in [
     'renderMonitorPanel()', 'addToggle(content, "Monitor HUD"', '"TEMPERATURE"', '"CLOCK"']))
-check("Advanced Tools retains Crosshair, Macro, Sensitivity, Device Info and Theme Studio", all(t in BUBBLE for t in [
-    '"Crosshair Live Editor"', '"Macro Trigger"', '"Sensitivity"', '"Device Info"', '"Theme Studio"']))
+check("Advanced Tools keeps Crosshair and Monitor in their own tools; editor hides the panel", all(t in BUBBLE for t in [
+    '"Crosshair Live Editor"', '"Macro Trigger"', '"Sensitivity"', '"Device Info"', '"Theme Studio"',
+    'crosshairEditRestoreExpandedPanel', 'removeAllWindows()', '"crosshair_editor"']))
 check("Theme Studio accent changes also recolor the vertical sliders", "view is NeonVerticalSliderView" in BUBBLE and "view.setAccent(NEON)" in BUBBLE)
 
 # Architecture protection: service, session, and privileged engines remain in place.

@@ -33,6 +33,7 @@ class GameListActivity : GameSuiteActivity() {
     private var cardMoveSoundReady = false
     private var galaxySoundId: Int = 0
     private var galaxySoundReady = false
+    private var galaxySoundStreamId = 0
     private var galaxyTransition: GalaxyTransitionView? = null
     private var galaxyTransitionHost: FrameLayout? = null
     private var transitionBrand: android.widget.LinearLayout? = null
@@ -292,9 +293,13 @@ class GameListActivity : GameSuiteActivity() {
         }, 3_300L)
 
         if (galaxySoundReady && galaxySoundId != 0) {
-            cardSoundPool?.play(galaxySoundId, 0.14f, 0.14f, 2, 0, 1f)
+            galaxySoundStreamId = cardSoundPool?.play(galaxySoundId, 0.14f, 0.14f, 2, 0, 1f) ?: 0
         }
         transition.start {
+            if (galaxySoundStreamId != 0) {
+                cardSoundPool?.stop(galaxySoundStreamId)
+                galaxySoundStreamId = 0
+            }
             if (!isFinishing && !isDestroyed) {
                 // One four-second black-hole sequence hands straight to Swipe to Deploy.
                 val intent = Intent(this, RunDashboardActivity::class.java).apply {
@@ -309,6 +314,10 @@ class GameListActivity : GameSuiteActivity() {
     private fun removeGalaxyTransition() {
         val transition = galaxyTransition
         transition?.stop()
+        if (galaxySoundStreamId != 0) {
+            cardSoundPool?.stop(galaxySoundStreamId)
+            galaxySoundStreamId = 0
+        }
         val host = galaxyTransitionHost
         if (host != null) {
             (host.parent as? ViewGroup)?.removeView(host)
