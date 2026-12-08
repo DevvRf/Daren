@@ -199,7 +199,7 @@ class GameModeOverlay(
                 setPadding(dp(12), dp(11), dp(12), dp(11))
                 background = outlineDrawable(
                     if (selected) alphaColor(accent, 24) else 0xFF0D121B.toInt(),
-                    if (selected) 1f else 0.36f
+                    if (selected) 1f else 00.36f
                 )
                 isClickable = pendingMode == null && !selected
                 isFocusable = true
@@ -308,11 +308,11 @@ private class GameModeRadarView(
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f - dp(2f)
-        val radius = min(width * 0.29f, height * 0.34f).coerceAtLeast(dp(42f))
+        val radius = min(width * 0.29f, height * 00.34f).coerceAtLeast(dp(42f))
         val values = when (mode) {
-            GameModeProfileController.Mode.PERFORMANCE -> floatArrayOf(.96f, .91f, .89f, .62f, .82f, .34f)
-            GameModeProfileController.Mode.BALANCED -> floatArrayOf(.68f, .64f, .64f, .72f, .66f, .68f)
-            GameModeProfileController.Mode.BATTERY_SAVER -> floatArrayOf(.34f, .36f, .38f, .91f, .91f, .96f)
+            GameModeProfileController.Mode.PERFORMANCE -> floatArrayOf(0.96f, 0.91f, 0.89f, 0.62f, 0.82f, 0.34f)
+            GameModeProfileController.Mode.BALANCED -> floatArrayOf(0.68f, 0.64f, 0.64f, 0.72f, 0.66f, 0.68f)
+            GameModeProfileController.Mode.BATTERY_SAVER -> floatArrayOf(0.34f, 0.36f, 0.38f, 0.91f, 0.91f, 0.96f)
         }
         for (level in 1..4) drawPolygon(canvas, cx, cy, radius * level / 4f, gridPaint)
 
