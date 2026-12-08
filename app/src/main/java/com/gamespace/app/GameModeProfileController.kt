@@ -276,11 +276,13 @@ object GameModeProfileController {
         }
         if (animationCount > 0) applied.add("Animasi sistem OFF · 0x (${animationCount}/3)")
 
-        if (DndController.isGranted(context)) {
+        if (prefs.getBoolean(SNAPSHOT_DND_READY, false) && DndController.isGranted(context)) {
             if (DndController.setGameDndOn(context, true)) applied.add("Game DND · semua gangguan dibisukan (interruption filter NONE)")
             else warnings.add("Game DND ditolak/tidak dapat diverifikasi oleh Android.")
-        } else {
+        } else if (!DndController.isGranted(context)) {
             warnings.add("Game DND dilewati: Notification Policy Access belum diberikan; heads-up tetap dimatikan lewat setting sistem jika didukung.")
+        } else {
+            warnings.add("Game DND dilewati karena baseline filter notifikasi tidak berhasil dicadangkan.")
         }
 
         val originalHeadsUp = snapshotValue(prefs, "global", "heads_up_notifications_enabled")
@@ -380,9 +382,10 @@ object GameModeProfileController {
             }
             if (!prefs.contains(SNAPSHOT_INACTIVE_READY)) {
                 val inactive = ShizukuOnlyExecutor.execute("am get-inactive ${gamePackage}")
-                val value = inactive.output.trim().lineSequence().lastOrNull()?.trim()?.lowercase()
-                if (inactive.ok && (value == "true" || value == "false")) {
-                    editor.putBoolean(SNAPSHOT_INACTIVE_READY, true).putString(SNAPSHOT_INACTIVE, value)
+                val rawValue = inactive.output.trim().lineSequence().lastOrNull()?.trim().orEmpty()
+                val value = if (inactive.ok) parseInactiveFlag(rawValue) else null
+                if (value != null) {
+                    editor.putBoolean(SNAPSHOT_INACTIVE_READY, true).putString(SNAPSHOT_INACTIVE, value.toString())
                 } else {
                     editor.putBoolean(SNAPSHOT_INACTIVE_READY, false)
                     warnings.add("App inactive baseline tidak dapat dibaca; perubahan standby inactive dilewati.")
@@ -435,7 +438,7 @@ object GameModeProfileController {
         if (prefs.getBoolean(THERMAL_OVERRIDE_OWNED, false)) {
             val reset = ShizukuOnlyExecutor.execute("cmd thermalservice reset")
             val state = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
-            val stillOverridden = state.ok && Regex("(?i)IsStatusOverride\\\\s*:\\\\s*true").containsMatchIn(state.output)
+            val stillOverridden = state.ok && Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(state.output)
             if (reset.ok && !stillOverridden) prefs.edit().remove(THERMAL_OVERRIDE_OWNED).apply()
             else warnings.add("Thermal Status Override belum berhasil di-reset; coba Balanced lagi setelah Shizuku siap.")
         }
@@ -648,7 +651,7 @@ object GameModeProfileController {
         if (prefs.getBoolean(SNAPSHOT_INACTIVE_READY, false)) {
             val set = ShizukuOnlyExecutor.execute("am set-inactive ${gamePackage} false")
             val read = ShizukuOnlyExecutor.execute("am get-inactive ${gamePackage}")
-            if (set.ok && read.ok && read.output.trim().equals("false", true)) applied.add("App Standby Active · inactive=false")
+            if (set.ok && read.ok && parseInactiveFlag(read.output.trim()) == false) applied.add("App Standby Active · inactive=false")
             else warnings.add("App Standby Active gagal diterapkan/diverifikasi: ${set.reason ?: read.reason ?: read.output}")
         } else warnings.add("App Standby Active dilewati karena baseline inactive tidak tersedia.")
 
@@ -674,7 +677,7 @@ object GameModeProfileController {
             if (original == "true" || original == "false") {
                 val set = ShizukuOnlyExecutor.execute("am set-inactive ${gamePackage} ${original}")
                 val read = ShizukuOnlyExecutor.execute("am get-inactive ${gamePackage}")
-                if (!set.ok || !read.ok || !read.output.trim().equals(original, true)) warnings.add("App inactive asli gagal dipulihkan untuk ${gamePackage}.")
+                if (!set.ok || !read.ok || parseInactiveFlag(read.output.trim()) != (original == "true")) warnings.add("App inactive asli gagal dipulihkan untuk ${gamePackage}.")
             }
         }
         if (prefs.getBoolean(SNAPSHOT_STANDBY_READY, false)) {
@@ -686,6 +689,12 @@ object GameModeProfileController {
                 if (!set.ok || !read.ok || normalizeStandbyBucket(actual) != original) warnings.add("Standby bucket asli gagal dipulihkan untuk ${gamePackage}.")
             }
         }
+    }
+
+    private fun parseInactiveFlag(raw: String): Boolean? {
+        val value = Regex("""(?i)(?:Idle\s*=\s*)?(true|false)\s*$""")
+            .find(raw.trim())?.groupValues?.get(1) ?: return null
+        return value.equals("true", ignoreCase = true)
     }
 
     private fun normalizeStandbyBucket(raw: String?): String? = when (raw?.trim()?.lowercase()?.substringBefore(' ')) {
@@ -703,7 +712,7 @@ object GameModeProfileController {
 
     private fun applyThermalStatusOverride(prefs: SharedPreferences): Pair<Boolean, String> {
         val before = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
-        val alreadyOverridden = before.ok && Regex("(?i)IsStatusOverride\\\\s*:\\\\s*true").containsMatchIn(before.output)
+        val alreadyOverridden = before.ok && Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(before.output)
         if (alreadyOverridden && !prefs.getBoolean(THERMAL_OVERRIDE_OWNED, false)) {
             return false to "Thermal Override dilewati: override lain sudah aktif dan bukan milik Game Suite."
         }
@@ -712,8 +721,8 @@ object GameModeProfileController {
         prefs.edit().putBoolean(THERMAL_OVERRIDE_OWNED, true).apply()
         val verify = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
         val verified = verify.ok &&
-            Regex("(?i)IsStatusOverride\\\\s*:\\\\s*true").containsMatchIn(verify.output) &&
-            Regex("(?i)Thermal Status\\\\s*:\\\\s*0").containsMatchIn(verify.output)
+            Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(verify.output) &&
+            Regex("""(?i)Thermal Status\s*:\s*0""").containsMatchIn(verify.output)
         return if (verified) true to "Thermal Status Override · framework status dipaksa ke 0"
         else false to "Thermal Override 0 telah diminta; dump thermalservice OEM tidak mengonfirmasi statusnya. Reset tetap dijadwalkan saat Balanced."
     }
