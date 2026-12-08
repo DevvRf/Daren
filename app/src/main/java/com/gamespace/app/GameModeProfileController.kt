@@ -254,8 +254,7 @@ object GameModeProfileController {
             .find(dump.output)?.groupValues?.get(1)
             ?: Regex("(?im)mBatterySaverEnabled\\s*=\\s*(true|false)")
                 .find(dump.output)?.groupValues?.get(1)
-        if (dump.ok && actualFlag?.equals(expected, ignoreCase = true) == true) return true
-        return command.ok || fallback.ok
+        return dump.ok && actualFlag?.equals(expected, ignoreCase = true) == true
     }
 
     private fun waitForLowPowerValue(value: String): Boolean {
