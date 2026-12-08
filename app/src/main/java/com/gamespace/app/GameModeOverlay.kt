@@ -54,12 +54,12 @@ class GameModeOverlay(
         detailsText?.text = buildString {
             append(result.message)
             if (result.applied.isNotEmpty()) {
-                append("\\n\\n")
-                append(result.applied.joinToString("\\n") { "✓ $it" })
+                append("\n\n")
+                append(result.applied.joinToString("\n") { "✓ $it" })
             }
             if (result.warnings.isNotEmpty()) {
-                append("\\n\\n")
-                append(result.warnings.joinToString("\\n") { "• $it" })
+                append("\n\n")
+                append(result.warnings.joinToString("\n") { "• $it" })
             }
         }
         renderCards()
