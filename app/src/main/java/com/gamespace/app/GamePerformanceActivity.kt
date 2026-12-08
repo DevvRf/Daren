@@ -348,7 +348,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
 
             val fpsArg = when (value) {
                 "default" -> if (help.output.contains("0 to disable", true)) "0" else "disable"
-                else -> value.toIntOrNull()?.takeIf { it in listOf(30, 40, 45, 60, 90, 120) }?.toString()
+                else -> value.toIntOrNull()?.takeIf { it in listOf(30, 45, 60, 90, 120) }?.toString()
                     ?: return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "FPS cap tidak valid.")
             }
             val command = if (help.output.contains("set --mode", ignoreCase = true)) {
@@ -357,35 +357,49 @@ class GamePerformanceActivity : GameSuiteActivity() {
                 "cmd game set --fps ${fpsArg} ${pkg}"
             }
             val set = ShizukuOnlyExecutor.execute(command)
-            if (!set.ok) return@runWithLoading set
+            if (!set.ok || set.output.contains("not supported", ignoreCase = true) ||
+                set.output.contains("invalid", ignoreCase = true) ||
+                set.output.startsWith("Error:", ignoreCase = true)
+            ) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(
+                    false,
+                    set.output,
+                    set.reason ?: "Game Manager menolak intervensi FPS untuk package ini."
+                )
+            }
 
+            // Android 14+ exposes list-configs. Earlier builds expose merged
+            // device and user configuration via cmd game list <package>.
             val listConfigsSupported = help.output.contains("list-configs", ignoreCase = true)
             val verify = if (listConfigsSupported) {
                 ShizukuOnlyExecutor.execute("cmd game list-configs ${pkg}")
             } else {
-                ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
+                ShizukuOnlyExecutor.execute("cmd game list ${pkg}")
             }
-            val numericConfig = Regex("(?i)fps\\s*[=:]\\s*(\\d+)").find(verify.output)?.groupValues?.getOrNull(1)
-            val readbackAvailable = verify.ok && verify.output.isNotBlank() && verify.output.trim() != "null" &&
-                verify.output.contains("fps", ignoreCase = true)
-            if (readbackAvailable) {
-                val matches = if (value == "default" || fpsArg == "0" || fpsArg == "disable") {
-                    numericConfig == null || numericConfig == "0"
-                } else numericConfig == value
-                if (!matches) {
-                    return@runWithLoading ShizukuOnlyExecutor.Result(
-                        false,
-                        "Command: ${command}\nRead-back: ${verify.output}",
-                        "Android menerima perintah tetapi konfigurasi FPS yang dibaca tidak cocok. Status tidak disimpan sebagai aktif."
-                    )
-                }
+            val numericConfig = Regex("(?i)fps(?:-override)?\\s*[=:]\\s*(-?\\d+)")
+                .find(verify.output)?.groupValues?.getOrNull(1)?.toIntOrNull()
+            if (!verify.ok || numericConfig == null) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(
+                    false,
+                    "Command: ${command}\nRead-back: ${verify.output}",
+                    "FPS cap belum bisa diverifikasi dari Game Manager. Status tidak disimpan sebagai aktif."
+                )
             }
+            val expected = fpsArg.toIntOrNull() ?: 0
+            if (numericConfig != expected) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(
+                    false,
+                    "Command: ${command}\nRead-back: ${verify.output}",
+                    "Nilai FPS aktual (${numericConfig}) tidak cocok dengan target (${expected}). Status tidak disimpan sebagai aktif."
+                )
+            }
+
             prefs.edit().putString("game_fps_cap", value).apply()
-            val detail = if (readbackAvailable) "Konfigurasi FPS terbaca kembali dari Game Manager."
-                else "Shell menerima perintah, tetapi build ini tidak menyediakan read-back konfigurasi yang bisa dipakai."
             ShizukuOnlyExecutor.Result(
                 true,
-                "${detail}\n${if (value == "default") "FPS cap dikembalikan ke default." else "FPS cap disetel ke ${value} FPS."}\nRestart game diperlukan agar intervensi dibaca."
+                "FPS override ${numericConfig} berhasil dibaca kembali dari Game Manager.\n" +
+                    (if (value == "default") "FPS cap dikembalikan ke default." else "FPS cap disetel ke ${value} FPS.") +
+                    "\nRestart game diperlukan agar intervensi dibaca."
             )
         }
     }
