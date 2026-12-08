@@ -86,13 +86,6 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.GameSpace" />
 
-        <activity
-            android:name=".DraftHelperActivity"
-            android:exported="false"
-            android:screenOrientation="landscape"
-            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
-            android:theme="@style/Theme.GameSpace" />
-
 
         <activity
             android:name=".AmbientSpaceActivity"
@@ -180,15 +173,6 @@
             android:exported="false"
             android:theme="@style/Theme.GameSpace" />
 
-
-        <service
-            android:name=".DraftCaptureService"
-            android:foregroundServiceType="specialUse"
-            android:exported="false">
-            <property
-                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
-                android:value="user-requested one-shot Shizuku screencap for MLBB draft reference" />
-        </service>
 
         <service
             android:name=".GameMonitorService"

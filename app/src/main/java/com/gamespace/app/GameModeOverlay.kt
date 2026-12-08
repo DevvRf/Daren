@@ -1,15 +1,17 @@
 package com.gamespace.app
 
+import android.animation.ValueAnimator
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
-import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -39,9 +41,16 @@ class GameModeOverlay(
         build()
     }
 
+    private fun modeColor(mode: GameModeProfileController.Mode): Int = when (mode) {
+        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(255, 224, 64) // neon yellow
+        GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255) // ice blue
+        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(73, 255, 132) // neon green
+    }
+
     fun setApplying(mode: GameModeProfileController.Mode) {
         pendingMode = mode
         statusText?.text = "APPLYING  ·  ${mode.title.uppercase()}"
+        statusText?.setTextColor(modeColor(mode))
         detailsText?.text = "Menerapkan tweak sistem melalui Shizuku dan memeriksa nilai aktual…"
         renderCards()
         radar?.setMode(mode)
@@ -50,7 +59,9 @@ class GameModeOverlay(
     fun setResult(mode: GameModeProfileController.Mode, result: GameModeProfileController.ApplyResult) {
         pendingMode = null
         if (result.success) activeMode = mode
+        val shownMode = if (result.success) mode else activeMode
         statusText?.text = if (result.success) "ACTIVE  ·  ${activeMode.title.uppercase()}" else "NOT APPLIED"
+        statusText?.setTextColor(modeColor(shownMode))
         detailsText?.text = buildString {
             append(result.message)
             if (result.applied.isNotEmpty()) {
@@ -63,7 +74,7 @@ class GameModeOverlay(
             }
         }
         renderCards()
-        radar?.setMode(if (result.success) mode else activeMode)
+        radar?.setMode(shownMode)
     }
 
     private fun build() {
@@ -88,7 +99,7 @@ class GameModeOverlay(
             textSize = 32f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            background = outlineDrawable(0xFF111722.toInt(), 0.65f)
+            background = outlineDrawable(0xFF111722.toInt(), accent, 0.65f)
             isClickable = true
             isFocusable = true
             contentDescription = "Close Game Modes"
@@ -119,7 +130,7 @@ class GameModeOverlay(
             letterSpacing = 0.12f
             gravity = Gravity.CENTER
             setTextColor(accent)
-            background = outlineDrawable(alphaColor(accent, 26), 0.9f)
+            background = outlineDrawable(alphaColor(accent, 26), accent, 0.9f)
             setPadding(dp(12), dp(7), dp(12), dp(7))
         })
         body.addView(top, LinearLayout.LayoutParams(-1, dp(54)))
@@ -143,7 +154,7 @@ class GameModeOverlay(
         val radarCard = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = outlineDrawable(0xFF0D121C.toInt(), 0.48f)
+            background = outlineDrawable(0xFF0D121C.toInt(), accent, 0.48f)
         }
         radarCard.addView(TextView(context).apply {
             text = "PROFILE SIGNATURE"
@@ -158,7 +169,7 @@ class GameModeOverlay(
             setTextColor(0xFF8792A6.toInt())
             setPadding(0, dp(3), 0, 0)
         })
-        radar = GameModeRadarView(context, accent, activeMode)
+        radar = GameModeRadarView(context, activeMode)
         val radarHeight = if (resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) 196 else 238
         radarCard.addView(radar, LinearLayout.LayoutParams(-1, dp(radarHeight)).apply { topMargin = dp(2) })
         body.addView(radarCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
@@ -168,7 +179,7 @@ class GameModeOverlay(
             textSize = 9f
             letterSpacing = 0.12f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(accent)
+            setTextColor(modeColor(activeMode))
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(3), dp(9), dp(3), 0)
         }
@@ -203,13 +214,15 @@ class GameModeOverlay(
         modes.forEachIndexed { index, mode ->
             val selected = mode == activeMode
             val pending = mode == pendingMode
+            val color = modeColor(mode)
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(12), dp(11), dp(12), dp(11))
                 background = outlineDrawable(
-                    if (selected) alphaColor(accent, 24) else 0xFF0D121B.toInt(),
-                    if (selected) 1f else 00.36f
+                    if (selected || pending) alphaColor(color, 20) else 0xFF0D121B.toInt(),
+                    if (selected || pending) color else accent,
+                    if (selected || pending) 1f else 0.36f
                 )
                 isClickable = pendingMode == null && !selected
                 isFocusable = true
@@ -230,7 +243,7 @@ class GameModeOverlay(
                 textSize = 8f
                 letterSpacing = 0.11f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (selected || pending) accent else 0xFF7E8A9E.toInt())
+                setTextColor(if (selected || pending) color else 0xFF7E8A9E.toInt())
             })
             card.addView(TextView(context).apply {
                 text = mode.title.uppercase()
@@ -253,12 +266,12 @@ class GameModeOverlay(
         }
     }
 
-    private fun outlineDrawable(fill: Int, emphasis: Float): GradientDrawable =
+    private fun outlineDrawable(fill: Int, strokeColor: Int, emphasis: Float): GradientDrawable =
         GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(13).toFloat()
             setColor(fill)
-            setStroke(dp(if (emphasis > 0.8f) 1.3f else 0.8f), alphaColor(accent, if (emphasis > 0.8f) 180 else 72))
+            setStroke(dp(if (emphasis > 0.8f) 1.3f else 0.8f), alphaColor(strokeColor, if (emphasis > 0.8f) 180 else 72))
         }
 
     private fun alphaColor(color: Int, alpha: Int): Int =
@@ -268,38 +281,46 @@ class GameModeOverlay(
     private fun dp(value: Float): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 }
 
+/**
+ * Six-axis mode signature. Geometry and neon tint morph together when profiles change.
+ * A restrained breathing glow runs only while this view is attached to the overlay.
+ */
 private class GameModeRadarView(
     context: Context,
-    private val accent: Int,
     initialMode: GameModeProfileController.Mode
 ) : View(context) {
     private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
         color = 0xFF68758A.toInt()
-        alpha = 70
+        alpha = 66
     }
     private val axisPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = dp(1f)
         color = 0xFF738096.toInt()
-        alpha = 74
+        alpha = 70
     }
     private val shapePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
-        color = alphaColor(accent, 36)
+    }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
     }
     private val outlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = dp(2f)
         strokeJoin = Paint.Join.ROUND
-        color = accent
-        setShadowLayer(dp(7f), 0f, 0f, accent)
+        strokeCap = Paint.Cap.ROUND
     }
-    private val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.FILL
-        color = accent
-        setShadowLayer(dp(6f), 0f, 0f, accent)
+    private val nodeGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val nodePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val centerRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = dp(1f)
+        color = 0xFFBFCBDA.toInt()
+        alpha = 100
     }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = dp(9f)
@@ -307,26 +328,104 @@ private class GameModeRadarView(
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         color = 0xFFB9C4D4.toInt()
     }
+
     private var mode = initialMode
+    private var displayedValues = valuesFor(initialMode)
+    private var displayedColor = colorFor(initialMode)
+    private var breath = 0f
+    private var morphAnimator: ValueAnimator? = null
+    private var pulseAnimator: ValueAnimator? = null
+
+    init {
+        updateDynamicPaints()
+        contentDescription = "Six-axis performance profile radar"
+    }
+
+    private fun valuesFor(value: GameModeProfileController.Mode): FloatArray = when (value) {
+        GameModeProfileController.Mode.PERFORMANCE -> floatArrayOf(0.96f, 0.91f, 0.89f, 0.62f, 0.82f, 0.34f)
+        GameModeProfileController.Mode.BALANCED -> floatArrayOf(0.68f, 0.64f, 0.64f, 0.72f, 0.66f, 0.68f)
+        GameModeProfileController.Mode.BATTERY_SAVER -> floatArrayOf(0.34f, 0.36f, 0.38f, 0.91f, 0.91f, 0.96f)
+    }
+
+    private fun colorFor(value: GameModeProfileController.Mode): Int = when (value) {
+        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(255, 224, 64)
+        GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
+        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(73, 255, 132)
+    }
 
     fun setMode(value: GameModeProfileController.Mode) {
+        if (value == mode && displayedValues.contentEquals(valuesFor(value))) return
         mode = value
-        invalidate()
+        morphAnimator?.cancel()
+        val startValues = displayedValues.copyOf()
+        val targetValues = valuesFor(value)
+        val startColor = displayedColor
+        val targetColor = colorFor(value)
+        morphAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 680L
+            interpolator = DecelerateInterpolator(1.55f)
+            addUpdateListener { animation ->
+                val fraction = animation.animatedValue as Float
+                for (axis in displayedValues.indices) {
+                    displayedValues[axis] = startValues[axis] + (targetValues[axis] - startValues[axis]) * fraction
+                }
+                displayedColor = blend(startColor, targetColor, fraction)
+                updateDynamicPaints()
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (pulseAnimator?.isRunning == true) return
+        pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2800L
+            repeatCount = ValueAnimator.INFINITE
+            repeatMode = ValueAnimator.REVERSE
+            interpolator = DecelerateInterpolator(1.25f)
+            addUpdateListener {
+                breath = it.animatedValue as Float
+                updateDynamicPaints()
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        pulseAnimator?.cancel()
+        morphAnimator?.cancel()
+        pulseAnimator = null
+        morphAnimator = null
+        super.onDetachedFromWindow()
+    }
+
+    private fun updateDynamicPaints() {
+        shapePaint.color = alphaColor(displayedColor, (17 + breath * 9).toInt())
+        glowPaint.color = displayedColor
+        glowPaint.alpha = (18 + breath * 12).toInt()
+        glowPaint.strokeWidth = dp(6.2f + breath * 0.45f)
+        outlinePaint.color = displayedColor
+        outlinePaint.alpha = 218
+        outlinePaint.strokeWidth = dp(1.85f + breath * 0.28f)
+        nodeGlowPaint.color = alphaColor(displayedColor, (24 + breath * 18).toInt())
+        nodePaint.color = displayedColor
+        centerRingPaint.color = alphaColor(displayedColor, 120)
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         val cx = width / 2f
         val cy = height / 2f - dp(2f)
-        val radius = min(width * 0.29f, height * 00.34f).coerceAtLeast(dp(42f))
-        val values = when (mode) {
-            GameModeProfileController.Mode.PERFORMANCE -> floatArrayOf(0.96f, 0.91f, 0.89f, 0.62f, 0.82f, 0.34f)
-            GameModeProfileController.Mode.BALANCED -> floatArrayOf(0.68f, 0.64f, 0.64f, 0.72f, 0.66f, 0.68f)
-            GameModeProfileController.Mode.BATTERY_SAVER -> floatArrayOf(0.34f, 0.36f, 0.38f, 0.91f, 0.91f, 0.96f)
-        }
-        for (level in 1..4) drawPolygon(canvas, cx, cy, radius * level / 4f, gridPaint)
+        val radius = min(width * 0.285f, height * 0.335f).coerceAtLeast(dp(42f))
 
-        val names = arrayOf("FPS", "CPU", "GPU", "HEAT", "RAM", "BATTERY")
+        for (level in 1..4) {
+            drawPolygon(canvas, cx, cy, radius * level / 4f, gridPaint)
+        }
+
+        val names = arrayOf("FPS", "CPU", "GPU", "THERMAL", "RAM", "BATTERY")
         for (index in 0 until 6) {
             val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
             val x = cx + radius * cos(angle)
@@ -340,22 +439,26 @@ private class GameModeRadarView(
         val path = Path()
         for (index in 0 until 6) {
             val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
-            val x = cx + radius * values[index] * cos(angle)
-            val y = cy + radius * values[index] * sin(angle)
+            val x = cx + radius * displayedValues[index] * cos(angle)
+            val y = cy + radius * displayedValues[index] * sin(angle)
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
         canvas.drawPath(path, shapePaint)
+        canvas.drawPath(path, glowPaint)
         canvas.drawPath(path, outlinePaint)
+
         for (index in 0 until 6) {
             val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
-            canvas.drawCircle(
-                cx + radius * values[index] * cos(angle),
-                cy + radius * values[index] * sin(angle),
-                dp(2.5f),
-                dotPaint
-            )
+            val x = cx + radius * displayedValues[index] * cos(angle)
+            val y = cy + radius * displayedValues[index] * sin(angle)
+            canvas.drawCircle(x, y, dp(5.1f), nodeGlowPaint)
+            canvas.drawCircle(x, y, dp(2.15f), nodePaint)
         }
+
+        canvas.drawCircle(cx, cy, dp(3.2f), nodeGlowPaint)
+        canvas.drawCircle(cx, cy, dp(1.5f), nodePaint)
+        canvas.drawCircle(cx, cy, dp(8.5f), centerRingPaint)
     }
 
     private fun drawPolygon(canvas: Canvas, cx: Float, cy: Float, radius: Float, stroke: Paint) {
@@ -370,8 +473,18 @@ private class GameModeRadarView(
         canvas.drawPath(path, stroke)
     }
 
+    private fun blend(from: Int, to: Int, fraction: Float): Int {
+        val t = fraction.coerceIn(0f, 1f)
+        return Color.argb(
+            (Color.alpha(from) + (Color.alpha(to) - Color.alpha(from)) * t).toInt(),
+            (Color.red(from) + (Color.red(to) - Color.red(from)) * t).toInt(),
+            (Color.green(from) + (Color.green(to) - Color.green(from)) * t).toInt(),
+            (Color.blue(from) + (Color.blue(to) - Color.blue(from)) * t).toInt()
+        )
+    }
+
     private fun alphaColor(color: Int, alpha: Int): Int =
-        Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color))
+        Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
 }
