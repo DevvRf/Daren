@@ -25,6 +25,8 @@ object GameModeProfileController {
     private const val PREFS = "gamesuite_instant_game_modes"
     private const val SNAPSHOT_READY = "snapshot_ready"
     private const val ACTIVE_MODE = "active_mode"
+    private const val POWER_VERIFY_ATTEMPTS = 9
+    private const val POWER_VERIFY_DELAY_MS = 220L
 
     private val globalKeys = listOf(
         "low_power",
@@ -54,7 +56,15 @@ object GameModeProfileController {
         val previous = currentMode(context)
 
         if (target == previous) {
-            return ApplyResult(true, "${target.title} sudah aktif.")
+            val desiredLowPower = when (target) {
+                Mode.BATTERY_SAVER -> "1"
+                Mode.PERFORMANCE -> "0"
+                Mode.BALANCED -> null
+            }
+            val actual = desiredLowPower?.let { readSetting("global", "low_power") }
+            if (desiredLowPower == null || (actual?.ok == true && actual.output.trim() == desiredLowPower)) {
+                return ApplyResult(true, "${target.title} sudah aktif.")
+            }
         }
 
         val uid = ShizukuOnlyExecutor.execute("id -u")
@@ -65,10 +75,6 @@ object GameModeProfileController {
             )
         }
 
-        val powerHelp = ShizukuOnlyExecutor.execute("cmd power help")
-        if (!powerHelp.ok || !powerHelp.output.contains("set-mode", ignoreCase = true)) {
-            return ApplyResult(false, "Perangkat tidak menyediakan cmd power set-mode. Mode tidak diubah.")
-        }
 
         if (target == Mode.BALANCED) {
             if (!prefs.getBoolean(SNAPSHOT_READY, false)) {
@@ -98,17 +104,21 @@ object GameModeProfileController {
         val warnings = mutableListOf<String>()
         val lowPowerValue = if (target == Mode.BATTERY_SAVER) "1" else "0"
 
-        val power = ShizukuOnlyExecutor.execute("cmd power set-mode ${lowPowerValue}")
-        val powerRead = readSetting("global", "low_power")
-        if (!power.ok || !powerRead.ok || powerRead.output.trim() != lowPowerValue) {
-            restoreSnapshot(prefs)
+        val powerApplied = applyLowPowerMode(lowPowerValue)
+        if (!powerApplied) {
+            val restored = restoreSnapshot(prefs)
+            val reason = if (restored.success) {
+                "Android tidak mengonfirmasi perubahan mode daya. Pengaturan awal sudah dipulihkan."
+            } else {
+                "Android tidak mengonfirmasi perubahan mode daya dan sebagian pengaturan awal gagal dipulihkan."
+            }
             return ApplyResult(
                 false,
-                "Battery Saver Android gagal diverifikasi. Pengaturan sebelumnya dipulihkan.",
-                warnings = listOf(power.reason ?: powerRead.reason ?: powerRead.output)
+                reason,
+                warnings = restored.warnings + "PowerManager/low_power tidak cocok dengan target $lowPowerValue"
             )
         }
-        applied.add(if (target == Mode.PERFORMANCE) "Battery Saver OFF" else "Battery Saver ON")
+        applied.add(if (target == Mode.PERFORMANCE) "Battery Saver OFF · PowerManager terverifikasi" else "Battery Saver ON · PowerManager terverifikasi")
 
         val supportedRates = runCatching { DisplayController.supportedRefreshRates(context) }
             .getOrDefault(emptyList())
@@ -121,16 +131,14 @@ object GameModeProfileController {
         }
         if (targetRate != null) {
             val hz = targetRate.toInt().coerceAtLeast(1).toString()
-            val requiredOk = listOf("min_refresh_rate", "peak_refresh_rate")
-                .all { writeAndVerify("system", it, hz) }
-            listOf("max_refresh_rate", "user_refresh_rate").forEach { key ->
-                if (!writeAndVerify("system", key, hz)) warnings.add("Refresh Rate: ${key} tidak didukung atau ditolak perangkat")
+            val rateKeys = listOf("min_refresh_rate", "peak_refresh_rate", "max_refresh_rate", "user_refresh_rate")
+            var rateApplied = 0
+            rateKeys.forEach { key ->
+                if (writeAndVerify("system", key, hz)) rateApplied++
+                else warnings.add("Refresh Rate: ${key} ditolak/tidak didukung ROM; mode daya tetap dipertahankan")
             }
-            if (!requiredOk) {
-                restoreSnapshot(prefs)
-                return ApplyResult(false, "Refresh rate gagal diverifikasi. Pengaturan sebelumnya dipulihkan.", warnings = warnings)
-            }
-            applied.add("Refresh Rate ${hz} Hz")
+            if (rateApplied > 0) applied.add("Refresh Rate target ${hz} Hz (${rateApplied}/4 key)")
+            else warnings.add("Tidak ada key refresh rate yang dapat diubah; optimasi ini dilewati")
         } else {
             warnings.add("Refresh rate perangkat tidak berhasil dideteksi; nilai refresh tidak diubah")
         }
@@ -207,9 +215,7 @@ object GameModeProfileController {
         val warnings = mutableListOf<String>()
         val lowPower = snapshotValue(prefs, "global", "low_power")
         val restorePower = if (lowPower == "1") "1" else "0"
-        val power = ShizukuOnlyExecutor.execute("cmd power set-mode ${restorePower}")
-        val powerRead = readSetting("global", "low_power")
-        if (!power.ok || !powerRead.ok || powerRead.output.trim() != restorePower) {
+        if (!applyLowPowerMode(restorePower)) {
             warnings.add("Status Battery Saver belum dapat dipulihkan")
         }
 
@@ -228,6 +234,41 @@ object GameModeProfileController {
         } else {
             ApplyResult(false, "Sebagian pengaturan belum dapat dipulihkan. Mode baru tidak diaktifkan.", warnings = warnings)
         }
+    }
+
+    /**
+     * MIUI and some Android builds update low_power asynchronously. Try PowerManager first,
+     * then its global-setting fallback, and verify the setting and PowerManager state over
+     * a short window before declaring the mode active.
+     */
+    private fun applyLowPowerMode(value: String): Boolean {
+        val command = ShizukuOnlyExecutor.execute("cmd power set-mode $value")
+        if (waitForLowPowerValue(value)) return true
+        val fallback = ShizukuOnlyExecutor.execute("settings put global low_power $value")
+        if (!command.ok && !fallback.ok) return false
+        if (waitForLowPowerValue(value)) return true
+
+        val dump = ShizukuOnlyExecutor.execute("dumpsys power")
+        val expected = if (value == "1") "true" else "false"
+        val actualFlag = Regex("(?im)mLowPowerModeEnabled\\s*=\\s*(true|false)")
+            .find(dump.output)?.groupValues?.get(1)
+            ?: Regex("(?im)mBatterySaverEnabled\\s*=\\s*(true|false)")
+                .find(dump.output)?.groupValues?.get(1)
+        return dump.ok && actualFlag?.equals(expected, ignoreCase = true) == true
+    }
+
+    private fun waitForLowPowerValue(value: String): Boolean {
+        repeat(POWER_VERIFY_ATTEMPTS) {
+            val read = readSetting("global", "low_power")
+            if (read.ok && read.output.trim() == value) return true
+            try {
+                Thread.sleep(POWER_VERIFY_DELAY_MS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+        return false
     }
 
     private fun snapshotValue(prefs: SharedPreferences, namespace: String, key: String): String? =

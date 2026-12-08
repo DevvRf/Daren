@@ -50,30 +50,48 @@ object RootUtils {
  */
 fun extractForegroundPackage(dump: String?): String? {
     dump ?: return null
-    val regex = Regex("mResumedActivity.*?\\{.*?\\s([a-zA-Z0-9_.]+)/")
-    return regex.find(dump)?.groupValues?.get(1)
+    val patterns = listOf(
+        Regex("(?i)mResumedActivity\\s*:\\s*ActivityRecord\\{[^}]*?\\s([a-zA-Z0-9_.]+)/"),
+        Regex("(?i)topResumedActivity=ActivityRecord\\{[^}]*?\\s([a-zA-Z0-9_.]+)/"),
+        Regex("(?i)(?:mResumedActivity|topResumedActivity).*?\\s([a-zA-Z0-9_.]+)/")
+    )
+    return patterns.firstNotNullOfOrNull { it.find(dump)?.groupValues?.getOrNull(1) }
 }
 
 /**
- * Rough FPS estimate from `dumpsys gfxinfo <pkg> framestats` output, over
- * the last ~1 second window. This is an approximation — Android doesn't
- * expose a clean "current FPS of another app" API even with elevated
- * privilege, so we count rendered frames reported in the profile and
- * divide by the window.
+ * Reads FrameCompleted. Column zero is Flags, not a timestamp; reading it
+ * as time caused valid games to report N/A or bogus FPS values.
  */
 fun parseFpsFromFramestats(dump: String?): Int? {
     dump ?: return null
-    val frameLines = dump.lineSequence()
-        .filter { it.trim().firstOrNull()?.isDigit() == true && it.contains(",") }
-        .toList()
-    if (frameLines.size < 2) return null
-
-    val timestamps = frameLines.mapNotNull { it.split(",").firstOrNull()?.trim()?.toLongOrNull() }
+    val lines = dump.lineSequence().toList()
+    val headerIndex = lines.indexOfFirst { it.startsWith("Flags,") }
+    val header = if (headerIndex >= 0) lines[headerIndex].split(",") else emptyList()
+    val completedIndex = header.indexOfFirst { it.trim().equals("FrameCompleted", true) }
+        .takeIf { it >= 0 } ?: 13
+    val timestamps = lines.drop(if (headerIndex >= 0) headerIndex + 1 else 0).mapNotNull { line ->
+        if (line.trim().firstOrNull()?.isDigit() != true) return@mapNotNull null
+        val value = line.trim().split(",").getOrNull(completedIndex)?.trim()?.toLongOrNull()
+            ?: return@mapNotNull null
+        value.takeIf { it > 0L && it < Long.MAX_VALUE - 1_000_000L }
+    }.distinct().sorted()
     if (timestamps.size < 2) return null
+    val sample = timestamps.takeLast(90)
+    val windowNs = sample.last() - sample.first()
+    if (windowNs < 100_000_000L || windowNs > 5_000_000_000L) return null
+    return ((sample.size - 1) * 1_000_000_000.0 / windowNs).toInt().coerceIn(1, 240)
+}
 
-    val sorted = timestamps.sorted()
-    val windowNs = sorted.last() - sorted.first()
-    if (windowNs <= 0) return null
-    val fps = (sorted.size - 1) * 1_000_000_000.0 / windowNs
-    return fps.toInt().coerceIn(0, 240)
+/** Fallback for games whose renderer is exposed through SurfaceFlinger layers. */
+fun parseSurfaceFlingerLatency(dump: String?): Int? {
+    dump ?: return null
+    val timestamps = dump.lineSequence().drop(1).mapNotNull { line ->
+        val columns = line.trim().split(Regex("\\s+"))
+        columns.getOrNull(1)?.toLongOrNull()?.takeIf { it > 0L && it < Long.MAX_VALUE - 1_000_000L }
+    }.distinct().sorted()
+    if (timestamps.size < 2) return null
+    val sample = timestamps.takeLast(90)
+    val windowNs = sample.last() - sample.first()
+    if (windowNs < 100_000_000L || windowNs > 5_000_000_000L) return null
+    return ((sample.size - 1) * 1_000_000_000.0 / windowNs).toInt().coerceIn(1, 240)
 }

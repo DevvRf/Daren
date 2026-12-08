@@ -33,7 +33,14 @@ object PrivilegedExec {
 
     fun estimateFps(packageName: String): Int? {
         val safe = ShellSafety.sanitizedPackageNameOrNull(packageName) ?: return null
-        return parseFpsFromFramestats(run("dumpsys gfxinfo $safe framestats"))
+        val gfxInfo = parseFpsFromFramestats(run("dumpsys gfxinfo $safe framestats"))
+        if (gfxInfo != null) return gfxInfo
+        // OpenGL games may render through SurfaceFlinger without useful gfxinfo data.
+        val latencyDump = run(
+            "dumpsys SurfaceFlinger --list | grep -F \"$safe\" | head -n 1 | " +
+                "while IFS= read -r layer; do [ -n \"$layer\" ] && dumpsys SurfaceFlinger --latency \"$layer\"; done"
+        )
+        return parseSurfaceFlingerLatency(latencyDump)
     }
 
     /** Writes a secure setting via whichever backend is active. */

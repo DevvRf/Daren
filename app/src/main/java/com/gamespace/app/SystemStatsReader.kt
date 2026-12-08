@@ -2,6 +2,8 @@ package com.gamespace.app
 
 import android.app.ActivityManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import java.io.BufferedReader
 import java.io.File
 import java.io.FileReader
@@ -33,26 +35,26 @@ class SystemStatsReader(private val context: Context) {
     private var lastTotal = 0L
     private var lastIdle = 0L
 
-    private fun readCpuDelta(): Float? {
+    @Synchronized
+    private fun readCpuDelta(procStatLine: String? = null): Float? {
         return try {
-            BufferedReader(FileReader("/proc/stat")).use { reader ->
-                val line = reader.readLine() ?: return null
-                // cpu  user nice system idle iowait irq softirq steal
-                val parts = line.trim().split(Regex("\\s+")).drop(1).map { it.toLong() }
-                if (parts.size < 4) return null
-                val idle = parts[3] + (parts.getOrElse(4) { 0L })
-                val total = parts.sum()
-
-                val deltaTotal = total - lastTotal
-                val deltaIdle = idle - lastIdle
-                lastTotal = total
-                lastIdle = idle
-
-                if (deltaTotal <= 0) return null
-                val usage = (1f - deltaIdle.toFloat() / deltaTotal.toFloat()) * 100f
-                usage.coerceIn(0f, 100f)
-            }
-        } catch (e: Exception) {
+            val line = procStatLine?.lineSequence()?.firstOrNull()
+                ?: BufferedReader(FileReader("/proc/stat")).use { it.readLine() }
+                ?: return null
+            // cpu  user nice system idle iowait irq softirq steal
+            val parts = line.trim().split(Regex("\\s+")).drop(1).mapNotNull { it.toLongOrNull() }
+            if (parts.size < 4) return null
+            val idle = parts[3] + parts.getOrElse(4) { 0L }
+            val total = parts.sum()
+            val deltaTotal = total - lastTotal
+            val deltaIdle = idle - lastIdle
+            lastTotal = total
+            lastIdle = idle
+            // First sample primes the counter; the next one produces a real percentage.
+            if (deltaTotal <= 0L) return null
+            val usage = (1f - deltaIdle.toFloat() / deltaTotal.toFloat()) * 100f
+            usage.coerceIn(0f, 100f)
+        } catch (_: Exception) {
             null
         }
     }
@@ -78,14 +80,34 @@ class SystemStatsReader(private val context: Context) {
         "/sys/devices/virtual/thermal/thermal_zone0/temp"
     )
 
-    private fun readCpuTemp(): Float? {
+    private fun readCpuTemp(thermalDump: String? = null): Float? {
         for (path in cpuThermalCandidates) {
             val value = readFirstLongFromFile(path) ?: continue
-            // Most kernels report millidegrees (e.g. 38200 = 38.2C);
-            // a few report whole degrees. Normalize by magnitude.
-            return if (value > 1000) value / 1000f else value.toFloat()
+            val celsius = if (value > 1000) value / 1000f else value.toFloat()
+            if (celsius in 10f..120f) return celsius
+        }
+        // Thermal HAL is often readable by ADB/Shizuku when app UID cannot read vendor sysfs.
+        thermalDump?.lineSequence()?.forEach { line ->
+            if (Regex("(?i)(cpu|ap|soc|processor)").containsMatchIn(line)) {
+                val raw = Regex("(?i)mValue\\s*=\\s*([0-9]+(?:\\.[0-9]+)?)")
+                    .find(line)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+                    ?: Regex("(?i)(?:cpu|ap|soc|processor)[^0-9]*([0-9]+(?:\\.[0-9]+)?)")
+                        .find(line)?.groupValues?.getOrNull(1)?.toFloatOrNull()
+                if (raw != null && raw in 10f..120f) return raw
+            }
         }
         return null
+    }
+
+    private fun readBatteryTemp(): Float? {
+        lastBatteryTempTenthsC?.let { return it / 10f }
+        return try {
+            val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val tenths = battery?.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, -1) ?: -1
+            tenths.takeIf { it in 100..1_200 }?.div(10f)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     // ---- GPU clock, scanning common vendor nodes (best-effort, often root-only) ----
@@ -128,14 +150,14 @@ class SystemStatsReader(private val context: Context) {
         }
     }
 
-    fun snapshot(fps: Int?): Snapshot {
+    fun snapshot(fps: Int?, procStatLine: String? = null, thermalDump: String? = null): Snapshot {
         val (usedMb, totalMb) = readRam()
         return Snapshot(
-            cpuUsagePercent = readCpuDelta(),
+            cpuUsagePercent = readCpuDelta(procStatLine),
             ramUsedMb = usedMb,
             ramTotalMb = totalMb,
-            batteryTempC = lastBatteryTempTenthsC?.let { it / 10f },
-            cpuTempC = readCpuTemp(),
+            batteryTempC = readBatteryTemp(),
+            cpuTempC = readCpuTemp(thermalDump),
             gpuClockMhz = readGpuClockMhz(),
             fps = fps
         )
