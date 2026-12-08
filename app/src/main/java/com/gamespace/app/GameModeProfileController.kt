@@ -404,7 +404,7 @@ object GameModeProfileController {
 
     /**
      * Detects the game underneath the non-activity Floating Panel. UsageStats is preferred;
-     * dumpsys is only a Shizuku shell fallback. No root/PrivilegedExec path is used.
+     * dumpsys is only a Shizuku shell fallback; privileged root execution is never used.
      */
     private fun detectCurrentGamePackage(context: Context): String? {
         val usagePackage = ForegroundAppDetector.detectUsageStatsOnly(context)
