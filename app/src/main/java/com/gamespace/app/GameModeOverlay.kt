@@ -51,7 +51,17 @@ class GameModeOverlay(
         pendingMode = null
         if (result.success) activeMode = mode
         statusText?.text = if (result.success) "ACTIVE  ·  ${activeMode.title.uppercase()}" else "NOT APPLIED"
-        detailsText?.text = result.message
+        detailsText?.text = buildString {
+            append(result.message)
+            if (result.applied.isNotEmpty()) {
+                append("\\n\\n")
+                append(result.applied.joinToString("\\n") { "✓ $it" })
+            }
+            if (result.warnings.isNotEmpty()) {
+                append("\\n\\n")
+                append(result.warnings.joinToString("\\n") { "• $it" })
+            }
+        }
         renderCards()
         radar?.setMode(if (result.success) mode else activeMode)
     }
@@ -316,7 +326,7 @@ private class GameModeRadarView(
         }
         for (level in 1..4) drawPolygon(canvas, cx, cy, radius * level / 4f, gridPaint)
 
-        val names = arrayOf("FPS", "CPU", "GPU", "HEAT", "RAM", "POWER")
+        val names = arrayOf("FPS", "CPU", "GPU", "HEAT", "RAM", "BATTERY")
         for (index in 0 until 6) {
             val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
             val x = cx + radius * cos(angle)
