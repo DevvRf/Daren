@@ -44,8 +44,8 @@ check("Taps outside the focus bubble do not move it", "if (moving)" in focus and
 check("Focus opacity persists separately from native radius", "focusOpacity" in settings and "putFloat(\"focusOpacity\"" in settings and '"r", s.focusRadius' in settings)
 check("Sensitivity Focus mode hides every Floating Panel window", "removeAllWindows()" in ui and '"sensitivity_focus_editor"' in ui and "sensitivityOverlayActive" in ui)
 check("Sensitivity editor lifecycle suppresses overlay recovery", "sensitivityOverlayActive" in ui and "!sensitivityOverlayActive" in ui and "return false" in ui)
-check("Quick Toggle does not persist ON before native activation succeeds", "SensitivitySettingsStore.save(this, next)" not in service and "settings.copy(enabled = false)" in service)
-check("Native errors revert Sensitivity Quick Toggle to OFF", "settings.copy(enabled = false)" in service and "controlBubble.refreshAll()" in service)
+check("Quick Toggle does not persist ON before native activation succeeds", "SensitivitySettingsStore.save(this, next)" not in service and "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" in service)
+check("Native errors revert all GS-Core touch profiles to OFF", "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" in service and "controlBubble.refreshAll()" in service)
 check("Error messages are mapped to concise user-facing details", "sensitivityErrorSummary" in service and "uinput" in service and "touchscreen" in service)
 check("Shizuku READY awaits Macro and Sensitivity RPC prewarm results on a worker", all(x in manager for x in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)", "runtimePrewarmExecutor.execute"]))
 check("Macro Gate prewarm pings the persistent host without activating Macro", "fun prewarmNow(context: Context)" in macro and 'request(context.applicationContext, "ping")' in macro)
@@ -85,7 +85,7 @@ check("GS Stable Aim is zone-gated and uses independent temporal smoothing",
 check("The editor exposes independent Drag and Stable Aim switches, strength, size, opacity, delay, and zone coordinates",
       all(token in advanced for token in ['"GS DRAG"', '"GS STABLE AIM"', '"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', '"START DELAY"', '"ZONE X"', '"ZONE Y"']))
 check("Native config and output library use GS-Core names",
-      '"gscore_touch.json"' in main and '"libgscore_touch.so"' in main and "add_library(gscore_touch" in (root / "app/src/main/cpp/CMakeLists.txt").read_text())
+      "gscore_touch.json" in main and '"libgscore_touch.so"' in main and "add_library(gscore_touch" in (root / "app/src/main/cpp/CMakeLists.txt").read_text())
 check("Native engine selects direct multitouch devices", "ABS_MT_POSITION_X" in engine and "ABS_MT_POSITION_Y" in engine and "INPUT_PROP_DIRECT" in engine)
 check("Virtual uinput device is created before source grab", engine.index("createVirtualTouch(touch.fd, syntheticSlot)") < engine.index("ioctl(touch.fd, EVIOCGRAB, 1)"))
 check("Failure to create uinput occurs before source grab", "if (virtualFd < 0)" in engine and engine.index("if (virtualFd < 0)") < engine.index("ioctl(touch.fd, EVIOCGRAB, 1)"))
