@@ -46,16 +46,11 @@ object GameModePerformanceTweaks {
         }
 
         if (!prefs.getBoolean(READY, false)) {
-            capture(context, gamePackage, prefs, warnings)
+            capture(gamePackage, prefs, warnings)
         }
 
-        val originalDynamicPower = prefs.getString(DYNAMIC_POWER_VALUE, null)
         if (prefs.getBoolean(DYNAMIC_POWER_READY, false)) {
-            val write = if (originalDynamicPower == "null") {
-                ShizukuOnlyExecutor.execute("settings put global dynamic_power_savings_enabled 0")
-            } else {
-                ShizukuOnlyExecutor.execute("settings put global dynamic_power_savings_enabled 0")
-            }
+            val write = ShizukuOnlyExecutor.execute("settings put global dynamic_power_savings_enabled 0")
             val read = ShizukuOnlyExecutor.execute("settings get global dynamic_power_savings_enabled")
             if (write.ok && read.ok && read.output.trim() == "0") {
                 applied.add("Adaptive Power Saver OFF · pemicu hemat daya adaptif dinonaktifkan dan diverifikasi")
@@ -79,14 +74,14 @@ object GameModePerformanceTweaks {
         } else {
             applyUidWhitelist(
                 prefs, uid, "restrict-background-whitelist", DATA_SAVER_READY,
-                DATA_SAVER_VALUE, "Game Data Saver Allowlist",
+                "Game Data Saver Allowlist",
                 "game dikecualikan dari pembatasan data latar", applied, warnings
             )
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 applyUidWhitelist(
                     prefs, uid, "app-idle-whitelist", APP_IDLE_READY,
-                    APP_IDLE_VALUE, "Temporary App Idle Allowlist",
+                    "Temporary App Idle Allowlist",
                     "game dikecualikan dari pembatasan idle UID selama allowlist berlaku", applied, warnings
                 )
             } else {
@@ -122,7 +117,6 @@ object GameModePerformanceTweaks {
     }
 
     private fun capture(
-        context: Context,
         gamePackage: String?,
         prefs: android.content.SharedPreferences,
         warnings: MutableList<String>
@@ -204,14 +198,15 @@ object GameModePerformanceTweaks {
             synchronized(this) {
                 val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
                     ?: return@synchronized false
-                var lock = wifiLock
-                if (lock == null) {
-                    lock = wifi.createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, WIFI_LOCK_TAG)
-                    lock.setReferenceCounted(false)
-                    wifiLock = lock
+                val activeLock = wifiLock ?: wifi.createWifiLock(
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
+                    WIFI_LOCK_TAG
+                ).also {
+                    it.setReferenceCounted(false)
+                    wifiLock = it
                 }
-                if (!lock.isHeld) lock.acquire()
-                lock.isHeld
+                if (!activeLock.isHeld) activeLock.acquire()
+                activeLock.isHeld
             }
         }.getOrDefault(false)
         if (held) {
@@ -226,7 +221,6 @@ object GameModePerformanceTweaks {
         uid: Int,
         listType: String,
         readyKey: String,
-        originalKey: String,
         label: String,
         description: String,
         applied: MutableList<String>,
