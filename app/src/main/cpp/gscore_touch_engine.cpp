@@ -155,13 +155,13 @@ bool loadConfig(const char* path, Config& output) {
     next.density = std::clamp(static_cast<float>(numVal(source, "density", 1.0)), .5f, 5.f);
     next.dragOn = boolVal(source, "dragOn", false);
     next.dragStrength = static_cast<int>(std::clamp(numVal(source, "dragStrength", 3.0), 0.0, 100.0));
-    next.dragSize = static_cast<int>(std::clamp(numVal(source, "dragSize", 120.0), 40.0, 360.0));
+    next.dragSize = static_cast<int>(std::clamp(numVal(source, "dragSize", 120.0), 80.0, 500.0));
     next.dragDelayMs = static_cast<int>(std::clamp(numVal(source, "dragDelayMs", 0.0), 0.0, 1500.0));
     next.dragX = std::clamp(static_cast<float>(numVal(source, "dragX", .72)), 0.f, 1.f);
     next.dragY = std::clamp(static_cast<float>(numVal(source, "dragY", .50)), 0.f, 1.f);
     next.stableOn = boolVal(source, "stableOn", false);
     next.stableStrength = static_cast<int>(std::clamp(numVal(source, "stableStrength", 50.0), 0.0, 100.0));
-    next.stableSize = static_cast<int>(std::clamp(numVal(source, "stableSize", 120.0), 40.0, 360.0));
+    next.stableSize = static_cast<int>(std::clamp(numVal(source, "stableSize", 120.0), 80.0, 500.0));
     next.stableDelayMs = static_cast<int>(std::clamp(numVal(source, "stableDelayMs", 100.0), 0.0, 1500.0));
     next.stableX = std::clamp(static_cast<float>(numVal(source, "stableX", .72)), 0.f, 1.f);
     next.stableY = std::clamp(static_cast<float>(numVal(source, "stableY", .50)), 0.f, 1.f);
@@ -366,7 +366,7 @@ bool inTouchProfileZone(const Config& config, float centerX, float centerY, int 
     }
     const float dx = (sx - centerX) * config.sw;
     const float dy = (sy - centerY) * config.sh;
-    const float radius = std::max(20.f, sizeDp * config.density * .5f);
+    const float radius = std::max(40.f, sizeDp * config.density * .5f);
     return dx * dx + dy * dy <= radius * radius;
 }
 
