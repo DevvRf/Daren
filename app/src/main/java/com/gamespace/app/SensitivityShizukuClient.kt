@@ -146,7 +146,7 @@ object SensitivityShizukuClient {
         val normalized = settings.normalized()
         val configure = request(context, "configure", JSONObject().put("config", normalized.toJson()))
         if (!configure.optBoolean("ok", false)) return configure.optString("error", "Konfigurasi Sensitivity gagal")
-        if (!normalized.enabled) {
+        if (!normalized.engineRequired) {
             val stopped = request(context, "stop")
             return stopped.optString("error").takeIf { !stopped.optBoolean("ok", false) }
         }
