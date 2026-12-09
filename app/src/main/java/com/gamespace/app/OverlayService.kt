@@ -432,6 +432,25 @@ class OverlayService : Service() {
      */
     private fun applyTouchRuntime(changedFeature: String, showSuccess: Boolean = true) {
         val settings = TouchRuntimeSettings.load(this)
+        // Do not keep the physical touchscreen grabbed after the selected game session ends.
+        // Settings remain saved and will be restored when GameSessionManager applies the next game.
+        if (GameSessionManager.currentProfileId == null) {
+            syncTouchProfileBubbles()
+            if (touchRuntimeActive) {
+                try {
+                    sensitivityExecutor.execute {
+                        val error = try { SensitivityShizukuClient.stop(this) }
+                        catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                        if (error == null) touchRuntimeActive = false
+                        else Log.e("GameSuite/Touch", "Could not stop touch engine outside a game session: $error")
+                    }
+                } catch (failure: Throwable) {
+                    Log.e("GameSuite/Touch", "Could not queue touch stop outside a game session", failure)
+                }
+            }
+            controlBubble.refreshAll()
+            return
+        }
         if (settings.engineRequired &&
             (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())
         ) {
@@ -482,6 +501,12 @@ class OverlayService : Service() {
     /** Keep the two visual zones independent from the native input runtime. */
     private fun syncTouchProfileBubbles() {
         if (!::dragProfileBubble.isInitialized || !::stableAimProfileBubble.isInitialized) return
+        // Keep zone indicators tied to the selected game session, like Zayon's UID/session gate.
+        if (GameSessionManager.currentProfileId == null) {
+            dragProfileBubble.hide()
+            stableAimProfileBubble.hide()
+            return
+        }
         dragProfileBubble.update(DragSettingsStore.load(this).toProfile())
         stableAimProfileBubble.update(StableAimSettingsStore.load(this).toProfile())
     }
