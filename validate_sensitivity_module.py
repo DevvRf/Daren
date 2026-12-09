@@ -92,12 +92,12 @@ check("Touch runtime composes three independent profiles only at the engine boun
       "TouchRuntimeSettings.load(this)" in service)
 check("Zayon Drag profile bounds/defaults and independent priority timestamp are represented",
       "strength: Int = 3" in touch_profiles and "size: Int = 120" in touch_profiles and
-      "strength.coerceIn(1, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
+      "strength.coerceIn(0, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
       "opacity: Int = 40" in touch_profiles and "modifiedAtMs" in touch_profiles and
       '"dragModifiedAt"' in touch_profiles)
 check("Zayon Stable Aim defaults, delay range and independent priority timestamp are represented",
       "strength: Int = 50" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
-      "strength.coerceIn(1, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
+      "strength.coerceIn(0, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
       "delayMs.coerceIn(0, 500)" in touch_profiles and '"stableModifiedAt"' in touch_profiles)
 check("Stable Aim editor has one 10 ms delay slider under its Stable Aim-only branch",
       '"START DELAY", 50, draft.delayMs / 10' in profile_editor and
