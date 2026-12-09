@@ -17,6 +17,8 @@ manager = (src / "ShizukuManager.kt").read_text()
 macro = (src / "MacroShizukuClient.kt").read_text()
 engine = cpp.read_text()
 settings = (src / "SensitivitySettings.kt").read_text()
+touch_profiles = (src / "TouchFeatureSettings.kt").read_text()
+profile_editor = (src / "TouchFeatureAdvancedOverlay.kt").read_text()
 build = (root / "app/build.gradle.kts").read_text()
 workflow = (root / ".github/workflows/build-apk.yml").read_text()
 checks = []
@@ -67,23 +69,56 @@ check("Native engine rejects missing or invalid config", "!loadConfig(configPath
 check("Native engine resets stale failure status before a retry", "nativePrepare" in (src / "SensitivityNative.kt").read_text() and "nativePrepare" in engine and "nativePrepare()" in main)
 check("Native engine reports and preserves failure status after cleanup", "terminalCode" in engine and "terminalMessage" in engine and "else status(terminalMessage, terminalCode)" in engine)
 check("Native engine maps focus and left/right zones across rotation", "rotation" in engine and "case 1" in engine and "case 2" in engine and "case 3" in engine)
-check("GS-Core stores profiles under a migrated, separate preference namespace",
-      "gamesuite_gscore_touch" in settings and "LEGACY_PREFS" in settings and "engineRequired" in settings)
-check("GS Drag and Stable Aim have independent configuration records",
-      all(token in settings for token in ['"dragOn"', '"dragStrength"', '"stableOn"', '"stableStrength"', '"stableDelayMs"']))
-check("GS Drag is zone-gated and applies its own vertical movement response after delay",
-      all(token in engine for token in ["inDragZone", "dragDelayMs", "dragStrength", "deltaY *="]))
-check("Existing Sensitivity smoothing keeps its 0..1 normalization",
-      "slot.config.smoothing : 0.f" in engine and "slot.config.smoothing / 100.f" not in engine)
-check("Drag and Stable Aim zone sizes remain within the Zayon editor range",
-      "dragSize.coerceIn(80, 500)" in settings and "stableAimSize.coerceIn(80, 500)" in settings and
-      '"dragSize", 120.0), 80.0, 500.0' in engine and '"stableSize", 120.0), 80.0, 500.0' in engine)
-check("Stable Aim delay and Drag timing stay bounded to 0..500 ms",
-      "stableAimDelayMs.coerceIn(0, 500)" in settings and '"stableDelayMs", 100.0), 0.0, 500.0' in engine)
-check("GS Stable Aim is zone-gated and uses independent temporal smoothing",
-      all(token in engine for token in ["inStableZone", "stableEngaged", "effectiveSmoothing", "stableStrength"]))
-check("The editor exposes independent Drag and Stable Aim switches, strength, size, opacity, delay, and zone coordinates",
-      all(token in advanced for token in ['"GS DRAG"', '"GS STABLE AIM"', '"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', '"START DELAY"', '"ZONE X"', '"ZONE Y"']))
+check("Sensitivity model contains only Sensitivity-owned state",
+      "val engineRequired: Boolean" in settings and "get() = enabled" in settings and
+      "dragEnabled" not in settings and "stableAimEnabled" not in settings)
+check("Drag and Stable Aim use independent settings models and stores",
+      all(token in touch_profiles for token in [
+          "data class DragSettings", "object DragSettingsStore", '"gamesuite_drag"',
+          "data class StableAimSettings", "object StableAimSettingsStore", '"gamesuite_stable_aim"'
+      ]))
+check("Legacy combined profile values migrate into each independent store",
+      all(token in touch_profiles for token in [
+          "dragEnabled", "stableAimEnabled", "dragStrength", "stableAimStrength",
+          "_migrated_from_gscore_touch"
+      ]))
+check("Touch runtime composes three independent profiles only at the engine boundary",
+      "data class TouchRuntimeSettings" in touch_profiles and
+      "SensitivitySettingsStore.load(context)" in touch_profiles and
+      "DragSettingsStore.load(context)" in touch_profiles and
+      "StableAimSettingsStore.load(context)" in touch_profiles and
+      "TouchRuntimeSettings.load(this)" in service)
+check("Zayon Drag profile ranges and defaults are represented",
+      "strength: Int = 3" in touch_profiles and "size: Int = 120" in touch_profiles and
+      "size.coerceIn(80, 220)" in touch_profiles and "opacity: Int = 40" in touch_profiles)
+check("Zayon Stable Aim profile defaults and delay range are represented",
+      "strength: Int = 50" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
+      "delayMs.coerceIn(0, 500)" in touch_profiles)
+check("Stable Aim editor delay is 10 ms step; Drag exposes no delay control",
+      '"START DELAY", 50, draft.delayMs / 10' in profile_editor and
+      "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and
+      "TouchFeatureKind.DRAG" in profile_editor)
+check("Touch editor exposes independent strength, size, opacity and bubble-position controls",
+      all(token in profile_editor for token in [
+          '"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', "centerX", "centerY",
+          "TouchZonePreviewView"
+      ]))
+check("Sensitivity editor contains no Drag or Stable Aim settings",
+      "GS DRAG" not in advanced and "GS STABLE AIM" not in advanced and
+      "dragEnabled" not in advanced and "stableAimEnabled" not in advanced)
+check("Advanced Tools and Quick Toggles expose Drag and Stable Aim independently",
+      all(token in ui for token in [
+          '"Drag Control"', '"Stable Aim"', 'addToggle(content, "Drag"',
+          'addToggle(content, "Stable Aim"', "renderDragPanel()", "renderStableAimPanel()"
+      ]))
+check("Each Quick Toggle loads and saves only its own settings model",
+      all(token in service for token in [
+          "DragSettingsStore.load(this)", "StableAimSettingsStore.load(this)",
+          "DragSettingsStore.save(this", "StableAimSettingsStore.save(this"
+      ]))
+check("Runtime reconfiguration failure does not disable unrelated profiles",
+      "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" not in service and
+      "applyTouchRuntime(changedFeature" in service)
 check("Native config and output library use GS-Core names",
       "gscore_touch.json" in main and '"libgscore_touch.so"' in main and "add_library(gscore_touch" in (root / "app/src/main/cpp/CMakeLists.txt").read_text())
 check("Native engine selects direct multitouch devices", "ABS_MT_POSITION_X" in engine and "ABS_MT_POSITION_Y" in engine and "INPUT_PROP_DIRECT" in engine)
