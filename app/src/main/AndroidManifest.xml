@@ -41,6 +41,8 @@
     <!-- Voice Changer's in-app record+preview -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
 
     <!-- Reading/writing saved screenshots on pre-scoped-storage Android versions -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"

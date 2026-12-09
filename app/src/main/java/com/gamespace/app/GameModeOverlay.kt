@@ -332,6 +332,8 @@ private class GameModeRadarView(
     private var mode = initialMode
     private var displayedValues = valuesFor(initialMode)
     private var displayedColor = colorFor(initialMode)
+    private var transitionRotation = 0f
+    private var transitionScale = 1f
     private var breath = 0f
     private var morphAnimator: ValueAnimator? = null
     private var pulseAnimator: ValueAnimator? = null
@@ -362,17 +364,27 @@ private class GameModeRadarView(
         val startColor = displayedColor
         val targetColor = colorFor(value)
         morphAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 680L
-            interpolator = DecelerateInterpolator(1.55f)
+            duration = 980L
+            interpolator = DecelerateInterpolator(1.25f)
             addUpdateListener { animation ->
                 val fraction = animation.animatedValue as Float
+                val transitionWave = sin(fraction * Math.PI.toFloat()).coerceIn(0f, 1f)
                 for (axis in displayedValues.indices) {
                     displayedValues[axis] = startValues[axis] + (targetValues[axis] - startValues[axis]) * fraction
                 }
                 displayedColor = blend(startColor, targetColor, fraction)
+                transitionRotation = -7.5f * transitionWave
+                transitionScale = 1f + 0.055f * transitionWave
                 updateDynamicPaints()
                 invalidate()
             }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    transitionRotation = 0f
+                    transitionScale = 1f
+                    invalidate()
+                }
+            })
             start()
         }
     }
@@ -436,11 +448,14 @@ private class GameModeRadarView(
             canvas.drawText(names[index], lx, ly, labelPaint)
         }
 
+        val morphRadius = radius * transitionScale
+        canvas.save()
+        canvas.rotate(transitionRotation, cx, cy)
         val path = Path()
         for (index in 0 until 6) {
             val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
-            val x = cx + radius * displayedValues[index] * cos(angle)
-            val y = cy + radius * displayedValues[index] * sin(angle)
+            val x = cx + morphRadius * displayedValues[index] * cos(angle)
+            val y = cy + morphRadius * displayedValues[index] * sin(angle)
             if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
         path.close()
@@ -450,12 +465,13 @@ private class GameModeRadarView(
 
         for (index in 0 until 6) {
             val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
-            val x = cx + radius * displayedValues[index] * cos(angle)
-            val y = cy + radius * displayedValues[index] * sin(angle)
+            val x = cx + morphRadius * displayedValues[index] * cos(angle)
+            val y = cy + morphRadius * displayedValues[index] * sin(angle)
             canvas.drawCircle(x, y, dp(5.1f), nodeGlowPaint)
             canvas.drawCircle(x, y, dp(2.15f), nodePaint)
         }
 
+        canvas.restore()
         canvas.drawCircle(cx, cy, dp(3.2f), nodeGlowPaint)
         canvas.drawCircle(cx, cy, dp(1.5f), nodePaint)
         canvas.drawCircle(cx, cy, dp(8.5f), centerRingPaint)

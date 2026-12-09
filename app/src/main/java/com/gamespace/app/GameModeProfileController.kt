@@ -42,6 +42,12 @@ object GameModeProfileController {
     private const val SNAPSHOT_STANDBY_BUCKET = "snapshot_standby_bucket"
     private const val SNAPSHOT_DND_READY = "snapshot_dnd_ready"
     private const val SNAPSHOT_DND_FILTER = "snapshot_dnd_filter"
+    private const val SNAPSHOT_DND_POLICY_READY = "snapshot_dnd_policy_ready"
+    private const val SNAPSHOT_DND_POLICY_CATEGORIES = "snapshot_dnd_policy_categories"
+    private const val SNAPSHOT_DND_POLICY_CALL_SENDERS = "snapshot_dnd_policy_call_senders"
+    private const val SNAPSHOT_DND_POLICY_MESSAGE_SENDERS = "snapshot_dnd_policy_message_senders"
+    private const val SNAPSHOT_DND_POLICY_VISUALS = "snapshot_dnd_policy_visuals"
+    private const val SNAPSHOT_DND_POLICY_CONVERSATIONS = "snapshot_dnd_policy_conversations"
     private const val ADAPTIVE_BATTERY_KEY = "adaptive_battery_management_enabled"
     private const val NOTIFICATION_FILTER_ALL = 1
 
@@ -108,6 +114,12 @@ object GameModeProfileController {
                 .remove(SNAPSHOT_STANDBY_BUCKET)
                 .remove(SNAPSHOT_DND_READY)
                 .remove(SNAPSHOT_DND_FILTER)
+                .remove(SNAPSHOT_DND_POLICY_READY)
+                .remove(SNAPSHOT_DND_POLICY_CATEGORIES)
+                .remove(SNAPSHOT_DND_POLICY_CALL_SENDERS)
+                .remove(SNAPSHOT_DND_POLICY_MESSAGE_SENDERS)
+                .remove(SNAPSHOT_DND_POLICY_VISUALS)
+                .remove(SNAPSHOT_DND_POLICY_CONVERSATIONS)
                 .apply()
             return restored.copy(message = "Balanced aktif. Pengaturan awal berhasil dipulihkan.")
         }
@@ -173,6 +185,7 @@ object GameModeProfileController {
         }
 
         if (target == Mode.PERFORMANCE) {
+            GameModePerformanceTweaks.apply(context, gamePackage, applied, warnings)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 val fixed = ShizukuOnlyExecutor.execute("cmd power set-fixed-performance-mode-enabled true")
                 if (fixed.ok) {
@@ -276,13 +289,15 @@ object GameModeProfileController {
         }
         if (animationCount > 0) applied.add("Animasi sistem OFF · 0x (${animationCount}/3)")
 
-        if (prefs.getBoolean(SNAPSHOT_DND_READY, false) && DndController.isGranted(context)) {
-            if (DndController.setGameDndOn(context, true)) applied.add("Game DND · semua gangguan dibisukan (interruption filter NONE)")
+        if (prefs.getBoolean(SNAPSHOT_DND_READY, false) &&
+            prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false) && DndController.isGranted(context)
+        ) {
+            if (DndController.setGameDndOn(context, true)) applied.add("Game DND Priority · notifikasi non-media disenyapkan, audio media/game diizinkan")
             else warnings.add("Game DND ditolak/tidak dapat diverifikasi oleh Android.")
         } else if (!DndController.isGranted(context)) {
             warnings.add("Game DND dilewati: Notification Policy Access belum diberikan; heads-up tetap dimatikan lewat setting sistem jika didukung.")
         } else {
-            warnings.add("Game DND dilewati karena baseline filter notifikasi tidak berhasil dicadangkan.")
+            warnings.add("Game DND dilewati karena baseline filter/policy notifikasi tidak berhasil dicadangkan.")
         }
 
         val originalHeadsUp = snapshotValue(prefs, "global", "heads_up_notifications_enabled")
@@ -351,6 +366,12 @@ object GameModeProfileController {
             .remove(SNAPSHOT_STANDBY_BUCKET)
             .remove(SNAPSHOT_DND_READY)
             .remove(SNAPSHOT_DND_FILTER)
+            .remove(SNAPSHOT_DND_POLICY_READY)
+            .remove(SNAPSHOT_DND_POLICY_CATEGORIES)
+            .remove(SNAPSHOT_DND_POLICY_CALL_SENDERS)
+            .remove(SNAPSHOT_DND_POLICY_MESSAGE_SENDERS)
+            .remove(SNAPSHOT_DND_POLICY_VISUALS)
+            .remove(SNAPSHOT_DND_POLICY_CONVERSATIONS)
             .putBoolean(SNAPSHOT_READY, true)
             .apply()
         captureExtendedSnapshot(context, prefs, gamePackage)
@@ -418,6 +439,22 @@ object GameModeProfileController {
                 warnings.add("Status DND awal tidak dapat dibaca; restore DND tidak tersedia.")
             }
         }
+        if (!prefs.contains(SNAPSHOT_DND_POLICY_READY)) {
+            val policy = DndController.currentNotificationPolicy(context)
+            if (policy != null) {
+                editor.putBoolean(SNAPSHOT_DND_POLICY_READY, true)
+                    .putInt(SNAPSHOT_DND_POLICY_CATEGORIES, policy.priorityCategories)
+                    .putInt(SNAPSHOT_DND_POLICY_CALL_SENDERS, policy.priorityCallSenders)
+                    .putInt(SNAPSHOT_DND_POLICY_MESSAGE_SENDERS, policy.priorityMessageSenders)
+                    .putInt(SNAPSHOT_DND_POLICY_VISUALS, policy.suppressedVisualEffects)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    editor.putInt(SNAPSHOT_DND_POLICY_CONVERSATIONS, policy.priorityConversationSenders)
+                }
+            } else {
+                editor.putBoolean(SNAPSHOT_DND_POLICY_READY, false)
+                warnings.add("DND policy baseline tidak dapat dibaca; pengaturan DND tidak akan diubah.")
+            }
+        }
         editor.apply()
         return warnings
     }
@@ -425,6 +462,7 @@ object GameModeProfileController {
     private fun restoreSnapshot(context: Context, prefs: SharedPreferences): ApplyResult {
         if (!prefs.getBoolean(SNAPSHOT_READY, false)) return ApplyResult(true, "Tidak ada snapshot mode yang perlu dipulihkan.")
         val warnings = mutableListOf<String>()
+        GameModePerformanceTweaks.restore(context, warnings)
         val lowPower = snapshotValue(prefs, "global", "low_power")
         if (!applyLowPowerMode(context, if (lowPower == "1") "1" else "0")) {
             warnings.add("Status Battery Saver belum dapat dipulihkan melalui PowerManager")
@@ -466,6 +504,20 @@ object GameModeProfileController {
                 }
             }
 
+        if (prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false)) {
+            val conversations = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                prefs.contains(SNAPSHOT_DND_POLICY_CONVERSATIONS)
+            ) prefs.getInt(SNAPSHOT_DND_POLICY_CONVERSATIONS, 0) else null
+            val policyRestored = DndController.restoreNotificationPolicy(
+                context,
+                prefs.getInt(SNAPSHOT_DND_POLICY_CATEGORIES, 0),
+                prefs.getInt(SNAPSHOT_DND_POLICY_CALL_SENDERS, 0),
+                prefs.getInt(SNAPSHOT_DND_POLICY_MESSAGE_SENDERS, 0),
+                prefs.getInt(SNAPSHOT_DND_POLICY_VISUALS, 0),
+                conversations
+            )
+            if (!policyRestored) warnings.add("Notification Policy asli gagal dipulihkan; periksa Notification Policy Access.")
+        }
         if (prefs.getBoolean(SNAPSHOT_DND_READY, false)) {
             val filter = prefs.getInt(SNAPSHOT_DND_FILTER, NOTIFICATION_FILTER_ALL)
             if (!DndController.restoreInterruptionFilter(context, filter)) {

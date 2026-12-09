@@ -3,6 +3,7 @@ package com.gamespace.app
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
+import android.os.Build
 import android.net.Uri
 import android.provider.Settings
 
@@ -34,15 +35,86 @@ object DndController {
         nm.currentInterruptionFilter
     }.getOrNull()
 
-    /** Full silence for Game Mode; distinct from the ordinary Priority-only DND quick toggle. */
+    /** Reads the complete notification policy so Game Mode can restore the user's settings. */
+    fun currentNotificationPolicy(context: Context): NotificationManager.Policy? = runCatching {
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.notificationPolicy
+    }.getOrNull()
+
+    /**
+     * Uses Priority DND with media/game as the only allowed category.
+     * Do not use INTERRUPTION_FILTER_NONE here: Android mutes media streams in that filter.
+     */
     fun setGameDndOn(context: Context, on: Boolean): Boolean {
         if (!isGranted(context)) return false
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        val expected = if (on) NotificationManager.INTERRUPTION_FILTER_NONE
-            else NotificationManager.INTERRUPTION_FILTER_ALL
         return runCatching {
-            nm.setInterruptionFilter(expected)
-            nm.currentInterruptionFilter == expected
+            if (!on) {
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_ALL)
+                nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_ALL
+            } else {
+                val current = nm.notificationPolicy
+                val mediaCategory = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
+                } else {
+                    0
+                }
+                val policy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    NotificationManager.Policy(
+                        mediaCategory,
+                        NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                        NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                        current.suppressedVisualEffects,
+                        NotificationManager.Policy.CONVERSATION_SENDERS_NONE
+                    )
+                } else {
+                    NotificationManager.Policy(
+                        mediaCategory,
+                        NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                        NotificationManager.Policy.PRIORITY_SENDERS_ANY,
+                        current.suppressedVisualEffects
+                    )
+                }
+                nm.setNotificationPolicy(policy)
+                nm.setInterruptionFilter(NotificationManager.INTERRUPTION_FILTER_PRIORITY)
+                val actual = nm.notificationPolicy
+                val mediaAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+                    (actual.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA) != 0
+                nm.currentInterruptionFilter == NotificationManager.INTERRUPTION_FILTER_PRIORITY &&
+                    mediaAllowed &&
+                    (actual.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_CALLS) == 0 &&
+                    (actual.priorityCategories and NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES) == 0
+            }
+        }.getOrDefault(false)
+    }
+
+    /** Restores the user's saved notification categories/senders before restoring the filter. */
+    fun restoreNotificationPolicy(
+        context: Context,
+        categories: Int,
+        callSenders: Int,
+        messageSenders: Int,
+        suppressedEffects: Int,
+        conversationSenders: Int? = null
+    ): Boolean {
+        if (!isGranted(context)) return false
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        return runCatching {
+            val policy = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && conversationSenders != null) {
+                NotificationManager.Policy(
+                    categories, callSenders, messageSenders, suppressedEffects, conversationSenders
+                )
+            } else {
+                NotificationManager.Policy(categories, callSenders, messageSenders, suppressedEffects)
+            }
+            nm.setNotificationPolicy(policy)
+            val actual = nm.notificationPolicy
+            actual.priorityCategories == categories &&
+                actual.priorityCallSenders == callSenders &&
+                actual.priorityMessageSenders == messageSenders &&
+                actual.suppressedVisualEffects == suppressedEffects &&
+                (conversationSenders == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
+                    actual.priorityConversationSenders == conversationSenders)
         }.getOrDefault(false)
     }
 
