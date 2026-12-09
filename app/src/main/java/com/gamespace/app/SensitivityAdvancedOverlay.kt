@@ -269,24 +269,6 @@ class SensitivityAdvancedOverlay(
         addScaleControl(content, "Y", "Sensitivity Y", draft.sy) { draft = draft.copy(sy = it) }
         addScaleControl(content, "X", "Sensitivity X", draft.sx) { draft = draft.copy(sx = it) }
         addSmoothingControl(content)
-        addTouchProfileControl(content, "GS DRAG",
-            "Vertical response gain in its own touch zone.",
-            draft.dragEnabled, draft.dragStrength, draft.dragSize, draft.dragOpacity, draft.dragDelayMs,
-            draft.dragCenterX, draft.dragCenterY, showDelay = false
-        ) { enabled, strength, size, opacity, delay, centerX, centerY ->
-            draft = draft.copy(dragEnabled = enabled, dragStrength = strength, dragSize = size,
-                dragOpacity = opacity, dragDelayMs = delay, dragCenterX = centerX, dragCenterY = centerY)
-            touchPreviewView?.updateSettings(draft.normalized())
-        }
-        addTouchProfileControl(content, "GS STABLE AIM",
-            "Separate zone with temporal damping; no Drag gain.",
-            draft.stableAimEnabled, draft.stableAimStrength, draft.stableAimSize, draft.stableAimOpacity,
-            draft.stableAimDelayMs, draft.stableAimCenterX, draft.stableAimCenterY
-        ) { enabled, strength, size, opacity, delay, centerX, centerY ->
-            draft = draft.copy(stableAimEnabled = enabled, stableAimStrength = strength, stableAimSize = size,
-                stableAimOpacity = opacity, stableAimDelayMs = delay, stableAimCenterX = centerX, stableAimCenterY = centerY)
-            touchPreviewView?.updateSettings(draft.normalized())
-        }
         val focusRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -567,10 +549,6 @@ class SensitivityAdvancedOverlay(
                 canvas.drawText(caption, px + zoneRadius + 4f * density, py, textPaint)
                 textPaint.color = Color.WHITE
             }
-            if (settings.dragEnabled) drawProfileZone(settings.dragCenterX, settings.dragCenterY,
-                settings.dragSize, settings.dragOpacity, Color.rgb(255, 160, 64), "DRAG")
-            if (settings.stableAimEnabled) drawProfileZone(settings.stableAimCenterX, settings.stableAimCenterY,
-                settings.stableAimSize, settings.stableAimOpacity, Color.rgb(90, 220, 190), "STABLE")
             if (settings.mode == "focus") {
                 canvas.drawCircle(cx.coerceIn(0f, w), cy.coerceIn(0f, h), radius.coerceAtMost(minOf(w, h) * .48f), fillPaint)
                 canvas.drawCircle(cx.coerceIn(0f, w), cy.coerceIn(0f, h), radius.coerceAtMost(minOf(w, h) * .48f), circlePaint)
