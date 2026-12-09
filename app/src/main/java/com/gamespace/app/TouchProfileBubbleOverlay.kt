@@ -62,11 +62,13 @@ class TouchProfileBubbleOverlay(
             x = (centerX - sizePx / 2f).roundToInt()
             y = (centerY - sizePx / 2f).roundToInt()
             alpha = (next.opacity / 100f * 0.3f).coerceIn(0f, 0.3f)
-            layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            } else {
-                @Suppress("DEPRECATION")
-                WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = if (Build.VERSION.SDK_INT >= 30) {
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+                } else {
+                    @Suppress("DEPRECATION")
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_DEFAULT
+                }
             }
         }
 
