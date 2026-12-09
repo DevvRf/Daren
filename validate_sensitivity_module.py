@@ -99,6 +99,13 @@ check("Zayon Stable Aim defaults, delay range and independent priority timestamp
       "strength: Int = 50" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
       "strength.coerceIn(0, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
       "delayMs.coerceIn(0, 500)" in touch_profiles and '"stableModifiedAt"' in touch_profiles)
+check("Native Drag and Stable Aim parser accepts the Zayon zero-to-100 Strength range",
+      all(token in engine for token in [
+          'numVal(source, "dragStrength", 3.0), 0.0, 100.0',
+          'numVal(source, "stableStrength", 50.0), 0.0, 100.0'
+      ]))
+check("Each feature editor exposes the full integer Strength range",
+      'addSlider(body, "STRENGTH", 100, draft.strength' in profile_editor)
 check("Stable Aim editor has one 10 ms delay slider under its Stable Aim-only branch",
       '"START DELAY", 50, draft.delayMs / 10' in profile_editor and
       "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and
