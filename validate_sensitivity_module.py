@@ -86,7 +86,7 @@ check("Original input is ungrabbed and virtual device destroyed on exit", "ioctl
 check("Native event hot path uses fixed buffers", "std::array<input_event, kMaxPacketEvents>" in engine and "std::vector" not in engine)
 check("Native engine handles per-slot state and packet SYN_REPORT", "std::array<Slot, kMaxSlots>" in engine and "SYN_REPORT" in engine)
 check("Sensitivity Engine V2 emits paired X/Y coordinates for changed contacts", "paired XY" in engine and "positionChanged[index]" in engine and "ABS_MT_POSITION_X, outputX" in engine and "ABS_MT_POSITION_Y, outputY" in engine)
-check("Sensitivity Engine V2 applies incremental X/Y deltas without touch-down anchoring", "slot.virtualX += dx * scaleX;" in engine and "slot.virtualY += dy * scaleY;" in engine and "originVirtualY" not in engine and "targetRawY - slot.originY" not in engine)
+check("Sensitivity Engine V2 applies incremental X/Y deltas without touch-down anchoring", "slot.virtualX += deltaX;" in engine and "slot.virtualY += deltaY;" in engine and "originVirtualY" not in engine and "targetRawY - slot.originY" not in engine)
 edge_reversal_cases = (
     clamped_delta(1000, -600, 5.0, 0, 2000) == 0 and
     clamped_delta(0, 1, 5.0, 0, 2000) == 5 and
@@ -95,7 +95,7 @@ edge_reversal_cases = (
 )
 check("Reversing direction after either coordinate edge clamp responds on the next sample", edge_reversal_cases)
 check("Sensitivity smoothing catch-up also emits both axes as a pair", "ABS_MT_POSITION_X, ix" in engine and "ABS_MT_POSITION_Y, iy" in engine)
-check("CMake builds V2 while retaining the previous engine source for rollback", "gscore_touch_engine.cpp" in (root / "app/src/main/cpp/CMakeLists.txt").read_text() and (root / "app/src/main/cpp/sensitivity_engine_v2.cpp").exists())
+check("GS-Core builds a separate native source and retains the previous engine source for rollback", "gscore_touch_engine.cpp" in (root / "app/src/main/cpp/CMakeLists.txt").read_text() and (root / "app/src/main/cpp/sensitivity_engine_v2.cpp").exists())
 check("Touchdown snapshots settings per finger", "slots[scanSlot].config = config" in engine and "slot.config" in engine)
 check("Sensitivity engine does not generate secondary virtual contacts", "startSyntheticContact" not in engine and "advanceSyntheticContact" not in engine)
 check("Sensitivity owns a dedicated Reflection-launched native process", engine.count("EVIOCGRAB, 1") == 1 and "SensitivityShellMain" in client and "newProcessMethod.invoke" in client and "engineRequired" in client)
