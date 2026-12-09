@@ -41,6 +41,7 @@ class SensitivityAdvancedOverlay(
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private var draft = initial.normalized()
+    private var touchPreviewView: FocusPreviewView? = null
     private val landscape = resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels
 
     // Theme Studio accent is the single source of truth for all Sensitivity controls.
@@ -226,6 +227,7 @@ class SensitivityAdvancedOverlay(
         val preview = FocusPreviewView(context, draft, cyan).apply {
             background = rounded(panel, withAlpha(cyan, 150), 12)
         }
+        touchPreviewView = preview
         box.addView(preview, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, if (landscape) 1f else 0f).apply {
             if (!landscape) height = dp(130)
             topMargin = dp(8); bottomMargin = dp(8)
@@ -274,6 +276,7 @@ class SensitivityAdvancedOverlay(
         ) { enabled, strength, size, opacity, delay, centerX, centerY ->
             draft = draft.copy(dragEnabled = enabled, dragStrength = strength, dragSize = size,
                 dragOpacity = opacity, dragDelayMs = delay, dragCenterX = centerX, dragCenterY = centerY)
+            touchPreviewView?.updateSettings(draft.normalized())
         }
         addTouchProfileControl(content, "GS STABLE AIM",
             "Separate zone with temporal damping; no Drag gain.",
@@ -282,6 +285,7 @@ class SensitivityAdvancedOverlay(
         ) { enabled, strength, size, opacity, delay, centerX, centerY ->
             draft = draft.copy(stableAimEnabled = enabled, stableAimStrength = strength, stableAimSize = size,
                 stableAimOpacity = opacity, stableAimDelayMs = delay, stableAimCenterX = centerX, stableAimCenterY = centerY)
+            touchPreviewView?.updateSettings(draft.normalized())
         }
         val focusRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -511,9 +515,14 @@ class SensitivityAdvancedOverlay(
 
     private class FocusPreviewView(
         context: Context,
-        private val settings: SensitivitySettings,
+        private var settings: SensitivitySettings,
         private val accent: Int
     ) : View(context) {
+        fun updateSettings(updated: SensitivitySettings) {
+            settings = updated.normalized()
+            invalidate()
+        }
+
         private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent)) }
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(112, Color.red(accent), Color.green(accent), Color.blue(accent)); strokeWidth = 1.5f }
