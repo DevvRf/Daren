@@ -119,6 +119,9 @@ check("Zayon bubble position clamps center by radius plus 8 dp and uses its fixe
 check("Zayon bubble ring, 25% fill and 11% center dot are preserved",
       "outline.strokeWidth = 3f * density" in touch_bubbles and
       "diameter * 0.11f" in touch_bubbles and "Color.argb(64, 11, 26, 43)" in touch_bubbles)
+check("Bubble cutout layout is guarded for the app's Android 26 minimum SDK",
+      "Build.VERSION.SDK_INT >= Build.VERSION_CODES.P" in touch_bubbles and
+      "layoutInDisplayCutoutMode" in touch_bubbles)
 check("Opacity stays visual-only and is not sent as a native profile parameter",
       'put("dragOpacity"' not in touch_profiles and 'put("stableOpacity"' not in touch_profiles and
       "dragOpacity" not in engine and "stableOpacity" not in engine)
