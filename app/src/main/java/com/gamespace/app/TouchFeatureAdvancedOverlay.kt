@@ -155,8 +155,8 @@ class TouchFeatureAdvancedOverlay(
         body.addView(label("PROFILE PARAMETERS", 10f, accent, true).apply {
             setPadding(dp(2), dp(14), 0, dp(8))
         })
-        addSlider(body, "STRENGTH", 99, draft.strength - 1, { "${it + 1}%" }) {
-            draft = draft.copy(strength = it + 1); syncPreview()
+        addSlider(body, "STRENGTH", 100, draft.strength, { "$it%" }) {
+            draft = draft.copy(strength = it); syncPreview()
         }
         addSlider(body, "CIRCLE SIZE", 140, draft.size - 80, { "${it + 80} dp" }) {
             draft = draft.copy(size = it + 80); syncPreview()
