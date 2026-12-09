@@ -4,8 +4,7 @@ import android.content.Context
 import org.json.JSONObject
 
 /**
- * A profile used by the independent Drag and Stable Aim editors.
- * This model is deliberately separate from SensitivitySettings.
+ * One editor draft. Persisted Drag and Stable Aim settings remain different models/stores.
  */
 data class TouchProfileSettings(
     val enabled: Boolean = false,
@@ -14,9 +13,10 @@ data class TouchProfileSettings(
     val opacity: Int = 40,
     val delayMs: Int = 0,
     val centerX: Float = 0.72f,
-    val centerY: Float = 0.50f
+    val centerY: Float = 0.50f,
+    val modifiedAtMs: Long = 0L
 ) {
-    fun normalized(): TouchProfileSettings = copy(
+    fun normalized() = copy(
         strength = strength.coerceIn(1, 100),
         size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
@@ -37,7 +37,8 @@ data class DragSettings(
     val size: Int = 120,
     val opacity: Int = 40,
     val centerX: Float = 0.72f,
-    val centerY: Float = 0.50f
+    val centerY: Float = 0.50f,
+    val modifiedAtMs: Long = 0L
 ) {
     fun normalized() = copy(
         strength = strength.coerceIn(1, 100),
@@ -48,13 +49,19 @@ data class DragSettings(
     )
 
     fun toProfile() = TouchProfileSettings(
-        enabled = enabled, strength = strength, size = size, opacity = opacity,
-        delayMs = 0, centerX = centerX, centerY = centerY
+        enabled = enabled,
+        strength = strength,
+        size = size,
+        opacity = opacity,
+        delayMs = 0,
+        centerX = centerX,
+        centerY = centerY,
+        modifiedAtMs = modifiedAtMs
     ).normalized()
 
     companion object {
         fun fromProfile(profile: TouchProfileSettings) = profile.normalized().let {
-            DragSettings(it.enabled, it.strength, it.size, it.opacity, it.centerX, it.centerY).normalized()
+            DragSettings(it.enabled, it.strength, it.size, it.opacity, it.centerX, it.centerY, it.modifiedAtMs).normalized()
         }
     }
 }
@@ -63,20 +70,22 @@ object DragSettingsStore {
     private const val PREFS = "gamesuite_drag"
     private const val MIGRATED = "_migrated_from_gscore_touch"
 
-    private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { current ->
-        if (!current.getBoolean(MIGRATED, false)) {
-            val legacy = context.getSharedPreferences("gamesuite_gscore_touch", Context.MODE_PRIVATE)
-            current.edit()
-                .putBoolean("enabled", legacy.getBoolean("dragEnabled", false))
-                .putInt("strength", legacy.getInt("dragStrength", 3))
-                .putInt("size", legacy.getInt("dragSize", 120))
-                .putInt("opacity", legacy.getInt("dragOpacity", 40))
-                .putFloat("centerX", legacy.getFloat("dragCenterX", 0.72f))
-                .putFloat("centerY", legacy.getFloat("dragCenterY", 0.50f))
-                .putBoolean(MIGRATED, true)
-                .apply()
+    private fun preferences(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { current ->
+            if (!current.getBoolean(MIGRATED, false)) {
+                val legacy = context.getSharedPreferences("gamesuite_gscore_touch", Context.MODE_PRIVATE)
+                current.edit()
+                    .putBoolean("enabled", legacy.getBoolean("dragEnabled", false))
+                    .putInt("strength", legacy.getInt("dragStrength", 3))
+                    .putInt("size", legacy.getInt("dragSize", 120))
+                    .putInt("opacity", legacy.getInt("dragOpacity", 40))
+                    .putFloat("centerX", legacy.getFloat("dragCenterX", 0.72f))
+                    .putFloat("centerY", legacy.getFloat("dragCenterY", 0.50f))
+                    .putLong("modifiedAtMs", System.currentTimeMillis())
+                    .putBoolean(MIGRATED, true)
+                    .apply()
+            }
         }
-    }
 
     fun load(context: Context): DragSettings {
         val p = preferences(context)
@@ -86,12 +95,13 @@ object DragSettingsStore {
             size = p.getInt("size", 120),
             opacity = p.getInt("opacity", 40),
             centerX = p.getFloat("centerX", 0.72f),
-            centerY = p.getFloat("centerY", 0.50f)
+            centerY = p.getFloat("centerY", 0.50f),
+            modifiedAtMs = p.getLong("modifiedAtMs", 0L)
         ).normalized()
     }
 
     fun save(context: Context, settings: DragSettings) {
-        val s = settings.normalized()
+        val s = settings.copy(modifiedAtMs = System.currentTimeMillis()).normalized()
         preferences(context).edit()
             .putBoolean("enabled", s.enabled)
             .putInt("strength", s.strength)
@@ -99,6 +109,7 @@ object DragSettingsStore {
             .putInt("opacity", s.opacity)
             .putFloat("centerX", s.centerX)
             .putFloat("centerY", s.centerY)
+            .putLong("modifiedAtMs", s.modifiedAtMs)
             .apply()
     }
 }
@@ -110,7 +121,8 @@ data class StableAimSettings(
     val opacity: Int = 40,
     val delayMs: Int = 100,
     val centerX: Float = 0.72f,
-    val centerY: Float = 0.50f
+    val centerY: Float = 0.50f,
+    val modifiedAtMs: Long = 0L
 ) {
     fun normalized() = copy(
         strength = strength.coerceIn(1, 100),
@@ -122,13 +134,22 @@ data class StableAimSettings(
     )
 
     fun toProfile() = TouchProfileSettings(
-        enabled = enabled, strength = strength, size = size, opacity = opacity,
-        delayMs = delayMs, centerX = centerX, centerY = centerY
+        enabled = enabled,
+        strength = strength,
+        size = size,
+        opacity = opacity,
+        delayMs = delayMs,
+        centerX = centerX,
+        centerY = centerY,
+        modifiedAtMs = modifiedAtMs
     ).normalized()
 
     companion object {
         fun fromProfile(profile: TouchProfileSettings) = profile.normalized().let {
-            StableAimSettings(it.enabled, it.strength, it.size, it.opacity, it.delayMs, it.centerX, it.centerY).normalized()
+            StableAimSettings(
+                it.enabled, it.strength, it.size, it.opacity, it.delayMs,
+                it.centerX, it.centerY, it.modifiedAtMs
+            ).normalized()
         }
     }
 }
@@ -137,21 +158,23 @@ object StableAimSettingsStore {
     private const val PREFS = "gamesuite_stable_aim"
     private const val MIGRATED = "_migrated_from_gscore_touch"
 
-    private fun preferences(context: Context) = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { current ->
-        if (!current.getBoolean(MIGRATED, false)) {
-            val legacy = context.getSharedPreferences("gamesuite_gscore_touch", Context.MODE_PRIVATE)
-            current.edit()
-                .putBoolean("enabled", legacy.getBoolean("stableAimEnabled", false))
-                .putInt("strength", legacy.getInt("stableAimStrength", 50))
-                .putInt("size", legacy.getInt("stableAimSize", 120))
-                .putInt("opacity", legacy.getInt("stableAimOpacity", 40))
-                .putInt("delayMs", legacy.getInt("stableAimDelayMs", 100))
-                .putFloat("centerX", legacy.getFloat("stableAimCenterX", 0.72f))
-                .putFloat("centerY", legacy.getFloat("stableAimCenterY", 0.50f))
-                .putBoolean(MIGRATED, true)
-                .apply()
+    private fun preferences(context: Context) =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).also { current ->
+            if (!current.getBoolean(MIGRATED, false)) {
+                val legacy = context.getSharedPreferences("gamesuite_gscore_touch", Context.MODE_PRIVATE)
+                current.edit()
+                    .putBoolean("enabled", legacy.getBoolean("stableAimEnabled", false))
+                    .putInt("strength", legacy.getInt("stableAimStrength", 50))
+                    .putInt("size", legacy.getInt("stableAimSize", 120))
+                    .putInt("opacity", legacy.getInt("stableAimOpacity", 40))
+                    .putInt("delayMs", legacy.getInt("stableAimDelayMs", 100))
+                    .putFloat("centerX", legacy.getFloat("stableAimCenterX", 0.72f))
+                    .putFloat("centerY", legacy.getFloat("stableAimCenterY", 0.50f))
+                    .putLong("modifiedAtMs", System.currentTimeMillis())
+                    .putBoolean(MIGRATED, true)
+                    .apply()
+            }
         }
-    }
 
     fun load(context: Context): StableAimSettings {
         val p = preferences(context)
@@ -162,12 +185,13 @@ object StableAimSettingsStore {
             opacity = p.getInt("opacity", 40),
             delayMs = p.getInt("delayMs", 100),
             centerX = p.getFloat("centerX", 0.72f),
-            centerY = p.getFloat("centerY", 0.50f)
+            centerY = p.getFloat("centerY", 0.50f),
+            modifiedAtMs = p.getLong("modifiedAtMs", 0L)
         ).normalized()
     }
 
     fun save(context: Context, settings: StableAimSettings) {
-        val s = settings.normalized()
+        val s = settings.copy(modifiedAtMs = System.currentTimeMillis()).normalized()
         preferences(context).edit()
             .putBoolean("enabled", s.enabled)
             .putInt("strength", s.strength)
@@ -176,13 +200,14 @@ object StableAimSettingsStore {
             .putInt("delayMs", s.delayMs)
             .putFloat("centerX", s.centerX)
             .putFloat("centerY", s.centerY)
+            .putLong("modifiedAtMs", s.modifiedAtMs)
             .apply()
     }
 }
 
 /**
- * Runtime transport only. The app persists Sensitivity, Drag and Stable Aim through
- * separate stores, then composes this flat engine payload at the Shizuku boundary.
+ * This is the only shared touch object: the serialization boundary passed to GS-Core.
+ * UI state and persistent profile ownership remain separate in their own classes/stores.
  */
 data class TouchRuntimeSettings(
     val sensitivity: SensitivitySettings,
@@ -203,7 +228,7 @@ data class TouchRuntimeSettings(
         val d = drag.normalized()
         val a = stableAim.normalized()
         return JSONObject().apply {
-            put("version", 2)
+            put("version", 3)
             put("enabled", s.enabled)
             put("engineRequired", s.enabled || d.enabled || a.enabled)
             put("sx", s.sx.toDouble())
@@ -218,20 +243,22 @@ data class TouchRuntimeSettings(
             put("screenH", s.screenH)
             put("rotation", s.rotation)
             put("density", s.screenDensity.toDouble())
+
             put("dragOn", d.enabled)
             put("dragStrength", d.strength)
             put("dragSize", d.size)
-            put("dragOpacity", d.opacity)
             put("dragDelayMs", 0)
             put("dragX", d.centerX.toDouble())
             put("dragY", d.centerY.toDouble())
+            put("dragModifiedAt", d.modifiedAtMs)
+
             put("stableOn", a.enabled)
             put("stableStrength", a.strength)
             put("stableSize", a.size)
-            put("stableOpacity", a.opacity)
             put("stableDelayMs", a.delayMs)
             put("stableX", a.centerX.toDouble())
             put("stableY", a.centerY.toDouble())
+            put("stableModifiedAt", a.modifiedAtMs)
         }
     }
 
