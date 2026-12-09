@@ -17,7 +17,7 @@ data class TouchProfileSettings(
     val centerY: Float = 0.50f
 ) {
     fun normalized(): TouchProfileSettings = copy(
-        strength = strength.coerceIn(0, 100),
+        strength = strength.coerceIn(1, 100),
         size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
         delayMs = delayMs.coerceIn(0, 500),
@@ -40,8 +40,8 @@ data class DragSettings(
     val centerY: Float = 0.50f
 ) {
     fun normalized() = copy(
-        strength = strength.coerceIn(0, 100),
-        size = size.coerceIn(80, 500),
+        strength = strength.coerceIn(1, 100),
+        size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
         centerX = centerX.coerceIn(0f, 1f),
         centerY = centerY.coerceIn(0f, 1f)
@@ -113,8 +113,8 @@ data class StableAimSettings(
     val centerY: Float = 0.50f
 ) {
     fun normalized() = copy(
-        strength = strength.coerceIn(0, 100),
-        size = size.coerceIn(80, 500),
+        strength = strength.coerceIn(1, 100),
+        size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
         delayMs = delayMs.coerceIn(0, 500),
         centerX = centerX.coerceIn(0f, 1f),
