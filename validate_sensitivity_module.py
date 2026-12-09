@@ -151,6 +151,10 @@ check("Each Quick Toggle loads and saves only its own settings model",
 check("Runtime reconfiguration failure does not disable unrelated profiles",
       "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" not in service and
       "applyTouchRuntime(changedFeature" in service)
+check("Touch profile bubbles hide and native engine stops when the game session ends",
+      "GameSessionManager.currentProfileId == null" in service and
+      "dragProfileBubble.hide()" in service and "stableAimProfileBubble.hide()" in service and
+      "SensitivityShizukuClient.stop(this)" in service)
 check("Native config and output library use GS-Core names",
       "gscore_touch.json" in main and '"libgscore_touch.so"' in main and "add_library(gscore_touch" in (root / "app/src/main/cpp/CMakeLists.txt").read_text())
 check("Native engine selects direct multitouch devices", "ABS_MT_POSITION_X" in engine and "ABS_MT_POSITION_Y" in engine and "INPUT_PROP_DIRECT" in engine)
