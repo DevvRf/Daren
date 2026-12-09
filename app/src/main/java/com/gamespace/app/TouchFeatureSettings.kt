@@ -17,7 +17,7 @@ data class TouchProfileSettings(
     val modifiedAtMs: Long = 0L
 ) {
     fun normalized() = copy(
-        strength = strength.coerceIn(1, 100),
+        strength = strength.coerceIn(0, 100),
         size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
         delayMs = delayMs.coerceIn(0, 500),
@@ -41,7 +41,7 @@ data class DragSettings(
     val modifiedAtMs: Long = 0L
 ) {
     fun normalized() = copy(
-        strength = strength.coerceIn(1, 100),
+        strength = strength.coerceIn(0, 100),
         size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
         centerX = centerX.coerceIn(0f, 1f),
@@ -125,7 +125,7 @@ data class StableAimSettings(
     val modifiedAtMs: Long = 0L
 ) {
     fun normalized() = copy(
-        strength = strength.coerceIn(1, 100),
+        strength = strength.coerceIn(0, 100),
         size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
         delayMs = delayMs.coerceIn(0, 500),
