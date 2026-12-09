@@ -18,14 +18,22 @@ checks = []
 def check(label, ok):
     checks.append((label, bool(ok)))
 
-# Drag was explicitly retired by the user and must not return.
-retired_paths = [p for base in [JAVA, ROOT / "app/src/main/cpp"] for p in base.rglob("*")
-                 if p.is_file() and ("drag" in p.name.lower() or p.name.lower().startswith("retiredtouch"))]
-check("Drag remains fully removed from source and native engine", not retired_paths)
-retired_tokens = ["DragSettingsStore", "DragShizukuClient", "DragZoneOverlay", "DragEditOverlay",
-                  "ACTION_DRAG_REFRESH", "renderDragPanel", "gamesuite_drag", "drag_engine"]
+# Drag and Stable Aim must exist as independent tools, not as retired Gesture/Touch helpers.
+TOUCH_PROFILES = (JAVA / "TouchFeatureSettings.kt").read_text()
+TOUCH_EDITOR = (JAVA / "TouchFeatureAdvancedOverlay.kt").read_text()
+SENSITIVITY_UI = (JAVA / "SensitivityAdvancedOverlay.kt").read_text()
+check("Drag and Stable Aim are separate profile tools with independent stores", all(t in TOUCH_PROFILES for t in [
+    "data class DragSettings", "object DragSettingsStore", '"gamesuite_drag"',
+    "data class StableAimSettings", "object StableAimSettingsStore", '"gamesuite_stable_aim"']))
+check("Drag and Stable Aim have separate flagship editors and Quick Toggles", all(t in BUBBLE for t in [
+    "renderDragPanel()", "renderStableAimPanel()", 'addToggle(content, "Drag"',
+    'addToggle(content, "Stable Aim"']) and "TouchFeatureAdvancedOverlay" in BUBBLE)
+check("Sensitivity editor stays free of Drag and Stable Aim controls", all(t not in SENSITIVITY_UI for t in [
+    "GS DRAG", "GS STABLE AIM", "dragEnabled", "stableAimEnabled"]))
+retired_tokens = ["DragShizukuClient", "DragZoneOverlay", "DragEditOverlay",
+                  "ACTION_DRAG_REFRESH", "drag_engine", "HoldToDragService"]
 active_runtime = "\n".join(p.read_text(errors="ignore") for p in JAVA.glob("*.kt")) + CMAKE
-check("No retired Drag runtime, UI, action, or native references remain", not any(t in active_runtime for t in retired_tokens))
+check("No legacy retired Drag gesture runtime or native engine is reintroduced", not any(t in active_runtime for t in retired_tokens))
 
 # Layout: top horizontal bar, twin central decks, side controls on both sides.
 check("Expanded overlay creates the reference top bar and two equal deck windows", all(t in BUBBLE for t in [
@@ -85,9 +93,9 @@ check("Game/app backdrop stays sharp; no per-window blur-behind slices are appli
 check("Floating panels retain their translucent dark-glass surface without blurring the backdrop", all(t in BUBBLE for t in [
     'private fun panelBackground(', 'Color.parseColor("#E0090B11")', 'private fun cardBackground()']))
 check("Panel rows are restrained glass surfaces instead of glowing red cards", "glassRowBackground()" in BUBBLE and "#D91A1D25" in BUBBLE)
-check("Quick Switches expose live ON/OFF for Sensitivity, Macro, Crosshair and Monitor HUD", all(t in BUBBLE for t in [
-    'addToggle(content, "Sensitivity"', 'addToggle(content, "Macro"',
-    'addToggle(content, "Crosshair"', 'addToggle(content, "Monitor HUD"']))
+check("Quick Switches expose independent ON/OFF for Sensitivity, Drag, Stable Aim, Macro, Crosshair and Monitor HUD", all(t in BUBBLE for t in [
+    'addToggle(content, "Sensitivity"', 'addToggle(content, "Drag"', 'addToggle(content, "Stable Aim"',
+    'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"', 'addToggle(content, "Monitor HUD"']))
 quick_builder = BUBBLE.split("private fun buildQuickToggles(content: LinearLayout)", 1)[1].split("private fun addToggle(", 1)[0]
 check("DND and display switches stay in Quick System, separate from Quick Toggles", all(t in BUBBLE for t in [
     '"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']) and
@@ -104,13 +112,13 @@ check("Quick System contains only system controls and screenshot, with Apps Shor
 check("Monitor Settings retains HUD metric controls and global HUD toggle", all(t in BUBBLE for t in [
     'renderMonitorPanel()', 'addToggle(content, "Monitor HUD"', '"TEMPERATURE"', '"CLOCK"']))
 check("Advanced Tools keeps Crosshair and Monitor in their own tools; editor hides the panel", all(t in BUBBLE for t in [
-    '"Crosshair Live Editor"', '"Macro Trigger"', '"Sensitivity"', '"Device Info"', '"Theme Studio"',
+    '"Crosshair Live Editor"', '"Macro Trigger"', '"Sensitivity"', '"Drag Control"', '"Stable Aim"', '"Device Info"', '"Theme Studio"',
     'crosshairEditRestoreExpandedPanel', 'removeAllWindows()', '"crosshair_editor"']))
 check("Theme Studio accent changes also recolor the vertical sliders", "view is NeonVerticalSliderView" in BUBBLE and "view.setAccent(NEON)" in BUBBLE)
 
 # Architecture protection: service, session, and privileged engines remain in place.
 check("Overlay service keeps the current Sensitivity callbacks and lifecycle", all(t in SERVICE for t in [
-    'onToggleSensitivity', 'onSensitivityChanged', 'refreshSensitivityRuntime()']))
+    'onToggleSensitivity', 'onSensitivityChanged', 'onToggleDrag', 'onToggleStableAim', 'refreshTouchRuntime()']))
 check("Macro Shizuku runtime and session refresh are preserved", "MacroShizukuClient" in SERVICE and "ACTION_MACRO_REFRESH_TRIGGERS" in SESSION)
 check("Shizuku Gate prewarms only the retained Macro and Sensitivity hosts", all(t in MANAGER for t in [
     "MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)"]))
@@ -118,14 +126,11 @@ check("Native build still packages only the Sensitivity engine", CMAKE.count("ad
 check("GitHub Actions runs the Floating Panel and core regression suites", all(t in WORKFLOW for t in [
     "validate_floating_panel_flagship.py", "validate_sensitivity_module.py", "validate_shizuku_integration.py",
     "validate_gamesuite_flagship_update.py", "gradle assembleDebug --no-daemon"]))
-check("README documents the reference-matched live telemetry and no retired Drag feature", "live CPU, temperature" in README and "local-time segments" in README and "Hold-to-Drag" not in README)
+check("README documents the reference-matched live telemetry", "live CPU, temperature" in README and "local-time segments" in README)
 
 failed = 0
 for i, (label, ok) in enumerate(checks, 1):
     print(f"{'PASS' if ok else 'FAIL'} {i:02d}/{len(checks)} {label}")
     failed += not ok
-if retired_paths:
-    for path in retired_paths:
-        print(f"DETAIL: retired source remains: {path.relative_to(ROOT)}")
 print(f"RESULT: {len(checks) - failed}/{len(checks)} checks passed")
 sys.exit(1 if failed else 0)
