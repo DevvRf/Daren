@@ -67,6 +67,13 @@ class OverlayService : Service() {
     private lateinit var crosshairOverlay: CrosshairOverlayView
     private lateinit var statsOverlay: StatsOverlayView
     private lateinit var controlBubble: FloatingControlBubble
+    private lateinit var dragProfileBubble: TouchProfileBubbleOverlay
+    private lateinit var stableAimProfileBubble: TouchProfileBubbleOverlay
+    private val displayConfigurationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            syncTouchProfileBubbles()
+        }
+    }
     private val networkMonitor = NetworkMonitor()
     private val gameTimer = GameTimerManager()
     private val stopwatch = StopwatchManager()
@@ -81,7 +88,8 @@ class OverlayService : Service() {
     private val profileStore by lazy { GameProfileStore(this) }
     private val macroStore by lazy { MacroStore(this) }
     private val macroExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-MacroControl").apply { isDaemon = true } }
-    private val sensitivityExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-SensitivityControl").apply { isDaemon = true } }
+    private val sensitivityExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-TouchControl").apply { isDaemon = true } }
+    @Volatile private var touchRuntimeActive = false
     private val macroMainHandler = Handler(Looper.getMainLooper())
     private var macroOverlay: MacroTriggerOverlay? = null
     @Volatile private var macroEditorOpen = false
@@ -104,6 +112,8 @@ class OverlayService : Service() {
         statsOverlay = StatsOverlayView(this)
         statsOverlay.metrics = MonitorSettingsStore.load(this)
         notesStore = NotesStore(this)
+        dragProfileBubble = TouchProfileBubbleOverlay(this)
+        stableAimProfileBubble = TouchProfileBubbleOverlay(this)
         networkMonitor.start()
         gameTimer.startSession()
         controlBubble = FloatingControlBubble(
@@ -131,15 +141,29 @@ class OverlayService : Service() {
             isSensitivityOn = { SensitivitySettingsStore.load(this).enabled },
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
+            isDragOn = { DragSettingsStore.load(this).enabled },
+            isStableAimOn = { StableAimSettingsStore.load(this).enabled },
+            onToggleDrag = { toggleDragFromBubble() },
+            onToggleStableAim = { toggleStableAimFromBubble() },
+            onDragChanged = { applyDragSettings(it) },
+            onStableAimChanged = { applyStableAimSettings(it) },
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val displayFilter = IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(displayConfigurationReceiver, displayFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(displayConfigurationReceiver, displayFilter)
+        }
+        syncTouchProfileBubbles()
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
         activeInstance = this
         macroMainHandler.post {
             refreshMacroTriggerOverlay()
-            refreshSensitivityRuntime()
+            refreshTouchRuntime()
         }
     }
 
@@ -186,7 +210,7 @@ class OverlayService : Service() {
             }
             ACTION_MACRO_EDIT_TRIGGERS -> openMacroTriggerEditor()
             ACTION_MACRO_REFRESH_TRIGGERS -> refreshMacroTriggerOverlay()
-            ACTION_SENSITIVITY_REFRESH -> refreshSensitivityRuntime()
+            ACTION_SENSITIVITY_REFRESH -> refreshTouchRuntime()
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
         }
         controlBubble.refreshAll()
@@ -204,7 +228,7 @@ class OverlayService : Service() {
             crosshairOverlay.hide()
             false
         }
-        refreshSensitivityRuntime()
+        refreshTouchRuntime()
         runCatching { ColorFilterManager.apply(this, profile.colorPreset) }
             .onFailure { android.util.Log.w("GameSuiteOverlayRecovery", "Could not restore color preset", it) }
         controlBubble.refreshAll()
@@ -372,27 +396,72 @@ class OverlayService : Service() {
 
     private fun toggleSensitivityFromBubble() {
         val current = SensitivitySettingsStore.load(this)
-        val next = current.copy(enabled = !current.enabled)
-        if (next.engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission())) {
-            if (ShizukuManager.hasBinder()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Berikan izin Shizuku di Gate, lalu aktifkan Sensitivity lagi", Toast.LENGTH_LONG).show()
-            return
-        }
-        applySensitivitySettings(next)
+        applySensitivitySettings(current.copy(enabled = !current.enabled))
+    }
+
+    private fun toggleDragFromBubble() {
+        val current = DragSettingsStore.load(this)
+        applyDragSettings(current.copy(enabled = !current.enabled))
+    }
+
+    private fun toggleStableAimFromBubble() {
+        val current = StableAimSettingsStore.load(this)
+        applyStableAimSettings(current.copy(enabled = !current.enabled))
     }
 
     private fun applySensitivitySettings(settings: SensitivitySettings) {
-        if (settings.engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
-            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
-            Toast.makeText(this, "Gate Shizuku belum READY. Sensitivity belum dijalankan.", Toast.LENGTH_LONG).show()
+        SensitivitySettingsStore.save(this, settings.normalized())
+        applyTouchRuntime("Sensitivity")
+    }
+
+    private fun applyDragSettings(settings: DragSettings) {
+        DragSettingsStore.save(this, settings.normalized())
+        syncTouchProfileBubbles()
+        applyTouchRuntime("Drag")
+    }
+
+    private fun applyStableAimSettings(settings: StableAimSettings) {
+        StableAimSettingsStore.save(this, settings.normalized())
+        syncTouchProfileBubbles()
+        applyTouchRuntime("Stable Aim")
+    }
+
+    /**
+     * All three features share one input transport, while settings, toggles and ownership
+     * remain feature-local. A failed reconfigure never silently turns off another feature.
+     */
+    private fun applyTouchRuntime(changedFeature: String, showSuccess: Boolean = true) {
+        val settings = TouchRuntimeSettings.load(this)
+        // Do not keep the physical touchscreen grabbed after the selected game session ends.
+        // Settings remain saved and will be restored when GameSessionManager applies the next game.
+        if (GameSessionManager.currentProfileId == null) {
+            syncTouchProfileBubbles()
+            if (touchRuntimeActive) {
+                try {
+                    sensitivityExecutor.execute {
+                        val error = try { SensitivityShizukuClient.stop(this) }
+                        catch (failure: Throwable) { failure.message ?: failure.javaClass.simpleName }
+                        if (error == null) touchRuntimeActive = false
+                        else Log.e("GameSuite/Touch", "Could not stop touch engine outside a game session: $error")
+                    }
+                } catch (failure: Throwable) {
+                    Log.e("GameSuite/Touch", "Could not queue touch stop outside a game session", failure)
+                }
+            }
+            controlBubble.refreshAll()
             return
         }
-
-        val previous = SensitivitySettingsStore.load(this)
-        if (!settings.engineRequired && !previous.engineRequired) {
-            SensitivitySettingsStore.save(this, settings)
+        if (settings.engineRequired &&
+            (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())
+        ) {
+            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
             controlBubble.refreshAll()
-            Toast.makeText(this, "Pengaturan Sensitivity tersimpan", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Gate Shizuku belum READY. $changedFeature tersimpan, runtime belum aktif.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!settings.engineRequired && !touchRuntimeActive) {
+            controlBubble.refreshAll()
+            if (showSuccess) Toast.makeText(this, "$changedFeature tersimpan · OFF", Toast.LENGTH_SHORT).show()
             return
         }
 
@@ -404,66 +473,59 @@ class OverlayService : Service() {
                     failure.message ?: failure.javaClass.simpleName
                 }
                 if (error == null) {
-                    SensitivitySettingsStore.save(this, settings)
+                    touchRuntimeActive = settings.engineRequired
                 } else {
-                    SensitivitySettingsStore.save(this, settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false))
-                    Log.e("GameSuite/Sensitivity", "Dedicated Sensitivity engine activation failed: $error")
+                    Log.e("GameSuite/Touch", "Could not apply independent touch profiles: $error")
                 }
                 macroMainHandler.post {
                     controlBubble.refreshAll()
                     if (error == null) {
-                        Toast.makeText(
-                            this,
-                            if (settings.engineRequired) "GS-Core Touch Engine aktif" else "GS-Core Touch Engine OFF",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        if (showSuccess) {
+                            Toast.makeText(
+                                this,
+                                if (settings.engineRequired) "GS-Core Touch · $changedFeature diperbarui" else "GS-Core Touch Engine OFF",
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     } else {
-                        Toast.makeText(this, sensitivityErrorSummary(error), Toast.LENGTH_LONG).show()
+                        Toast.makeText(this, touchEngineErrorSummary(error), Toast.LENGTH_LONG).show()
                     }
                 }
             }
         } catch (failure: Exception) {
-            SensitivitySettingsStore.save(this, settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false))
-            controlBubble.refreshAll()
-            Log.e("GameSuite/Sensitivity", "Could not queue dedicated Sensitivity operation", failure)
-            Toast.makeText(this, "Sensitivity gagal dijalankan. Coba buka ulang Floating Panel.", Toast.LENGTH_LONG).show()
+            Log.e("GameSuite/Touch", "Could not queue touch runtime operation", failure)
+            Toast.makeText(this, "GS-Core Touch gagal dijadwalkan. Periksa Floating Panel.", Toast.LENGTH_LONG).show()
         }
     }
 
-    /** Reapply the standalone Sensitivity engine after a game profile/session changes. */
-    private fun refreshSensitivityRuntime() {
-        val settings = SensitivitySettingsStore.load(this)
-        try {
-            sensitivityExecutor.execute {
-                val error = if (settings.engineRequired) {
-                    if (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady()) {
-                        "Gate Shizuku belum READY."
-                    } else {
-                        SensitivityShizukuClient.apply(this, settings)
-                    }
-                } else {
-                    SensitivityShizukuClient.stop(this)
-                }
-                if (error != null) {
-                    Log.e("GameSuite/Sensitivity", "Could not restore Sensitivity runtime: $error")
-                    if (settings.engineRequired) SensitivitySettingsStore.save(this, settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false))
-                    macroMainHandler.post { controlBubble.refreshAll() }
-                }
-            }
-        } catch (failure: Throwable) {
-            Log.e("GameSuite/Sensitivity", "Could not queue Sensitivity refresh", failure)
+    /** Keep the two visual zones independent from the native input runtime. */
+    private fun syncTouchProfileBubbles() {
+        if (!::dragProfileBubble.isInitialized || !::stableAimProfileBubble.isInitialized) return
+        // Keep zone indicators tied to the selected game session, like Zayon's UID/session gate.
+        if (GameSessionManager.currentProfileId == null) {
+            dragProfileBubble.hide()
+            stableAimProfileBubble.hide()
+            return
         }
+        dragProfileBubble.update(DragSettingsStore.load(this).toProfile())
+        stableAimProfileBubble.update(StableAimSettingsStore.load(this).toProfile())
     }
 
-    private fun sensitivityErrorSummary(detail: String): String {
+    /** Restore all enabled independent profiles after a game session/service restart. */
+    private fun refreshTouchRuntime() {
+        syncTouchProfileBubbles()
+        applyTouchRuntime("profil", showSuccess = false)
+    }
+
+    private fun touchEngineErrorSummary(detail: String): String {
         val lower = detail.lowercase()
         return when {
-            "touchscreen direct" in lower -> "Sensitivity gagal: touchscreen kompatibel tidak ditemukan."
-            "uinput" in lower -> "Sensitivity gagal: akses perangkat input virtual ditolak."
-            "ev iocgrab" in lower || "eviocgrab" in lower -> "Sensitivity gagal: akses touchscreen ditolak sistem."
-            "shizuku" in lower || "app_process" in lower -> "Sensitivity gagal: proses Shizuku tidak berjalan."
-            "library" in lower || "native" in lower || "jni" in lower -> "Sensitivity gagal: mesin native tidak dapat dimuat."
-            else -> "Sensitivity gagal: ${detail.replace('\n', ' ').take(72)}"
+            "touchscreen direct" in lower -> "GS-Core gagal: touchscreen kompatibel tidak ditemukan."
+            "uinput" in lower -> "GS-Core gagal: akses perangkat input virtual ditolak."
+            "ev iocgrab" in lower || "eviocgrab" in lower -> "GS-Core gagal: akses touchscreen ditolak sistem."
+            "shizuku" in lower || "app_process" in lower -> "GS-Core gagal: proses Shizuku tidak berjalan."
+            "library" in lower || "native" in lower || "jni" in lower -> "GS-Core gagal: mesin native tidak dapat dimuat."
+            else -> "GS-Core gagal: ${detail.replace('\n', ' ').take(72)}"
         }
     }
 
@@ -600,6 +662,8 @@ class OverlayService : Service() {
         if (activeInstance === this) activeInstance = null
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
         controlBubble.hide()
+        if (::dragProfileBubble.isInitialized) dragProfileBubble.hide()
+        if (::stableAimProfileBubble.isInitialized) stableAimProfileBubble.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()
         ColorFilterManager.clear(this)
@@ -608,6 +672,7 @@ class OverlayService : Service() {
         gameTimer.endSession()
         KeepAwakeController.releaseAll()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        try { unregisterReceiver(displayConfigurationReceiver) } catch (_: Exception) { }
         // Keep the Macro and Sensitivity app_process RPC hosts prewarmed for the next game session.
         // Stop active touch work only; ShizukuManager invalidates persistent handles on
         // Binder/permission loss. This preserves the Gate -> Library startup contract.

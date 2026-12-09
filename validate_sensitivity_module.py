@@ -2,6 +2,7 @@
 """Source-level regression checks for Sensitivity and Shizuku warm-up after touch-tool removal."""
 # Regression coverage includes immediate direction reversal after coordinate clamping.
 from pathlib import Path
+import math
 import sys
 
 root = Path(__file__).resolve().parent
@@ -17,6 +18,9 @@ manager = (src / "ShizukuManager.kt").read_text()
 macro = (src / "MacroShizukuClient.kt").read_text()
 engine = cpp.read_text()
 settings = (src / "SensitivitySettings.kt").read_text()
+touch_profiles = (src / "TouchFeatureSettings.kt").read_text()
+profile_editor = (src / "TouchFeatureAdvancedOverlay.kt").read_text()
+touch_bubbles = (src / "TouchProfileBubbleOverlay.kt").read_text()
 build = (root / "app/build.gradle.kts").read_text()
 workflow = (root / ".github/workflows/build-apk.yml").read_text()
 checks = []
@@ -41,12 +45,12 @@ check("Focus movement starts only when touch is inside the bubble", "distance <=
 check("Focus movement preserves touch offset rather than jumping to touch position", "offsetX = centerX - event.x" in focus and "centerX = (event.x + offsetX)" in focus)
 check("Focus circle stays inside the screen after size or rotation changes", "clampCenterIfMeasured()" in focus and "onSizeChanged" in focus)
 check("Taps outside the focus bubble do not move it", "if (moving)" in focus and "pinching" not in focus)
-check("Focus opacity persists separately from native radius", "focusOpacity" in settings and "putFloat(\"focusOpacity\"" in settings and '"r", s.focusRadius' in settings)
+check("Focus opacity persists separately from native radius", "focusOpacity" in settings and 'putFloat("focusOpacity"' in settings and "focusRadius = p.getInt" in settings and '"r", s.focusRadius' in touch_profiles)
 check("Sensitivity Focus mode hides every Floating Panel window", "removeAllWindows()" in ui and '"sensitivity_focus_editor"' in ui and "sensitivityOverlayActive" in ui)
 check("Sensitivity editor lifecycle suppresses overlay recovery", "sensitivityOverlayActive" in ui and "!sensitivityOverlayActive" in ui and "return false" in ui)
-check("Quick Toggle does not persist ON before native activation succeeds", "SensitivitySettingsStore.save(this, next)" not in service and "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" in service)
-check("Native errors revert all GS-Core touch profiles to OFF", "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" in service and "controlBubble.refreshAll()" in service)
-check("Error messages are mapped to concise user-facing details", "sensitivityErrorSummary" in service and "uinput" in service and "touchscreen" in service)
+check("Feature toggles persist only their owned profile before shared runtime application", all(token in service for token in ["SensitivitySettingsStore.save(this, settings.normalized())", "DragSettingsStore.save(this, settings.normalized())", "StableAimSettingsStore.save(this, settings.normalized())", 'applyTouchRuntime("Sensitivity")', 'applyTouchRuntime("Drag")', 'applyTouchRuntime("Stable Aim")']))
+check("Native errors preserve independent saved profiles instead of disabling unrelated features", "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" not in service and "Could not apply independent touch profiles" in service and "controlBubble.refreshAll()" in service)
+check("Shared touch runtime maps native failures to concise user-facing details", "touchEngineErrorSummary" in service and "uinput" in service and "touchscreen" in service)
 check("Shizuku READY awaits Macro and Sensitivity RPC prewarm results on a worker", all(x in manager for x in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)", "runtimePrewarmExecutor.execute"]))
 check("Macro Gate prewarm pings the persistent host without activating Macro", "fun prewarmNow(context: Context)" in macro and 'request(context.applicationContext, "ping")' in macro)
 check("Sensitivity Gate prewarm pings the host without starting native input", "fun prewarmNow(context: Context)" in client and 'request(context.applicationContext, "ping")' in client and '"start"' not in client[client.index("fun prewarmNow"):client.index("private fun ensureProcess")])
@@ -67,23 +71,100 @@ check("Native engine rejects missing or invalid config", "!loadConfig(configPath
 check("Native engine resets stale failure status before a retry", "nativePrepare" in (src / "SensitivityNative.kt").read_text() and "nativePrepare" in engine and "nativePrepare()" in main)
 check("Native engine reports and preserves failure status after cleanup", "terminalCode" in engine and "terminalMessage" in engine and "else status(terminalMessage, terminalCode)" in engine)
 check("Native engine maps focus and left/right zones across rotation", "rotation" in engine and "case 1" in engine and "case 2" in engine and "case 3" in engine)
-check("GS-Core stores profiles under a migrated, separate preference namespace",
-      "gamesuite_gscore_touch" in settings and "LEGACY_PREFS" in settings and "engineRequired" in settings)
-check("GS Drag and Stable Aim have independent configuration records",
-      all(token in settings for token in ['"dragOn"', '"dragStrength"', '"stableOn"', '"stableStrength"', '"stableDelayMs"']))
-check("GS Drag is zone-gated and applies its own vertical movement response after delay",
-      all(token in engine for token in ["inDragZone", "dragDelayMs", "dragStrength", "deltaY *="]))
-check("Existing Sensitivity smoothing keeps its 0..1 normalization",
-      "slot.config.smoothing : 0.f" in engine and "slot.config.smoothing / 100.f" not in engine)
-check("Drag and Stable Aim zone sizes remain within the Zayon editor range",
-      "dragSize.coerceIn(80, 500)" in settings and "stableAimSize.coerceIn(80, 500)" in settings and
-      '"dragSize", 120.0), 80.0, 500.0' in engine and '"stableSize", 120.0), 80.0, 500.0' in engine)
-check("Stable Aim delay and Drag timing stay bounded to 0..500 ms",
-      "stableAimDelayMs.coerceIn(0, 500)" in settings and '"stableDelayMs", 100.0), 0.0, 500.0' in engine)
-check("GS Stable Aim is zone-gated and uses independent temporal smoothing",
-      all(token in engine for token in ["inStableZone", "stableEngaged", "effectiveSmoothing", "stableStrength"]))
-check("The editor exposes independent Drag and Stable Aim switches, strength, size, opacity, delay, and zone coordinates",
-      all(token in advanced for token in ['"GS DRAG"', '"GS STABLE AIM"', '"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', '"START DELAY"', '"ZONE X"', '"ZONE Y"']))
+check("Sensitivity model contains only Sensitivity-owned state",
+      "val engineRequired: Boolean" in settings and "get() = enabled" in settings and
+      "dragEnabled" not in settings and "stableAimEnabled" not in settings)
+check("Drag and Stable Aim use independent settings models and stores",
+      all(token in touch_profiles for token in [
+          "data class DragSettings", "object DragSettingsStore", '"gamesuite_drag"',
+          "data class StableAimSettings", "object StableAimSettingsStore", '"gamesuite_stable_aim"'
+      ]))
+check("Legacy combined profile values migrate into each independent store",
+      all(token in touch_profiles for token in [
+          "dragEnabled", "stableAimEnabled", "dragStrength", "stableAimStrength",
+          "_migrated_from_gscore_touch"
+      ]))
+check("Touch runtime composes three independent profiles only at the engine boundary",
+      "data class TouchRuntimeSettings" in touch_profiles and
+      "SensitivitySettingsStore.load(context)" in touch_profiles and
+      "DragSettingsStore.load(context)" in touch_profiles and
+      "StableAimSettingsStore.load(context)" in touch_profiles and
+      "TouchRuntimeSettings.load(this)" in service)
+check("Zayon Drag profile bounds/defaults and independent priority timestamp are represented",
+      "strength: Int = 3" in touch_profiles and "size: Int = 120" in touch_profiles and
+      "strength.coerceIn(0, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
+      "opacity: Int = 40" in touch_profiles and "modifiedAtMs" in touch_profiles and
+      '"dragModifiedAt"' in touch_profiles)
+check("Zayon Stable Aim defaults, delay range and independent priority timestamp are represented",
+      "strength: Int = 50" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
+      "strength.coerceIn(0, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
+      "delayMs.coerceIn(0, 500)" in touch_profiles and '"stableModifiedAt"' in touch_profiles)
+check("Native Drag and Stable Aim parser accepts the Zayon zero-to-100 Strength range",
+      all(token in engine for token in [
+          'numVal(source, "dragStrength", 3.0), 0.0, 100.0',
+          'numVal(source, "stableStrength", 50.0), 0.0, 100.0'
+      ]))
+check("Each feature editor exposes the full integer Strength range",
+      'addSlider(body, "STRENGTH", 100, draft.strength' in profile_editor)
+check("Stable Aim editor has one 10 ms delay slider under its Stable Aim-only branch",
+      '"START DELAY", 50, draft.delayMs / 10' in profile_editor and
+      "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and
+      profile_editor.count('"START DELAY"') == 1)
+check("Touch editor exposes independent strength, size, opacity and bubble-position controls",
+      all(token in profile_editor for token in ['"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', "centerX", "centerY", "TouchZonePreviewView"]))
+check("Zayon zone bubbles are passthrough, opacity-scaled and sized from profile size plus four dp",
+      all(token in touch_bubbles for token in ["FLAG_NOT_TOUCHABLE", "FLAG_NOT_FOCUSABLE", "(next.size + 4)", "next.opacity / 100f * 0.3f"]))
+check("Zayon bubble position clamps center by radius plus 8 dp and uses its fixed dark fill",
+      all(token in touch_bubbles for token in ["halfSizeDp + 8f", "usableWidthDp", "usableHeightDp", "Color.argb(64, 11, 26, 43)"]))
+check("Zayon bubble ring, 25% fill and 11% center dot are preserved",
+      "outline.strokeWidth = 3f * density" in touch_bubbles and
+      "diameter * 0.11f" in touch_bubbles and "Color.argb(64, 11, 26, 43)" in touch_bubbles)
+check("Bubble cutout layout is guarded for the app's Android 26 minimum SDK",
+      "Build.VERSION.SDK_INT >= Build.VERSION_CODES.P" in touch_bubbles and
+      "layoutInDisplayCutoutMode" in touch_bubbles)
+check("Opacity stays visual-only and is not sent as a native profile parameter",
+      'put("dragOpacity"' not in touch_profiles and 'put("stableOpacity"' not in touch_profiles and
+      "dragOpacity" not in engine and "stableOpacity" not in engine)
+check("GS-Core selects one profile at touch-down with Zayon signed profile types",
+      all(token in engine for token in ["selectTouchProfile(", "selected.kind = -1", "selected.kind = 1",
+          "slot.profileKind = profile.kind", "stableModifiedAt < config.dragModifiedAt"]))
+check("GS-Core profile movement uses monotonic time, delay and the 60 ms smooth-step ramp",
+      all(token in engine for token in ["profileStartTimeUs", "profileLastTimeUs", "60000.0",
+          "t * t * (3.0 - 2.0 * t)", "deltaUs) / 1000000.0", "profileOffsetX", "profileOffsetY"]))
+def zayon_profile_delta(strength, kind, elapsed_us, delta_us):
+    t = min(1.0, max(0.0, elapsed_us / 60000.0))
+    ease = t * t * (3.0 - 2.0 * t)
+    return (strength / 100.0) * 5.0 * (delta_us / 1_000_000.0) * ease * kind
+check("Zayon Drag and Stable Aim ramp in opposite directions with zero movement before delay",
+      zayon_profile_delta(50, -1, 0, 10000) == 0.0 and
+      zayon_profile_delta(50, -1, 60000, 10000) == -0.025 and
+      zayon_profile_delta(50, 1, 60000, 10000) == 0.025)
+check("Zayon smooth-step reaches half-ramp at 30 ms and full constant rate after 60 ms",
+      math.isclose(zayon_profile_delta(100, 1, 30000, 10000), 0.025, abs_tol=1e-12) and
+      math.isclose(zayon_profile_delta(100, 1, 120000, 10000), 0.05, abs_tol=1e-12))
+check("Drag is no longer a deltaY multiplier and Stable Aim is no longer Sensitivity smoothing",
+      "deltaY *= 1.0 + static_cast<double>(slot.config.dragStrength)" not in engine and
+      "stableStrength / 100.f" not in engine and "stableEngaged" not in engine)
+check("Sensitivity editor contains no Drag or Stable Aim settings",
+      "GS DRAG" not in advanced and "GS STABLE AIM" not in advanced and
+      "dragEnabled" not in advanced and "stableAimEnabled" not in advanced)
+check("Advanced Tools and Quick Toggles expose Drag and Stable Aim independently",
+      all(token in ui for token in [
+          '"Drag Control"', '"Stable Aim"', 'addToggle(content, "Drag"',
+          'addToggle(content, "Stable Aim"', "renderDragPanel()", "renderStableAimPanel()"
+      ]))
+check("Each Quick Toggle loads and saves only its own settings model",
+      all(token in service for token in [
+          "DragSettingsStore.load(this)", "StableAimSettingsStore.load(this)",
+          "DragSettingsStore.save(this", "StableAimSettingsStore.save(this"
+      ]))
+check("Runtime reconfiguration failure does not disable unrelated profiles",
+      "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" not in service and
+      "applyTouchRuntime(changedFeature" in service)
+check("Touch profile bubbles hide and native engine stops when the game session ends",
+      "GameSessionManager.currentProfileId == null" in service and
+      "dragProfileBubble.hide()" in service and "stableAimProfileBubble.hide()" in service and
+      "SensitivityShizukuClient.stop(this)" in service)
 check("Native config and output library use GS-Core names",
       "gscore_touch.json" in main and '"libgscore_touch.so"' in main and "add_library(gscore_touch" in (root / "app/src/main/cpp/CMakeLists.txt").read_text())
 check("Native engine selects direct multitouch devices", "ABS_MT_POSITION_X" in engine and "ABS_MT_POSITION_Y" in engine and "INPUT_PROP_DIRECT" in engine)

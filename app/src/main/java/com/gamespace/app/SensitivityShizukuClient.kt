@@ -141,18 +141,21 @@ object SensitivityShizukuClient {
         }
     }
 
-    /** Sensitivity owns its own native process and runs only while its Quick Toggle is ON. */
-    fun apply(context: Context, settings: SensitivitySettings): String? {
+    /**
+     * One native transport hosts three independently configured features.
+     * Their ownership and persistence remain separate in TouchRuntimeSettings.
+     */
+    fun apply(context: Context, settings: TouchRuntimeSettings): String? {
         val normalized = settings.normalized()
         val configure = request(context, "configure", JSONObject().put("config", normalized.toJson()))
-        if (!configure.optBoolean("ok", false)) return configure.optString("error", "Konfigurasi Sensitivity gagal")
+        if (!configure.optBoolean("ok", false)) return configure.optString("error", "Konfigurasi GS-Core Touch gagal")
         if (!normalized.engineRequired) {
             val stopped = request(context, "stop")
             return stopped.optString("error").takeIf { !stopped.optBoolean("ok", false) }
         }
         val started = request(context, "start")
         return if (started.optBoolean("ok", false)) null
-        else started.optString("error", "Dedicated Sensitivity engine gagal diaktifkan")
+        else started.optString("error", "GS-Core Touch Engine gagal diaktifkan")
     }
 
     fun status(context: Context): String = request(context, "ping").let { response ->

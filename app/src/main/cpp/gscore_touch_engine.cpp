@@ -49,12 +49,14 @@ struct Config {
     int rotation = 0;
     float density = 1.f;
     bool dragOn = false;
+    int64_t dragModifiedAt = 0;
     int dragStrength = 3;
     int dragSize = 120;
     int dragDelayMs = 0;
     float dragX = .72f;
     float dragY = .50f;
     bool stableOn = false;
+    int64_t stableModifiedAt = 0;
     int stableStrength = 50;
     int stableSize = 120;
     int stableDelayMs = 100;
@@ -82,9 +84,13 @@ struct Slot {
     int64_t smoothTimeUs = 0;
     int64_t previousTimeUs = 0;
     int64_t downTimeUs = 0;
-    bool inDragZone = false;
-    bool inStableZone = false;
-    bool stableEngaged = false;
+    // Zayon selects exactly one enabled profile at touch-down and retains it until release.
+    int profileKind = 0;          // -1 = Drag, +1 = Stable Aim
+    int profileStrength = 0;
+    int64_t profileStartTimeUs = 0;
+    int64_t profileLastTimeUs = 0;
+    double profileOffsetX = 0.0;
+    double profileOffsetY = 0.0;
     Config config{};
 };
 
@@ -155,13 +161,15 @@ bool loadConfig(const char* path, Config& output) {
     next.density = std::clamp(static_cast<float>(numVal(source, "density", 1.0)), .5f, 5.f);
     next.dragOn = boolVal(source, "dragOn", false);
     next.dragStrength = static_cast<int>(std::clamp(numVal(source, "dragStrength", 3.0), 0.0, 100.0));
-    next.dragSize = static_cast<int>(std::clamp(numVal(source, "dragSize", 120.0), 80.0, 500.0));
+    next.dragSize = static_cast<int>(std::clamp(numVal(source, "dragSize", 120.0), 80.0, 220.0));
     next.dragDelayMs = static_cast<int>(std::clamp(numVal(source, "dragDelayMs", 0.0), 0.0, 500.0));
     next.dragX = std::clamp(static_cast<float>(numVal(source, "dragX", .72)), 0.f, 1.f);
     next.dragY = std::clamp(static_cast<float>(numVal(source, "dragY", .50)), 0.f, 1.f);
+    next.dragModifiedAt = static_cast<int64_t>(numVal(source, "dragModifiedAt", 0.0));
     next.stableOn = boolVal(source, "stableOn", false);
     next.stableStrength = static_cast<int>(std::clamp(numVal(source, "stableStrength", 50.0), 0.0, 100.0));
-    next.stableSize = static_cast<int>(std::clamp(numVal(source, "stableSize", 120.0), 80.0, 500.0));
+    next.stableSize = static_cast<int>(std::clamp(numVal(source, "stableSize", 120.0), 80.0, 220.0));
+    next.stableModifiedAt = static_cast<int64_t>(numVal(source, "stableModifiedAt", 0.0));
     next.stableDelayMs = static_cast<int>(std::clamp(numVal(source, "stableDelayMs", 100.0), 0.0, 500.0));
     next.stableX = std::clamp(static_cast<float>(numVal(source, "stableX", .72)), 0.f, 1.f);
     next.stableY = std::clamp(static_cast<float>(numVal(source, "stableY", .50)), 0.f, 1.f);
@@ -366,7 +374,7 @@ bool inTouchProfileZone(const Config& config, float centerX, float centerY, int 
     }
     const float dx = (sx - centerX) * config.sw;
     const float dy = (sy - centerY) * config.sh;
-    const float radius = std::max(40.f, sizeDp * config.density * .5f);
+    const float radius = sizeDp * config.density * .5f;
     return dx * dx + dy * dy <= radius * radius;
 }
 
@@ -389,20 +397,100 @@ bool writeSync(int fd) {
     return writeInputEvent(fd, EV_SYN, SYN_REPORT, 0);
 }
 
-// ---- Smoothing -------------------------------------------------------------------------------
+// ---- Independent touch-profile movement ------------------------------------------------------
 // The scaled touch position (virtualX/Y) is the target. outX/outY follow it with an exponential
 // low-pass whose time constant comes from the Smoothing slider. A catch-up tick keeps moving the
 // output while the finger is paused, and the final position is flushed right before the finger is
 // lifted, so smoothing never loses distance and never leaves the contact short of where it ended.
 inline bool smoothingActive(const Slot& slot) {
-    const bool sensitivitySmooth = slot.config.enabled && slot.inArea && slot.config.smoothing > 0.f;
-    return slot.active && !slot.pending && (sensitivitySmooth || slot.stableEngaged);
+    return slot.active && !slot.pending && slot.config.enabled &&
+        slot.inArea && slot.config.smoothing > 0.f;
 }
 
 inline float effectiveSmoothing(const Slot& slot) {
-    float value = (slot.config.enabled && slot.inArea) ? slot.config.smoothing : 0.f;
-    if (slot.stableEngaged) value = std::max(value, slot.config.stableStrength / 100.f);
-    return std::clamp(value, 0.f, 1.f);
+    return std::clamp(
+        (slot.config.enabled && slot.inArea) ? slot.config.smoothing : 0.f,
+        0.f, 1.f
+    );
+}
+
+struct TouchProfileSelection {
+    int kind = 0;
+    int strength = 0;
+    int delayMs = 0;
+};
+
+bool selectTouchProfile(const Config& config, int x, int y,
+                        int minX, int maxX, int minY, int maxY,
+                        TouchProfileSelection& selected) {
+    const bool dragHit = config.dragOn && inTouchProfileZone(
+        config, config.dragX, config.dragY, config.dragSize, x, y,
+        minX, maxX, minY, maxY);
+    const bool stableHit = config.stableOn && inTouchProfileZone(
+        config, config.stableX, config.stableY, config.stableSize, x, y,
+        minX, maxX, minY, maxY);
+
+    if (!dragHit && !stableHit) return false;
+
+    // Zayon serializes two matching profiles in ascending modified-time order.
+    // Its first matching circle owns the contact for the full touch lifetime.
+    const bool stableFirst = stableHit && (!dragHit ||
+        config.stableModifiedAt < config.dragModifiedAt);
+    if (stableFirst) {
+        selected.kind = 1;
+        selected.strength = config.stableStrength;
+        selected.delayMs = config.stableDelayMs;
+    } else {
+        selected.kind = -1;
+        selected.strength = config.dragStrength;
+        selected.delayMs = config.dragDelayMs;
+    }
+    return true;
+}
+
+inline bool touchProfileActive(const Slot& slot) {
+    return slot.active && !slot.pending && slot.profileKind != 0;
+}
+
+bool stepTouchProfile(Slot& slot, int64_t nowUs, int minX, int maxX, int minY, int maxY) {
+    if (!touchProfileActive(slot) || nowUs <= slot.profileStartTimeUs) return false;
+
+    const int64_t elapsedSinceStart = nowUs - slot.profileStartTimeUs;
+    const int64_t effectivePrevious = std::max(slot.profileLastTimeUs, slot.profileStartTimeUs);
+    const int64_t deltaUs = nowUs - effectivePrevious;
+    slot.profileLastTimeUs = nowUs;
+    if (deltaUs <= 1) return false;
+
+    // Zayon native: smooth-step ramp over 60,000 microseconds, then a constant
+    // per-second drift. Strength is a percentage of five display-heights/widths
+    // per second; the signed profile kind selects the direction.
+    const double t = std::clamp(static_cast<double>(elapsedSinceStart) / 60000.0, 0.0, 1.0);
+    const double ease = t * t * (3.0 - 2.0 * t);
+    const double deltaFraction =
+        (static_cast<double>(slot.profileStrength) / 100.0) * 5.0 *
+        (static_cast<double>(deltaUs) / 1000000.0) * ease *
+        static_cast<double>(slot.profileKind);
+
+    double deltaXFraction = 0.0;
+    double deltaYFraction = deltaFraction;
+    switch (slot.config.rotation) {
+        case 1: deltaXFraction = -deltaFraction; deltaYFraction = 0.0; break;
+        case 2: deltaXFraction = 0.0; deltaYFraction = -deltaFraction; break;
+        case 3: deltaXFraction = deltaFraction; deltaYFraction = 0.0; break;
+        default: break;
+    }
+
+    slot.profileOffsetX += deltaXFraction * static_cast<double>(maxX - minX);
+    slot.profileOffsetY += deltaYFraction * static_cast<double>(maxY - minY);
+    return true;
+}
+
+bool touchProfilePending(const std::array<Slot, kMaxSlots>& slots, int64_t nowUs) {
+    for (const Slot& slot : slots) {
+        if (!touchProfileActive(slot)) continue;
+        if (nowUs > slot.profileStartTimeUs) return true;
+    }
+    return false;
 }
 
 inline int clampRaw(double value, int low, int high) {
@@ -436,11 +524,22 @@ bool smoothingTick(int virtualFd, std::array<Slot, kMaxSlots>& slots, int minSlo
     bool wrote = false;
     for (int index = 0; index < kMaxSlots; ++index) {
         Slot& slot = slots[index];
-        if (!smoothingActive(slot)) continue;
-        if (nowUs - slot.smoothTimeUs < kSmoothTickIntervalUs) continue;
-        stepSmoothing(slot, nowUs);
-        const int ix = clampRaw(slot.outX, minX, maxX);
-        const int iy = clampRaw(slot.outY, minY, maxY);
+        if (!slot.active || slot.pending) continue;
+
+        bool changed = false;
+        if (smoothingActive(slot) && nowUs - slot.smoothTimeUs >= kSmoothTickIntervalUs) {
+            stepSmoothing(slot, nowUs);
+            changed = true;
+        }
+        if (touchProfileActive(slot) && stepTouchProfile(slot, nowUs, minX, maxX, minY, maxY)) {
+            changed = true;
+        }
+        if (!changed) continue;
+
+        const double baseX = smoothingActive(slot) ? slot.outX : slot.virtualX;
+        const double baseY = smoothingActive(slot) ? slot.outY : slot.virtualY;
+        const int ix = clampRaw(baseX + slot.profileOffsetX, minX, maxX);
+        const int iy = clampRaw(baseY + slot.profileOffsetY, minY, maxY);
         if (ix == slot.sentX && iy == slot.sentY) continue;
         if (!writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, index + minSlot) ||
             !writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, ix) ||
@@ -532,7 +631,8 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
             lastConfigReloadUs = nowUs;
         }
 
-        const bool needsTick = smoothingPending(slots, touch.minX, touch.maxX, touch.minY, touch.maxY);
+        const bool needsTick = smoothingPending(slots, touch.minX, touch.maxX, touch.minY, touch.maxY) ||
+            touchProfilePending(slots, nowUs);
         pollfd descriptor{};
         descriptor.fd = touch.fd;
         descriptor.events = POLLIN;
@@ -601,10 +701,13 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         hasY[scanSlot] = true;
                     } else if (current.type == EV_ABS && current.code == ABS_MT_TRACKING_ID) {
                         if (current.value < 0) {
-                            if (smoothingActive(slots[scanSlot])) {
-                                const Slot& ending = slots[scanSlot];
-                                flushX[scanSlot] = clampRaw(ending.virtualX, touch.minX, touch.maxX);
-                                flushY[scanSlot] = clampRaw(ending.virtualY, touch.minY, touch.maxY);
+                            Slot& ending = slots[scanSlot];
+                            stepTouchProfile(ending, packetTimeUs, touch.minX, touch.maxX, touch.minY, touch.maxY);
+                            if (smoothingActive(ending) || touchProfileActive(ending)) {
+                                const double baseX = smoothingActive(ending) ? ending.virtualX : ending.virtualX;
+                                const double baseY = smoothingActive(ending) ? ending.virtualY : ending.virtualY;
+                                flushX[scanSlot] = clampRaw(baseX + ending.profileOffsetX, touch.minX, touch.maxX);
+                                flushY[scanSlot] = clampRaw(baseY + ending.profileOffsetY, touch.minY, touch.maxY);
                                 flushNeeded[scanSlot] = flushX[scanSlot] != ending.sentX ||
                                                         flushY[scanSlot] != ending.sentY;
                             }
@@ -647,12 +750,15 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         slot.previousTimeUs = packetTimeUs;
                         slot.inArea = inSensitivityArea(slot.config, slot.rawX, slot.rawY,
                             touch.minX, touch.maxX, touch.minY, touch.maxY);
-                        slot.inDragZone = slot.config.dragOn && inTouchProfileZone(
-                            slot.config, slot.config.dragX, slot.config.dragY, slot.config.dragSize,
-                            slot.rawX, slot.rawY, touch.minX, touch.maxX, touch.minY, touch.maxY);
-                        slot.inStableZone = slot.config.stableOn && inTouchProfileZone(
-                            slot.config, slot.config.stableX, slot.config.stableY, slot.config.stableSize,
-                            slot.rawX, slot.rawY, touch.minX, touch.maxX, touch.minY, touch.maxY);
+                        TouchProfileSelection profile;
+                        if (selectTouchProfile(slot.config, slot.rawX, slot.rawY,
+                                touch.minX, touch.maxX, touch.minY, touch.maxY, profile)) {
+                            slot.profileKind = profile.kind;
+                            slot.profileStrength = profile.strength;
+                            slot.profileStartTimeUs = slot.downTimeUs +
+                                static_cast<int64_t>(profile.delayMs) * 1000LL;
+                            slot.profileLastTimeUs = slot.profileStartTimeUs;
+                        }
                         slot.pending = false;
                         positionChanged[index] = true;
                     } else if (hasX[index] || hasY[index]) {
@@ -662,26 +768,16 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                             static_cast<double>(packetTimeUs - slot.previousTimeUs) / 1000.0);
                         const double speed = std::hypot(static_cast<double>(dx), static_cast<double>(dy)) / deltaMs;
                         const bool sensitivityActive = slot.config.enabled && slot.inArea;
-                        const int64_t heldUs = std::max<int64_t>(0, packetTimeUs - slot.downTimeUs);
-                        const bool dragActive = slot.inDragZone && slot.config.dragOn &&
-                            heldUs >= static_cast<int64_t>(slot.config.dragDelayMs) * 1000LL;
-                        const bool stableActive = slot.inStableZone && slot.config.stableOn &&
-                            heldUs >= static_cast<int64_t>(slot.config.stableDelayMs) * 1000LL;
-                        slot.stableEngaged = stableActive;
-                        const bool touchTransformActive = sensitivityActive || dragActive || stableActive;
+                        stepTouchProfile(slot, packetTimeUs, touch.minX, touch.maxX, touch.minY, touch.maxY);
                         const double acceleration = (sensitivityActive && slot.config.accel)
                             ? 1.0 + slot.config.gain * std::min(speed / std::max(.1f, slot.config.vmax), 1.0)
                             : 1.0;
 
-                        if (touchTransformActive) {
-                            const float scaleX = sensitivityActive
-                                ? ((slot.config.rotation % 2) ? slot.config.sy : slot.config.sx) : 1.f;
-                            const float scaleY = sensitivityActive
-                                ? ((slot.config.rotation % 2) ? slot.config.sx : slot.config.sy) : 1.f;
-                            double deltaX = dx * scaleX * acceleration;
-                            double deltaY = dy * scaleY * acceleration;
-                            // GS Drag changes only user-originated vertical movement in its own zone.
-                            if (dragActive) deltaY *= 1.0 + static_cast<double>(slot.config.dragStrength) / 50.0;
+                        if (sensitivityActive) {
+                            const float scaleX = ((slot.config.rotation % 2) ? slot.config.sy : slot.config.sx);
+                            const float scaleY = ((slot.config.rotation % 2) ? slot.config.sx : slot.config.sy);
+                            const double deltaX = dx * scaleX * acceleration;
+                            const double deltaY = dy * scaleY * acceleration;
                             slot.virtualX += deltaX;
                             slot.virtualY += deltaY;
                             slot.virtualX = std::clamp(slot.virtualX, static_cast<double>(touch.minX), static_cast<double>(touch.maxX));
@@ -754,14 +850,14 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         const Slot& slot = slots[index];
                         if (!slot.active || slot.pending) continue;
 
-                        const bool transformed = (slot.config.enabled && slot.inArea) || slot.inDragZone || slot.stableEngaged;
+                        const bool transformed = (slot.config.enabled && slot.inArea) || slot.profileKind != 0;
+                        const double baseX = smoothingActive(slot) ? slot.outX : slot.virtualX;
+                        const double baseY = smoothingActive(slot) ? slot.outY : slot.virtualY;
                         const int outputX = transformed
-                            ? (smoothingActive(slot) ? clampRaw(slot.outX, touch.minX, touch.maxX)
-                                                     : clampRaw(slot.virtualX, touch.minX, touch.maxX))
+                            ? clampRaw(baseX + slot.profileOffsetX, touch.minX, touch.maxX)
                             : slot.rawX;
                         const int outputY = transformed
-                            ? (smoothingActive(slot) ? clampRaw(slot.outY, touch.minY, touch.maxY)
-                                                     : clampRaw(slot.virtualY, touch.minY, touch.maxY))
+                            ? clampRaw(baseY + slot.profileOffsetY, touch.minY, touch.maxY)
                             : slot.rawY;
 
                         if (!writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, index + touch.minSlot) ||
