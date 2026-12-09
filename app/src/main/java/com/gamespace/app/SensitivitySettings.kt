@@ -45,10 +45,10 @@ data class SensitivitySettings(
         focusRadius = focusRadius.coerceIn(20, 10000),
         focusOpacity = focusOpacity.coerceIn(0.10f, 1.00f),
         screenW = screenW.coerceIn(1, 20000), screenH = screenH.coerceIn(1, 20000), rotation = rotation.coerceIn(0, 3),
-        dragStrength = dragStrength.coerceIn(0, 100), dragSize = dragSize.coerceIn(40, 360),
+        dragStrength = dragStrength.coerceIn(0, 100), dragSize = dragSize.coerceIn(80, 500),
         dragOpacity = dragOpacity.coerceIn(0, 100), dragDelayMs = dragDelayMs.coerceIn(0, 1500),
         dragCenterX = dragCenterX.coerceIn(0f, 1f), dragCenterY = dragCenterY.coerceIn(0f, 1f),
-        stableAimStrength = stableAimStrength.coerceIn(0, 100), stableAimSize = stableAimSize.coerceIn(40, 360),
+        stableAimStrength = stableAimStrength.coerceIn(0, 100), stableAimSize = stableAimSize.coerceIn(80, 500),
         stableAimOpacity = stableAimOpacity.coerceIn(0, 100), stableAimDelayMs = stableAimDelayMs.coerceIn(0, 1500),
         stableAimCenterX = stableAimCenterX.coerceIn(0f, 1f), stableAimCenterY = stableAimCenterY.coerceIn(0f, 1f),
         screenDensity = screenDensity.coerceIn(0.5f, 5f)
