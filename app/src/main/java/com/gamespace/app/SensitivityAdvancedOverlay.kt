@@ -403,7 +403,7 @@ class SensitivityAdvancedOverlay(
             section.addView(row)
         }
         addProfileSlider("STRENGTH", 100, currentStrength, { "$it%" }) { currentStrength = it }
-        addProfileSlider("CIRCLE SIZE", 320, currentSize - 40, { "${it + 40} dp" }) { currentSize = it + 40 }
+        addProfileSlider("CIRCLE SIZE", 420, currentSize - 80, { "${it + 80} dp" }) { currentSize = it + 80 }
         addProfileSlider("OPACITY", 100, currentOpacity, { "$it%" }) { currentOpacity = it }
         addProfileSlider("START DELAY", 300, currentDelay / 5, { "${it * 5} ms" }) { currentDelay = it * 5 }
         addProfileSlider("ZONE X", 100, currentX, { "$it%" }) { currentX = it }
