@@ -19,6 +19,7 @@ engine = cpp.read_text()
 settings = (src / "SensitivitySettings.kt").read_text()
 touch_profiles = (src / "TouchFeatureSettings.kt").read_text()
 profile_editor = (src / "TouchFeatureAdvancedOverlay.kt").read_text()
+touch_bubbles = (src / "TouchProfileBubbleOverlay.kt").read_text()
 build = (root / "app/build.gradle.kts").read_text()
 workflow = (root / ".github/workflows/build-apk.yml").read_text()
 checks = []
@@ -88,20 +89,35 @@ check("Touch runtime composes three independent profiles only at the engine boun
       "DragSettingsStore.load(context)" in touch_profiles and
       "StableAimSettingsStore.load(context)" in touch_profiles and
       "TouchRuntimeSettings.load(this)" in service)
-check("Zayon Drag profile ranges and defaults are represented",
+check("Zayon Drag profile bounds/defaults and independent priority timestamp are represented",
       "strength: Int = 3" in touch_profiles and "size: Int = 120" in touch_profiles and
       "strength.coerceIn(1, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
-      "opacity: Int = 40" in touch_profiles)
-check("Zayon Stable Aim profile defaults and delay range are represented",
-      "strength: Int = 50" in touch_profiles and "strength.coerceIn(1, 100)" in touch_profiles and
-      "size.coerceIn(80, 220)" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
-      "delayMs.coerceIn(0, 500)" in touch_profiles)
-check("Stable Aim editor has one 10 ms delay slider under its Stable Aim-only branch", '"START DELAY", 50, draft.delayMs / 10' in profile_editor and "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and profile_editor.count('"START DELAY"') == 1)
+      "opacity: Int = 40" in touch_profiles and "modifiedAtMs" in touch_profiles and
+      '"dragModifiedAt"' in touch_profiles)
+check("Zayon Stable Aim defaults, delay range and independent priority timestamp are represented",
+      "strength: Int = 50" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
+      "strength.coerceIn(1, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and
+      "delayMs.coerceIn(0, 500)" in touch_profiles and '"stableModifiedAt"' in touch_profiles)
+check("Stable Aim editor has one 10 ms delay slider under its Stable Aim-only branch",
+      '"START DELAY", 50, draft.delayMs / 10' in profile_editor and
+      "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and
+      profile_editor.count('"START DELAY"') == 1)
 check("Touch editor exposes independent strength, size, opacity and bubble-position controls",
-      all(token in profile_editor for token in [
-          '"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', "centerX", "centerY",
-          "TouchZonePreviewView"
-      ]))
+      all(token in profile_editor for token in ['"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', "centerX", "centerY", "TouchZonePreviewView"]))
+check("Zayon zone bubbles are passthrough, opacity-scaled and sized from profile size plus four dp",
+      all(token in touch_bubbles for token in ["FLAG_NOT_TOUCHABLE", "FLAG_NOT_FOCUSABLE", "(next.size + 4)", "next.opacity / 100f * 0.3f"]))
+check("Opacity stays visual-only and is not sent as a native profile parameter",
+      'put("dragOpacity"' not in touch_profiles and 'put("stableOpacity"' not in touch_profiles and
+      "dragOpacity" not in engine and "stableOpacity" not in engine)
+check("GS-Core selects one profile at touch-down with Zayon signed profile types",
+      all(token in engine for token in ["selectTouchProfile(", "selected.kind = -1", "selected.kind = 1",
+          "slot.profileKind = profile.kind", "stableModifiedAt < config.dragModifiedAt"]))
+check("GS-Core profile movement uses monotonic time, delay and the 60 ms smooth-step ramp",
+      all(token in engine for token in ["profileStartTimeUs", "profileLastTimeUs", "60000.0",
+          "t * t * (3.0 - 2.0 * t)", "deltaUs) / 1000000.0", "profileOffsetX", "profileOffsetY"]))
+check("Drag is no longer a deltaY multiplier and Stable Aim is no longer Sensitivity smoothing",
+      "deltaY *= 1.0 + static_cast<double>(slot.config.dragStrength)" not in engine and
+      "stableStrength / 100.f" not in engine and "stableEngaged" not in engine)
 check("Sensitivity editor contains no Drag or Stable Aim settings",
       "GS DRAG" not in advanced and "GS STABLE AIM" not in advanced and
       "dragEnabled" not in advanced and "stableAimEnabled" not in advanced)
