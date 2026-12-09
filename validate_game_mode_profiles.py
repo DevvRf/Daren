@@ -3,6 +3,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 controller = (root / "app/src/main/java/com/gamespace/app/GameModeProfileController.kt").read_text()
 overlay = (root / "app/src/main/java/com/gamespace/app/GameModeOverlay.kt").read_text()
+tuner = (root / "app/src/main/java/com/gamespace/app/GamePerformanceActivity.kt").read_text()
 ram = (root / "app/src/main/java/com/gamespace/app/RamCleaner.kt").read_text()
 dnd = (root / "app/src/main/java/com/gamespace/app/SystemControls.kt").read_text()
 
@@ -12,8 +13,10 @@ checks = {
     "Fixed Performance Mode is requested": 'cmd power set-fixed-performance-mode-enabled true' in controller,
     "Fixed Performance Mode is restored": 'FIXED_PERFORMANCE_OWNED' in controller and 'set-fixed-performance-mode-enabled false' in controller,
     "Game Overlay baseline is captured and restored": 'SNAPSHOT_GAME_OVERLAY_READY' in controller and 'device_config get game_overlay' in controller,
-    "Performance profile disables FPS throttling": 'values["fps"] = "disable"' in controller,
+    "Performance Game Mode sets a numeric FPS target": 'values["fps"] = performanceFpsTarget.toString()' in controller,
+    "Game Tuner FPS cap is reused instead of duplicated": 'getString("game_fps_cap", "default")' in controller and 'FPS cap ${performanceFpsTarget} FPS' in controller,
     "Battery profile uses an FPS target when supported": 'values["fps"] = "60"' in controller,
+    "Supported 40 FPS option remains in existing Game Tuner": 'listOf(120, 90, 60, 45, 40, 30)' in tuner,
     "Game Mode does not add its own downscale values": "PERFORMANCE_DOWNSCALE" not in controller and "BATTERY_DOWNSCALE" not in controller,
     "Game Tuner-owned downscale is retained": 'performance_tuner_${gamePackage}' in controller and 'preserveTunerDownscale' in controller,
     "Adaptive Battery is disabled only in Performance": 'ADAPTIVE_BATTERY_KEY' in controller and 'writeAndVerify("global", ADAPTIVE_BATTERY_KEY, "0")' in controller,
@@ -28,7 +31,7 @@ checks = {
     "Game DND uses full silence": 'INTERRUPTION_FILTER_NONE' in dnd and 'setGameDndOn(context, true)' in controller,
     "DND original filter is restored": 'restoreInterruptionFilter(context, filter)' in controller,
     "Thermal override requests level zero": 'cmd thermalservice override-status 0' in controller,
-    "Thermal override is reset on Balanced": 'cmd thermalservice reset' in controller and 'THERMAL_OVERRIDE_OWNED' in controller,
+    "Thermal override resets on Balanced with read-back": 'cmd thermalservice reset' in controller and 'THERMAL_OVERRIDE_OWNED' in controller and 'reset.ok && state.ok && !stillOverridden' in controller,
     "ART speed profile follows accepted GameManager intervention": 'cmd package compile -m speed-profile -f $gamePackage' in controller and 'gamePackage != null && gameIntervention.success' in controller,
     "Controller does not use root fallback": 'PrivilegedExec' not in controller and 'libsu' not in controller and 'su ' not in controller,
     "Floating Game Mode states live apply and Tuner-only downscale": 'downscale hanya tersedia di Game Tuner' in overlay and 'dapat memerlukan restart game' not in overlay,

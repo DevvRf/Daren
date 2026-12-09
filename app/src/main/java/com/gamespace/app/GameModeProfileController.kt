@@ -439,8 +439,8 @@ object GameModeProfileController {
             val reset = ShizukuOnlyExecutor.execute("cmd thermalservice reset")
             val state = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
             val stillOverridden = state.ok && Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(state.output)
-            if (reset.ok && !stillOverridden) prefs.edit().remove(THERMAL_OVERRIDE_OWNED).apply()
-            else warnings.add("Thermal Status Override belum berhasil di-reset; coba Balanced lagi setelah Shizuku siap.")
+            if (reset.ok && state.ok && !stillOverridden) prefs.edit().remove(THERMAL_OVERRIDE_OWNED).apply()
+            else warnings.add("Thermal Status Override belum berhasil di-reset/diverifikasi; coba Balanced lagi setelah Shizuku siap.")
         }
 
         val gamePackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
@@ -567,7 +567,25 @@ object GameModeProfileController {
         val tunerDownscale = target == Mode.PERFORMANCE &&
             context.getSharedPreferences("performance_tuner_${gamePackage}", Context.MODE_PRIVATE)
                 .getString("downscale", null)?.toFloatOrNull()?.let { it < 0.999f } == true
-        val updated = mergeGameOverlay(original, target, preserveTunerDownscale = tunerDownscale)
+        val tunerFpsCap = context.getSharedPreferences("performance_tuner_${gamePackage}", Context.MODE_PRIVATE)
+            .getString("game_fps_cap", "default") ?: "default"
+        val displayMaximum = runCatching { DisplayController.supportedRefreshRates(context) }
+            .getOrDefault(emptyList()).filter { it > 0f }.maxOrNull()?.toInt()
+        val allowedFps = listOf(120, 90, 60, 45, 40, 30)
+        val maximumFpsTarget = allowedFps.firstOrNull { displayMaximum != null && it <= displayMaximum }
+        val performanceFpsTarget = when (tunerFpsCap.trim().lowercase()) {
+            "0", "disable" -> 0
+            "default" -> maximumFpsTarget ?: 0
+            else -> tunerFpsCap.toIntOrNull()?.takeIf { it in allowedFps }?.let { requested ->
+                if (displayMaximum == null || requested <= displayMaximum) requested else maximumFpsTarget ?: 0
+            } ?: (maximumFpsTarget ?: 0)
+        }
+        val updated = mergeGameOverlay(
+            original,
+            target,
+            preserveTunerDownscale = tunerDownscale,
+            performanceFpsTarget = performanceFpsTarget
+        )
         val write = writeGameOverlayValue(gamePackage, updated)
         if (!write.ok) return GameInterventionResult(false, warnings = listOf("Game Overlay gagal ditulis: ${write.reason ?: write.output}"))
 
@@ -599,7 +617,7 @@ object GameModeProfileController {
         val applied = mutableListOf<String>()
         if (target == Mode.PERFORMANCE) {
             applied.add("Android GameManager PERFORMANCE · ${gamePackage}")
-            applied.add("FPS throttling disabled · Game Mode tidak memasang cap buatan")
+            applied.add(if (performanceFpsTarget == 0) "FPS intervention default · Game Tuner cap disabled/default" else "FPS cap ${performanceFpsTarget} FPS · refresh rate maksimum / Game Tuner")
             if (tunerDownscale) applied.add("Downscale tetap dikelola Game Tuner · tidak diubah Game Mode")
         } else {
             applied.add("Android GameManager BATTERY · ${gamePackage}")
@@ -609,7 +627,12 @@ object GameModeProfileController {
     }
 
     /** Writes FPS intervention only. Downscale is exclusively owned by Game Tuner. */
-    private fun mergeGameOverlay(existingRaw: String, target: Mode, preserveTunerDownscale: Boolean): String {
+    private fun mergeGameOverlay(
+        existingRaw: String,
+        target: Mode,
+        preserveTunerDownscale: Boolean,
+        performanceFpsTarget: Int
+    ): String {
         val segments = existingRaw.trim().takeUnless { it.isBlank() || it == "null" }
             ?.split(':')?.filter { it.isNotBlank() }?.toMutableList() ?: mutableListOf()
         val modeId = if (target == Mode.PERFORMANCE) "2" else "3"
@@ -628,7 +651,7 @@ object GameModeProfileController {
         }
         values["mode"] = modeId
         if (!preserveTunerDownscale) values.remove("downscaleFactor")
-        if (target == Mode.PERFORMANCE) values["fps"] = "disable"
+        if (target == Mode.PERFORMANCE) values["fps"] = performanceFpsTarget.toString()
         else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) values["fps"] = "60"
         val replacement = values.entries.joinToString(",") { "${it.key}=${it.value}" }
         if (index >= 0) segments[index] = replacement else segments.add(replacement)
