@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Source-level regression checks for Sensitivity and Shizuku warm-up after touch-tool removal."""
+# Regression coverage includes immediate direction reversal after coordinate clamping.
 from pathlib import Path
 import sys
 
