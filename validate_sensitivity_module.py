@@ -89,10 +89,8 @@ check("Touch runtime composes three independent profiles only at the engine boun
       "StableAimSettingsStore.load(context)" in touch_profiles and
       "TouchRuntimeSettings.load(this)" in service)
 check("Zayon Drag profile ranges and defaults are represented", "strength: Int = 3" in touch_profiles and "size: Int = 120" in touch_profiles and "strength.coerceIn(1, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and "opacity: Int = 40" in touch_profiles)
-      "strength: Int = 3" in touch_profiles and "size: Int = 120" in touch_profiles and
       "size.coerceIn(80, 220)" in touch_profiles and "opacity: Int = 40" in touch_profiles)
 check("Zayon Stable Aim profile defaults and delay range are represented", "strength: Int = 50" in touch_profiles and "strength.coerceIn(1, 100)" in touch_profiles and "size.coerceIn(80, 220)" in touch_profiles and "delayMs: Int = 100" in touch_profiles and "delayMs.coerceIn(0, 500)" in touch_profiles)
-      "strength: Int = 50" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
       "delayMs.coerceIn(0, 500)" in touch_profiles)
 check("Stable Aim editor exposes a 10 ms delay step only inside its feature-specific branch", '"START DELAY", 50, draft.delayMs / 10' in profile_editor and "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and profile_editor.count("draft.delayMs") == 2)
 check("Touch editor exposes independent strength, size, opacity and bubble-position controls",
