@@ -67,6 +67,13 @@ class OverlayService : Service() {
     private lateinit var crosshairOverlay: CrosshairOverlayView
     private lateinit var statsOverlay: StatsOverlayView
     private lateinit var controlBubble: FloatingControlBubble
+    private lateinit var dragProfileBubble: TouchProfileBubbleOverlay
+    private lateinit var stableAimProfileBubble: TouchProfileBubbleOverlay
+    private val displayConfigurationReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            syncTouchProfileBubbles()
+        }
+    }
     private val networkMonitor = NetworkMonitor()
     private val gameTimer = GameTimerManager()
     private val stopwatch = StopwatchManager()
@@ -105,6 +112,8 @@ class OverlayService : Service() {
         statsOverlay = StatsOverlayView(this)
         statsOverlay.metrics = MonitorSettingsStore.load(this)
         notesStore = NotesStore(this)
+        dragProfileBubble = TouchProfileBubbleOverlay(this)
+        stableAimProfileBubble = TouchProfileBubbleOverlay(this)
         networkMonitor.start()
         gameTimer.startSession()
         controlBubble = FloatingControlBubble(
@@ -141,6 +150,14 @@ class OverlayService : Service() {
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val displayFilter = IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(displayConfigurationReceiver, displayFilter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            @Suppress("DEPRECATION")
+            registerReceiver(displayConfigurationReceiver, displayFilter)
+        }
+        syncTouchProfileBubbles()
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
         activeInstance = this
@@ -399,11 +416,13 @@ class OverlayService : Service() {
 
     private fun applyDragSettings(settings: DragSettings) {
         DragSettingsStore.save(this, settings.normalized())
+        syncTouchProfileBubbles()
         applyTouchRuntime("Drag")
     }
 
     private fun applyStableAimSettings(settings: StableAimSettings) {
         StableAimSettingsStore.save(this, settings.normalized())
+        syncTouchProfileBubbles()
         applyTouchRuntime("Stable Aim")
     }
 
@@ -460,8 +479,16 @@ class OverlayService : Service() {
         }
     }
 
+    /** Keep the two visual zones independent from the native input runtime. */
+    private fun syncTouchProfileBubbles() {
+        if (!::dragProfileBubble.isInitialized || !::stableAimProfileBubble.isInitialized) return
+        dragProfileBubble.update(DragSettingsStore.load(this).toProfile())
+        stableAimProfileBubble.update(StableAimSettingsStore.load(this).toProfile())
+    }
+
     /** Restore all enabled independent profiles after a game session/service restart. */
     private fun refreshTouchRuntime() {
+        syncTouchProfileBubbles()
         applyTouchRuntime("profil", showSuccess = false)
     }
 
@@ -610,6 +637,8 @@ class OverlayService : Service() {
         if (activeInstance === this) activeInstance = null
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
         controlBubble.hide()
+        if (::dragProfileBubble.isInitialized) dragProfileBubble.hide()
+        if (::stableAimProfileBubble.isInitialized) stableAimProfileBubble.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()
         ColorFilterManager.clear(this)
@@ -618,6 +647,7 @@ class OverlayService : Service() {
         gameTimer.endSession()
         KeepAwakeController.releaseAll()
         try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        try { unregisterReceiver(displayConfigurationReceiver) } catch (_: Exception) { }
         // Keep the Macro and Sensitivity app_process RPC hosts prewarmed for the next game session.
         // Stop active touch work only; ShizukuManager invalidates persistent handles on
         // Binder/permission loss. This preserves the Gate -> Library startup contract.
