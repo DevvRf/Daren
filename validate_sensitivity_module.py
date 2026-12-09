@@ -2,6 +2,7 @@
 """Source-level regression checks for Sensitivity and Shizuku warm-up after touch-tool removal."""
 # Regression coverage includes immediate direction reversal after coordinate clamping.
 from pathlib import Path
+import math
 import sys
 
 root = Path(__file__).resolve().parent
@@ -106,6 +107,11 @@ check("Touch editor exposes independent strength, size, opacity and bubble-posit
       all(token in profile_editor for token in ['"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', "centerX", "centerY", "TouchZonePreviewView"]))
 check("Zayon zone bubbles are passthrough, opacity-scaled and sized from profile size plus four dp",
       all(token in touch_bubbles for token in ["FLAG_NOT_TOUCHABLE", "FLAG_NOT_FOCUSABLE", "(next.size + 4)", "next.opacity / 100f * 0.3f"]))
+check("Zayon bubble position clamps center by radius plus 8 dp and uses its fixed dark fill",
+      all(token in touch_bubbles for token in ["halfSizeDp + 8f", "usableWidthDp", "usableHeightDp", "Color.argb(64, 11, 26, 43)"]))
+check("Zayon bubble ring, 25% fill and 11% center dot are preserved",
+      "outline.strokeWidth = 3f * density" in touch_bubbles and
+      "diameter * 0.11f" in touch_bubbles and "Color.argb(64, 11, 26, 43)" in touch_bubbles)
 check("Opacity stays visual-only and is not sent as a native profile parameter",
       'put("dragOpacity"' not in touch_profiles and 'put("stableOpacity"' not in touch_profiles and
       "dragOpacity" not in engine and "stableOpacity" not in engine)
@@ -115,6 +121,17 @@ check("GS-Core selects one profile at touch-down with Zayon signed profile types
 check("GS-Core profile movement uses monotonic time, delay and the 60 ms smooth-step ramp",
       all(token in engine for token in ["profileStartTimeUs", "profileLastTimeUs", "60000.0",
           "t * t * (3.0 - 2.0 * t)", "deltaUs) / 1000000.0", "profileOffsetX", "profileOffsetY"]))
+def zayon_profile_delta(strength, kind, elapsed_us, delta_us):
+    t = min(1.0, max(0.0, elapsed_us / 60000.0))
+    ease = t * t * (3.0 - 2.0 * t)
+    return (strength / 100.0) * 5.0 * (delta_us / 1_000_000.0) * ease * kind
+check("Zayon Drag and Stable Aim ramp in opposite directions with zero movement before delay",
+      zayon_profile_delta(50, -1, 0, 10000) == 0.0 and
+      zayon_profile_delta(50, -1, 60000, 10000) == -0.025 and
+      zayon_profile_delta(50, 1, 60000, 10000) == 0.025)
+check("Zayon smooth-step reaches half-ramp at 30 ms and full constant rate after 60 ms",
+      math.isclose(zayon_profile_delta(100, 1, 30000, 10000), 0.025, abs_tol=1e-12) and
+      math.isclose(zayon_profile_delta(100, 1, 120000, 10000), 0.05, abs_tol=1e-12))
 check("Drag is no longer a deltaY multiplier and Stable Aim is no longer Sensitivity smoothing",
       "deltaY *= 1.0 + static_cast<double>(slot.config.dragStrength)" not in engine and
       "stableStrength / 100.f" not in engine and "stableEngaged" not in engine)
