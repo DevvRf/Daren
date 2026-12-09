@@ -193,7 +193,7 @@ class OverlayService : Service() {
             }
             ACTION_MACRO_EDIT_TRIGGERS -> openMacroTriggerEditor()
             ACTION_MACRO_REFRESH_TRIGGERS -> refreshMacroTriggerOverlay()
-            ACTION_SENSITIVITY_REFRESH -> refreshSensitivityRuntime()
+            ACTION_SENSITIVITY_REFRESH -> refreshTouchRuntime()
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
         }
         controlBubble.refreshAll()
@@ -211,7 +211,7 @@ class OverlayService : Service() {
             crosshairOverlay.hide()
             false
         }
-        refreshSensitivityRuntime()
+        refreshTouchRuntime()
         runCatching { ColorFilterManager.apply(this, profile.colorPreset) }
             .onFailure { android.util.Log.w("GameSuiteOverlayRecovery", "Could not restore color preset", it) }
         controlBubble.refreshAll()
