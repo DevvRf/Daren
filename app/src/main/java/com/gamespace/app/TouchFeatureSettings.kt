@@ -18,7 +18,7 @@ data class TouchProfileSettings(
 ) {
     fun normalized(): TouchProfileSettings = copy(
         strength = strength.coerceIn(0, 100),
-        size = size.coerceIn(80, 500),
+        size = size.coerceIn(80, 220),
         opacity = opacity.coerceIn(0, 100),
         delayMs = delayMs.coerceIn(0, 500),
         centerX = centerX.coerceIn(0f, 1f),
