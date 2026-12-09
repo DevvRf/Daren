@@ -161,8 +161,8 @@ class TouchFeatureAdvancedOverlay(
         addSlider(body, "CIRCLE SIZE", 140, draft.size - 80, { "${it + 80} dp" }) {
             draft = draft.copy(size = it + 80); syncPreview()
         }
-        addSlider(body, "OPACITY", 20, draft.opacity / 5, { "${it * 5}%" }) {
-            draft = draft.copy(opacity = it * 5); syncPreview()
+        addSlider(body, "OPACITY", 100, draft.opacity, { "$it%" }) {
+            draft = draft.copy(opacity = it); syncPreview()
         }
         if (feature == TouchFeatureKind.STABLE_AIM) {
             addSlider(body, "START DELAY", 50, draft.delayMs / 10, { "${it * 10} ms" }) {
