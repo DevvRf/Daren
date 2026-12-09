@@ -47,6 +47,19 @@ struct Config {
     int sw = 1080;
     int sh = 2400;
     int rotation = 0;
+    float density = 1.f;
+    bool dragOn = false;
+    int dragStrength = 3;
+    int dragSize = 120;
+    int dragDelayMs = 0;
+    float dragX = .72f;
+    float dragY = .50f;
+    bool stableOn = false;
+    int stableStrength = 50;
+    int stableSize = 120;
+    int stableDelayMs = 100;
+    float stableX = .72f;
+    float stableY = .50f;
 };
 
 struct Slot {
@@ -68,6 +81,10 @@ struct Slot {
     int sentY = 0;
     int64_t smoothTimeUs = 0;
     int64_t previousTimeUs = 0;
+    int64_t downTimeUs = 0;
+    bool inDragZone = false;
+    bool inStableZone = false;
+    bool stableEngaged = false;
     Config config{};
 };
 
@@ -135,6 +152,19 @@ bool loadConfig(const char* path, Config& output) {
     next.sw = static_cast<int>(std::clamp(numVal(source, "screenW", 1080.0), 1.0, 20000.0));
     next.sh = static_cast<int>(std::clamp(numVal(source, "screenH", 2400.0), 1.0, 20000.0));
     next.rotation = static_cast<int>(std::clamp(numVal(source, "rotation", 0.0), 0.0, 3.0));
+    next.density = std::clamp(static_cast<float>(numVal(source, "density", 1.0)), .5f, 5.f);
+    next.dragOn = boolVal(source, "dragOn", false);
+    next.dragStrength = static_cast<int>(std::clamp(numVal(source, "dragStrength", 3.0), 0.0, 100.0));
+    next.dragSize = static_cast<int>(std::clamp(numVal(source, "dragSize", 120.0), 40.0, 360.0));
+    next.dragDelayMs = static_cast<int>(std::clamp(numVal(source, "dragDelayMs", 0.0), 0.0, 1500.0));
+    next.dragX = std::clamp(static_cast<float>(numVal(source, "dragX", .72)), 0.f, 1.f);
+    next.dragY = std::clamp(static_cast<float>(numVal(source, "dragY", .50)), 0.f, 1.f);
+    next.stableOn = boolVal(source, "stableOn", false);
+    next.stableStrength = static_cast<int>(std::clamp(numVal(source, "stableStrength", 50.0), 0.0, 100.0));
+    next.stableSize = static_cast<int>(std::clamp(numVal(source, "stableSize", 120.0), 40.0, 360.0));
+    next.stableDelayMs = static_cast<int>(std::clamp(numVal(source, "stableDelayMs", 100.0), 0.0, 1500.0));
+    next.stableX = std::clamp(static_cast<float>(numVal(source, "stableX", .72)), 0.f, 1.f);
+    next.stableY = std::clamp(static_cast<float>(numVal(source, "stableY", .50)), 0.f, 1.f);
 
     output = next;
     return true;
@@ -322,6 +352,24 @@ bool inSensitivityArea(const Config& config, int x, int y,
     return dx * dx + dy * dy <= config.radius * config.radius;
 }
 
+bool inTouchProfileZone(const Config& config, float centerX, float centerY, int sizeDp,
+                        int x, int y, int minX, int maxX, int minY, int maxY) {
+    const float rx = static_cast<float>(x - minX) / std::max(1, maxX - minX);
+    const float ry = static_cast<float>(y - minY) / std::max(1, maxY - minY);
+    float sx = rx;
+    float sy = ry;
+    switch (config.rotation) {
+        case 1: sx = ry; sy = 1.f - rx; break;
+        case 2: sx = 1.f - rx; sy = 1.f - ry; break;
+        case 3: sx = 1.f - ry; sy = rx; break;
+        default: break;
+    }
+    const float dx = (sx - centerX) * config.sw;
+    const float dy = (sy - centerY) * config.sh;
+    const float radius = std::max(20.f, sizeDp * config.density * .5f);
+    return dx * dx + dy * dy <= radius * radius;
+}
+
 int64_t monotonicMicros() {
     timespec value{};
     clock_gettime(CLOCK_MONOTONIC, &value);
@@ -347,8 +395,14 @@ bool writeSync(int fd) {
 // output while the finger is paused, and the final position is flushed right before the finger is
 // lifted, so smoothing never loses distance and never leaves the contact short of where it ended.
 inline bool smoothingActive(const Slot& slot) {
-    return slot.active && !slot.pending && slot.config.enabled && slot.inArea &&
-           slot.config.smoothing > 0.f;
+    const bool sensitivitySmooth = slot.config.enabled && slot.inArea && slot.config.smoothing > 0.f;
+    return slot.active && !slot.pending && (sensitivitySmooth || slot.stableEngaged);
+}
+
+inline float effectiveSmoothing(const Slot& slot) {
+    float value = (slot.config.enabled && slot.inArea) ? slot.config.smoothing / 100.f : 0.f;
+    if (slot.stableEngaged) value = std::max(value, slot.config.stableStrength / 100.f);
+    return std::clamp(value, 0.f, 1.f);
 }
 
 inline int clampRaw(double value, int low, int high) {
@@ -358,7 +412,7 @@ inline int clampRaw(double value, int low, int high) {
 void stepSmoothing(Slot& slot, int64_t nowUs) {
     const double dtUs = static_cast<double>(std::max<int64_t>(0, nowUs - slot.smoothTimeUs));
     slot.smoothTimeUs = nowUs;
-    const double tauUs = std::max(1.0, static_cast<double>(slot.config.smoothing) * kMaxSmoothTauUs);
+    const double tauUs = std::max(1.0, static_cast<double>(effectiveSmoothing(slot)) * kMaxSmoothTauUs);
     const double alpha = 1.0 - std::exp(-dtUs / tauUs);
     slot.outX += (slot.virtualX - slot.outX) * alpha;
     slot.outY += (slot.virtualY - slot.outY) * alpha;
@@ -447,7 +501,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         return -4;
     }
 
-    status("running · Sensitivity touch engine v2 (paired XY)", 2);
+    status("running · GS-Core Touch Engine v3 (paired XY)", 2);
     int terminalCode = 0;
     std::string terminalMessage = "stopped";
     std::array<Slot, kMaxSlots> slots{};
@@ -560,6 +614,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                             slots[scanSlot].active = true;
                             slots[scanSlot].pending = true;
                             slots[scanSlot].tracking = current.value;
+                            slots[scanSlot].downTimeUs = packetTimeUs;
                             slots[scanSlot].config = config;
                         }
                     }
@@ -592,6 +647,12 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         slot.previousTimeUs = packetTimeUs;
                         slot.inArea = inSensitivityArea(slot.config, slot.rawX, slot.rawY,
                             touch.minX, touch.maxX, touch.minY, touch.maxY);
+                        slot.inDragZone = slot.config.dragOn && inTouchProfileZone(
+                            slot.config, slot.config.dragX, slot.config.dragY, slot.config.dragSize,
+                            slot.rawX, slot.rawY, touch.minX, touch.maxX, touch.minY, touch.maxY);
+                        slot.inStableZone = slot.config.stableOn && inTouchProfileZone(
+                            slot.config, slot.config.stableX, slot.config.stableY, slot.config.stableSize,
+                            slot.rawX, slot.rawY, touch.minX, touch.maxX, touch.minY, touch.maxY);
                         slot.pending = false;
                         positionChanged[index] = true;
                     } else if (hasX[index] || hasY[index]) {
@@ -601,29 +662,31 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                             static_cast<double>(packetTimeUs - slot.previousTimeUs) / 1000.0);
                         const double speed = std::hypot(static_cast<double>(dx), static_cast<double>(dy)) / deltaMs;
                         const bool sensitivityActive = slot.config.enabled && slot.inArea;
+                        const int64_t heldUs = std::max<int64_t>(0, packetTimeUs - slot.downTimeUs);
+                        const bool dragActive = slot.inDragZone && slot.config.dragOn &&
+                            heldUs >= static_cast<int64_t>(slot.config.dragDelayMs) * 1000LL;
+                        const bool stableActive = slot.inStableZone && slot.config.stableOn &&
+                            heldUs >= static_cast<int64_t>(slot.config.stableDelayMs) * 1000LL;
+                        slot.stableEngaged = stableActive;
+                        const bool touchTransformActive = sensitivityActive || dragActive || stableActive;
                         const double acceleration = (sensitivityActive && slot.config.accel)
                             ? 1.0 + slot.config.gain * std::min(speed / std::max(.1f, slot.config.vmax), 1.0)
                             : 1.0;
 
-                        if (sensitivityActive) {
-                            const float scaleX = (slot.config.rotation % 2) ? slot.config.sy : slot.config.sx;
-                            const float scaleY = (slot.config.rotation % 2) ? slot.config.sx : slot.config.sy;
-                            if (slot.config.accel) {
-                                // Acceleration remains velocity-based and cumulative, as before.
-                                slot.virtualX += dx * scaleX * acceleration;
-                                slot.virtualY += dy * scaleY * acceleration;
-                            } else {
-                                // Apply each sampled finger delta to the current virtual point.
-                                // Because the point is clamped after every frame, reversing
-                                // direction at an edge moves away from that edge immediately.
-                                slot.virtualX += dx * scaleX;
-                                slot.virtualY += dy * scaleY;
-                            }
-                            // Keep the target inside the digitizer so it can never wind up
-                            // beyond the edge and make the smoothed output run away.
+                        if (touchTransformActive) {
+                            const float scaleX = sensitivityActive
+                                ? ((slot.config.rotation % 2) ? slot.config.sy : slot.config.sx) : 1.f;
+                            const float scaleY = sensitivityActive
+                                ? ((slot.config.rotation % 2) ? slot.config.sx : slot.config.sy) : 1.f;
+                            double deltaX = dx * scaleX * acceleration;
+                            double deltaY = dy * scaleY * acceleration;
+                            // GS Drag changes only user-originated vertical movement in its own zone.
+                            if (dragActive) deltaY *= 1.0 + static_cast<double>(slot.config.dragStrength) / 50.0;
+                            slot.virtualX += deltaX;
+                            slot.virtualY += deltaY;
                             slot.virtualX = std::clamp(slot.virtualX, static_cast<double>(touch.minX), static_cast<double>(touch.maxX));
                             slot.virtualY = std::clamp(slot.virtualY, static_cast<double>(touch.minY), static_cast<double>(touch.maxY));
-                            if (slot.config.smoothing > 0.f) stepSmoothing(slot, packetTimeUs);
+                            if (smoothingActive(slot)) stepSmoothing(slot, packetTimeUs);
                         } else {
                             if (hasX[index]) slot.virtualX = newX[index];
                             if (hasY[index]) slot.virtualY = newY[index];
@@ -691,7 +754,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         const Slot& slot = slots[index];
                         if (!slot.active || slot.pending) continue;
 
-                        const bool transformed = slot.config.enabled && slot.inArea;
+                        const bool transformed = (slot.config.enabled && slot.inArea) || slot.inDragZone || slot.stableEngaged;
                         const int outputX = transformed
                             ? (smoothingActive(slot) ? clampRaw(slot.outX, touch.minX, touch.maxX)
                                                      : clampRaw(slot.virtualX, touch.minX, touch.maxX))
