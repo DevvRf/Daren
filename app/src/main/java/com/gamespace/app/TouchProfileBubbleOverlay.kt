@@ -35,8 +35,19 @@ class TouchProfileBubbleOverlay(
 
         val metrics = appContext.resources.displayMetrics
         val sizePx = ((next.size + 4) * metrics.density).roundToInt().coerceAtLeast(1)
-        val centerX = next.centerX.coerceIn(0f, 1f) * metrics.widthPixels
-        val centerY = next.centerY.coerceIn(0f, 1f) * metrics.heightPixels
+        val halfSizeDp = next.size / 2f
+        val density = metrics.density
+        // Match Zayon: keep the bubble center at least radius + 8dp from each edge.
+        val usableWidthDp = metrics.widthPixels / density
+        val usableHeightDp = metrics.heightPixels / density
+        val centerXDp = (next.centerX * usableWidthDp).coerceIn(
+            halfSizeDp + 8f, (usableWidthDp - halfSizeDp - 8f).coerceAtLeast(halfSizeDp + 8f)
+        )
+        val centerYDp = (next.centerY * usableHeightDp).coerceIn(
+            halfSizeDp + 8f, (usableHeightDp - halfSizeDp - 8f).coerceAtLeast(halfSizeDp + 8f)
+        )
+        val centerX = centerXDp * density
+        val centerY = centerYDp * density
         val lp = WindowManager.LayoutParams(
             sizePx,
             sizePx,
@@ -142,9 +153,10 @@ class TouchProfileBubbleOverlay(
             val diameter = profile.size * density
             val radius = diameter / 2f
 
+            // Zayon uses a fixed 25% fill tint and applies profile opacity once
+            // at the WindowManager surface alpha (opacity / 100 * 0.3).
             fill.color = Color.argb(
-                (profile.opacity * 0.25f).roundToInt().coerceIn(0, 255),
-                Color.red(accent), Color.green(accent), Color.blue(accent)
+                64, Color.red(accent), Color.green(accent), Color.blue(accent)
             )
             canvas.drawCircle(centerX, centerY, radius, fill)
 
