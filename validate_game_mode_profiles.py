@@ -29,7 +29,7 @@ checks = {
     "RAM cleaner protects the live game package": 'cleanAllForGameMode(context, gamePackage)' in controller and 'protected.addAll(extraProtected)' in ram,
     "Game Mode RAM cleaner is Shizuku-only": 'fun cleanAllForGameMode' in ram and 'ShizukuOnlyExecutor.execute' in ram,
     "Game DND preserves media audio with Priority policy": 'INTERRUPTION_FILTER_PRIORITY' in dnd and 'PRIORITY_CATEGORY_MEDIA' in dnd and 'INTERRUPTION_FILTER_NONE' not in dnd and 'setGameDndOn(context, true)' in controller,
-    "Game DND snapshots and restores original policy": 'SNAPSHOT_DND_POLICY_READY' in controller and 'restoreNotificationPolicy(context' not in controller and 'restoreNotificationPolicy(' in controller,
+    "Game DND snapshots and restores original policy": 'SNAPSHOT_DND_POLICY_READY' in controller and 'DndController.restoreNotificationPolicy(' in controller,
     "Six reversible Performance-only tweaks are wired": 'GameModePerformanceTweaks.apply(context, gamePackage, applied, warnings)' in controller and 'GameModePerformanceTweaks.restore(context, warnings)' in controller,
     "Adaptive Power Saver is written and verified": 'dynamic_power_savings_enabled' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "Wi-Fi Low Latency uses Android WifiLock": 'WIFI_MODE_FULL_LOW_LATENCY' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),

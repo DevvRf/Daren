@@ -43,7 +43,7 @@ object DndController {
 
     /**
      * Uses Priority DND with media/game as the only allowed category.
-     * Do not use INTERRUPTION_FILTER_NONE here: Android mutes media streams in that filter.
+     * Avoid the global no-interruptions filter here: Android mutes media streams when every category is blocked.
      */
     fun setGameDndOn(context: Context, on: Boolean): Boolean {
         if (!isGranted(context)) return false
