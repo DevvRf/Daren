@@ -2,7 +2,7 @@ name: Build debug APK
 
 on:
   push:
-    branches: [ main, master, gscore-touch-engine-20261209 ]
+    branches: [ main, master, gscore-touch-engine-20261209, refactor/separate-touch-tools ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch: {}
