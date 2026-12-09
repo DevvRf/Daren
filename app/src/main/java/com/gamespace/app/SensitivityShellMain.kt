@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 @Keep
 object SensitivityShellMain {
-    private const val CONFIG = "/data/local/tmp/com.gamespace.app/sens.json"
+    private const val CONFIG = "/data/local/tmp/com.gamespace.app/gscore_touch.json"
     private val running = AtomicBoolean(false)
     @Volatile private var engineThread: Thread? = null
 
@@ -39,8 +39,8 @@ object SensitivityShellMain {
         engineThread = null
     }
 
-    private const val NATIVE_LIBRARY_NAME = "libgamesuite_sensitivity.so"
-    private const val NATIVE_LIBRARY_DIR = "/data/local/tmp/gamesuite_sensitivity_"
+    private const val NATIVE_LIBRARY_NAME = "libgscore_touch.so"
+    private const val NATIVE_LIBRARY_DIR = "/data/local/tmp/gscore_touch_"
 
     /**
      * Android can keep native .so files inside the APK when extractNativeLibs is disabled.
@@ -172,7 +172,7 @@ object SensitivityShellMain {
                             } finally {
                                 running.set(false)
                             }
-                        }, "GameSuite-SensitivityEngine").apply { isDaemon = true }
+                        }, "GS-Core-TouchEngine").apply { isDaemon = true }
                         engineThread = thread
                         thread.start()
 
