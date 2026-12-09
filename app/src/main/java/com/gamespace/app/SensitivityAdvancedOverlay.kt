@@ -270,7 +270,7 @@ class SensitivityAdvancedOverlay(
         addTouchProfileControl(content, "GS DRAG",
             "Vertical response gain in its own touch zone.",
             draft.dragEnabled, draft.dragStrength, draft.dragSize, draft.dragOpacity, draft.dragDelayMs,
-            draft.dragCenterX, draft.dragCenterY
+            draft.dragCenterX, draft.dragCenterY, showDelay = false
         ) { enabled, strength, size, opacity, delay, centerX, centerY ->
             draft = draft.copy(dragEnabled = enabled, dragStrength = strength, dragSize = size,
                 dragOpacity = opacity, dragDelayMs = delay, dragCenterX = centerX, dragCenterY = centerY)
@@ -331,6 +331,7 @@ class SensitivityAdvancedOverlay(
         delayMs: Int,
         centerX: Float,
         centerY: Float,
+        showDelay: Boolean = true,
         onChanged: (Boolean, Int, Int, Int, Int, Float, Float) -> Unit
     ) {
         var currentEnabled = enabled
@@ -405,7 +406,7 @@ class SensitivityAdvancedOverlay(
         addProfileSlider("STRENGTH", 100, currentStrength, { "$it%" }) { currentStrength = it }
         addProfileSlider("CIRCLE SIZE", 420, currentSize - 80, { "${it + 80} dp" }) { currentSize = it + 80 }
         addProfileSlider("OPACITY", 100, currentOpacity, { "$it%" }) { currentOpacity = it }
-        addProfileSlider("START DELAY", 300, currentDelay / 5, { "${it * 5} ms" }) { currentDelay = it * 5 }
+        if (showDelay) addProfileSlider("START DELAY", 100, currentDelay / 5, { "${it * 5} ms" }) { currentDelay = it * 5 }
         addProfileSlider("ZONE X", 100, currentX, { "$it%" }) { currentX = it }
         addProfileSlider("ZONE Y", 100, currentY, { "$it%" }) { currentY = it }
         parent.addView(section, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
