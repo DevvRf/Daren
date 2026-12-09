@@ -400,7 +400,7 @@ inline bool smoothingActive(const Slot& slot) {
 }
 
 inline float effectiveSmoothing(const Slot& slot) {
-    float value = (slot.config.enabled && slot.inArea) ? slot.config.smoothing / 100.f : 0.f;
+    float value = (slot.config.enabled && slot.inArea) ? slot.config.smoothing : 0.f;
     if (slot.stableEngaged) value = std::max(value, slot.config.stableStrength / 100.f);
     return std::clamp(value, 0.f, 1.f);
 }
