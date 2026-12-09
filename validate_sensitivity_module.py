@@ -73,6 +73,13 @@ check("GS Drag and Stable Aim have independent configuration records",
       all(token in settings for token in ['"dragOn"', '"dragStrength"', '"stableOn"', '"stableStrength"', '"stableDelayMs"']))
 check("GS Drag is zone-gated and applies its own vertical movement response after delay",
       all(token in engine for token in ["inDragZone", "dragDelayMs", "dragStrength", "deltaY *="]))
+check("Existing Sensitivity smoothing keeps its 0..1 normalization",
+      "slot.config.smoothing : 0.f" in engine and "slot.config.smoothing / 100.f" not in engine)
+check("Drag and Stable Aim zone sizes remain within the Zayon editor range",
+      "dragSize.coerceIn(80, 500)" in settings and "stableAimSize.coerceIn(80, 500)" in settings and
+      '"dragSize", 120.0), 80.0, 500.0' in engine and '"stableSize", 120.0), 80.0, 500.0' in engine)
+check("Stable Aim delay and Drag timing stay bounded to 0..500 ms",
+      "stableAimDelayMs.coerceIn(0, 500)" in settings and '"stableDelayMs", 100.0), 0.0, 500.0' in engine)
 check("GS Stable Aim is zone-gated and uses independent temporal smoothing",
       all(token in engine for token in ["inStableZone", "stableEngaged", "effectiveSmoothing", "stableStrength"]))
 check("The editor exposes independent Drag and Stable Aim switches, strength, size, opacity, delay, and zone coordinates",
