@@ -43,12 +43,12 @@ check("Focus movement starts only when touch is inside the bubble", "distance <=
 check("Focus movement preserves touch offset rather than jumping to touch position", "offsetX = centerX - event.x" in focus and "centerX = (event.x + offsetX)" in focus)
 check("Focus circle stays inside the screen after size or rotation changes", "clampCenterIfMeasured()" in focus and "onSizeChanged" in focus)
 check("Taps outside the focus bubble do not move it", "if (moving)" in focus and "pinching" not in focus)
-check("Focus opacity persists separately from native radius", "focusOpacity" in settings and "putFloat(\"focusOpacity\"" in settings and '"r", s.focusRadius' in settings)
+check("Focus opacity persists separately from native radius", "focusOpacity" in settings and 'putFloat("focusOpacity"' in settings and "focusRadius = p.getInt" in settings and '"r", s.focusRadius' in touch_profiles)
 check("Sensitivity Focus mode hides every Floating Panel window", "removeAllWindows()" in ui and '"sensitivity_focus_editor"' in ui and "sensitivityOverlayActive" in ui)
 check("Sensitivity editor lifecycle suppresses overlay recovery", "sensitivityOverlayActive" in ui and "!sensitivityOverlayActive" in ui and "return false" in ui)
-check("Quick Toggle does not persist ON before native activation succeeds", "SensitivitySettingsStore.save(this, next)" not in service and "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" in service)
-check("Native errors revert all GS-Core touch profiles to OFF", "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" in service and "controlBubble.refreshAll()" in service)
-check("Error messages are mapped to concise user-facing details", "sensitivityErrorSummary" in service and "uinput" in service and "touchscreen" in service)
+check("Feature toggles persist only their owned profile before shared runtime application", all(token in service for token in ["SensitivitySettingsStore.save(this, settings.normalized())", "DragSettingsStore.save(this, settings.normalized())", "StableAimSettingsStore.save(this, settings.normalized())", 'applyTouchRuntime("Sensitivity")', 'applyTouchRuntime("Drag")', 'applyTouchRuntime("Stable Aim")']))
+check("Native errors preserve independent saved profiles instead of disabling unrelated features", "settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false)" not in service and "Could not apply independent touch profiles" in service and "controlBubble.refreshAll()" in service)
+check("Shared touch runtime maps native failures to concise user-facing details", "touchEngineErrorSummary" in service and "uinput" in service and "touchscreen" in service)
 check("Shizuku READY awaits Macro and Sensitivity RPC prewarm results on a worker", all(x in manager for x in ["MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)", "runtimePrewarmExecutor.execute"]))
 check("Macro Gate prewarm pings the persistent host without activating Macro", "fun prewarmNow(context: Context)" in macro and 'request(context.applicationContext, "ping")' in macro)
 check("Sensitivity Gate prewarm pings the host without starting native input", "fun prewarmNow(context: Context)" in client and 'request(context.applicationContext, "ping")' in client and '"start"' not in client[client.index("fun prewarmNow"):client.index("private fun ensureProcess")])
@@ -94,7 +94,7 @@ check("Zayon Drag profile ranges and defaults are represented",
 check("Zayon Stable Aim profile defaults and delay range are represented",
       "strength: Int = 50" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
       "delayMs.coerceIn(0, 500)" in touch_profiles)
-check("Stable Aim editor delay is 10 ms step; Drag exposes no delay control",
+check("Stable Aim editor exposes a 10 ms delay step only inside its feature-specific branch", '"START DELAY", 50, draft.delayMs / 10' in profile_editor and "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and profile_editor.count("draft.delayMs") == 2)
       '"START DELAY", 50, draft.delayMs / 10' in profile_editor and
       "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and
       "TouchFeatureKind.DRAG" in profile_editor)
