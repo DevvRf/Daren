@@ -1044,7 +1044,7 @@ class FloatingControlBubble(
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
-        content.addView(toolRow("◌", "Sensitivity", "Touch X/Y · Acceleration · Area control") { renderSensitivityPanel() })
+        content.addView(toolRow("◌", "GS-Core Touch", "Sensitivity X/Y · Drag · Stable Aim · Zone control") { renderSensitivityPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })

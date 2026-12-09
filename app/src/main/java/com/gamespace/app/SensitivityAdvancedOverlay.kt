@@ -41,6 +41,7 @@ class SensitivityAdvancedOverlay(
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
     private var draft = initial.normalized()
+    private var touchPreviewView: FocusPreviewView? = null
     private val landscape = resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels
 
     // Theme Studio accent is the single source of truth for all Sensitivity controls.
@@ -226,6 +227,7 @@ class SensitivityAdvancedOverlay(
         val preview = FocusPreviewView(context, draft, cyan).apply {
             background = rounded(panel, withAlpha(cyan, 150), 12)
         }
+        touchPreviewView = preview
         box.addView(preview, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, if (landscape) 1f else 0f).apply {
             if (!landscape) height = dp(130)
             topMargin = dp(8); bottomMargin = dp(8)
@@ -267,6 +269,24 @@ class SensitivityAdvancedOverlay(
         addScaleControl(content, "Y", "Sensitivity Y", draft.sy) { draft = draft.copy(sy = it) }
         addScaleControl(content, "X", "Sensitivity X", draft.sx) { draft = draft.copy(sx = it) }
         addSmoothingControl(content)
+        addTouchProfileControl(content, "GS DRAG",
+            "Vertical response gain in its own touch zone.",
+            draft.dragEnabled, draft.dragStrength, draft.dragSize, draft.dragOpacity, draft.dragDelayMs,
+            draft.dragCenterX, draft.dragCenterY, showDelay = false
+        ) { enabled, strength, size, opacity, delay, centerX, centerY ->
+            draft = draft.copy(dragEnabled = enabled, dragStrength = strength, dragSize = size,
+                dragOpacity = opacity, dragDelayMs = delay, dragCenterX = centerX, dragCenterY = centerY)
+            touchPreviewView?.updateSettings(draft.normalized())
+        }
+        addTouchProfileControl(content, "GS STABLE AIM",
+            "Separate zone with temporal damping; no Drag gain.",
+            draft.stableAimEnabled, draft.stableAimStrength, draft.stableAimSize, draft.stableAimOpacity,
+            draft.stableAimDelayMs, draft.stableAimCenterX, draft.stableAimCenterY
+        ) { enabled, strength, size, opacity, delay, centerX, centerY ->
+            draft = draft.copy(stableAimEnabled = enabled, stableAimStrength = strength, stableAimSize = size,
+                stableAimOpacity = opacity, stableAimDelayMs = delay, stableAimCenterX = centerX, stableAimCenterY = centerY)
+            touchPreviewView?.updateSettings(draft.normalized())
+        }
         val focusRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -298,6 +318,104 @@ class SensitivityAdvancedOverlay(
                 addView(content, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
             }, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
         }
+    }
+
+    /**
+     * GS-Core profile editor. Each profile owns its strength, zone geometry and delay.
+     * Contacts are selected by their initial touch-down position.
+     */
+    private fun addTouchProfileControl(
+        parent: LinearLayout,
+        title: String,
+        subtitle: String,
+        enabled: Boolean,
+        strength: Int,
+        size: Int,
+        opacity: Int,
+        delayMs: Int,
+        centerX: Float,
+        centerY: Float,
+        showDelay: Boolean = true,
+        onChanged: (Boolean, Int, Int, Int, Int, Float, Float) -> Unit
+    ) {
+        var currentEnabled = enabled
+        var currentStrength = strength
+        var currentSize = size
+        var currentOpacity = opacity
+        var currentDelay = delayMs
+        var currentX = (centerX * 100f).toInt().coerceIn(0, 100)
+        var currentY = (centerY * 100f).toInt().coerceIn(0, 100)
+        fun publish() = onChanged(currentEnabled, currentStrength, currentSize, currentOpacity,
+            currentDelay, currentX / 100f, currentY / 100f)
+
+        val section = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(9), dp(9), dp(8))
+            background = rounded(mix(card, cyan, 0.16f), withAlpha(cyan, 115), 12)
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val heading = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(label(title, 12f, cyan, true))
+        heading.addView(label(subtitle, 9f, muted))
+        header.addView(heading, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+        header.addView(Switch(context).apply {
+            isChecked = currentEnabled
+            showText = false
+            thumbTintList = ColorStateList.valueOf(if (currentEnabled) cyan else muted)
+            trackTintList = ColorStateList.valueOf(if (currentEnabled) withAlpha(cyan, 150) else withAlpha(muted, 105))
+            setOnCheckedChangeListener { _, checked ->
+                currentEnabled = checked
+                publish()
+            }
+        }, LinearLayout.LayoutParams(dp(48), dp(34)))
+        section.addView(header)
+
+        fun addProfileSlider(
+            caption: String,
+            maximum: Int,
+            initial: Int,
+            valueText: (Int) -> String,
+            changed: (Int) -> Unit
+        ) {
+            val row = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            val line = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            line.addView(label(caption, 9f, white, true), LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
+            val value = label(valueText(initial), 10f, cyan, true)
+            line.addView(value)
+            row.addView(line)
+            row.addView(SeekBar(context).apply {
+                max = maximum
+                progress = initial.coerceIn(0, maximum)
+                progressTintList = ColorStateList.valueOf(cyan)
+                thumbTintList = ColorStateList.valueOf(onAccent)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                        if (!fromUser) return
+                        value.text = valueText(progress)
+                        changed(progress)
+                        publish()
+                    }
+                    override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                    override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+                })
+            }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(30)))
+            section.addView(row)
+        }
+        addProfileSlider("STRENGTH", 100, currentStrength, { "$it%" }) { currentStrength = it }
+        addProfileSlider("CIRCLE SIZE", 420, currentSize - 80, { "${it + 80} dp" }) { currentSize = it + 80 }
+        addProfileSlider("OPACITY", 100, currentOpacity, { "$it%" }) { currentOpacity = it }
+        if (showDelay) addProfileSlider("START DELAY", 100, currentDelay / 5, { "${it * 5} ms" }) { currentDelay = it * 5 }
+        addProfileSlider("ZONE X", 100, currentX, { "$it%" }) { currentX = it }
+        addProfileSlider("ZONE Y", 100, currentY, { "$it%" }) { currentY = it }
+        parent.addView(section, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+            bottomMargin = dp(9)
+        })
     }
 
     /** Smoothing 0–100%: higher = steadier/slower-settling finger path. 0% leaves the touch path untouched. */
@@ -397,9 +515,14 @@ class SensitivityAdvancedOverlay(
 
     private class FocusPreviewView(
         context: Context,
-        private val settings: SensitivitySettings,
+        private var settings: SensitivitySettings,
         private val accent: Int
     ) : View(context) {
+        fun updateSettings(updated: SensitivitySettings) {
+            settings = updated.normalized()
+            invalidate()
+        }
+
         private val backgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val groundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(70, Color.red(accent), Color.green(accent), Color.blue(accent)) }
         private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(112, Color.red(accent), Color.green(accent), Color.blue(accent)); strokeWidth = 1.5f }
@@ -420,6 +543,34 @@ class SensitivityAdvancedOverlay(
             val cx = settings.focusCx.toFloat() / settings.screenW.coerceAtLeast(1) * w
             val cy = settings.focusCy.toFloat() / settings.screenH.coerceAtLeast(1) * h
             val radius = settings.focusRadius.toFloat() / settings.screenW.coerceAtLeast(1) * w
+            fun drawProfileZone(x: Float, y: Float, size: Int, opacity: Int, color: Int, caption: String) {
+                if (opacity <= 0) return
+                val density = resources.displayMetrics.density
+                val px = x.coerceIn(0f, 1f) * w
+                val py = y.coerceIn(0f, 1f) * h
+                val zoneRadius = (size * density * 0.5f / settings.screenW.coerceAtLeast(1) * w)
+                    .coerceIn(5f, minOf(w, h) * 0.48f)
+                val zoneFill = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.FILL
+                    this.color = Color.argb((opacity * 0.55f).toInt().coerceIn(0, 255),
+                        Color.red(color), Color.green(color), Color.blue(color))
+                }
+                val zoneStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    style = Paint.Style.STROKE
+                    strokeWidth = 2f * density
+                    this.color = Color.argb(opacity.coerceIn(0, 255),
+                        Color.red(color), Color.green(color), Color.blue(color))
+                }
+                canvas.drawCircle(px, py, zoneRadius, zoneFill)
+                canvas.drawCircle(px, py, zoneRadius, zoneStroke)
+                textPaint.color = color
+                canvas.drawText(caption, px + zoneRadius + 4f * density, py, textPaint)
+                textPaint.color = Color.WHITE
+            }
+            if (settings.dragEnabled) drawProfileZone(settings.dragCenterX, settings.dragCenterY,
+                settings.dragSize, settings.dragOpacity, Color.rgb(255, 160, 64), "DRAG")
+            if (settings.stableAimEnabled) drawProfileZone(settings.stableAimCenterX, settings.stableAimCenterY,
+                settings.stableAimSize, settings.stableAimOpacity, Color.rgb(90, 220, 190), "STABLE")
             if (settings.mode == "focus") {
                 canvas.drawCircle(cx.coerceIn(0f, w), cy.coerceIn(0f, h), radius.coerceAtMost(minOf(w, h) * .48f), fillPaint)
                 canvas.drawCircle(cx.coerceIn(0f, w), cy.coerceIn(0f, h), radius.coerceAtMost(minOf(w, h) * .48f), circlePaint)

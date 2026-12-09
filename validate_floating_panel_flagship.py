@@ -114,7 +114,7 @@ check("Overlay service keeps the current Sensitivity callbacks and lifecycle", a
 check("Macro Shizuku runtime and session refresh are preserved", "MacroShizukuClient" in SERVICE and "ACTION_MACRO_REFRESH_TRIGGERS" in SESSION)
 check("Shizuku Gate prewarms only the retained Macro and Sensitivity hosts", all(t in MANAGER for t in [
     "MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)"]))
-check("Native build still packages only the Sensitivity engine", CMAKE.count("add_library(") == 1 and "gamesuite_sensitivity" in CMAKE)
+check("Native build still packages only the Sensitivity engine", CMAKE.count("add_library(") == 1 and "gscore_touch" in CMAKE)
 check("GitHub Actions runs the Floating Panel and core regression suites", all(t in WORKFLOW for t in [
     "validate_floating_panel_flagship.py", "validate_sensitivity_module.py", "validate_shizuku_integration.py",
     "validate_gamesuite_flagship_update.py", "gradle assembleDebug --no-daemon"]))

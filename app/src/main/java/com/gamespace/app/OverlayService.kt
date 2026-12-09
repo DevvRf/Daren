@@ -373,7 +373,7 @@ class OverlayService : Service() {
     private fun toggleSensitivityFromBubble() {
         val current = SensitivitySettingsStore.load(this)
         val next = current.copy(enabled = !current.enabled)
-        if (next.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission())) {
+        if (next.engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission())) {
             if (ShizukuManager.hasBinder()) ShizukuManager.requestPermission()
             Toast.makeText(this, "Berikan izin Shizuku di Gate, lalu aktifkan Sensitivity lagi", Toast.LENGTH_LONG).show()
             return
@@ -382,14 +382,14 @@ class OverlayService : Service() {
     }
 
     private fun applySensitivitySettings(settings: SensitivitySettings) {
-        if (settings.enabled && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
+        if (settings.engineRequired && (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())) {
             if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
             Toast.makeText(this, "Gate Shizuku belum READY. Sensitivity belum dijalankan.", Toast.LENGTH_LONG).show()
             return
         }
 
         val previous = SensitivitySettingsStore.load(this)
-        if (!settings.enabled && !previous.enabled) {
+        if (!settings.engineRequired && !previous.engineRequired) {
             SensitivitySettingsStore.save(this, settings)
             controlBubble.refreshAll()
             Toast.makeText(this, "Pengaturan Sensitivity tersimpan", Toast.LENGTH_SHORT).show()
@@ -406,7 +406,7 @@ class OverlayService : Service() {
                 if (error == null) {
                     SensitivitySettingsStore.save(this, settings)
                 } else {
-                    SensitivitySettingsStore.save(this, settings.copy(enabled = false))
+                    SensitivitySettingsStore.save(this, settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false))
                     Log.e("GameSuite/Sensitivity", "Dedicated Sensitivity engine activation failed: $error")
                 }
                 macroMainHandler.post {
@@ -414,7 +414,7 @@ class OverlayService : Service() {
                     if (error == null) {
                         Toast.makeText(
                             this,
-                            if (settings.enabled) "Sensitivity ON · native engine siap" else "Sensitivity OFF",
+                            if (settings.engineRequired) "GS-Core Touch Engine aktif" else "GS-Core Touch Engine OFF",
                             Toast.LENGTH_SHORT
                         ).show()
                     } else {
@@ -423,7 +423,7 @@ class OverlayService : Service() {
                 }
             }
         } catch (failure: Exception) {
-            SensitivitySettingsStore.save(this, settings.copy(enabled = false))
+            SensitivitySettingsStore.save(this, settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false))
             controlBubble.refreshAll()
             Log.e("GameSuite/Sensitivity", "Could not queue dedicated Sensitivity operation", failure)
             Toast.makeText(this, "Sensitivity gagal dijalankan. Coba buka ulang Floating Panel.", Toast.LENGTH_LONG).show()
@@ -435,7 +435,7 @@ class OverlayService : Service() {
         val settings = SensitivitySettingsStore.load(this)
         try {
             sensitivityExecutor.execute {
-                val error = if (settings.enabled) {
+                val error = if (settings.engineRequired) {
                     if (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady()) {
                         "Gate Shizuku belum READY."
                     } else {
@@ -446,7 +446,7 @@ class OverlayService : Service() {
                 }
                 if (error != null) {
                     Log.e("GameSuite/Sensitivity", "Could not restore Sensitivity runtime: $error")
-                    if (settings.enabled) SensitivitySettingsStore.save(this, settings.copy(enabled = false))
+                    if (settings.engineRequired) SensitivitySettingsStore.save(this, settings.copy(enabled = false, dragEnabled = false, stableAimEnabled = false))
                     macroMainHandler.post { controlBubble.refreshAll() }
                 }
             }
