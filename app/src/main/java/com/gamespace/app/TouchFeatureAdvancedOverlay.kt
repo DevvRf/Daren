@@ -155,18 +155,18 @@ class TouchFeatureAdvancedOverlay(
         body.addView(label("PROFILE PARAMETERS", 10f, accent, true).apply {
             setPadding(dp(2), dp(14), 0, dp(8))
         })
-        addSlider(body, "STRENGTH", 100, draft.strength, { "$it%" }) {
-            draft = draft.copy(strength = it); syncPreview()
+        addSlider(body, "STRENGTH", 99, draft.strength - 1, { "${it + 1}%" }) {
+            draft = draft.copy(strength = it + 1); syncPreview()
         }
-        addSlider(body, "CIRCLE SIZE", 420, draft.size - 80, { "${it + 80} dp" }) {
+        addSlider(body, "CIRCLE SIZE", 140, draft.size - 80, { "${it + 80} dp" }) {
             draft = draft.copy(size = it + 80); syncPreview()
         }
-        addSlider(body, "OPACITY", 100, draft.opacity, { "$it%" }) {
-            draft = draft.copy(opacity = it); syncPreview()
+        addSlider(body, "OPACITY", 20, draft.opacity / 5, { "${it * 5}%" }) {
+            draft = draft.copy(opacity = it * 5); syncPreview()
         }
         if (feature == TouchFeatureKind.STABLE_AIM) {
-            addSlider(body, "START DELAY", 100, draft.delayMs / 5, { "${it * 5} ms" }) {
-                draft = draft.copy(delayMs = it * 5); syncPreview()
+            addSlider(body, "START DELAY", 50, draft.delayMs / 10, { "${it * 10} ms" }) {
+                draft = draft.copy(delayMs = it * 10); syncPreview()
             }
         }
 
