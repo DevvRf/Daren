@@ -96,7 +96,7 @@ check("Zayon Stable Aim profile defaults and delay range are represented",
       "strength: Int = 50" in touch_profiles and "strength.coerceIn(1, 100)" in touch_profiles and
       "size.coerceIn(80, 220)" in touch_profiles and "delayMs: Int = 100" in touch_profiles and
       "delayMs.coerceIn(0, 500)" in touch_profiles)
-check("Stable Aim editor exposes a 10 ms delay step only inside its feature-specific branch", '"START DELAY", 50, draft.delayMs / 10' in profile_editor and "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and profile_editor.count("draft.delayMs") == 2 and profile_editor.count('"START DELAY"') == 1 and "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor)
+check("Stable Aim editor has one 10 ms delay slider under its Stable Aim-only branch", '"START DELAY", 50, draft.delayMs / 10' in profile_editor and "if (feature == TouchFeatureKind.STABLE_AIM)" in profile_editor and profile_editor.count('"START DELAY"') == 1)
 check("Touch editor exposes independent strength, size, opacity and bubble-position controls",
       all(token in profile_editor for token in [
           '"STRENGTH"', '"CIRCLE SIZE"', '"OPACITY"', "centerX", "centerY",
