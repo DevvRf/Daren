@@ -50,12 +50,6 @@ struct Config {
 };
 
 struct Slot {
-    // Contact-local anchor makes the no-acceleration transform absolute to the
-    // original touch-down point instead of accumulating packet deltas forever.
-    int originX = 0;
-    int originY = 0;
-    double originVirtualX = 0.0;
-    double originVirtualY = 0.0;
     bool active = false;
     bool pending = false;
     bool inArea = false;
@@ -588,12 +582,8 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                         if (!slot.pendingHasX || !slot.pendingHasY) continue;
                         slot.previousX = slot.rawX;
                         slot.previousY = slot.rawY;
-                        slot.originX = slot.rawX;
-                        slot.originY = slot.rawY;
                         slot.virtualX = slot.rawX;
                         slot.virtualY = slot.rawY;
-                        slot.originVirtualX = slot.virtualX;
-                        slot.originVirtualY = slot.virtualY;
                         slot.outX = slot.rawX;
                         slot.outY = slot.rawY;
                         slot.sentX = slot.rawX;
@@ -615,8 +605,6 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                             ? 1.0 + slot.config.gain * std::min(speed / std::max(.1f, slot.config.vmax), 1.0)
                             : 1.0;
 
-                        const int targetRawX = hasX[index] ? newX[index] : slot.rawX;
-                        const int targetRawY = hasY[index] ? newY[index] : slot.rawY;
                         if (sensitivityActive) {
                             const float scaleX = (slot.config.rotation % 2) ? slot.config.sy : slot.config.sx;
                             const float scaleY = (slot.config.rotation % 2) ? slot.config.sx : slot.config.sy;
@@ -625,13 +613,11 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                                 slot.virtualX += dx * scaleX * acceleration;
                                 slot.virtualY += dy * scaleY * acceleration;
                             } else {
-                                // Absolute-from-down mapping is resilient to coalesced/missed
-                                // coordinate packets: the next raw sample fully determines the
-                                // output instead of relying on a chain of accumulated deltas.
-                                slot.virtualX = slot.originVirtualX +
-                                    static_cast<double>(targetRawX - slot.originX) * scaleX;
-                                slot.virtualY = slot.originVirtualY +
-                                    static_cast<double>(targetRawY - slot.originY) * scaleY;
+                                // Apply each sampled finger delta to the current virtual point.
+                                // Because the point is clamped after every frame, reversing
+                                // direction at an edge moves away from that edge immediately.
+                                slot.virtualX += dx * scaleX;
+                                slot.virtualY += dy * scaleY;
                             }
                             // Keep the target inside the digitizer so it can never wind up
                             // beyond the edge and make the smoothed output run away.
