@@ -155,9 +155,7 @@ class TouchProfileBubbleOverlay(
 
             // Zayon uses a fixed 25% fill tint and applies profile opacity once
             // at the WindowManager surface alpha (opacity / 100 * 0.3).
-            fill.color = Color.argb(
-                64, Color.red(accent), Color.green(accent), Color.blue(accent)
-            )
+            fill.color = Color.argb(64, 11, 26, 43) // Zayon zy_ov_hex at 25% alpha
             canvas.drawCircle(centerX, centerY, radius, fill)
 
             outline.color = accent
