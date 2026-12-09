@@ -127,18 +127,21 @@ Unavailable monitoring values display `n/a`. Quick Switches contain only
 Sensitivity and Macro; other system switches and app shortcuts remain under
 Quick System / Monitor Settings. The quick edge handle still reopens the HUD.
 
-**Sensitivity:** open **Advanced Tools → Sensitivity** to configure
-horizontal/vertical touch scaling (0.50×–5.00×), speed-based touch
-acceleration, and the Left / All / Right / Focus area. The Focus editor
-intentionally hides the Floating Panel and shows a plain circular indicator
-with Opacity and Size controls. The circle only moves when the initial touch
-lands inside it; tapping elsewhere does not teleport it. Use the Sensitivity
-Quick Toggle to enable or stop the engine. It only transforms movement deltas
-from the user's own fingers; it does not analyze the game screen or generate
-aiming/firing input. It requires Shizuku running as ADB shell and device
-support for direct touchscreen access plus uinput. Some Android kernels deny
-these permissions, in which case the engine reports that it cannot start.
-Virtual input may be detected by anti-cheat; test in offline games/apps first.
+**GS-Core Touch Engine:** open **Advanced Tools → GS-Core Touch** to configure
+three independent profiles. Sensitivity controls X/Y scaling (0.50×–5.00×),
+speed acceleration, smoothing, and Left / All / Right / Focus areas. GS Drag
+has its own touch zone, vertical delta gain, circle size, opacity, and start
+delay. GS Stable Aim has a separate zone and start delay and uses temporal
+smoothing rather than Drag gain. The editor shows both zones and allows their
+strength, size, opacity, delay, and X/Y position to be configured independently.
+Each profile only transforms coordinates from the user's own finger contacts;
+the engine does not inspect game frames or generate synthetic touches. Legacy
+Sensitivity values are migrated once into the GS-Core preference namespace.
+The runtime uses a dedicated Shizuku process and the Game Suite-owned
+`libgscore_touch.so` library; it requires direct touchscreen access and uinput.
+Some Android kernels deny these permissions, in which case the engine reports
+that it cannot start. Virtual input may be detected by anti-cheat; test in
+offline games/apps first.
 
 ## First-run setup, in the app
 
