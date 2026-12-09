@@ -49,7 +49,7 @@ jobs:
           from zipfile import ZipFile
           apk = "app/build/outputs/apk/debug/app-debug.apk"
           abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
-          expected = {f"lib/{abi}/libgamesuite_sensitivity.so" for abi in abis}
+          expected = {f"lib/{abi}/libgscore_touch.so" for abi in abis}
           with ZipFile(apk) as archive:
               entries = set(archive.namelist())
           missing = sorted(expected - entries)
