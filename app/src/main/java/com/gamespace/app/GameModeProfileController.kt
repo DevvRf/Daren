@@ -571,8 +571,13 @@ object GameModeProfileController {
             .getString("game_fps_cap", "default") ?: "default"
         val displayMaximum = runCatching { DisplayController.supportedRefreshRates(context) }
             .getOrDefault(emptyList()).filter { it > 0f }.maxOrNull()?.toInt()
-        val allowedFps = listOf(120, 90, 60, 45, 40, 30)
-        val maximumFpsTarget = allowedFps.firstOrNull { displayMaximum != null && it <= displayMaximum }
+        val allowedFps = when {
+            displayMaximum == null -> emptyList()
+            displayMaximum >= 120 -> listOf(120, 60, 40, 30)
+            displayMaximum >= 90 -> listOf(90, 45, 30)
+            else -> listOf(60, 30)
+        }
+        val maximumFpsTarget = allowedFps.firstOrNull()
         val performanceFpsTarget = when (tunerFpsCap.trim().lowercase()) {
             "0", "disable" -> 0
             "default" -> maximumFpsTarget ?: 0

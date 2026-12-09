@@ -16,7 +16,7 @@ checks = {
     "Performance Game Mode sets a numeric FPS target": 'values["fps"] = performanceFpsTarget.toString()' in controller,
     "Game Tuner FPS cap is reused instead of duplicated": 'getString("game_fps_cap", "default")' in controller and 'FPS cap ${performanceFpsTarget} FPS' in controller,
     "Battery profile uses an FPS target when supported": 'values["fps"] = "60"' in controller,
-    "Supported 40 FPS option remains in existing Game Tuner": 'listOf(120, 90, 60, 45, 40, 30)' in tuner,
+    "Game Tuner uses refresh-rate-compatible FPS choices": 'rates >= 120 -> listOf(120, 60, 40, 30)' in tuner and 'rates >= 90 -> listOf(90, 45, 30)' in tuner and 'displayMaximum >= 120 -> listOf(120, 60, 40, 30)' in controller,
     "Game Mode does not add its own downscale values": "PERFORMANCE_DOWNSCALE" not in controller and "BATTERY_DOWNSCALE" not in controller,
     "Game Tuner-owned downscale is retained": 'performance_tuner_${gamePackage}' in controller and 'preserveTunerDownscale' in controller,
     "Adaptive Battery is disabled only in Performance": 'ADAPTIVE_BATTERY_KEY' in controller and 'writeAndVerify("global", ADAPTIVE_BATTERY_KEY, "0")' in controller,
