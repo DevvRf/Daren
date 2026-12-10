@@ -50,6 +50,9 @@ struct Config {
     int sw = 1080;
     int sh = 2400;
     int rotation = 0;
+    int profileScreenW = 1080;
+    int profileScreenH = 2400;
+    int profileRotation = 0;
     float density = 1.f;
     bool dragOn = false;
     int64_t dragModifiedAt = 0;
@@ -161,6 +164,9 @@ bool loadConfig(const char* path, Config& output) {
     next.sw = static_cast<int>(std::clamp(numVal(source, "screenW", 1080.0), 1.0, 20000.0));
     next.sh = static_cast<int>(std::clamp(numVal(source, "screenH", 2400.0), 1.0, 20000.0));
     next.rotation = static_cast<int>(std::clamp(numVal(source, "rotation", 0.0), 0.0, 3.0));
+    next.profileScreenW = static_cast<int>(std::clamp(numVal(source, "profileScreenW", next.sw), 1.0, 20000.0));
+    next.profileScreenH = static_cast<int>(std::clamp(numVal(source, "profileScreenH", next.sh), 1.0, 20000.0));
+    next.profileRotation = static_cast<int>(std::clamp(numVal(source, "profileRotation", next.rotation), 0.0, 3.0));
     next.density = std::clamp(static_cast<float>(numVal(source, "density", 1.0)), .5f, 5.f);
     next.dragOn = boolVal(source, "dragOn", false);
     next.dragStrength = static_cast<int>(std::clamp(numVal(source, "dragStrength", 3.0), 0.0, 100.0));
@@ -369,14 +375,14 @@ bool inTouchProfileZone(const Config& config, float centerX, float centerY, int 
     const float ry = static_cast<float>(y - minY) / std::max(1, maxY - minY);
     float sx = rx;
     float sy = ry;
-    switch (config.rotation) {
+    switch (config.profileRotation) {
         case 1: sx = ry; sy = 1.f - rx; break;
         case 2: sx = 1.f - rx; sy = 1.f - ry; break;
         case 3: sx = 1.f - ry; sy = rx; break;
         default: break;
     }
-    const float dx = (sx - centerX) * config.sw;
-    const float dy = (sy - centerY) * config.sh;
+    const float dx = (sx - centerX) * config.profileScreenW;
+    const float dy = (sy - centerY) * config.profileScreenH;
     const float radius = sizeDp * config.density * .5f;
     return dx * dx + dy * dy <= radius * radius;
 }
@@ -487,7 +493,7 @@ bool stepTouchProfile(Slot& slot, int64_t nowUs, int minX, int maxX, int minY, i
 
     double deltaXFraction = 0.0;
     double deltaYFraction = deltaFraction;
-    switch (slot.config.rotation) {
+    switch (slot.config.profileRotation) {
         case 1: deltaXFraction = -deltaFraction; deltaYFraction = 0.0; break;
         case 2: deltaXFraction = 0.0; deltaYFraction = -deltaFraction; break;
         case 3: deltaXFraction = deltaFraction; deltaYFraction = 0.0; break;
@@ -584,7 +590,9 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         return -8;
     }
 
-    const TouchInfo touch = findTouch(config.sw, config.sh, config.rotation);
+    const TouchInfo touch = findTouch(
+        config.profileScreenW, config.profileScreenH, config.profileRotation
+    );
     if (touch.fd < 0) {
         status("Tidak menemukan touchscreen direct dengan slot multitouch kompatibel", -2);
         return -2;
