@@ -6,6 +6,7 @@ overlay = (root / "app/src/main/java/com/gamespace/app/GameModeOverlay.kt").read
 tuner = (root / "app/src/main/java/com/gamespace/app/GamePerformanceActivity.kt").read_text()
 ram = (root / "app/src/main/java/com/gamespace/app/RamCleaner.kt").read_text()
 dnd = (root / "app/src/main/java/com/gamespace/app/SystemControls.kt").read_text()
+sfx = (root / "app/src/main/java/com/gamespace/app/SingularityActivationSfx.kt").read_text()
 
 checks = {
     "PowerManager verifies Battery Saver": "isPowerSaveMode" in controller and "waitForPowerSaveMode(context" in controller,
@@ -38,7 +39,7 @@ checks = {
     "App Hibernation is toggled and restored": 'cmd app_hibernation set-state' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "Six radar axes have meaningful labels": 'arrayOf("FPS", "CPU", "GPU", "THERMAL", "NETWORK", "STABILITY")' in overlay,
     "Singularity animation is four seconds and persists in silver rotation": 'duration = 4_000L' in overlay and 'singularityLoop = true' in overlay and 'drawEnergyCore(canvas, cx, cy)' in overlay,
-    "Singularity SFX is four seconds with smooth fade-in/out": 'DURATION_MS = 4_000' in overlay and 'fadeIn' in overlay and 'fadeOut' in overlay,
+    "Singularity SFX is four seconds with smooth fade-in/out": 'durationMs = 4_000' in sfx and 'fadeIn' in sfx and 'fadeOut' in sfx and 'fun play(context: Context)' in sfx,
     "DND original filter is restored": 'restoreInterruptionFilter(context, filter)' in controller,
     "New performance applies keep Android thermal protection in control": 'clearOwnedThermalStatusOverride(prefs)' in controller and 'cmd thermalservice override-status 0' not in controller,
     "Thermal override resets on Balanced with read-back": 'cmd thermalservice reset' in controller and 'THERMAL_OVERRIDE_OWNED' in controller and 'reset.ok && state.ok && !stillOverridden' in controller,
