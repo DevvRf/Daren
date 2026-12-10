@@ -31,7 +31,7 @@ std::string g_error = "idle";
 
 constexpr int kMaxSlots = 64;
 constexpr int kMaxPacketEvents = 512;
-constexpr size_t kInputReadBatchEvents = 64; // Zayon reads 0x600 bytes = 64 input_event records on ARM64.
+constexpr size_t kInputReadBatchBytes = 0x200; // Zayon's ARM64 evdev read request is 512 bytes.
 constexpr int kSmoothTickIntervalUs = 8333;    // smoothing catch-up tick, about 120 Hz
 constexpr double kMaxSmoothTauUs = 60000.0;    // smoothing 100% = 60 ms time constant
 
@@ -625,8 +625,9 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
     int fwdSlotValue = touch.minSlot;
     std::array<input_event, kMaxPacketEvents> packet{};
     size_t packetCount = 0;
-    // Drain evdev in 64-event batches, matching Zayon's 1536-byte read path on ARM64.
-    std::array<input_event, kInputReadBatchEvents> inputReadBuffer{};
+    // Drain evdev in the same 512-byte request size used by Zayon's ARM64 loop.
+    // Align the byte buffer for input_event and decode only complete event records.
+    alignas(input_event) std::array<unsigned char, kInputReadBatchBytes> inputReadBuffer{};
     size_t inputReadBufferCount = 0;
     size_t inputReadBufferIndex = 0;
     int64_t lastConfigReloadUs = 0;
@@ -692,7 +693,8 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
                     inputReadBufferCount = static_cast<size_t>(count) / sizeof(input_event);
                     inputReadBufferIndex = 0;
                 }
-                const input_event event = inputReadBuffer[inputReadBufferIndex++];
+                const auto* inputEvents = reinterpret_cast<const input_event*>(inputReadBuffer.data());
+                const input_event event = inputEvents[inputReadBufferIndex++];
 
                 if (packetCount >= packet.size()) {
                     terminalCode = -7;
