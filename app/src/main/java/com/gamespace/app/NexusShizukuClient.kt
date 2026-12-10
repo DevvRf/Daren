@@ -13,6 +13,7 @@ import java.io.OutputStreamWriter
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.roundToInt
 
 /** Nexus-owned Shizuku transport. It never calls the Macro client or engine. */
 object NexusShizukuClient {
@@ -59,10 +60,24 @@ object NexusShizukuClient {
                 put("x", (target.x * (size.x - 1).coerceAtLeast(1)).toInt().coerceIn(0, size.x - 1))
                 put("y", (target.y * (size.y - 1).coerceAtLeast(1)).toInt().coerceIn(0, size.y - 1))
                 put("delayBeforeMs", target.delayBeforeMs.coerceIn(0, NexusLimits.MAX_DELAY_MS))
+                put("actionType", target.actionType)
+                put("slideDurationMs", target.slideDurationMs)
+                val distance = (target.slideDistanceDp * context.resources.displayMetrics.density).roundToInt()
+                var endX = (target.x * (size.x - 1).coerceAtLeast(1)).toInt()
+                var endY = (target.y * (size.y - 1).coerceAtLeast(1)).toInt()
+                when (target.slideDirection) {
+                    NexusTarget.DIRECTION_UP -> endY -= distance
+                    NexusTarget.DIRECTION_DOWN -> endY += distance
+                    NexusTarget.DIRECTION_LEFT -> endX -= distance
+                    NexusTarget.DIRECTION_RIGHT -> endX += distance
+                }
+                put("endX", endX.coerceIn(0, size.x - 1))
+                put("endY", endY.coerceIn(0, size.y - 1))
             })
         }
         val timeout = (clean.targets.sumOf { it.delayBeforeMs.toLong() } +
-            clean.targets.size * (NexusLimits.TAP_HOLD_MS + 100L) + 15_000L).coerceIn(20_000L, 360_000L)
+            clean.targets.sumOf { if (it.actionType == NexusTarget.ACTION_SLIDE) it.slideDurationMs.toLong() + 120L else NexusLimits.TAP_HOLD_MS + 100L } +
+            15_000L).coerceIn(20_000L, 360_000L)
         val started = request(context.applicationContext, "sequence", JSONObject().put("targets", targets))
         if (!started.optBoolean("ok", false)) {
             return started.optString("error", "Nexus sequence gagal dimulai.")
