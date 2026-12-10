@@ -167,7 +167,7 @@ class FloatingControlBubble(
     private var modeHexagonView: GameModeHexagonView? = null
     private var modeStatusText: TextView? = null
     private var modeDetailText: TextView? = null
-    private val modeChoiceButtons = linkedMapOf<GameModeProfileController.Mode, View>()
+    private val modeChoiceButtons = linkedMapOf<GameModeProfileController.Mode, TextView>()
     @Volatile private var modeApplyPending = false
     private var networkPingValue: TextView? = null
     private var networkJitterValue: TextView? = null
