@@ -447,6 +447,16 @@ class OverlayService : Service() {
                 dispatchNexusSequence(gamePackage, selected, complete)
             }
         ).also { it.showActive() }
+
+        // Warm the independent Nexus app_process while the game is already open.
+        // The first user press should only send a sequence, not pay process startup cost.
+        try {
+            nexusExecutor.execute {
+                val warmError = runCatching { NexusShizukuClient.ping(this) }
+                    .getOrElse { it.message ?: it.javaClass.simpleName }
+                if (warmError != null) Log.w("GameSuite/Nexus", "Nexus prewarm unavailable: $warmError")
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) { }
     }
 
     private fun dispatchNexusSequence(
@@ -485,17 +495,19 @@ class OverlayService : Service() {
                                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                     startActivity(launch)
                                     val deadline = android.os.SystemClock.elapsedRealtime() + 8_000L
+                                    // Check immediately after launch, then poll quickly. No fixed
+                                    // post-launch settling delay: the first target starts as soon
+                                    // as Android reports the target app in the foreground.
                                     while (android.os.SystemClock.elapsedRealtime() < deadline) {
-                                        Thread.sleep(140L)
                                         val current = ForegroundAppDetector.detectUsageStatsOnly(this)
                                             ?: PrivilegedExec.foregroundPackage()
                                         if (current == template.targetPackage) {
                                             readyForTarget = true
                                             break
                                         }
+                                        Thread.sleep(32L)
                                     }
                                     if (readyForTarget) {
-                                        Thread.sleep(450L)
                                         NexusShizukuClient.executeSequence(this, template) {
                                             val currentForeground = ForegroundAppDetector.detect(this).packageName
                                                 ?: PrivilegedExec.foregroundPackage()
