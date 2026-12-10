@@ -70,7 +70,7 @@ class GameMonitorService : Service() {
             }
             // Nexus may temporarily launch its configured Target Software. Keep the
             // trigger game's session alive until that single sequence completes.
-            if (GameSessionManager.shouldDeferAutoProfileSwitch(pkg, currentAppliedProfileId)) {
+            if (GameSessionManager.shouldDeferAutoProfileSwitch(pkg, GameSessionManager.currentProfileId)) {
                 handler.postDelayed(this, POLL_INTERVAL_MS)
                 return
             }

@@ -172,7 +172,7 @@ class NexusOverlay(
             textSize = 13f
             setTextColor(Color.WHITE)
             setHintTextColor(Color.GRAY)
-            hint = "Nama template Nexus"
+            this.hint = "Nama template Nexus"
             setText(draft.name)
             background = inputDrawable()
             setPadding(dp(10), dp(7), dp(10), dp(7))
