@@ -226,8 +226,7 @@ object GameModeProfileController {
             } else {
                 warnings.add("Doze whitelist, Standby Active, dan Clean RAM dilewati karena package game tidak terdeteksi.")
             }
-            val thermal = applyThermalStatusOverride(prefs)
-            if (thermal.first) applied.add(thermal.second) else warnings.add(thermal.second)
+            warnings.add(clearOwnedThermalStatusOverride(prefs))
         }
 
         // ART speed-profile is a one-time, package-scoped AOT optimization.
@@ -790,21 +789,19 @@ object GameModeProfileController {
     private fun containsExactPackage(output: String, packageName: String): Boolean =
         Regex("(?<![A-Za-z0-9_.])${Regex.escape(packageName)}(?![A-Za-z0-9_.])").containsMatchIn(output)
 
-    private fun applyThermalStatusOverride(prefs: SharedPreferences): Pair<Boolean, String> {
-        val before = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
-        val alreadyOverridden = before.ok && Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(before.output)
-        if (alreadyOverridden && !prefs.getBoolean(THERMAL_OVERRIDE_OWNED, false)) {
-            return false to "Thermal Override dilewati: override lain sudah aktif dan bukan milik Game Suite."
+    private fun clearOwnedThermalStatusOverride(prefs: SharedPreferences): String {
+        if (!prefs.getBoolean(THERMAL_OVERRIDE_OWNED, false)) {
+            return "Thermal protection tetap dikelola Android/OEM; status suhu tidak dioverride."
         }
-        val command = ShizukuOnlyExecutor.execute("cmd thermalservice override-status 0")
-        if (!command.ok) return false to "Thermal Status Override 0 ditolak/tidak tersedia: ${command.reason ?: command.output}"
-        prefs.edit().putBoolean(THERMAL_OVERRIDE_OWNED, true).apply()
-        val verify = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
-        val verified = verify.ok &&
-            Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(verify.output) &&
-            Regex("""(?i)Thermal Status\s*:\s*0""").containsMatchIn(verify.output)
-        return if (verified) true to "Thermal Status Override · framework status dipaksa ke 0"
-        else false to "Thermal Override 0 telah diminta; dump thermalservice OEM tidak mengonfirmasi statusnya. Reset tetap dijadwalkan saat Balanced."
+        val reset = ShizukuOnlyExecutor.execute("cmd thermalservice reset")
+        val state = ShizukuOnlyExecutor.execute("dumpsys thermalservice")
+        val stillOverridden = state.ok &&
+            Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(state.output)
+        if (reset.ok && state.ok && !stillOverridden) {
+            prefs.edit().remove(THERMAL_OVERRIDE_OWNED).apply()
+            return "Override thermal lama milik Game Suite dibersihkan; proteksi thermal OEM kembali memegang kendali."
+        }
+        return "Override thermal lama belum dapat diverifikasi pulih; proteksi suhu tidak akan ditimpa tweak baru."
     }
 
     private fun writeGameOverlayValue(gamePackage: String, value: String): ShizukuOnlyExecutor.Result {

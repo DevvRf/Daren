@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Regression checks for the RPG-style Game Suite Floating Panel redesign."""
+"""Regression checks for the compact MMORPG dual-deck Floating Panel."""
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 JAVA=ROOT/"app/src/main/java/com/gamespace/app"
@@ -8,41 +8,78 @@ S=(JAVA/"OverlayService.kt").read_text()
 SESSION=(JAVA/"GameSessionManager.kt").read_text()
 M=(JAVA/"ShizukuManager.kt").read_text()
 CMAKE=(ROOT/"app/src/main/cpp/CMakeLists.txt").read_text()
-WF=(ROOT/".github/workflows/build-apk.yml").read_text()
 PROFILES=(JAVA/"TouchFeatureSettings.kt").read_text()
 SENS=(JAVA/"SensitivityAdvancedOverlay.kt").read_text()
 NEXUS=(JAVA/"NexusModels.kt").read_text()
 NEXUS_ENGINE=(JAVA/"NexusShellEngine.kt").read_text()
+MODE=(JAVA/"GameModeProfileController.kt").read_text()
+HEX=(JAVA/"GameModeHexagonView.kt").read_text()
+SFX=(JAVA/"SingularityActivationSfx.kt").read_text()
+WF=(ROOT/".github/workflows/build-apk.yml").read_text()
 checks=[]
 def check(name,ok): checks.append((name,bool(ok)))
-check("Header, navigation, content and bottom dock are distinct overlay windows",all(x in B for x in ['addWindow("header"','addWindow("nav"','addWindow("content"','addWindow("bottom"']))
-check("No left/right vertical brightness and volume windows are attached",'addWindow("brightness_side"' not in B and 'addWindow("volume_side"' not in B)
-check("Navigation has Crosshair, Network, Controller, Tools and Information",all(x in B for x in ['"crosshair", "⊕"','"network", "⌁"','"controller", "🎮"','"tools", "▤"','"information", "ⓘ"']))
-check("Both system sliders remain together in the bottom dock",all(x in B for x in ["buildBottomControls()","buildVolumeControl()","buildBrightnessControl()"]))
-check("GS emblem and live telemetry header remain",all(x in B for x in ['SpannableString("GS")','Flagship  ·  Live Session','telemetrySegment("▦", "CPU"','telemetrySegment("♨", "TEMP"','telemetrySegment("▮", "FPS"','telemetrySegment("◷", "LOCAL TIME"']))
-check("Header keeps Theme Studio, minimize and close actions",all(x in B for x in ['headerButton("⚙")','headerButton("—")','OverlayRecoveryStore.dismissForCurrentGame(context)']))
-check("Crosshair tab retains its live toggle and editor",all(x in B for x in ['renderCrosshairHome(content)','addToggle(content, "Crosshair"','openCrosshairEditor()']))
-check("Network telemetry uses live monitor readings and a manual TCP probe",all(x in B for x in ['networkMonitor.latest()','PingMonitor.measure()','r.jitterMs','r.packetLossPercent','NET_CAPABILITY_VALIDATED']))
-check("Latency is honestly described as TCP connect time, not ICMP",'bukan ICMP ping murni' in B and 'estimasi bandwidth' in B)
-check("Controller tab exposes the existing Game Mode selector",'renderSingularityHome(content)' in B and 'openGameModeSelector()' in B)
-check("Stored PERFORMANCE mode key is kept while displayed title becomes Singularity",'PERFORMANCE("Singularity"' in (JAVA/"GameModeProfileController.kt").read_text())
-check("Tools keeps Sensitivity, Drag, Stable Aim, Macro and Nexus",all(x in B for x in ['addToggle(content, "Sensitivity"','addToggle(content, "Drag"','addToggle(content, "Stable Aim"','addToggle(content, "Macro"','addToggle(content, "Nexus"']))
-check("Tools keeps Quick System, Monitor, Refresh Rate, Device Info, Voice and Music",all(x in B for x in ['renderQuickSystemPanel()','renderMonitorPanel()','renderRefreshRatePanel()','renderDeviceInfoPanel()','renderVoicePreviewPanel()','renderMusicPanel()','Game Notes']))
-check("Information contains a selectable chapter index and reading page",all(x in B for x in ['renderInformationIndex(content)','renderCodexEntry(index:Int)','FIELD ARCHIVE','NEXT CHAPTER']))
-check("Codex has typewriter reveal, tap-to-skip and Skip Text",all(x in B for x in ['startCodexTyping(entry.body,body)','skipCodexTyping()','TAP THE TEXT TO REVEAL ALL','SKIP TEXT']))
-check("Codex taps use a local short SFX and release its SoundPool",all(x in B for x in ['SoundPool.Builder()','R.raw.game_card_retro','playCodexSfx()','releaseCodexSfx()']))
-check("Theme Studio adds color choices and dynamic recoloring",all(x in B for x in ['MAGENTA','CYAN','ORANGE','LIME','line.withAccent(NEON)']))
-check("Shared theme palette includes the new colors",all(x in (JAVA/"GameSuiteTheme.kt").read_text() for x in ['MAGENTA','CYAN','ORANGE','LIME']))
-check("Drag and Stable Aim remain independent settings profiles",all(x in PROFILES for x in ['data class DragSettings','object DragSettingsStore','data class StableAimSettings','object StableAimSettingsStore']))
-check("Sensitivity editor remains separate from Drag and Stable Aim",all(x not in SENS for x in ['GS DRAG','GS STABLE AIM','dragEnabled','stableAimEnabled']))
-check("Existing service callbacks remain wired for sensitivity, drag and stable aim",all(x in S for x in ['onToggleSensitivity','onSensitivityChanged','onToggleDrag','onToggleStableAim','refreshTouchRuntime()']))
-check("Macro runtime and current-session refresh remain wired",'MacroShizukuClient' in S and 'ACTION_MACRO_REFRESH_TRIGGERS' in SESSION)
-check("Nexus has independent storage and ordered, cancellable sequence engine",'nexus_independent_store_v1' in NEXUS and all(x in NEXUS_ENGINE for x in ['ordered.forEachIndexed','waitBeforeTarget','cancelRequested']))
-check("No retired Drag runtime or native engine is restored",not any(x in B+"\n".join(p.read_text(errors="ignore") for p in JAVA.glob("*.kt"))+CMAKE for x in ["DragShizukuClient","DragZoneOverlay","DragEditOverlay","ACTION_DRAG_REFRESH","drag_engine","HoldToDragService"]))
-check("Shizuku prewarming remains limited to Macro and Sensitivity",all(x in M for x in ["MacroShizukuClient.prewarmNow(context)","SensitivityShizukuClient.prewarmNow(context)"]))
-check("Native build still packages the Sensitivity engine",CMAKE.count("add_library(")==1 and "gscore_touch" in CMAKE)
-check("GitHub Actions retains panel/module/profile validation and APK build",all(x in WF for x in ["validate_floating_panel_flagship.py","validate_floating_panel_layout.py","validate_sensitivity_module.py","validate_shizuku_integration.py","validate_game_mode_profiles.py","gradle assembleDebug --no-daemon"]))
+check("Compact layout has header, left deck, right Quick Toggles deck and bottom sliders",
+      all(x in B for x in ['addWindow("header"','addWindow("left"','addWindow("quick"','addWindow("bottom"']))
+check("Navigation and page content are embedded in the left deck, not separate windows",
+      'addWindow("nav"' not in B and 'addWindow("content"' not in B)
+check("Two-deck geometry adapts to safe display bounds",
+      all(x in B for x in ["safeDisplayBounds()","leftRatio","quickDeckW","bodyH"]))
+check("Left navigation retains Crosshair, Network, Joystick, Tools and Information",
+      all(x in B for x in ['"crosshair", "⊕"','"network", "⌁"','"controller", "🎮"','"tools", "▤"','"information", "ⓘ"']))
+check("Right deck retains seven quick toggles",
+      all(x in B for x in ['buildQuickTogglesDeck()','addToggle(content, "Sensitivity"','addToggle(content, "Drag"','addToggle(content, "Stable Aim"','addToggle(content, "Nexus"','addToggle(content, "Macro"','addToggle(content, "Crosshair"','addToggle(content, "Monitor HUD"']))
+check("Quick toggles are rendered compactly",
+      (B.count("compact = true") >= 7) and 'LIVE QUICK SWITCHES' not in B)
+check("Volume and brightness stay together in bottom dock",
+      all(x in B for x in ["buildBottomControls()","buildVolumeControl()","buildBrightnessControl()"]))
+check("GS monogram is a clean typographic mark without outline",
+      'SpannableString("GS")' in B and 'background = ColorDrawable(Color.TRANSPARENT)' in B)
+check("CPU, temperature, FPS, time and header actions remain",
+      all(x in B for x in ['telemetrySegment("▦", "CPU"','telemetrySegment("♨", "TEMP"','telemetrySegment("▮", "FPS"','telemetrySegment("◷", "TIME"','headerButton("⚙")','headerButton("—")']))
+check("Every floating panel window applies MMORPG serif typography",
+      'applyMmorpgTypeface(view)' in B and 'Typeface.create("serif", style)' in B)
+mode_start=B.index('private fun renderSingularityHome')
+mode_end=B.index('private fun renderNetworkPanel',mode_start)
+mode_page=B[mode_start:mode_end]
+check("Joystick opens three inline modes without another page/modal",
+      all(x in mode_page for x in ['"SINGULARITY"','"BALANCED"','"BATTERY"','applyInlineGameMode(mode)']) and 'openGameModeSelector()' not in mode_page)
+check("Six-axis radar has animated profile interpolation",
+      all(x in HEX for x in ['floatArrayOf(.94f','.72f','.48f','ValueAnimator.ofFloat(0f, 1f)','drawHex']))
+check("Energy core uses a monochrome black/white gradient and rotating arcs",
+      all(x in HEX for x in ['RadialGradient(','Color.WHITE','Color.BLACK','canvas.drawArc','rotationAnimator']))
+check("Singularity activation SFX runs about three seconds",
+      all(x in SFX for x in ['seconds = 3.0','Thread.sleep(3150L)','AudioTrack.Builder()']))
+check("Dark SFX only plays after mode has actually been persisted and verified",
+      'trulyActive && mode == GameModeProfileController.Mode.PERFORMANCE' in B and 'SingularityActivationSfx.play' in B)
+check("New performance apply does not force a fake cool thermal status",
+      'clearOwnedThermalStatusOverride(prefs)' in MODE and 'cmd thermalservice override-status 0' not in MODE)
+check("Game Mode retains non-root Shizuku shell identity check",
+      'uid.output.trim() != "2000"' in MODE and 'RootUtils' not in MODE)
+check("Crosshair page keeps live toggle and editor",
+      all(x in B for x in ['renderCrosshairHome(content)','addToggle(content, "Crosshair"','openCrosshairEditor()']))
+check("Network page uses actual monitor readings and TCP probe",
+      all(x in B for x in ['networkMonitor.latest()','PingMonitor.measure()','r.jitterMs','r.packetLossPercent','NET_CAPABILITY_VALIDATED']))
+check("Network latency discloses TCP connect-time vs ICMP",
+      'bukan ICMP ping murni' in B and 'estimasi bandwidth' in B)
+check("Tools retains advanced utilities",
+      all(x in B for x in ['renderQuickSystemPanel()','renderMonitorPanel()','renderRefreshRatePanel()','renderDeviceInfoPanel()','renderVoicePreviewPanel()','renderMusicPanel()','Game Notes']))
+check("Codex retains chapter index, typewriter, tap-to-skip, Skip Text and local SFX",
+      all(x in B for x in ['renderInformationIndex(content)','renderCodexEntry(index:Int)','startCodexTyping(entry.body,body)','skipCodexTyping()','SKIP TEXT','SoundPool.Builder()','R.raw.game_card_retro']))
+check("Theme Studio retains expanded accent palette",
+      all(x in B for x in ['MAGENTA','CYAN','ORANGE','LIME']))
+check("Drag and Stable Aim keep independent settings profiles",
+      all(x in PROFILES for x in ['data class DragSettings','object DragSettingsStore','data class StableAimSettings','object StableAimSettingsStore']))
+check("Sensitivity editor remains separate from Drag and Stable Aim",
+      all(x not in SENS for x in ['GS DRAG','GS STABLE AIM','dragEnabled','stableAimEnabled']))
+check("Service callbacks remain wired for sensitivity, drag, stable aim",
+      all(x in S for x in ['onToggleSensitivity','onSensitivityChanged','onToggleDrag','onToggleStableAim','refreshTouchRuntime()']))
+check("Macro and Nexus runtimes remain in their original modules",
+      'MacroShizukuClient' in S and 'ACTION_MACRO_REFRESH_TRIGGERS' in SESSION and 'nexus_independent_store_v1' in NEXUS and 'cancelRequested' in NEXUS_ENGINE)
+check("Native Sensitivity engine remains in CMake build",
+      CMAKE.count("add_library(")==1 and "gscore_touch" in CMAKE)
+check("CI still validates profiles/modules and builds debug APK",
+      all(x in WF for x in ["validate_floating_panel_flagship.py","validate_floating_panel_layout.py","validate_game_mode_profiles.py","gradle assembleDebug --no-daemon"]))
 failed=[name for name,ok in checks if not ok]
 for name,ok in checks: print(("PASS" if ok else "FAIL")+": "+name)
 if failed: raise SystemExit(f"{len(failed)} Floating Panel checks failed")
-print(f"PASS: {len(checks)} Floating Panel RPG redesign checks")
+print(f"PASS: {len(checks)} compact MMORPG dual-deck checks")

@@ -164,6 +164,11 @@ class FloatingControlBubble(
     private var leftFooterControl: View? = null
     private var activeNavPage: String = "crosshair"
     private val navigationButtons = linkedMapOf<String, View>()
+    private var modeHexagonView: GameModeHexagonView? = null
+    private var modeStatusText: TextView? = null
+    private var modeDetailText: TextView? = null
+    private val modeChoiceButtons = linkedMapOf<GameModeProfileController.Mode, View>()
+    @Volatile private var modeApplyPending = false
     private var networkPingValue: TextView? = null
     private var networkJitterValue: TextView? = null
     private var networkLossValue: TextView? = null
@@ -329,6 +334,11 @@ class FloatingControlBubble(
         touchFeatureAdvancedView = null
         leftFooterControl = null
         navigationButtons.clear()
+        modeHexagonView = null
+        modeStatusText = null
+        modeDetailText = null
+        modeChoiceButtons.clear()
+        modeApplyPending = false
         networkPingValue = null
         networkJitterValue = null
         networkLossValue = null
@@ -373,6 +383,7 @@ class FloatingControlBubble(
                     else -> dp(9).toFloat()
                 }
             }
+            applyMmorpgTypeface(view)
             // Keep the game/app surface sharp; no blur-behind slices or software rendering.
             wm.addView(view, lp)
             windows[key] = view to lp
@@ -470,53 +481,53 @@ class FloatingControlBubble(
         val safe = safeDisplayBounds()
         val left = (safe.left / density).toInt()
         val top = (safe.top / density).toInt()
-        val width = (safe.width() / density).toInt().coerceAtLeast(160)
-        val height = (safe.height() / density).toInt().coerceAtLeast(180)
+        val width = (safe.width() / density).toInt().coerceAtLeast(180)
+        val height = (safe.height() / density).toInt().coerceAtLeast(200)
         val landscape = isLandscape()
-        val headerH = if (landscape) 62 else 98
-        val navW = if (width < 360) 44 else 52
-        val navGap = if (width < 360) 6 else 9
-        val dockH = 58
-        val headerW = (width - 16).coerceAtLeast(1)
-        val headerX = left + 8
-        val headerY = top + 6
-        val bodyY = top + headerH + 10
-        val available = (height - headerH - 10 - dockH - 8 - 10).coerceAtLeast(1)
-        val bodyH = min(if (landscape) 330 else 560, available).coerceAtLeast(1)
-        val navX = left + 3
-        val contentX = left + navW + navGap
-        val contentW = (width - navW - navGap - 16).coerceAtLeast(1)
-        val dockY = bodyY + bodyH + 8
+        val headerH = 54
+        val dockH = 48
+        val panelX = left + 8
+        val panelW = (width - 16).coerceAtLeast(1)
+        val headerY = top + 5
+        val bodyY = top + headerH + 7
+        val available = (height - headerH - 7 - dockH - 7 - 12).coerceAtLeast(1)
+        val bodyH = min(if (landscape) 274 else 474, available).coerceAtLeast(1)
+        val deckGap = 6
+        val leftRatio = if (width < 360) 0.60f else 0.635f
+        val leftDeckW = ((panelW - deckGap) * leftRatio).toInt().coerceAtLeast(1)
+        val quickDeckW = (panelW - deckGap - leftDeckW).coerceAtLeast(1)
+        val quickX = panelX + leftDeckW + deckGap
+        val dockY = bodyY + bodyH + 7
 
         if (!addWindow("header", buildHeader(), overlayParams(
-                dp(headerW), WindowManager.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.START, x = dp(headerX), y = dp(headerY)))) {
+                dp(panelW), dp(headerH), Gravity.TOP or Gravity.START,
+                x = dp(panelX), y = dp(headerY)))) {
             expanded = false
             showEdgeIndicator()
             return
         }
-        val nav = buildNavigationRail()
-        val content = buildMainContentPanel()
+        val leftDeck = buildLeftDeck()
+        val quickDeck = buildQuickTogglesDeck()
         val dock = buildBottomControls()
-        val navLp = overlayParams(dp(navW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(navX), y = dp(bodyY))
-        val contentLp = overlayParams(dp(contentW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(contentX), y = dp(bodyY))
-        val dockLp = overlayParams(dp(contentW), dp(dockH), Gravity.TOP or Gravity.START, x = dp(contentX), y = dp(dockY))
-        val navOk = addWindow("nav", nav, navLp)
-        val contentOk = addWindow("content", content, contentLp)
+        val leftLp = overlayParams(dp(leftDeckW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(panelX), y = dp(bodyY))
+        val quickLp = overlayParams(dp(quickDeckW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(quickX), y = dp(bodyY))
+        val dockLp = overlayParams(dp(panelW), dp(dockH), Gravity.TOP or Gravity.START, x = dp(panelX), y = dp(dockY))
+        val leftOk = addWindow("left", leftDeck, leftLp)
+        val quickOk = addWindow("quick", quickDeck, quickLp)
         val dockOk = addWindow("bottom", dock, dockLp)
-        if (!navOk || !contentOk || !dockOk) {
+        if (!leftOk || !quickOk || !dockOk) {
             removeAllWindows()
             expanded = false
             clearPanelReferences()
             showEdgeIndicator()
             return
         }
-        listOf("header","nav","content","bottom").forEachIndexed { i,key ->
+        listOf("header", "left", "quick", "bottom").forEachIndexed { i, key ->
             windows[key]?.first?.let { view ->
                 view.animate().cancel()
                 view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                    .setStartDelay(i * 24L).setDuration(360L)
-                    .setInterpolator(DecelerateInterpolator(1.5f)).start()
+                    .setStartDelay(i * 20L).setDuration(300L)
+                    .setInterpolator(DecelerateInterpolator(1.55f)).start()
             }
         }
         refreshAll()
@@ -559,110 +570,82 @@ class FloatingControlBubble(
 
     private fun buildHeader(): View {
         val root = LinearLayout(context).apply {
-            orientation = if (isLandscape()) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
+            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(if (isLandscape()) 8 else 7), dp(10), dp(if (isLandscape()) 8 else 7))
-            background = panelBackground(27)
-            elevation = dp(20).toFloat()
+            setPadding(dp(7), dp(3), dp(5), dp(3))
+            background = panelBackground(20)
+            elevation = dp(18).toFloat()
         }
-
-        val identityRow = LinearLayout(context).apply {
+        val identity = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         val logo = TextView(context).apply {
             text = android.text.SpannableString("GS").apply {
-                setSpan(android.text.style.ForegroundColorSpan(Color.WHITE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(android.text.style.ForegroundColorSpan(NEON), 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(Color.rgb(249, 251, 255)), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(Color.rgb(154, 167, 190)), 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            textSize = 23f
-            letterSpacing = 0.10f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD_ITALIC)
+            textSize = 21f
+            letterSpacing = 0.015f
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD_ITALIC)
             gravity = Gravity.CENTER
-            setShadowLayer(dp(15).toFloat(), 0f, 0f, NEON)
-            background = NeonGlowDrawable(dp(19).toFloat(), dp(2).toFloat(),
-                Color.argb(56, Color.red(NEON), Color.green(NEON), Color.blue(NEON)), NEON)
-            tag = "gs-accent"
-            contentDescription = "Game Suite flagship emblem"
+            setShadowLayer(dp(5).toFloat(), 0f, dp(1).toFloat(), Color.argb(150, 210, 224, 255))
+            background = ColorDrawable(Color.TRANSPARENT)
+            contentDescription = "Game Suite monogram"
         }
-        identityRow.addView(logo, LinearLayout.LayoutParams(dp(60), dp(44)))
-
-        val brandColumn = LinearLayout(context).apply {
+        identity.addView(logo, LinearLayout.LayoutParams(dp(34), dp(42)))
+        val brand = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), 0, dp(12), 0)
+            setPadding(dp(2), 0, dp(3), 0)
         }
-        val brandTitle = TextView(context).apply {
-            text = android.text.SpannableString("Game Suite").apply {
-                setSpan(android.text.style.ForegroundColorSpan(Color.WHITE), 0, 5, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(android.text.style.ForegroundColorSpan(NEON), 5, length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            textSize = 17f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            letterSpacing = 0.01f
+        brand.addView(TextView(context).apply {
+            text = "GAME SUITE"
+            textSize = 9.5f
+            letterSpacing = 0.075f
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
             maxLines = 1
-        }
-        val brandSub = TextView(context).apply {
-            text = "Flagship  ·  Live Session"
-            textSize = 9f
-            setTextColor(Color.rgb(170, 170, 181))
-            letterSpacing = 0.05f
+        })
+        brand.addView(TextView(context).apply {
+            text = "FLAGSHIP HUD"
+            textSize = 6.2f
+            letterSpacing = 0.12f
+            setTextColor(Color.rgb(142, 153, 173))
             maxLines = 1
-        }
-        brandColumn.addView(brandTitle)
-        brandColumn.addView(brandSub)
-        identityRow.addView(brandColumn, LinearLayout.LayoutParams(if (isLandscape()) dp(188) else 0, dp(42), if (isLandscape()) 0f else 1f))
+        })
+        identity.addView(brand, LinearLayout.LayoutParams(dp(67), dp(40)))
+        root.addView(identity, LinearLayout.LayoutParams(dp(103), dp(44)))
 
-        if (isLandscape()) {
-            root.addView(identityRow, LinearLayout.LayoutParams(0, dp(48), 1.55f))
-            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
-            val cpu = telemetrySegment("▦", "CPU", "n/a", Color.rgb(220, 224, 235))
-            cpuValueText = cpu.second
-            root.addView(cpu.first, LinearLayout.LayoutParams(0, dp(48), 0.60f))
-            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
-            val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 35, 76))
-            temperatureValueText = temp.second
-            root.addView(temp.first, LinearLayout.LayoutParams(0, dp(48), 0.68f))
-            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
-            val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(220, 224, 235))
-            fpsValueText = fps.second
-            root.addView(fps.first, LinearLayout.LayoutParams(0, dp(48), 0.58f))
-            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
-            val time = telemetrySegment("◷", "LOCAL TIME", "--:--", Color.rgb(220, 224, 235))
-            clockValueText = time.second
-            root.addView(time.first, LinearLayout.LayoutParams(0, dp(48), 0.88f))
-            root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
-            root.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
-            root.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
-            root.addView(headerButton("×") {
-                OverlayRecoveryStore.dismissForCurrentGame(context)
-                context.stopService(Intent(context, OverlayService::class.java))
-            }, LinearLayout.LayoutParams(dp(36), dp(42)))
-        } else {
-            val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
-            actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
-            actions.addView(headerButton("×") {
-                OverlayRecoveryStore.dismissForCurrentGame(context)
-                context.stopService(Intent(context, OverlayService::class.java))
-            }, LinearLayout.LayoutParams(dp(32), dp(38)))
-            identityRow.addView(actions)
-            root.addView(identityRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)))
-            val metricRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-            val cpu = telemetrySegment("▦", "CPU", "n/a", Color.rgb(220, 224, 235))
-            cpuValueText = cpu.second
-            metricRow.addView(cpu.first, LinearLayout.LayoutParams(0, dp(40), 1f))
-            val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 35, 76))
-            temperatureValueText = temp.second
-            metricRow.addView(temp.first, LinearLayout.LayoutParams(0, dp(40), 1f))
-            val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(220, 224, 235))
-            fpsValueText = fps.second
-            metricRow.addView(fps.first, LinearLayout.LayoutParams(0, dp(40), 0.8f))
-            val time = telemetrySegment("◷", "TIME", "--:--", Color.rgb(220, 224, 235))
-            clockValueText = time.second
-            metricRow.addView(time.first, LinearLayout.LayoutParams(0, dp(40), 1f))
-            root.addView(metricRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(42)))
+        val metrics = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
+        val cpu = telemetrySegment("▦", "CPU", "n/a", Color.rgb(221, 227, 239))
+        cpuValueText = cpu.second
+        metrics.addView(cpu.first, LinearLayout.LayoutParams(0, dp(40), 0.9f))
+        val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 92, 114))
+        temperatureValueText = temp.second
+        metrics.addView(temp.first, LinearLayout.LayoutParams(0, dp(40), 0.95f))
+        val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(221, 227, 239))
+        fpsValueText = fps.second
+        metrics.addView(fps.first, LinearLayout.LayoutParams(0, dp(40), 0.8f))
+        val time = telemetrySegment("◷", "TIME", "--:--", Color.rgb(221, 227, 239))
+        clockValueText = time.second
+        metrics.addView(time.first, LinearLayout.LayoutParams(0, dp(40), 1.05f))
+        root.addView(metrics, LinearLayout.LayoutParams(0, dp(44), 1f))
+
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(25), dp(34)))
+        actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(25), dp(34)))
+        actions.addView(headerButton("×") {
+            OverlayRecoveryStore.dismissForCurrentGame(context)
+            context.stopService(Intent(context, OverlayService::class.java))
+        }, LinearLayout.LayoutParams(dp(25), dp(34)))
+        root.addView(actions, LinearLayout.LayoutParams(dp(78), dp(42)))
         return root
     }
 
@@ -689,7 +672,8 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER
             setShadowLayer(dp(7).toFloat(), 0f, 0f, if (accent == NEON) NEON else Color.TRANSPARENT)
         }
-        row.addView(iconView, LinearLayout.LayoutParams(dp(28), dp(34)))
+        iconView.textSize = 12f
+        row.addView(iconView, LinearLayout.LayoutParams(dp(15), dp(30)))
         val textColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -697,16 +681,16 @@ class FloatingControlBubble(
         }
         textColumn.addView(TextView(context).apply {
             text = label
-            textSize = 7.5f
-            letterSpacing = 0.04f
+            textSize = 6.2f
+            letterSpacing = 0.035f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(168, 169, 181))
             maxLines = 1
         })
         val valueView = TextView(context).apply {
             text = initialValue
-            textSize = 15f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            textSize = 9.8f
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
             setTextColor(Color.WHITE)
             maxLines = 1
         }
@@ -964,6 +948,48 @@ class FloatingControlBubble(
         } catch (_: Exception) { null }
     }
 
+    private fun buildLeftDeck(): LinearLayout {
+        val deck = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val navWidth = if ((safeDisplayBounds().width() / context.resources.displayMetrics.density) < 360f) 34 else 39
+        deck.addView(buildNavigationRail(), LinearLayout.LayoutParams(dp(navWidth), WindowManager.LayoutParams.MATCH_PARENT))
+        deck.addView(buildMainContentPanel(), LinearLayout.LayoutParams(0, WindowManager.LayoutParams.MATCH_PARENT, 1f))
+        return deck
+    }
+
+    private fun buildQuickTogglesDeck(): LinearLayout {
+        toggleLabels.clear()
+        val deck = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(6), dp(7), dp(6), dp(5))
+            background = panelBackground(18)
+            elevation = dp(16).toFloat()
+        }
+        deck.addView(TextView(context).apply {
+            text = "QUICK"
+            textSize = 8.5f
+            letterSpacing = 0.12f
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+            setTextColor(NEON)
+            tag = "gs-accent"
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(2), 0, 0, dp(5))
+        }, LinearLayout.LayoutParams(-1, dp(22)))
+        val scroll = ScrollView(context).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val switches = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        quickTogglesContent = switches
+        buildQuickToggles(switches)
+        scroll.addView(switches)
+        deck.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        return deck
+    }
+
     private fun buildNavigationRail(): LinearLayout {
         val rail = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1090,12 +1116,10 @@ class FloatingControlBubble(
         finishNotesEditing()
         val content=advancedContent ?: return
         content.removeAllViews()
-        toggleLabels.clear()
-        quickTogglesContent=null
         advancedTitle?.text=when(page) {
             "crosshair" -> "⊕  CROSSHAIR SYSTEM"
             "network" -> "⌁  NETWORK INTELLIGENCE"
-            "controller" -> "🎮  SINGULARITY"
+            "controller" -> "♜  CORE MODES"
             "tools" -> "▤  TOOLS"
             else -> "ⓘ  GAME SUITE CODEX"
         }
@@ -1106,6 +1130,7 @@ class FloatingControlBubble(
             "tools" -> buildAdvancedTools(content)
             else -> renderInformationIndex(content)
         }
+        applyMmorpgTypeface(content)
         content.alpha=0f
         content.translationY=dp(6).toFloat()
         content.animate().alpha(1f).translationY(0f).setDuration(220L)
@@ -1123,30 +1148,160 @@ class FloatingControlBubble(
     }
 
     private fun renderSingularityHome(content: LinearLayout) {
-        val mode=GameModeProfileController.currentMode(context)
-        content.addView(sectionLabel("ACTIVE SESSION PROFILE"))
-        val card=LinearLayout(context).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(dp(14),dp(13),dp(14),dp(13))
-            background=GameSuiteLineDrawable(NEON,dp(17).toFloat(),Color.argb(235,13,15,24),0.98f)
+        modeChoiceButtons.clear()
+        val active = GameModeProfileController.currentMode(context)
+        content.addView(sectionLabel("CORE PROFILE  ·  INSTANT APPLY"))
+        val choices = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
         }
-        card.addView(TextView(context).apply {
-            text=mode.title.uppercase(Locale.getDefault())
-            textSize=20f
-            typeface=android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
-            setTextColor(NEON)
-            setShadowLayer(dp(12).toFloat(),0f,0f,NEON)
+        val modes = listOf(
+            GameModeProfileController.Mode.PERFORMANCE,
+            GameModeProfileController.Mode.BALANCED,
+            GameModeProfileController.Mode.BATTERY_SAVER
+        )
+        modes.forEach { mode ->
+            val tile = TextView(context).apply {
+                text = when (mode) {
+                    GameModeProfileController.Mode.PERFORMANCE -> "SINGULARITY"
+                    GameModeProfileController.Mode.BALANCED -> "BALANCED"
+                    GameModeProfileController.Mode.BATTERY_SAVER -> "BATTERY"
+                }
+                textSize = 7.2f
+                letterSpacing = 0.015f
+                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+                gravity = Gravity.CENTER
+                maxLines = 1
+                setPadding(dp(2), dp(9), dp(2), dp(9))
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { applyInlineGameMode(mode) }
+            }
+            modeChoiceButtons[mode] = tile
+            choices.addView(tile, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                if (mode != modes.last()) marginEnd = dp(4)
+            })
+        }
+        content.addView(choices, LinearLayout.LayoutParams(-1, dp(38)))
+        refreshModeChoiceButtons(active)
+
+        val core = GameModeHexagonView(context, active)
+        modeHexagonView = core
+        content.addView(core, LinearLayout.LayoutParams(-1, dp(158)).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(1)
         })
-        card.addView(TextView(context).apply {
-            text=mode.subtitle
-            textSize=10f
-            setTextColor(Color.rgb(188,195,209))
-            setPadding(0,dp(5),0,0)
+        modeStatusText = TextView(context).apply {
+            text = "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault())
+            textSize = 8.4f
+            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+            setTextColor(modeDisplayColor(active))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(2), 0, dp(3))
+        }
+        content.addView(modeStatusText)
+        modeDetailText = TextView(context).apply {
+            text = when (active) {
+                GameModeProfileController.Mode.PERFORMANCE -> "Killer frame profile · Power HAL, GameManager, refresh-rate, ART, dan optimasi sesi sesuai dukungan perangkat."
+                GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh Game Suite dipulihkan ke baseline."
+                GameModeProfileController.Mode.BATTERY_SAVER -> "Profil hemat daya untuk sesi lebih ringan. Hasil bergantung pada Android dan dukungan ROM."
+            }
+            textSize = 8.2f
+            setTextColor(Color.rgb(166, 176, 193))
+            gravity = Gravity.CENTER
+            maxLines = 3
+            setPadding(dp(3), dp(1), dp(3), dp(4))
+        }
+        content.addView(modeDetailText)
+        content.addView(TextView(context).apply {
+            text = "THERMAL GUARD  ·  SYSTEM PROTECTION KEPT ON"
+            textSize = 6.5f
+            letterSpacing = 0.055f
+            gravity = Gravity.CENTER
+            setTextColor(Color.rgb(130, 145, 164))
         })
-        content.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(10) })
-        content.addView(toolRow("✦","Open Singularity Profiles","Singularity · Balanced · Battery Saver") { openGameModeSelector() })
-        content.addView(sectionLabel("PROFILE NOTES"))
-        content.addView(smallLabel("Pemilihan mode menggunakan Game Mode engine yang sudah ada. Hasil aktual dan peringatan sistem tetap ditampilkan oleh layar profil."))
+        if (modeApplyPending) {
+            modeStatusText?.text = "APPLYING  ·  " + active.title.uppercase(Locale.getDefault())
+            refreshModeChoiceButtons(active)
+        }
+    }
+
+    private fun modeDisplayColor(mode: GameModeProfileController.Mode): Int = when (mode) {
+        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(235, 240, 248)
+        GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
+        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(101, 229, 153)
+    }
+
+    private fun refreshModeChoiceButtons(active: GameModeProfileController.Mode) {
+        modeChoiceButtons.forEach { (mode, view) ->
+            val selected = mode == active
+            val color = modeDisplayColor(mode)
+            view.isEnabled = !modeApplyPending && !selected
+            view.alpha = if (modeApplyPending && !selected) 0.45f else 1f
+            view.background = GameSuiteLineDrawable(
+                color, dp(9).toFloat(),
+                if (selected) Color.argb(42, Color.red(color), Color.green(color), Color.blue(color))
+                else Color.argb(12, 255, 255, 255),
+                if (selected) 1.05f else 0.24f
+            )
+            view.setTextColor(if (selected) color else Color.rgb(158, 168, 185))
+            if (selected) view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(130, color))
+            else view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        }
+    }
+
+    private fun applyInlineGameMode(mode: GameModeProfileController.Mode) {
+        if (modeApplyPending) return
+        val previous = GameModeProfileController.currentMode(context)
+        if (previous == mode) {
+            showMessage(mode.title + " sudah aktif")
+            return
+        }
+        modeApplyPending = true
+        modeStatusText?.text = "APPLYING  ·  " + mode.title.uppercase(Locale.getDefault())
+        modeStatusText?.setTextColor(modeDisplayColor(mode))
+        modeDetailText?.text = "Menerapkan profil ke Android dan memverifikasi perubahan melalui Shizuku…"
+        modeHexagonView?.setMode(mode, animate = true)
+        refreshModeChoiceButtons(previous)
+        ioExecutor.execute {
+            val result = try {
+                GameModeProfileController.apply(context.applicationContext, mode)
+            } catch (error: Throwable) {
+                GameModeProfileController.ApplyResult(false, "Gagal menerapkan mode: " + (error.message ?: error.javaClass.simpleName))
+            }
+            handler.post {
+                val actualMode = GameModeProfileController.currentMode(context)
+                val trulyActive = result.success && actualMode == mode
+                modeApplyPending = false
+                val shownMode = if (trulyActive) mode else actualMode
+                modeHexagonView?.setMode(shownMode, animate = true)
+                modeStatusText?.text = if (trulyActive) {
+                    "ACTIVE  ·  " + mode.title.uppercase(Locale.getDefault())
+                } else {
+                    "NOT APPLIED  ·  " + actualMode.title.uppercase(Locale.getDefault())
+                }
+                modeStatusText?.setTextColor(modeDisplayColor(shownMode))
+                modeDetailText?.text = buildString {
+                    append(result.message)
+                    if (result.applied.isNotEmpty()) {
+                        append("\n")
+                        append(result.applied.take(5).joinToString("  ·  "))
+                        if (result.applied.size > 5) append("  ·  +" + (result.applied.size - 5) + " more")
+                    }
+                    if (result.warnings.isNotEmpty()) {
+                        append("\nCatatan: ")
+                        append(result.warnings.take(2).joinToString("  ·  "))
+                    }
+                }
+                refreshModeChoiceButtons(shownMode)
+                if (trulyActive && mode == GameModeProfileController.Mode.PERFORMANCE) {
+                    SingularityActivationSfx.play(context.applicationContext)
+                }
+                if (trulyActive) showMessage(mode.title + " aktif")
+                else showMessage(mode.title + " gagal diterapkan")
+            }
+        }
     }
 
     private fun renderNetworkPanel(content: LinearLayout) {
@@ -1395,13 +1550,8 @@ class FloatingControlBubble(
 
     private fun buildAdvancedTools(content: LinearLayout) {
         advancedContent = content
-        advancedTitle?.text = "▤  TOOLS"
-        val toggles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        quickTogglesContent = toggles
-        content.addView(sectionLabel("LIVE QUICK SWITCHES"))
-        buildQuickToggles(toggles)
-        content.addView(toggles)
-        content.addView(sectionLabel("ADVANCED UTILITIES"))
+        advancedTitle?.text = "▤  ARSENAL  ·  UTILITIES"
+        content.addView(sectionLabel("ADVANCED SYSTEM TOOLS"))
         content.addView(toolRow("⌘", "Quick System", "Wireless · Display · Focus · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
@@ -1505,6 +1655,7 @@ class FloatingControlBubble(
         builder(content)
         content.alpha = 0f
         content.translationY = dp(8).toFloat()
+        applyMmorpgTypeface(content)
         content.animate().alpha(1f).translationY(0f).setDuration(420L)
             .setInterpolator(DecelerateInterpolator(1.45f)).start()
     }
@@ -1520,6 +1671,7 @@ class FloatingControlBubble(
             "information" -> renderInformationIndex(content)
             else -> buildAdvancedTools(content)
         }
+        applyMmorpgTypeface(content)
         content.alpha = 0f
         content.translationY = dp(7).toFloat()
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
@@ -2407,6 +2559,7 @@ class FloatingControlBubble(
         toggleLabels.clear()
         content.removeAllViews()
         buildQuickToggles(content)
+        applyMmorpgTypeface(content)
     }
 
     private fun renderRefreshRatePanel() = prepareAdvancedSubpanel("REFRESH RATE") { content ->
@@ -2600,10 +2753,10 @@ class FloatingControlBubble(
     }
 
     private fun buildQuickToggles(content: LinearLayout) {
-        addToggle(content, "Sensitivity", { isSensitivityOn() }) { onToggleSensitivity() }
-        addToggle(content, "Drag", { isDragOn() }) { onToggleDrag() }
-        addToggle(content, "Stable Aim", { isStableAimOn() }) { onToggleStableAim() }
-        addToggle(content, "Nexus", { activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false }) {
+        addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) { onToggleSensitivity() }
+        addToggle(content, "Drag", { isDragOn() }, compact = true) { onToggleDrag() }
+        addToggle(content, "Stable Aim", { isStableAimOn() }, compact = true) { onToggleStableAim() }
+        addToggle(content, "Nexus", { activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false }, compact = true) {
             val packageName = activeNexusPackage()
             if (packageName == null) {
                 showMessage("Mulai sesi game dari Library sebelum mengaktifkan Nexus")
@@ -2623,7 +2776,7 @@ class FloatingControlBubble(
                 }
             }
         }
-        addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }) {
+        addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }, compact = true) {
             val profileId = GameSessionManager.currentProfileId
             val next = !macroStore.isEnabled(profileId)
             macroStore.setEnabled(profileId, next)
@@ -2632,8 +2785,8 @@ class FloatingControlBubble(
             })
             showMessage(if (next) "Macro ON · Trigger aktif" else "Macro OFF · semua Trigger dihentikan")
         }
-        addToggle(content, "Crosshair", { isCrosshairOn() }) { onToggleCrosshair() }
-        addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
+        addToggle(content, "Crosshair", { isCrosshairOn() }, compact = true) { onToggleCrosshair() }
+        addToggle(content, "Monitor HUD", { isStatsOn() }, compact = true) { onToggleStats() }
     }
 
     private fun addToggle(
@@ -2641,28 +2794,34 @@ class FloatingControlBubble(
         title: String,
         state: () -> Boolean,
         trackState: Boolean = true,
+        compact: Boolean = false,
         action: () -> Unit
     ) {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(11), dp(10), dp(9), dp(10))
-            background = GameSuiteLineDrawable(NEON, dp(13).toFloat(), Color.argb(224, 18, 19, 26), 0.66f)
+            setPadding(
+                dp(if (compact) 4 else 11), dp(if (compact) 4 else 10),
+                dp(if (compact) 4 else 9), dp(if (compact) 4 else 10)
+            )
+            minimumHeight = dp(if (compact) 34 else 48)
+            background = GameSuiteLineDrawable(NEON, dp(if (compact) 9 else 13).toFloat(), Color.argb(224, 18, 19, 26), if (compact) 0.42f else 0.66f)
             isClickable = true
             isFocusable = true
         }
         val label = TextView(context).apply {
             text = title
-            textSize = 13f
+            textSize = if (compact) 8.1f else 13f
             setTextColor(Color.WHITE)
-            maxLines = 2
+            maxLines = if (compact) 1 else 2
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
         val status = TextView(context).apply {
-            textSize = 9f
+            textSize = if (compact) 6.8f else 9f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(10), dp(5), dp(10), dp(5))
-            minWidth = dp(48)
+            setPadding(dp(if (compact) 3 else 10), dp(if (compact) 3 else 5), dp(if (compact) 3 else 10), dp(if (compact) 3 else 5))
+            minWidth = dp(if (compact) 24 else 48)
             background = GameSuiteLineDrawable(NEON, dp(16).toFloat(), Color.argb(218, 18, 20, 26), 0.28f)
         }
         val glyph = when (title) {
@@ -2681,12 +2840,12 @@ class FloatingControlBubble(
         }
         row.addView(TextView(context).apply {
             text = glyph
-            textSize = 21f
+            textSize = if (compact) 14f else 21f
             setTextColor(NEON)
             setShadowLayer(dp(7).toFloat(), 0f, 0f, NEON)
             gravity = Gravity.CENTER
             tag = "gs-accent"
-        }, LinearLayout.LayoutParams(dp(35), dp(38)))
+        }, LinearLayout.LayoutParams(dp(if (compact) 20 else 35), dp(if (compact) 24 else 38)))
         row.addView(label, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
         row.addView(status)
         row.setOnClickListener {
@@ -2697,8 +2856,19 @@ class FloatingControlBubble(
         setToggleStatus(status, state())
         if (trackState) toggleLabels[title] = status
         content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(7)
+            bottomMargin = dp(if (compact) 4 else 7)
         })
+    }
+
+    private fun applyMmorpgTypeface(view: View) {
+        if (view is TextView) {
+            val style = view.typeface?.style ?: android.graphics.Typeface.NORMAL
+            view.typeface = android.graphics.Typeface.create("serif", style)
+            if (view.textSize <= 12f && view.letterSpacing == 0f) view.letterSpacing = 0.025f
+        }
+        if (view is android.view.ViewGroup) {
+            for (index in 0 until view.childCount) applyMmorpgTypeface(view.getChildAt(index))
+        }
     }
 
     private fun sectionLabel(value: String) = TextView(context).apply {
