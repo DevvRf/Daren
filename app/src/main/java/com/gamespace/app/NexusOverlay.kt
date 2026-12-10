@@ -539,7 +539,7 @@ class NexusOverlay(
         draft.targets.forEachIndexed { index, target ->
             addBubble(
                 key = target.id,
-                label = (index + 1).toString(),
+                label = if (target.actionType == NexusTarget.ACTION_SLIDE) "${index + 1}↕" else (index + 1).toString(),
                 x = target.x,
                 y = target.y,
                 sizeDp = target.sizeDp,
