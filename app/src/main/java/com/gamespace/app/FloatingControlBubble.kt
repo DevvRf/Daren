@@ -147,6 +147,15 @@ class FloatingControlBubble(
     private var gameModeOverlayActive = false
     private var gameModeRestoreExpandedPanel = false
     private var gameModeOverlayView: GameModeOverlay? = null
+    private var musicPanelOpen = false
+    private var musicPanelRefreshRunnable: Runnable? = null
+    private var musicPanelNowPlaying: TextView? = null
+    private var musicPanelSubText: TextView? = null
+    private var musicPanelPlayPause: TextView? = null
+    private var musicPanelRepeatTrack: TextView? = null
+    private var musicPanelRepeatPlaylist: TextView? = null
+    private var musicPanelVinyl: VinylRecordView? = null
+    private var musicPanelTone: MusicToneView? = null
     private var leftFooterControl: View? = null
     private var voiceEffect: String = "NORMAL"
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
@@ -1064,6 +1073,7 @@ class FloatingControlBubble(
         content.addView(toolRow("◎", "Stable Aim", "Independent stability zone · strength · delay · opacity") { renderStableAimPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
+        content.addView(toolRow("◉", "Offline Music", "Local tracks · Playlists · Repeat controls") { renderMusicPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
 
         val sessionTitle = TextView(context).apply {
@@ -1146,6 +1156,7 @@ class FloatingControlBubble(
     }
 
     private fun prepareAdvancedSubpanel(title: String, builder: (LinearLayout) -> Unit) {
+        stopMusicPanelRefresh()
         val content = advancedContent ?: return
         finishNotesEditing()
         content.removeAllViews()
@@ -1160,6 +1171,7 @@ class FloatingControlBubble(
     }
 
     private fun showAdvancedHome() {
+        stopMusicPanelRefresh()
         val content = advancedContent ?: return
         content.removeAllViews()
         buildAdvancedTools(content)
@@ -1509,6 +1521,173 @@ class FloatingControlBubble(
             })
             content.addView(smallLabel("TAP: sekali ketuk · ULANG: berulang selama Trigger ditahan · DOBEL: dua ketukan · LEPAS: ketuk saat jari dilepas. Maksimal dua Trigger per game. Semua mode menggunakan Shizuku, tanpa root/libsu."))
         }
+    }
+
+    private fun renderMusicPanel() {
+        prepareAdvancedSubpanel("OFFLINE MUSIC") { content ->
+            content.addView(sectionLabel("GAME SESSION AUDIO"))
+            val hero = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(9), dp(8), dp(9), dp(8))
+                background = GameSuiteLineDrawable(NEON, dp(13).toFloat(), Color.argb(224, 14, 17, 24), 0.62f)
+            }
+            musicPanelVinyl = VinylRecordView(context).apply { setAccentColor(NEON) }
+            hero.addView(musicPanelVinyl, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
+                marginEnd = dp(9)
+            })
+            val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            musicPanelNowPlaying = TextView(context).apply {
+                text = "Choose a track below"
+                textSize = 11f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+            }
+            info.addView(musicPanelNowPlaying)
+            musicPanelSubText = TextView(context).apply {
+                text = "OFFLINE AUDIO  ·  READY"
+                textSize = 8f
+                setTextColor(Color.rgb(157, 165, 177))
+                setPadding(0, dp(3), 0, dp(4))
+            }
+            info.addView(musicPanelSubText)
+            musicPanelTone = MusicToneView(context).apply {
+                setAccentColor(NEON)
+                setFrameInterval(180L)
+            }
+            info.addView(musicPanelTone, LinearLayout.LayoutParams(dp(118), dp(15)))
+            hero.addView(info, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
+            content.addView(hero, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            })
+
+            val transport = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            transport.addView(smallActionButton("PREVIOUS") {
+                GameSuiteMusicPlayer.previous(context)
+                refreshMusicPanelControls()
+            }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
+            musicPanelPlayPause = smallActionButton("PLAY") {
+                if (!GameSuiteMusicPlayer.toggle(context, GameSuiteMusicPlayer.OWNER_GAME)) {
+                    showMessage("Pilih lagu atau playlist terlebih dahulu")
+                }
+                refreshMusicPanelControls()
+            }
+            transport.addView(musicPanelPlayPause, LinearLayout.LayoutParams(0, dp(36), 1.1f).apply {
+                marginStart = dp(3)
+                marginEnd = dp(3)
+            })
+            transport.addView(smallActionButton("NEXT") {
+                GameSuiteMusicPlayer.next(context)
+                refreshMusicPanelControls()
+            }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) })
+            content.addView(transport, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                bottomMargin = dp(6)
+            })
+
+            val repeatRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            musicPanelRepeatTrack = smallActionButton("REPEAT TRACK · OFF") {
+                val state = GameSuiteMusicPlayer.snapshot(context)
+                GameSuiteMusicPlayer.setRepeatTrack(context, !state.repeatTrack)
+                refreshMusicPanelControls()
+            }
+            repeatRow.addView(musicPanelRepeatTrack, LinearLayout.LayoutParams(0, dp(35), 1f).apply {
+                marginEnd = dp(4)
+            })
+            musicPanelRepeatPlaylist = smallActionButton("REPEAT PLAYLIST · OFF") {
+                val state = GameSuiteMusicPlayer.snapshot(context)
+                GameSuiteMusicPlayer.setRepeatPlaylist(context, !state.repeatPlaylist)
+                refreshMusicPanelControls()
+            }
+            repeatRow.addView(musicPanelRepeatPlaylist, LinearLayout.LayoutParams(0, dp(35), 1f).apply {
+                marginStart = dp(4)
+            })
+            content.addView(repeatRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(37)).apply {
+                bottomMargin = dp(8)
+            })
+
+            content.addView(sectionLabel("SELECT A LOCAL TRACK"))
+            val tracks = MusicLibraryStore.tracks(context)
+            if (tracks.isEmpty()) {
+                content.addView(smallLabel("Belum ada lagu. Import file audio dari Library → Music Library. Floating Panel tidak menyediakan fitur tambah file."))
+            } else {
+                tracks.forEach { track ->
+                    content.addView(smallActionButton("♪  ${track.title}  ·  ${track.artist}") {
+                        if (!GameSuiteMusicPlayer.playTrack(context, track.id, GameSuiteMusicPlayer.OWNER_GAME)) {
+                            showMessage("File audio tidak ditemukan")
+                        }
+                        refreshMusicPanelControls()
+                    }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                        bottomMargin = dp(4)
+                    })
+                }
+            }
+
+            content.addView(sectionLabel("PLAYLISTS"))
+            val playlists = MusicLibraryStore.playlists(context)
+            if (playlists.isEmpty()) {
+                content.addView(smallLabel("Buat playlist dari Library → Music Library."))
+            } else {
+                playlists.forEach { playlist ->
+                    content.addView(smallActionButton("▶  ${playlist.name}  ·  ${playlist.trackIds.size} tracks") {
+                        if (!GameSuiteMusicPlayer.playPlaylist(context, playlist.id, GameSuiteMusicPlayer.OWNER_GAME)) {
+                            showMessage("Playlist kosong atau file tidak tersedia")
+                        }
+                        refreshMusicPanelControls()
+                    }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                        bottomMargin = dp(4)
+                    })
+                }
+            }
+        }
+        musicPanelOpen = true
+        val pulse = object : Runnable {
+            override fun run() {
+                if (disposed || !musicPanelOpen) return
+                refreshMusicPanelControls()
+                handler.postDelayed(this, 900L)
+            }
+        }
+        musicPanelRefreshRunnable = pulse
+        handler.post(pulse)
+        refreshMusicPanelControls()
+    }
+
+    private fun refreshMusicPanelControls() {
+        val state = GameSuiteMusicPlayer.snapshot(context)
+        musicPanelNowPlaying?.text = state.track?.title ?: "Choose a track below"
+        musicPanelSubText?.text = when {
+            state.preparing -> "LOADING LOCAL AUDIO…"
+            state.playing -> "${state.position}/${state.queueSize}  ·  ${state.queueTitle}"
+            state.track != null -> "PAUSED  ·  ${state.queueTitle}"
+            else -> "OFFLINE AUDIO  ·  READY"
+        }
+        musicPanelPlayPause?.text = if (state.preparing) "LOADING" else if (state.playing) "PAUSE" else "PLAY"
+        musicPanelRepeatTrack?.text = "REPEAT TRACK  ·  ${if (state.repeatTrack) "ON" else "OFF"}"
+        musicPanelRepeatPlaylist?.text = "REPEAT PLAYLIST  ·  ${if (state.repeatPlaylist) "ON" else "OFF"}"
+        musicPanelVinyl?.active = state.playing
+        musicPanelTone?.active = state.playing
+    }
+
+    private fun stopMusicPanelRefresh() {
+        musicPanelRefreshRunnable?.let(handler::removeCallbacks)
+        musicPanelRefreshRunnable = null
+        musicPanelOpen = false
+        musicPanelVinyl?.active = false
+        musicPanelTone?.active = false
+        musicPanelNowPlaying = null
+        musicPanelSubText = null
+        musicPanelPlayPause = null
+        musicPanelRepeatTrack = null
+        musicPanelRepeatPlaylist = null
+        musicPanelVinyl = null
+        musicPanelTone = null
     }
 
     private fun activeNexusPackage(): String? {
@@ -2870,6 +3049,8 @@ class FloatingControlBubble(
     }
 
     fun hide() {
+        stopMusicPanelRefresh()
+        GameSuiteMusicPlayer.stopIfOwner(context, GameSuiteMusicPlayer.OWNER_GAME)
         disposed = true
         sensitivityOverlayActive = false
         sensitivityRestoreExpandedPanel = false

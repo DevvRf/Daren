@@ -75,6 +75,13 @@
 
 
         <activity
+            android:name=".MusicLibraryActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.GameSpace" />
+
+        <activity
             android:name=".LibraryAboutActivity"
             android:exported="false"
             android:screenOrientation="landscape"

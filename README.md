@@ -116,6 +116,8 @@ resolution** button (`ResolutionRevertReceiver`) in case a game looks
 wrong and you want native resolution back immediately without reopening
 the app. Stopping the overlay (however it stops) also resets resolution.
 
+**Offline Music Library:** audio files selected by the user are copied into app-private storage (`filesDir/offline_music`) and catalogued locally. Library includes direct playback, local playlists, and a premium vinyl/tone visual. During a game session, Advanced Tools in the Floating Panel can select an imported track or playlist, control playback, and choose repeat-one or repeat-playlist behavior. No music import exists in the Floating Panel or Quick Switches. Playback is released when the Library preview page or game overlay session ends; decorative animation runs only while audio is playing.
+
 **In-game Floating Panel:** the expanded HUD follows the supplied flagship
 reference: one long horizontal GS / Game Suite header with live CPU, temperature,
 FPS and local-time segments; two matching Control Deck / Quick Switches panels;

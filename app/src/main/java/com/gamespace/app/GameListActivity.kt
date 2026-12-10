@@ -176,6 +176,11 @@ class GameListActivity : GameSuiteActivity() {
             startActivity(Intent(this, AmbientSpaceActivity::class.java))
         }
 
+        findViewById<TextView>(R.id.navMusicLibrary).apply {
+            tag = "gs-nav-button"
+            setOnClickListener { startActivity(Intent(this@GameListActivity, MusicLibraryActivity::class.java)) }
+        }
+
         ensureMonitorServiceRunning()
     }
 

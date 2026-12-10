@@ -133,6 +133,8 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 InfoItem("Sensitivity", "Mengatur skala sentuhan horizontal/vertikal, akselerasi berbasis kecepatan, serta area Left, All, atau Focus. Ketersediaan bergantung izin Shizuku, dukungan touchscreen, dan uinput pada kernel."),
                 InfoItem("Device Info", "Menampilkan informasi aktual perangkat, versi Android, jumlah core CPU, total RAM, resolusi dan density layar, refresh rate, versi OpenGL ES, serta ABI."),
                 InfoItem("Voice Preview", "Merekam sampel mikrofon singkat dan memutar pratinjau dengan efek seperti pitch up/down, robot, dan deep. Efek preview tidak mengganti input mikrofon game lain secara universal."),
+                InfoItem("Offline Music", "Mengimpor file audio lokal melalui Library → Music Library. File disalin ke penyimpanan internal Game Suite sehingga dapat diputar tanpa streaming atau koneksi internet. Floating Panel hanya memilih lagu dan playlist yang sudah diimpor; tidak menyediakan import file dan tidak menambahkan tombol musik ke Quick Switches."),
+                InfoItem("Music Playback & Vinyl Visual", "Library dapat memutar lagu langsung dengan animasi piringan hitam dan tone visual. Saat sesi game aktif, Advanced Tools menyediakan pemilihan track/playlist, play/pause, next/previous, repeat satu lagu, serta repeat playlist. Audio sesi dihentikan ketika Floating Panel/Overlay Service berakhir; animasi kecil panel hanya berjalan saat pemutaran aktif."),
                 InfoItem("Theme Studio", "Mengubah warna aksen visual Game Suite, termasuk garis neon, ikon, slider, dan indikator yang memakai tema bersama.")
             )),
             GuideSection("05", "SESSION & PERFORMANCE", "Tools sesi dan optimasi aplikasi", listOf(

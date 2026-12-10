@@ -69,6 +69,11 @@
                 android:background="?attr/selectableItemBackground" android:text="✧  AMBIENT"
                 android:textColor="#A9B0BC" android:textSize="9sp" android:clickable="true" android:focusable="true" />
 
+            <TextView android:id="@+id/navMusicLibrary" android:layout_width="match_parent" android:layout_height="37dp"
+                android:gravity="center_vertical" android:paddingStart="11dp" android:layout_marginTop="2dp"
+                android:background="?attr/selectableItemBackground" android:text="♫  MUSIC LIBRARY"
+                android:textColor="#A9B0BC" android:textSize="9sp" android:clickable="true" android:focusable="true" />
+
             <View android:layout_width="match_parent" android:layout_height="1dp"
                 android:layout_marginTop="11dp" android:layout_marginBottom="10dp" android:background="#303943" />
             <TextView android:layout_width="match_parent" android:layout_height="20dp"
