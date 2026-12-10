@@ -37,6 +37,8 @@ checks = {
     "Background execution AppOp is applied and restored": 'RUN_ANY_IN_BACKGROUND' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "App Hibernation is toggled and restored": 'cmd app_hibernation set-state' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "Six radar axes have meaningful labels": 'arrayOf("FPS", "CPU", "GPU", "THERMAL", "NETWORK", "STABILITY")' in overlay,
+    "Singularity animation is four seconds and persists in silver rotation": 'duration = 4_000L' in overlay and 'singularityLoop = true' in overlay and 'drawEnergyCore(canvas, cx, cy)' in overlay,
+    "Singularity SFX is four seconds with smooth fade-in/out": 'DURATION_MS = 4_000' in overlay and 'fadeIn' in overlay and 'fadeOut' in overlay,
     "DND original filter is restored": 'restoreInterruptionFilter(context, filter)' in controller,
     "New performance applies keep Android thermal protection in control": 'clearOwnedThermalStatusOverride(prefs)' in controller and 'cmd thermalservice override-status 0' not in controller,
     "Thermal override resets on Balanced with read-back": 'cmd thermalservice reset' in controller and 'THERMAL_OVERRIDE_OWNED' in controller and 'reset.ok && state.ok && !stillOverridden' in controller,
