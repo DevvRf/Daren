@@ -1189,27 +1189,35 @@ class FloatingControlBubble(
         refreshNetworkPanel()
     }
 
-    private fun networkConnectionSummary(): String = try {
-        val manager=context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-            ?: return "Network service tidak tersedia."
-        val active=manager.activeNetwork ?: return "Tidak ada jaringan aktif."
-        val caps=manager.getNetworkCapabilities(active) ?: return "Network capability tidak tersedia."
-        val transport=when {
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)->"WI-FI"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)->"CELLULAR"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)->"ETHERNET"
-            caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)->"BLUETOOTH"
-            else->"OTHER"
+    private fun networkConnectionSummary(): String {
+        return try {
+            val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                ?: return "Network service tidak tersedia."
+            val active = manager.activeNetwork ?: return "Tidak ada jaringan aktif."
+            val caps = manager.getNetworkCapabilities(active) ?: return "Network capability tidak tersedia."
+            val transport = when {
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WI-FI"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
+                caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
+                else -> "OTHER"
+            }
+            val verified = if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
+                "INTERNET VERIFIED"
+            } else {
+                "NETWORK UNVERIFIED"
+            }
+            val down = (caps.linkDownstreamBandwidthKbps / 1000f).coerceAtLeast(0f)
+            val up = (caps.linkUpstreamBandwidthKbps / 1000f).coerceAtLeast(0f)
+            val bandwidth = if (down > 0f || up > 0f) {
+                "Link estimate  ↓ ${String.format(Locale.US, "%.1f", down)} Mbps  ↑ ${String.format(Locale.US, "%.1f", up)} Mbps"
+            } else {
+                "Link bandwidth tidak dilaporkan Android"
+            }
+            "$transport  ·  $verified\n$bandwidth"
+        } catch (error: Exception) {
+            "Network detail tidak dapat dibaca: ${error.javaClass.simpleName}"
         }
-        val verified=if(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "INTERNET VERIFIED" else "NETWORK UNVERIFIED"
-        val down=(caps.linkDownstreamBandwidthKbps/1000f).coerceAtLeast(0f)
-        val up=(caps.linkUpstreamBandwidthKbps/1000f).coerceAtLeast(0f)
-        val bandwidth=if(down>0f||up>0f)
-            "Link estimate  ↓ ${String.format(Locale.US,"%.1f",down)} Mbps  ↑ ${String.format(Locale.US,"%.1f",up)} Mbps"
-        else "Link bandwidth tidak dilaporkan Android"
-        "$transport  ·  $verified\n$bandwidth"
-    } catch(error:Exception) {
-        "Network detail tidak dapat dibaca: ${error.javaClass.simpleName}"
     }
 
     private fun refreshNetworkPanel() {
