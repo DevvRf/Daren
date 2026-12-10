@@ -68,6 +68,13 @@ class GameMonitorService : Service() {
                     GameLaunchIntroOverlay.show(this@GameMonitorService, gameName)
                 }
             }
+            // Nexus may temporarily launch its configured Target Software. Keep the
+            // trigger game's session alive until that single sequence completes.
+            if (GameSessionManager.shouldDeferAutoProfileSwitch(pkg, currentAppliedProfileId)) {
+                handler.postDelayed(this, POLL_INTERVAL_MS)
+                return
+            }
+
             val game = if (pkg == null) null else store.loadAll().firstOrNull { it.packageName == pkg }
 
             when {

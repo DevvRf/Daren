@@ -18,6 +18,28 @@ object GameSessionManager {
     var currentProfileId: String? = null
         private set
 
+    @Volatile private var nexusAutomationOwnerProfileId: String? = null
+    @Volatile private var nexusAutomationTargetPackage: String? = null
+
+    /** Keep the trigger-game profile alive while Nexus temporarily opens another target app. */
+    fun beginNexusAutomation(targetPackage: String) {
+        val owner = currentProfileId ?: return
+        nexusAutomationOwnerProfileId = owner
+        nexusAutomationTargetPackage = targetPackage
+    }
+
+    fun endNexusAutomation() {
+        nexusAutomationOwnerProfileId = null
+        nexusAutomationTargetPackage = null
+    }
+
+    fun shouldDeferAutoProfileSwitch(foregroundPackage: String?, appliedProfileId: String?): Boolean =
+        foregroundPackage != null &&
+            foregroundPackage == nexusAutomationTargetPackage &&
+            appliedProfileId != null &&
+            appliedProfileId == nexusAutomationOwnerProfileId
+
+
     fun applyProfile(context: Context, profile: GameProfile, launchOverlay: Boolean = true) {
         currentProfileId = profile.id
 
@@ -48,6 +70,9 @@ object GameSessionManager {
             action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
         })
         context.startService(Intent(context, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_NEXUS_REFRESH
+        })
+        context.startService(Intent(context, OverlayService::class.java).apply {
             action = OverlayService.ACTION_SENSITIVITY_REFRESH
         })
 
@@ -57,6 +82,7 @@ object GameSessionManager {
 
     /** Reverts everything to defaults — called when the detected foreground game changes away. */
     fun revertAll(context: Context) {
+        endNexusAutomation()
         currentProfileId = null
 
         // Only talk to the overlay if it is actually alive; startService() on a
@@ -64,6 +90,9 @@ object GameSessionManager {
         if (OverlayService.isRunning) {
             context.startService(Intent(context, OverlayService::class.java).apply {
                 action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS
+            })
+            context.startService(Intent(context, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_NEXUS_REFRESH
             })
             context.startService(Intent(context, OverlayService::class.java).apply {
                 action = OverlayService.ACTION_SENSITIVITY_REFRESH

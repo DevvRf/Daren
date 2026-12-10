@@ -33,6 +33,7 @@ class OverlayService : Service() {
         const val ACTION_SET_COLOR_PRESET = "com.gamespace.app.SET_COLOR_PRESET"
         const val ACTION_MACRO_EDIT_TRIGGERS = "com.gamespace.app.MACRO_EDIT_TRIGGERS"
         const val ACTION_MACRO_REFRESH_TRIGGERS = "com.gamespace.app.MACRO_REFRESH_TRIGGERS"
+        const val ACTION_NEXUS_REFRESH = "com.gamespace.app.NEXUS_REFRESH"
         const val ACTION_SENSITIVITY_REFRESH = "com.gamespace.app.SENSITIVITY_REFRESH"
         const val ACTION_RECOVERY_RESTORE = "com.gamespace.app.RECOVERY_RESTORE"
 
@@ -91,10 +92,17 @@ class OverlayService : Service() {
     private val profileStore by lazy { GameProfileStore(this) }
     private val macroStore by lazy { MacroStore(this) }
     private val macroExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-MacroControl").apply { isDaemon = true } }
+    private val nexusStore by lazy { NexusStore(this) }
+    private val nexusExecutor = Executors.newCachedThreadPool { task -> Thread(task, "GameSuite-NexusControl").apply { isDaemon = true } }
     private val sensitivityExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-TouchControl").apply { isDaemon = true } }
     @Volatile private var touchRuntimeActive = false
     private val macroMainHandler = Handler(Looper.getMainLooper())
     private var macroOverlay: MacroTriggerOverlay? = null
+    private var nexusOverlay: NexusOverlay? = null
+    @Volatile private var nexusEditorOpen = false
+    @Volatile private var nexusEditorPackage: String? = null
+    @Volatile private var activeNexusPackage: String? = null
+    @Volatile private var activeNexusTemplateId: String? = null
     @Volatile private var macroEditorOpen = false
     @Volatile private var macroEditorProfileId: String? = null
     @Volatile private var activeMacroProfileId: String? = null
@@ -141,6 +149,7 @@ class OverlayService : Service() {
                 controlBubble.refreshAll()
             },
             onEditMacroTriggers = { openMacroTriggerEditor() },
+            onEditNexus = { templateId -> openNexusEditor(templateId) },
             isSensitivityOn = { SensitivitySettingsStore.load(this).enabled },
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
@@ -167,6 +176,7 @@ class OverlayService : Service() {
         macroMainHandler.post {
             refreshMacroTriggerOverlay()
             refreshTouchRuntime()
+            refreshNexusOverlay()
         }
     }
 
@@ -213,6 +223,7 @@ class OverlayService : Service() {
             }
             ACTION_MACRO_EDIT_TRIGGERS -> openMacroTriggerEditor()
             ACTION_MACRO_REFRESH_TRIGGERS -> refreshMacroTriggerOverlay()
+            ACTION_NEXUS_REFRESH -> refreshNexusOverlay()
             ACTION_SENSITIVITY_REFRESH -> refreshTouchRuntime()
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
         }
@@ -319,6 +330,203 @@ class OverlayService : Service() {
             macroEditorProfileId = null
             controlBubble.restoreAfterMacroEdit()
             Toast.makeText(this, "Macro tidak dapat dijalankan: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /**
+     * Open the standalone Nexus template editor. Editing does not require the Nexus
+     * runtime toggle to be ON; only the overlay permission is needed for positioning.
+     */
+    private fun openNexusEditor(templateId: String?) {
+        if (nexusEditorOpen) return
+        val profileId = GameSessionManager.currentProfileId
+        val profile = profileId?.let { id -> profileStore.loadAll().firstOrNull { it.id == id } }
+        val gamePackage = profile?.packageName
+        if (gamePackage.isNullOrBlank()) {
+            Toast.makeText(this, "Mulai sesi game dari Library sebelum mengatur Nexus.", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (!android.provider.Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, "Izin tampil di atas aplikasi diperlukan untuk mengatur bubble Nexus.", Toast.LENGTH_LONG).show()
+            return
+        }
+
+        val existing = templateId?.let { nexusStore.findTemplate(it) }
+        if (templateId != null && existing == null) {
+            Toast.makeText(this, "Template Nexus tidak ditemukan.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val initial = existing ?: NexusTemplate(
+            name = "Nexus · ${profile.displayName}",
+            triggerPackage = gamePackage,
+            triggerAppName = profile.displayName,
+            targetPackage = gamePackage,
+            targetAppName = profile.displayName
+        )
+
+        nexusOverlay?.dismiss()
+        nexusOverlay = null
+        try { nexusExecutor.execute { NexusShizukuClient.stop() } } catch (_: Exception) { }
+        activeNexusPackage = null
+        activeNexusTemplateId = null
+        nexusEditorOpen = true
+        nexusEditorPackage = gamePackage
+        controlBubble.hideForNexusEdit()
+        try {
+            val editor = NexusOverlay(
+                context = this,
+                store = nexusStore,
+                gamePackage = gamePackage,
+                initialTemplate = initial,
+                onEditorClosed = { _ ->
+                    nexusEditorOpen = false
+                    nexusEditorPackage = null
+                    nexusOverlay?.dismiss()
+                    nexusOverlay = null
+                    controlBubble.restoreAfterNexusEdit()
+                    macroMainHandler.post { refreshNexusOverlay() }
+                }
+            )
+            nexusOverlay = editor
+            editor.showEditor()
+        } catch (error: Throwable) {
+            nexusEditorOpen = false
+            nexusEditorPackage = null
+            nexusOverlay?.dismiss()
+            nexusOverlay = null
+            controlBubble.restoreAfterNexusEdit()
+            Toast.makeText(this, "Nexus Editor gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun refreshNexusOverlay() {
+        if (!::controlBubble.isInitialized) return
+        val profileId = GameSessionManager.currentProfileId
+        val profile = profileId?.let { id -> profileStore.loadAll().firstOrNull { it.id == id } }
+        val gamePackage = profile?.packageName
+
+        if (nexusEditorOpen) {
+            if (profileId == null || gamePackage == null || gamePackage != nexusEditorPackage) {
+                nexusEditorOpen = false
+                nexusEditorPackage = null
+                nexusOverlay?.dismiss()
+                nexusOverlay = null
+                controlBubble.restoreAfterNexusEdit()
+            } else return
+        }
+
+        if (gamePackage.isNullOrBlank() || !nexusStore.isEnabled(gamePackage)) {
+            nexusOverlay?.dismiss()
+            nexusOverlay = null
+            activeNexusPackage = null
+            activeNexusTemplateId = null
+            try { nexusExecutor.execute { NexusShizukuClient.stop() } } catch (_: Exception) { }
+            return
+        }
+
+        val template = nexusStore.activeTemplate(gamePackage)
+        if (template == null || template.targets.isEmpty()) {
+            nexusOverlay?.dismiss()
+            nexusOverlay = null
+            activeNexusPackage = null
+            activeNexusTemplateId = null
+            try { nexusExecutor.execute { NexusShizukuClient.stop() } } catch (_: Exception) { }
+            return
+        }
+
+        if (nexusOverlay != null && activeNexusPackage == gamePackage && activeNexusTemplateId == template.id) return
+        nexusOverlay?.dismiss()
+        activeNexusPackage = gamePackage
+        activeNexusTemplateId = template.id
+        nexusOverlay = NexusOverlay(
+            context = this,
+            store = nexusStore,
+            gamePackage = gamePackage,
+            initialTemplate = template,
+            onSequenceRequested = { selected, complete ->
+                dispatchNexusSequence(gamePackage, selected, complete)
+            }
+        ).also { it.showActive() }
+    }
+
+    private fun dispatchNexusSequence(
+        ownerPackage: String,
+        template: NexusTemplate,
+        complete: (String?) -> Unit
+    ) {
+        if (GameSessionManager.currentProfileId == null ||
+            activeNexusPackage != ownerPackage ||
+            !nexusStore.isEnabled(ownerPackage)) {
+            complete("Nexus sedang OFF atau sesi game sudah berubah.")
+            return
+        }
+        try {
+            nexusExecutor.execute {
+                var automationClaimed = false
+                val error = try {
+                    if (GameSessionManager.currentProfileId == null ||
+                        activeNexusPackage != ownerPackage ||
+                        !nexusStore.isEnabled(ownerPackage)) {
+                        "Nexus dinonaktifkan sebelum sequence dimulai."
+                    } else {
+                        val foreground = ForegroundAppDetector.detect(this).packageName
+                            ?: PrivilegedExec.foregroundPackage()
+                        if (foreground != template.triggerPackage) {
+                            "Buka Trigger Software (${template.triggerAppName}) terlebih dahulu."
+                        } else {
+                            GameSessionManager.beginNexusAutomation(template.targetPackage)
+                            automationClaimed = true
+                            var readyForTarget = template.targetPackage == template.triggerPackage
+                            if (!readyForTarget) {
+                                val launch = packageManager.getLaunchIntentForPackage(template.targetPackage)
+                                if (launch == null) {
+                                    "Target Software (${template.targetAppName}) tidak memiliki Activity peluncur."
+                                } else {
+                                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    startActivity(launch)
+                                    val deadline = android.os.SystemClock.elapsedRealtime() + 8_000L
+                                    while (android.os.SystemClock.elapsedRealtime() < deadline) {
+                                        Thread.sleep(140L)
+                                        val current = ForegroundAppDetector.detectUsageStatsOnly(this)
+                                            ?: PrivilegedExec.foregroundPackage()
+                                        if (current == template.targetPackage) {
+                                            readyForTarget = true
+                                            break
+                                        }
+                                    }
+                                    if (readyForTarget) {
+                                        Thread.sleep(450L)
+                                        NexusShizukuClient.executeSequence(this, template) {
+                                            val currentForeground = ForegroundAppDetector.detect(this).packageName
+                                                ?: PrivilegedExec.foregroundPackage()
+                                            currentForeground == template.targetPackage &&
+                                                activeNexusPackage == ownerPackage &&
+                                                nexusStore.isEnabled(ownerPackage)
+                                        }
+                                    } else {
+                                        "Target Software (${template.targetAppName}) tidak berhasil dibuka di foreground."
+                                    }
+                                }
+                            } else {
+                                NexusShizukuClient.executeSequence(this, template) {
+                                            val currentForeground = ForegroundAppDetector.detect(this).packageName
+                                                ?: PrivilegedExec.foregroundPackage()
+                                            currentForeground == template.targetPackage &&
+                                                activeNexusPackage == ownerPackage &&
+                                                nexusStore.isEnabled(ownerPackage)
+                                        }
+                            }
+                        }
+                    }
+                } catch (error: Throwable) {
+                    error.message ?: error.javaClass.simpleName
+                } finally {
+                    if (automationClaimed) GameSessionManager.endNexusAutomation()
+                }
+                macroMainHandler.post { complete(error) }
+            }
+        } catch (_: java.util.concurrent.RejectedExecutionException) {
+            complete("Nexus engine sedang ditutup. Coba lagi setelah game dimuat ulang.")
         }
     }
 
@@ -654,11 +862,18 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        GameSessionManager.endNexusAutomation()
         macroEditorOpen = false
         macroEditorProfileId = null
         activeMacroProfileId = null
         macroOverlay?.dismiss()
         macroOverlay = null
+        nexusEditorOpen = false
+        nexusEditorPackage = null
+        activeNexusPackage = null
+        activeNexusTemplateId = null
+        nexusOverlay?.dismiss()
+        nexusOverlay = null
         super.onDestroy()
         isRunning = false
         panelRecoveryNeeded = false
@@ -694,6 +909,14 @@ class OverlayService : Service() {
         } catch (_: Exception) {
             try { MacroShizukuClient.stopAll(this) } catch (_: Throwable) { }
             try { macroExecutor.shutdownNow() } catch (_: Exception) { }
+        }
+
+        try {
+            nexusExecutor.execute { try { NexusShizukuClient.stop() } catch (_: Throwable) { } }
+            nexusExecutor.shutdown()
+        } catch (_: Exception) {
+            try { NexusShizukuClient.stop() } catch (_: Throwable) { }
+            try { nexusExecutor.shutdownNow() } catch (_: Exception) { }
         }
     }
 

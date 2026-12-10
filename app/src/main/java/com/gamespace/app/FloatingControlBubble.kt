@@ -72,6 +72,7 @@ class FloatingControlBubble(
     private val monitorMetricsProvider: () -> MonitorMetrics,
     private val onMonitorMetricsChanged: (MonitorMetrics) -> Unit,
     private val onEditMacroTriggers: () -> Unit,
+    private val onEditNexus: (String?) -> Unit = {},
     private val isSensitivityOn: () -> Boolean = { SensitivitySettingsStore.load(context).enabled },
     private val onToggleSensitivity: () -> Unit = {},
     private val onSensitivityChanged: (SensitivitySettings) -> Unit = {},
@@ -87,6 +88,7 @@ class FloatingControlBubble(
     private val handler = Handler(Looper.getMainLooper())
     private val statsReader = SystemStatsReader(context)
     private val macroStore = MacroStore(context)
+    private val nexusStore = NexusStore(context)
     private val prefs = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
     private val windows = linkedMapOf<String, Pair<View, WindowManager.LayoutParams>>()
 
@@ -131,6 +133,8 @@ class FloatingControlBubble(
     private var quickSystemBusy = false
     private var macroEditTemporarilyHidden = false
     private var macroRestoreExpandedPanel = false
+    private var nexusEditTemporarilyHidden = false
+    private var nexusRestoreExpandedPanel = false
     private var voiceStatusText: TextView? = null
     private var voiceRecordedPcm: ShortArray? = null
     private var sensitivityDraft: SensitivitySettings? = null
@@ -180,7 +184,7 @@ class FloatingControlBubble(
 
     /** True while another full-screen editor intentionally owns the game screen. */
     private fun isIntentionalOverlayHide(): Boolean =
-        macroEditTemporarilyHidden || screenshotInProgress || sensitivityOverlayActive ||
+        macroEditTemporarilyHidden || screenshotInProgress || nexusEditTemporarilyHidden || sensitivityOverlayActive ||
             gameModeOverlayActive || touchFeatureOverlayActive || crosshairEditorActive
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
@@ -192,7 +196,7 @@ class FloatingControlBubble(
 
     fun show() {
         disposed = false
-        if (sensitivityOverlayActive || touchFeatureOverlayActive || gameModeOverlayActive || crosshairEditorActive) return
+        if (sensitivityOverlayActive || touchFeatureOverlayActive || gameModeOverlayActive || crosshairEditorActive || nexusEditTemporarilyHidden) return
         if (windows.values.any { it.first.isAttachedToWindow }) return
         // A WindowManager detach can leave stale View references in the local map.
         if (windows.isNotEmpty()) {
@@ -1053,6 +1057,7 @@ class FloatingControlBubble(
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
+        content.addView(toolRow("✧", "Nexus", "Sequential Auto Tap · Trigger → Target") { renderNexusPanel() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", "X/Y scale · acceleration · smoothing · focus area") { renderSensitivityPanel() })
         content.addView(toolRow("⇧", "Drag Control", "Independent drag zone · strength · size · opacity") { renderDragPanel() })
@@ -1506,6 +1511,124 @@ class FloatingControlBubble(
         }
     }
 
+    private fun activeNexusPackage(): String? {
+        val profileId = GameSessionManager.currentProfileId ?: return null
+        return GameProfileStore(context).loadAll().firstOrNull { it.id == profileId }?.packageName
+    }
+
+    private fun refreshNexusRuntime() {
+        runCatching {
+            context.startService(Intent(context, OverlayService::class.java).apply {
+                action = OverlayService.ACTION_NEXUS_REFRESH
+            })
+        }.onFailure { showMessage("Nexus tidak dapat diperbarui: ${it.message ?: "service error"}") }
+    }
+
+    private fun renderNexusPanel() {
+        prepareAdvancedSubpanel("NEXUS · SEQUENTIAL AUTO TAP") { content ->
+            val packageName = activeNexusPackage()
+            if (packageName == null) {
+                content.addView(sectionLabel("NO ACTIVE GAME"))
+                content.addView(smallLabel("Mulai sesi game dari Library untuk mengelola template Nexus per aplikasi."))
+                content.addView(smallActionButton("BACK TO ADVANCED TOOLS") { showAdvancedHome() })
+                return@prepareAdvancedSubpanel
+            }
+
+            val templates = nexusStore.templatesForTrigger(packageName)
+            val active = nexusStore.activeTemplate(packageName)
+            val enabled = nexusStore.isEnabled(packageName)
+            content.addView(sectionLabel("TEMPLATE LIBRARY · THIS GAME"))
+            content.addView(smallLabel("Target Software: $packageName"))
+            content.addView(smallLabel(if (enabled) {
+                "NEXUS ON · ${active?.name ?: "template belum dipilih"}"
+            } else {
+                "NEXUS OFF · pilih template lalu aktifkan melalui Quick Toggles"
+            }))
+            content.addView(smallActionButton("＋  CREATE NEW TEMPLATE") { onEditNexus(null) })
+            content.addView(sectionLabel("SAVED TEMPLATES · ${templates.size}"))
+            if (templates.isEmpty()) {
+                content.addView(smallLabel("Belum ada template untuk game ini. Buat dan atur sendiri, lalu simpan agar bisa dipakai kembali."))
+            } else {
+                templates.forEach { template ->
+                    val isActive = active?.id == template.id
+                    val card = LinearLayout(context).apply {
+                        orientation = LinearLayout.VERTICAL
+                        setPadding(dp(9), dp(8), dp(9), dp(8))
+                        background = GameSuiteLineDrawable(NEON, dp(12).toFloat(), Color.argb(218, 17, 25, 36), if (isActive) 0.78f else 0.34f)
+                    }
+                    card.addView(smallLabel((if (isActive) "✓  " else "") + template.name))
+                    card.addView(smallLabel("${template.triggerAppName} → ${template.targetAppName} · ${template.targets.size} targets"))
+                    card.addView(smallLabel(template.targets.mapIndexed { index, target -> "${index + 1}. ${target.label} · ${target.delayBeforeMs} ms" }.joinToString("   ")))
+                    val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+                    actions.addView(smallActionButton(if (isActive) "APPLIED" else "APPLY") {
+                        if (nexusStore.setActiveTemplate(packageName, template.id)) {
+                            refreshNexusRuntime()
+                            showMessage("Template ${template.name} diterapkan")
+                            renderNexusPanel()
+                        } else showMessage("Template Nexus tidak dapat diterapkan")
+                    }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(5) })
+                    actions.addView(smallActionButton("EDIT") { onEditNexus(template.id) },
+                        LinearLayout.LayoutParams(0, dp(36), 0.8f).apply { rightMargin = dp(5) })
+                    actions.addView(smallActionButton("DELETE") {
+                        nexusStore.deleteTemplate(template.id)
+                        refreshNexusRuntime()
+                        renderNexusPanel()
+                    }, LinearLayout.LayoutParams(0, dp(36), 0.9f))
+                    card.addView(actions)
+                    content.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    })
+                }
+            }
+            content.addView(sectionLabel("ENGINE"))
+            content.addView(smallLabel("Nexus memakai penyimpanan, overlay bubble, proses Shizuku, dan urutan eksekusi sendiri. Satu trigger menjalankan target 1 sampai terakhir satu per satu; tidak ada repeat."))
+            content.addView(smallLabel("Catatan Android: target tap hanya diterima aplikasi yang sedang berada di layar depan. Tidak memakai Accessibility Service."))
+        }
+    }
+
+
+
+    /** Hide the Floating Panel only while the independent Nexus editor owns the game screen. */
+    fun hideForNexusEdit() {
+        if (disposed || nexusEditTemporarilyHidden) return
+        nexusEditTemporarilyHidden = true
+        nexusRestoreExpandedPanel = expanded
+        finishNotesEditing()
+        if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
+        expanded = false
+        collapseInProgress = false
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+    }
+
+    /** Restore the previous Floating Panel state after Nexus editing is finished. */
+    fun restoreAfterNexusEdit() {
+        if (disposed) return
+        val reopenExpanded = nexusRestoreExpandedPanel
+        nexusEditTemporarilyHidden = false
+        nexusRestoreExpandedPanel = false
+        try {
+            if (reopenExpanded) {
+                expandPanel()
+                handler.postDelayed({ if (!disposed && expanded) renderNexusPanel() }, 180L)
+            } else if (windows.isEmpty()) {
+                showEdgeIndicator()
+            }
+        } catch (_: Throwable) {
+            expanded = false
+            collapseInProgress = false
+            stopPeriodicUpdates()
+            removeAllWindows()
+            clearPanelReferences()
+        }
+        handler.postDelayed({
+            if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
+                runCatching { showEdgeIndicator() }
+            }
+        }, 400L)
+    }
+
     /** Hide every Floating Panel window while the Trigger/Target editor owns the game screen. */
     fun hideForMacroEdit() {
         if (disposed || macroEditTemporarilyHidden) return
@@ -1952,6 +2075,26 @@ class FloatingControlBubble(
         addToggle(content, "Sensitivity", { isSensitivityOn() }) { onToggleSensitivity() }
         addToggle(content, "Drag", { isDragOn() }) { onToggleDrag() }
         addToggle(content, "Stable Aim", { isStableAimOn() }) { onToggleStableAim() }
+        addToggle(content, "Nexus", { activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false }) {
+            val packageName = activeNexusPackage()
+            if (packageName == null) {
+                showMessage("Mulai sesi game dari Library sebelum mengaktifkan Nexus")
+            } else {
+                val next = !nexusStore.isEnabled(packageName)
+                if (next && nexusStore.activeTemplate(packageName) == null) {
+                    showMessage("Pilih atau Apply template di Advanced Tools > Nexus terlebih dahulu")
+                } else if (next && !ShizukuManager.hasBinder()) {
+                    showMessage("Jalankan Shizuku terlebih dahulu untuk mengaktifkan Nexus")
+                } else if (next && !ShizukuManager.hasPermission()) {
+                    ShizukuManager.requestPermission()
+                    showMessage("Berikan izin Shizuku kepada Game Suite, lalu aktifkan Nexus kembali")
+                } else {
+                    nexusStore.setEnabled(packageName, next)
+                    refreshNexusRuntime()
+                    showMessage(if (next) "Nexus ON · Trigger siap" else "Nexus OFF · sequence dihentikan")
+                }
+            }
+        }
         addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }) {
             val profileId = GameSessionManager.currentProfileId
             val next = !macroStore.isEnabled(profileId)
@@ -1998,6 +2141,7 @@ class FloatingControlBubble(
             "Sensitivity" -> "⊕"
             "Drag" -> "⇧"
             "Stable Aim" -> "◎"
+            "Nexus" -> "✧"
             "Macro" -> "⚙"
             "Crosshair" -> "◎"
             "Monitor HUD" -> "▥"
@@ -2697,6 +2841,7 @@ class FloatingControlBubble(
         toggleLabels["Sensitivity"]?.let { setToggleStatus(it, isSensitivityOn()) }
         toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
         toggleLabels["Stable Aim"]?.let { setToggleStatus(it, isStableAimOn()) }
+        toggleLabels["Nexus"]?.let { setToggleStatus(it, activeNexusPackage()?.let { pkg -> nexusStore.isEnabled(pkg) } ?: false) }
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
@@ -2737,6 +2882,8 @@ class FloatingControlBubble(
         gameModeOverlayView = null
         macroEditTemporarilyHidden = false
         macroRestoreExpandedPanel = false
+        nexusEditTemporarilyHidden = false
+        nexusRestoreExpandedPanel = false
         collapseInProgress = false
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)

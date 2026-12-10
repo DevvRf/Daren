@@ -42,7 +42,7 @@ check("Profile display color still applies when user dismissed panel", "if (!lau
 check("Color preset resets even if overlay is no longer running", "ColorFilterManager.clear(context)" in game_session)
 check("OverlayService recovery action restores profile visuals", "ACTION_RECOVERY_RESTORE" in overlay and "restoreActiveProfileAfterRecovery" in overlay and "crosshairOverlay.show" in overlay)
 check("Recovery detects WindowManager detachment even while service remains alive", "panelNeedsRecovery()" in overlay and "recoverDetachedPanel()" in overlay and "needsUnexpectedRecovery()" in bubble)
-check("Recovery skips intentional Macro editor hiding", "macroEditTemporarilyHidden || screenshotInProgress" in bubble and "recoverUnexpectedDetach()" in bubble)
+check("Recovery skips intentional Macro and Nexus editor hiding", all(x in bubble for x in ["macroEditTemporarilyHidden", "nexusEditTemporarilyHidden", "screenshotInProgress", "recoverUnexpectedDetach()"]))
 check("Recovery rebuild clears stale detached WindowManager references", "windows.values.any { it.first.isAttachedToWindow }" in bubble and "removeAllWindows()" in bubble)
 check("Recovery eligibility is published through a volatile service flag", "onRecoveryEligibilityChanged" in bubble and "panelRecoveryNeeded" in overlay and "notifyRecoveryEligibility()" in bubble)
 check("WindowManager recovery is dispatched to the main thread", "service.macroMainHandler.post" in overlay and "recoverDetachedPanel()" in monitor)

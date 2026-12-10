@@ -93,9 +93,9 @@ check("Game/app backdrop stays sharp; no per-window blur-behind slices are appli
 check("Floating panels retain their translucent dark-glass surface without blurring the backdrop", all(t in BUBBLE for t in [
     'private fun panelBackground(', 'Color.parseColor("#E0090B11")', 'private fun cardBackground()']))
 check("Panel rows are restrained glass surfaces instead of glowing red cards", "glassRowBackground()" in BUBBLE and "#D91A1D25" in BUBBLE)
-check("Quick Switches expose independent ON/OFF for Sensitivity, Drag, Stable Aim, Macro, Crosshair and Monitor HUD", all(t in BUBBLE for t in [
+check("Quick Switches expose independent ON/OFF for Sensitivity, Drag, Stable Aim, Nexus, Macro, Crosshair and Monitor HUD", all(t in BUBBLE for t in [
     'addToggle(content, "Sensitivity"', 'addToggle(content, "Drag"', 'addToggle(content, "Stable Aim"',
-    'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"', 'addToggle(content, "Monitor HUD"']))
+    'addToggle(content, "Nexus"', 'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"', 'addToggle(content, "Monitor HUD"']))
 quick_builder = BUBBLE.split("private fun buildQuickToggles(content: LinearLayout)", 1)[1].split("private fun addToggle(", 1)[0]
 check("DND and display switches stay in Quick System, separate from Quick Toggles", all(t in BUBBLE for t in [
     '"Do Not Disturb"', '"Auto Brightness"', '"Keep Screen On"', '"Auto Rotate"']) and
@@ -112,7 +112,7 @@ check("Quick System contains only system controls and screenshot, with Apps Shor
 check("Monitor Settings retains HUD metric controls and global HUD toggle", all(t in BUBBLE for t in [
     'renderMonitorPanel()', 'addToggle(content, "Monitor HUD"', '"TEMPERATURE"', '"CLOCK"']))
 check("Advanced Tools keeps Crosshair and Monitor in their own tools; editor hides the panel", all(t in BUBBLE for t in [
-    '"Crosshair Live Editor"', '"Macro Trigger"', '"Sensitivity"', '"Drag Control"', '"Stable Aim"', '"Device Info"', '"Theme Studio"',
+    '"Crosshair Live Editor"', '"Nexus"', '"Macro Trigger"', '"Sensitivity"', '"Drag Control"', '"Stable Aim"', '"Device Info"', '"Theme Studio"',
     'crosshairEditRestoreExpandedPanel', 'removeAllWindows()', '"crosshair_editor"']))
 check("Theme Studio accent changes also recolor the vertical sliders", "view is NeonVerticalSliderView" in BUBBLE and "view.setAccent(NEON)" in BUBBLE)
 
@@ -120,6 +120,10 @@ check("Theme Studio accent changes also recolor the vertical sliders", "view is 
 check("Overlay service keeps the current Sensitivity callbacks and lifecycle", all(t in SERVICE for t in [
     'onToggleSensitivity', 'onSensitivityChanged', 'onToggleDrag', 'onToggleStableAim', 'refreshTouchRuntime()']))
 check("Macro Shizuku runtime and session refresh are preserved", "MacroShizukuClient" in SERVICE and "ACTION_MACRO_REFRESH_TRIGGERS" in SESSION)
+check("Nexus has its own model, store, shell entry point, transport and overlay", all((JAVA / name).exists() for name in ["NexusModels.kt", "NexusShellEngine.kt", "NexusShellMain.kt", "NexusShizukuClient.kt", "NexusOverlay.kt"]) and "nexus_independent_store_v1" in (JAVA / "NexusModels.kt").read_text())
+check("Nexus sequence is explicitly ordered and cancellable", all(t in (JAVA / "NexusShellEngine.kt").read_text() for t in ["ordered.forEachIndexed", "waitBeforeTarget", "cancelRequested", "\"status\"", "\"cancel\""]))
+check("Nexus Quick Toggle and template library are independently stored", all(t in BUBBLE for t in ['addToggle(content, "Nexus"', "nexusStore.isEnabled", "nexusStore.templatesForTrigger"]) and "nexus_independent_store_v1" in (JAVA / "NexusModels.kt").read_text())
+check("Nexus does not register an Accessibility Service", "AccessibilityService" not in (ROOT / "app/src/main/AndroidManifest.xml").read_text())
 check("Shizuku Gate prewarms only the retained Macro and Sensitivity hosts", all(t in MANAGER for t in [
     "MacroShizukuClient.prewarmNow(context)", "SensitivityShizukuClient.prewarmNow(context)"]))
 check("Native build still packages only the Sensitivity engine", CMAKE.count("add_library(") == 1 and "gscore_touch" in CMAKE)

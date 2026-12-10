@@ -1,0 +1,674 @@
+package com.gamespace.app
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.graphics.Color
+import android.graphics.PixelFormat
+import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.ArrayAdapter
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.SeekBar
+import android.widget.Spinner
+import android.widget.TextView
+import android.widget.Toast
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
+import kotlin.math.roundToInt
+
+/**
+ * Nexus-owned overlay layer. It has its own editor, target bubbles, trigger bubble,
+ * template draft, and sequential execution callback. It does not instantiate Macro UI.
+ */
+class NexusOverlay(
+    private val context: Context,
+    private val store: NexusStore,
+    private val gamePackage: String,
+    initialTemplate: NexusTemplate,
+    private val onEditorClosed: (Boolean) -> Unit = {},
+    private val onSequenceRequested: (NexusTemplate, (String?) -> Unit) -> Unit = { _, done -> done("Nexus runtime tidak tersedia.") }
+) {
+    private data class AppChoice(val packageName: String, val label: String) {
+        override fun toString(): String = label
+    }
+
+    private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+    private val themePrefs = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
+    private val density = context.resources.displayMetrics.density
+    private val screen = NexusShizukuClient.screenSize(context)
+    private val main = Handler(Looper.getMainLooper())
+    private var draft = initialTemplate.sanitized()
+    private val bubbleWindows = linkedMapOf<String, Pair<TextView, WindowManager.LayoutParams>>()
+    private var editorView: View? = null
+    private var editorParams: WindowManager.LayoutParams? = null
+    private var targetRows: LinearLayout? = null
+    private var templateNameInput: EditText? = null
+    private var triggerAppSpinner: Spinner? = null
+    private var targetAppSpinner: Spinner? = null
+    private var triggerOpacityLabel: TextView? = null
+    private var triggerOpacitySeek: SeekBar? = null
+    private var editing = false
+    private var settingsExpanded = false
+    private var dismissed = false
+    private var closeCallbackSent = false
+    private var selectedTargetId: String? = draft.targets.firstOrNull()?.id
+    private val sequenceBusy = AtomicBoolean(false)
+    private var accent = runCatching { Color.parseColor(themePrefs.getString("theme_accent", "#FF1744") ?: "#FF1744") }.getOrDefault(Color.rgb(255, 23, 68))
+    private var panelStartRawX = 0f
+    private var panelStartRawY = 0f
+    private var panelStartX = 0
+    private var panelStartY = 0
+
+    private fun dp(value: Int) = (value * density + 0.5f).toInt()
+
+    fun showEditor() {
+        if (dismissed) return
+        editing = true
+        buildEditor()
+        renderEditBubbles()
+    }
+
+    fun showActive() {
+        if (dismissed || draft.targets.isEmpty()) return
+        editing = false
+        renderActiveBubbles()
+    }
+
+    fun dismiss() {
+        if (dismissed) return
+        dismissed = true
+        removeEditor()
+        clearBubbles()
+    }
+
+    private fun buildEditor() {
+        removeEditor()
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = panelDrawable()
+            elevation = dp(18).toFloat()
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dragHandle = TextView(context).apply {
+            text = "⠿  NEXUS EDITOR"
+            textSize = 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            letterSpacing = 0.07f
+            setTextColor(Color.WHITE)
+            setPadding(dp(4), dp(8), dp(4), dp(8))
+        }
+        header.addView(dragHandle, LinearLayout.LayoutParams(0, dp(42), 1f))
+        header.addView(editorButton(if (settingsExpanded) "HIDE" else "SET", Color.rgb(26, 70, 91)) {
+            settingsExpanded = !settingsExpanded
+            buildEditor()
+            renderEditBubbles()
+        }, LinearLayout.LayoutParams(dp(48), dp(38)).apply { rightMargin = dp(4) })
+        header.addView(editorButton("+", Color.rgb(26, 70, 91)) { addTarget() }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            rightMargin = dp(4)
+        })
+        header.addView(editorButton("SAVE", accent, true) { saveDraft() }, LinearLayout.LayoutParams(dp(58), dp(38)))
+        header.addView(editorButton("✕", Color.rgb(48, 53, 66)) { closeEditor(false) }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
+            leftMargin = dp(4)
+        })
+        dragHandle.setOnTouchListener { _, event ->
+            val params = editorParams
+            if (params == null) return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    panelStartRawX = event.rawX
+                    panelStartRawY = event.rawY
+                    panelStartX = params.x
+                    panelStartY = params.y
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.x = panelStartX + (event.rawX - panelStartRawX).roundToInt()
+                    params.y = (panelStartY + (event.rawY - panelStartRawY).roundToInt()).coerceIn(0, screen.y - dp(100))
+                    runCatching { wm.updateViewLayout(editorView, params) }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> true
+                else -> true
+            }
+        }
+        root.addView(header)
+
+        val hint = TextView(context).apply {
+            text = "Geser bubble Trigger dan Target langsung di layar. Hanya bar editor ini yang menggeser panel."
+            textSize = 10f
+            setTextColor(Color.rgb(163, 185, 205))
+            setPadding(dp(3), dp(2), dp(3), dp(8))
+        }
+        root.addView(hint)
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = false
+            isVerticalScrollBarEnabled = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+        }
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        scroll.addView(body)
+        scroll.visibility = if (settingsExpanded) View.VISIBLE else View.GONE
+
+        body.addView(section("TEMPLATE"))
+        val name = EditText(context).apply {
+            setSingleLine(true)
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.GRAY)
+            hint = "Nama template Nexus"
+            setText(draft.name)
+            background = inputDrawable()
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+        }
+        templateNameInput = name
+        body.addView(name, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
+            bottomMargin = dp(8)
+        })
+
+        val apps = loadAppChoices()
+        body.addView(section("TRIGGER SOFTWARE"))
+        triggerAppSpinner = appSpinner(apps, draft.triggerPackage)
+        body.addView(triggerAppSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
+            bottomMargin = dp(8)
+        })
+        body.addView(section("TARGET SOFTWARE"))
+        targetAppSpinner = appSpinner(apps, draft.targetPackage)
+        body.addView(targetAppSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
+            bottomMargin = dp(6)
+        })
+        body.addView(TextView(context).apply {
+            text = "Sentuhan hanya dapat diterima aplikasi yang sedang berada di layar depan. Untuk hasil langsung, jalankan Nexus saat Target Software sedang terbuka."
+            textSize = 9f
+            setTextColor(Color.rgb(150, 170, 190))
+            setPadding(dp(2), 0, dp(2), dp(8))
+        })
+
+        body.addView(section("TRIGGER BUBBLE"))
+        val triggerOpacity = seekLine("Opacity Trigger", draft.triggerOpacityPercent, 100, "%") { value ->
+            draft = draft.copy(triggerOpacityPercent = value)
+        }
+        triggerOpacityLabel = triggerOpacity.first
+        triggerOpacitySeek = triggerOpacity.second
+        body.addView(triggerOpacity.first)
+        body.addView(triggerOpacity.second)
+
+        val targetHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(10), 0, dp(5))
+        }
+        targetHeader.addView(section("TARGET SEQUENCE"), LinearLayout.LayoutParams(0, dp(30), 1f))
+        targetHeader.addView(editorButton("+ ADD", Color.rgb(26, 70, 91)) { addTarget() }, LinearLayout.LayoutParams(dp(88), dp(34)))
+        body.addView(targetHeader)
+
+        targetRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(targetRows)
+        renderTargetRows()
+
+        val settingsHeight = (screen.y - dp(112)).coerceAtLeast(dp(150)).coerceAtMost(dp(410))
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, if (settingsExpanded) settingsHeight else 0))
+        root.addView(TextView(context).apply {
+            text = if (settingsExpanded) "TUTUP SETTING UNTUK MELIHAT AREA GAME" else "GESER BUBBLE · SET UNTUK PENGATURAN"
+            textSize = 8f
+            letterSpacing = 0.08f
+            setTextColor(Color.rgb(112, 198, 232))
+            setPadding(dp(2), dp(7), dp(2), 0)
+        })
+
+        val width = minOf(dp(430), (screen.x - dp(20)).coerceAtLeast(dp(280)))
+        val params = WindowManager.LayoutParams(
+            width,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = dp(17)
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+            setTitle("Nexus Editor")
+        }
+        try {
+            wm.addView(root, params)
+            editorView = root
+            editorParams = params
+        } catch (error: Throwable) {
+            Toast.makeText(context, "Nexus Editor gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            closeEditor(false)
+        }
+    }
+
+    private fun renderTargetRows() {
+        val container = targetRows ?: return
+        container.removeAllViews()
+        draft.targets.forEachIndexed { index, target ->
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(9), dp(7), dp(9), dp(8))
+                background = rounded(Color.rgb(21, 34, 50), Color.rgb(48, 84, 112), dp(10))
+            }
+            val top = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(TextView(context).apply {
+                text = "TARGET ${index + 1}"
+                textSize = 10f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(119, 211, 245))
+            }, LinearLayout.LayoutParams(0, dp(30), 1f))
+            top.addView(editorButton("REMOVE", Color.rgb(67, 38, 48)) { removeTarget(target.id) }, LinearLayout.LayoutParams(dp(70), dp(30)))
+            card.addView(top)
+
+            val labelInput = EditText(context).apply {
+                setSingleLine(true)
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.GRAY)
+                hint = "Nama aksi, contoh: Skill 1"
+                setText(target.label)
+                background = inputDrawable()
+                setPadding(dp(8), dp(5), dp(8), dp(5))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        updateTarget(target.id) { it.copy(label = s?.toString().orEmpty()) }
+                    }
+                    override fun afterTextChanged(s: Editable?) = Unit
+                })
+            }
+            card.addView(labelInput, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)).apply {
+                topMargin = dp(4)
+            })
+            val delay = seekLine("Delay sebelum Target ${index + 1}", target.delayBeforeMs, NexusLimits.MAX_DELAY_MS, " ms") { value ->
+                updateTarget(target.id) { it.copy(delayBeforeMs = value) }
+            }
+            card.addView(delay.first)
+            card.addView(delay.second)
+            val opacity = seekLine("Opacity bubble", target.opacityPercent, 100, "%") { value ->
+                updateTarget(target.id) { it.copy(opacityPercent = value) }
+            }
+            card.addView(opacity.first)
+            card.addView(opacity.second)
+            card.addView(TextView(context).apply {
+                text = "Posisi di layar diatur dengan menggeser bubble nomor ${index + 1}."
+                textSize = 8f
+                setTextColor(Color.rgb(145, 164, 183))
+                setPadding(0, dp(2), 0, 0)
+            })
+            container.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+                bottomMargin = dp(7)
+            })
+        }
+        if (draft.targets.isEmpty()) {
+            container.addView(TextView(context).apply {
+                text = "Belum ada Target. Tekan ADD TARGET untuk menambahkan titik sentuh."
+                textSize = 10f
+                setTextColor(Color.rgb(170, 188, 205))
+                setPadding(dp(4), dp(8), dp(4), dp(12))
+            })
+        }
+    }
+
+    private fun seekDisplay(title: String, value: Int, suffix: String): String =
+        if (suffix == " ms") "$title · $value ms / ${String.format(java.util.Locale.US, "%.2f s", value / 1000f)}"
+        else "$title · $value$suffix"
+
+    private fun seekLine(
+        title: String,
+        value: Int,
+        max: Int,
+        suffix: String,
+        onChanged: (Int) -> Unit
+    ): Pair<TextView, SeekBar> {
+        val label = TextView(context).apply {
+            text = seekDisplay(title, value, suffix)
+            textSize = 9f
+            setTextColor(Color.rgb(211, 225, 238))
+            setPadding(dp(1), dp(5), dp(1), 0)
+        }
+        val seek = SeekBar(context).apply {
+            this.max = max
+            progress = value.coerceIn(0, max)
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(84, 196, 238))
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(139, 225, 255))
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                label.text = seekDisplay(title, progress, suffix)
+                if (fromUser) onChanged(progress)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+        return label to seek
+    }
+
+    private fun appSpinner(options: List<AppChoice>, selectedPackage: String): Spinner {
+        val spinner = Spinner(context)
+        val adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, options)
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter = adapter
+        val index = options.indexOfFirst { it.packageName == selectedPackage }
+        spinner.setSelection(index.coerceAtLeast(0))
+        return spinner
+    }
+
+    private fun loadAppChoices(): List<AppChoice> {
+        val pm = context.packageManager
+        val choices = runCatching {
+            pm.getInstalledApplications(0)
+                .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+                .map { info -> AppChoice(info.packageName, pm.getApplicationLabel(info).toString() + "  ·  " + info.packageName) }
+                .sortedBy { it.label.lowercase() }
+                .toMutableList()
+        }.getOrElse { mutableListOf() }
+        fun ensure(packageName: String, label: String) {
+            if (packageName.isNotBlank() && choices.none { it.packageName == packageName }) {
+                choices.add(0, AppChoice(packageName, "$label  ·  $packageName"))
+            }
+        }
+        ensure(gamePackage, gamePackage)
+        ensure(draft.triggerPackage, draft.triggerAppName)
+        ensure(draft.targetPackage, draft.targetAppName)
+        return choices
+    }
+
+    private fun saveDraft() {
+        val name = templateNameInput?.text?.toString()?.trim().orEmpty().ifBlank { "Nexus Template" }
+        val triggerApp = triggerAppSpinner?.selectedItem as? AppChoice
+        val targetApp = targetAppSpinner?.selectedItem as? AppChoice
+        val updated = draft.copy(
+            name = name,
+            triggerPackage = triggerApp?.packageName ?: draft.triggerPackage,
+            triggerAppName = triggerApp?.label?.substringBefore("  ·  ") ?: draft.triggerAppName,
+            targetPackage = targetApp?.packageName ?: draft.targetPackage,
+            targetAppName = targetApp?.label?.substringBefore("  ·  ") ?: draft.targetAppName
+        ).sanitized()
+        if (updated.targets.isEmpty()) {
+            Toast.makeText(context, "Tambahkan minimal satu Target sebelum menyimpan template.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!store.saveTemplate(updated)) {
+            Toast.makeText(context, "Template Nexus gagal disimpan. Periksa Trigger Software dan Target Software.", Toast.LENGTH_LONG).show()
+            return
+        }
+        draft = updated
+        closeEditor(true)
+    }
+
+    private fun addTarget() {
+        if (draft.targets.size >= NexusLimits.MAX_TARGETS) {
+            Toast.makeText(context, "Maksimal ${NexusLimits.MAX_TARGETS} Target per template.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val index = draft.targets.size
+        val newTarget = NexusTarget(
+            label = "Target ${index + 1}",
+            x = (0.72f + (index % 3) * 0.05f).coerceAtMost(0.94f),
+            y = (0.48f + (index % 4) * 0.07f).coerceAtMost(0.90f),
+            delayBeforeMs = 100
+        )
+        draft = draft.copy(targets = draft.targets + newTarget)
+        selectedTargetId = newTarget.id
+        settingsExpanded = true
+        buildEditor()
+        renderEditBubbles()
+    }
+
+    private fun removeTarget(id: String) {
+        draft = draft.copy(targets = draft.targets.filterNot { it.id == id })
+        selectedTargetId = draft.targets.firstOrNull()?.id
+        buildEditor()
+        renderEditBubbles()
+    }
+
+    private fun updateTarget(id: String, transform: (NexusTarget) -> NexusTarget) {
+        draft = draft.copy(targets = draft.targets.map { if (it.id == id) transform(it).sanitized() else it })
+    }
+
+    private fun renderEditBubbles() {
+        clearBubbles()
+        addBubble(
+            key = TRIGGER_KEY,
+            label = "N",
+            x = draft.triggerX,
+            y = draft.triggerY,
+            sizeDp = draft.triggerSizeDp,
+            opacity = 100,
+            edit = true,
+            targetIndex = null
+        )
+        draft.targets.forEachIndexed { index, target ->
+            addBubble(
+                key = target.id,
+                label = (index + 1).toString(),
+                x = target.x,
+                y = target.y,
+                sizeDp = target.sizeDp,
+                opacity = 100,
+                edit = true,
+                targetIndex = index
+            )
+        }
+    }
+
+    private fun renderActiveBubbles() {
+        clearBubbles()
+        addBubble(
+            key = TRIGGER_KEY,
+            label = "N",
+            x = draft.triggerX,
+            y = draft.triggerY,
+            sizeDp = draft.triggerSizeDp,
+            opacity = draft.triggerOpacityPercent,
+            edit = false,
+            targetIndex = null
+        )
+        draft.targets.forEachIndexed { index, target ->
+            addBubble(
+                key = target.id,
+                label = (index + 1).toString(),
+                x = target.x,
+                y = target.y,
+                sizeDp = target.sizeDp,
+                opacity = target.opacityPercent,
+                edit = false,
+                targetIndex = index
+            )
+        }
+    }
+
+    private fun addBubble(
+        key: String,
+        label: String,
+        x: Float,
+        y: Float,
+        sizeDp: Int,
+        opacity: Int,
+        edit: Boolean,
+        targetIndex: Int?
+    ) {
+        val size = dp(sizeDp)
+        val bubble = TextView(context).apply {
+            text = label
+            textSize = if (key == TRIGGER_KEY) 14f else 13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = if (key == TRIGGER_KEY) "Nexus Trigger" else "Nexus Target ${(targetIndex ?: 0) + 1}"
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(if (key == TRIGGER_KEY) Color.rgb(102, 32, 50) else Color.rgb(20, 75, 105))
+                setStroke(dp(if (edit) 2 else 1), if (key == TRIGGER_KEY) accent else Color.rgb(93, 210, 246))
+            }
+            alpha = if (edit) 0.96f else opacity.coerceIn(0, 100) / 100f
+            elevation = dp(10).toFloat()
+        }
+        val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            (if (!edit && key != TRIGGER_KEY) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
+        val params = WindowManager.LayoutParams(
+            size, size, overlayWindowType(), flags, PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.LEFT
+            this.x = (x * (screen.x - size).coerceAtLeast(0)).roundToInt()
+            this.y = (y * (screen.y - size).coerceAtLeast(0)).roundToInt()
+            setTitle(if (key == TRIGGER_KEY) "Nexus Trigger Bubble" else "Nexus Target Bubble")
+        }
+        if (edit) {
+            var startRawX = 0f
+            var startRawY = 0f
+            var startX = params.x
+            var startY = params.y
+            var moved = false
+            bubble.setOnTouchListener { _, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        startRawX = event.rawX
+                        startRawY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        moved = false
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = event.rawX - startRawX
+                        val dy = event.rawY - startRawY
+                        if (abs(dx) + abs(dy) > dp(4)) moved = true
+                        params.x = (startX + dx.roundToInt()).coerceIn(0, (screen.x - size).coerceAtLeast(0))
+                        params.y = (startY + dy.roundToInt()).coerceIn(0, (screen.y - size).coerceAtLeast(0))
+                        runCatching { wm.updateViewLayout(bubble, params) }
+                        updateDraftPosition(key, params.x, params.y, size)
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        if (!moved && targetIndex != null) selectedTargetId = key
+                        true
+                    }
+                    else -> true
+                }
+            }
+        } else if (key == TRIGGER_KEY) {
+            bubble.setOnClickListener { fireSequence() }
+        }
+        try {
+            wm.addView(bubble, params)
+            bubbleWindows[key] = bubble to params
+        } catch (_: Throwable) { }
+    }
+
+    private fun updateDraftPosition(key: String, x: Int, y: Int, size: Int) {
+        val nx = (x.toFloat() / (screen.x - size).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val ny = (y.toFloat() / (screen.y - size).coerceAtLeast(1)).coerceIn(0f, 1f)
+        if (key == TRIGGER_KEY) {
+            draft = draft.copy(triggerX = nx, triggerY = ny)
+        } else {
+            updateTarget(key) { it.copy(x = nx, y = ny) }
+        }
+    }
+
+    private fun fireSequence() {
+        if (editing || dismissed || !sequenceBusy.compareAndSet(false, true)) return
+        onSequenceRequested(draft) { error ->
+            main.post {
+                sequenceBusy.set(false)
+                if (error != null && !dismissed) {
+                    Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                }
+            }
+        }
+    }
+
+    private fun closeEditor(saved: Boolean) {
+        if (closeCallbackSent) return
+        closeCallbackSent = true
+        dismiss()
+        onEditorClosed(saved)
+    }
+
+    private fun removeEditor() {
+        editorView?.let { view -> runCatching { wm.removeView(view) } }
+        editorView = null
+        editorParams = null
+        targetRows = null
+    }
+
+    private fun clearBubbles() {
+        bubbleWindows.values.forEach { (view, _) -> runCatching { wm.removeView(view) } }
+        bubbleWindows.clear()
+    }
+
+    private fun panelDrawable() = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        intArrayOf(Color.rgb(15, 25, 38), Color.rgb(9, 15, 25))
+    ).apply {
+        cornerRadius = dp(17).toFloat()
+        setStroke(dp(1), Color.rgb(49, 91, 123))
+    }
+
+    private fun inputDrawable() = rounded(Color.rgb(25, 38, 53), Color.rgb(48, 78, 101), dp(7))
+
+    private fun rounded(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
+        cornerRadius = radius.toFloat()
+        setColor(fill)
+        setStroke(dp(1), stroke)
+    }
+
+    private fun section(value: String) = TextView(context).apply {
+        text = value
+        textSize = 9f
+        letterSpacing = 0.13f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        setTextColor(Color.rgb(108, 201, 237))
+        setPadding(dp(2), dp(5), dp(2), dp(3))
+    }
+
+    private fun editorButton(
+        title: String,
+        fill: Int,
+        darkText: Boolean = false,
+        action: () -> Unit
+    ) = TextView(context).apply {
+        text = title
+        textSize = 9f
+        letterSpacing = 0.05f
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        gravity = Gravity.CENTER
+        setTextColor(if (darkText) Color.rgb(7, 22, 32) else Color.WHITE)
+        background = rounded(fill, if (darkText) fill else Color.rgb(56, 100, 128), dp(8))
+        isClickable = true
+        setOnClickListener { action() }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun overlayWindowType(): Int {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+        } else {
+            WindowManager.LayoutParams.TYPE_PHONE
+        }
+    }
+
+    companion object {
+        private const val TRIGGER_KEY = "__nexus_trigger__"
+    }
+}
