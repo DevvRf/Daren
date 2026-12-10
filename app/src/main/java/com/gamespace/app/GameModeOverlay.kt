@@ -57,6 +57,7 @@ class GameModeOverlay(
     }
 
     fun setResult(mode: GameModeProfileController.Mode, result: GameModeProfileController.ApplyResult) {
+        val wasPending = pendingMode == mode
         pendingMode = null
         if (result.success) activeMode = mode
         val shownMode = if (result.success) mode else activeMode
@@ -75,6 +76,9 @@ class GameModeOverlay(
         }
         renderCards()
         radar?.setMode(shownMode)
+        if (result.success && wasPending && mode == GameModeProfileController.Mode.PERFORMANCE) {
+            radar?.playSingularityActivation()
+        }
     }
 
     private fun build() {
@@ -337,6 +341,10 @@ private class GameModeRadarView(
     private var breath = 0f
     private var morphAnimator: ValueAnimator? = null
     private var pulseAnimator: ValueAnimator? = null
+    private var singularityAnimator: ValueAnimator? = null
+    private var singularityProgress = 0f
+    private var singularitySpin = 0f
+    private var singularityLoop = false
 
     init {
         updateDynamicPaints()
@@ -358,6 +366,13 @@ private class GameModeRadarView(
     fun setMode(value: GameModeProfileController.Mode) {
         if (value == mode && displayedValues.contentEquals(valuesFor(value))) return
         mode = value
+        if (value != GameModeProfileController.Mode.PERFORMANCE) {
+            singularityAnimator?.cancel()
+            singularityAnimator = null
+            singularityProgress = 0f
+            singularitySpin = 0f
+            singularityLoop = false
+        }
         morphAnimator?.cancel()
         val startValues = displayedValues.copyOf()
         val targetValues = valuesFor(value)
@@ -389,6 +404,30 @@ private class GameModeRadarView(
         }
     }
 
+    fun playSingularityActivation() {
+        if (mode != GameModeProfileController.Mode.PERFORMANCE) return
+        singularityAnimator?.cancel()
+        singularityProgress = 0f
+        singularitySpin = 0f
+        singularityLoop = false
+        singularityAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 4_000L
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                singularityProgress = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    singularityProgress = 1f
+                    singularityLoop = true
+                    invalidate()
+                }
+            })
+            start()
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (pulseAnimator?.isRunning == true) return
@@ -399,6 +438,9 @@ private class GameModeRadarView(
             interpolator = DecelerateInterpolator(1.25f)
             addUpdateListener {
                 breath = it.animatedValue as Float
+                if (mode == GameModeProfileController.Mode.PERFORMANCE && (singularityLoop || singularityProgress > 0f)) {
+                    singularitySpin = (singularitySpin + 2.2f + singularityProgress * 8.5f) % 360f
+                }
                 updateDynamicPaints()
                 invalidate()
             }
@@ -409,8 +451,10 @@ private class GameModeRadarView(
     override fun onDetachedFromWindow() {
         pulseAnimator?.cancel()
         morphAnimator?.cancel()
+        singularityAnimator?.cancel()
         pulseAnimator = null
         morphAnimator = null
+        singularityAnimator = null
         super.onDetachedFromWindow()
     }
 
@@ -474,7 +518,80 @@ private class GameModeRadarView(
         canvas.restore()
         canvas.drawCircle(cx, cy, dp(3.2f), nodeGlowPaint)
         canvas.drawCircle(cx, cy, dp(1.5f), nodePaint)
-        canvas.drawCircle(cx, cy, dp(8.5f), centerRingPaint)
+        drawEnergyCore(canvas, cx, cy)
+    }
+
+    private fun drawEnergyCore(canvas: Canvas, cx: Float, cy: Float) {
+        val r = dp(8.8f)
+        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            shader = android.graphics.RadialGradient(
+                cx - r * 0.25f, cy - r * 0.3f, r * 1.4f,
+                intArrayOf(Color.WHITE, 0xFFD9DEE6.toInt(), 0xFF697382.toInt(), Color.BLACK),
+                floatArrayOf(0f, 0.24f, 0.67f, 1f),
+                android.graphics.Shader.TileMode.CLAMP
+            )
+        }
+        canvas.drawCircle(cx, cy, r, corePaint)
+        corePaint.shader = null
+        if (mode != GameModeProfileController.Mode.PERFORMANCE || (singularityProgress <= 0f && !singularityLoop)) {
+            val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(0.85f)
+                color = 0xFFC5CEDA.toInt()
+                alpha = 100
+            }
+            canvas.drawCircle(cx, cy, r * 1.34f, ring)
+            return
+        }
+        val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = dp(1.15f)
+            color = Color.WHITE
+            alpha = 190
+        }
+        val orbit = android.graphics.RectF(cx - r * 2.2f, cy - r * 1.15f, cx + r * 2.2f, cy + r * 1.15f)
+        canvas.save()
+        canvas.rotate(singularitySpin, cx, cy)
+        canvas.drawArc(orbit, 12f, 118f, false, orbitPaint)
+        orbitPaint.alpha = 125
+        canvas.drawArc(orbit, 194f, 104f, false, orbitPaint)
+        canvas.restore()
+        val particle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.FILL
+            color = 0xFFE8EDF5.toInt()
+        }
+        for (index in 0 until 8) {
+            val angle = Math.toRadians((singularitySpin * 0.72f + index * 45f).toDouble())
+            val orbitRadius = r * (1.72f + 0.12f * kotlin.math.sin((singularitySpin * 0.025f + index).toDouble()).toFloat())
+            canvas.drawCircle(
+                cx + kotlin.math.cos(angle).toFloat() * orbitRadius,
+                cy + kotlin.math.sin(angle).toFloat() * orbitRadius,
+                dp(1.25f), particle
+            )
+        }
+        if (!singularityLoop && singularityProgress >= 0.68f) {
+            val burst = ((singularityProgress - 0.68f) / 0.32f).coerceIn(0f, 1f)
+            val burstPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = dp(1.5f + burst)
+                color = Color.WHITE
+                alpha = ((1f - burst) * 220).toInt()
+            }
+            canvas.drawCircle(cx, cy, r * (1.7f + burst * 5.2f), burstPaint)
+            for (index in 0 until 18) {
+                val angle = Math.toRadians((index * 20.0 + singularitySpin).toDouble())
+                val innerRadius = r * (1.25f + burst)
+                val outerRadius = r * (2.0f + burst * (2.0f + (index % 4) * 0.5f))
+                canvas.drawLine(
+                    cx + kotlin.math.cos(angle).toFloat() * innerRadius,
+                    cy + kotlin.math.sin(angle).toFloat() * innerRadius,
+                    cx + kotlin.math.cos(angle).toFloat() * outerRadius,
+                    cy + kotlin.math.sin(angle).toFloat() * outerRadius,
+                    burstPaint
+                )
+            }
+        }
     }
 
     private fun drawPolygon(canvas: Canvas, cx: Float, cy: Float, radius: Float, stroke: Paint) {
