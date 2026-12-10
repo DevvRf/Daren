@@ -12,7 +12,11 @@ data class NexusTarget(
     val y: Float = 0.62f,
     val delayBeforeMs: Int = 100,
     val opacityPercent: Int = 100,
-    val sizeDp: Int = 48
+    val sizeDp: Int = 48,
+    val actionType: String = ACTION_TAP,
+    val slideDirection: String = DIRECTION_UP,
+    val slideDistanceDp: Int = 180,
+    val slideDurationMs: Int = 220
 ) {
     fun sanitized() = copy(
         label = label.trim().take(36).ifBlank { "Target" },
@@ -20,7 +24,11 @@ data class NexusTarget(
         y = y.coerceIn(0f, 1f),
         delayBeforeMs = delayBeforeMs.coerceIn(0, NexusLimits.MAX_DELAY_MS),
         opacityPercent = opacityPercent.coerceIn(0, 100),
-        sizeDp = sizeDp.coerceIn(32, 72)
+        sizeDp = sizeDp.coerceIn(32, 72),
+        actionType = if (actionType == ACTION_SLIDE) ACTION_SLIDE else ACTION_TAP,
+        slideDirection = if (slideDirection in DIRECTIONS) slideDirection else DIRECTION_UP,
+        slideDistanceDp = slideDistanceDp.coerceIn(10, 1200),
+        slideDurationMs = slideDurationMs.coerceIn(60, 2000)
     )
 
     fun toJson() = JSONObject().apply {
@@ -28,6 +36,8 @@ data class NexusTarget(
         put("x", x.toDouble()); put("y", y.toDouble())
         put("delayBeforeMs", delayBeforeMs)
         put("opacityPercent", opacityPercent); put("sizeDp", sizeDp)
+        put("actionType", actionType); put("slideDirection", slideDirection)
+        put("slideDistanceDp", slideDistanceDp); put("slideDurationMs", slideDurationMs)
     }
 
     companion object {
@@ -38,8 +48,22 @@ data class NexusTarget(
             y = json.optDouble("y", 0.62).toFloat(),
             delayBeforeMs = json.optInt("delayBeforeMs", 100),
             opacityPercent = json.optInt("opacityPercent", 100),
-            sizeDp = json.optInt("sizeDp", 48)
+            sizeDp = json.optInt("sizeDp", 48),
+            actionType = json.optString("actionType", ACTION_TAP),
+            slideDirection = json.optString("slideDirection", DIRECTION_UP),
+            slideDistanceDp = json.optInt("slideDistanceDp", 180),
+            slideDurationMs = json.optInt("slideDurationMs", 220)
         ).sanitized()
+    }
+
+    companion object {
+        const val ACTION_TAP = "tap"
+        const val ACTION_SLIDE = "slide"
+        const val DIRECTION_UP = "up"
+        const val DIRECTION_DOWN = "down"
+        const val DIRECTION_LEFT = "left"
+        const val DIRECTION_RIGHT = "right"
+        val DIRECTIONS = setOf(DIRECTION_UP, DIRECTION_DOWN, DIRECTION_LEFT, DIRECTION_RIGHT)
     }
 }
 
