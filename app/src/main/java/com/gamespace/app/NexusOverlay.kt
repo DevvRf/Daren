@@ -298,6 +298,59 @@ class NexusOverlay(
             card.addView(labelInput, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)).apply {
                 topMargin = dp(4)
             })
+
+            card.addView(TextView(context).apply {
+                text = "JENIS AKSI"
+                textSize = 8f
+                setTextColor(Color.rgb(150, 184, 207))
+                setPadding(dp(1), dp(7), 0, dp(2))
+            })
+            val actionSpinner = Spinner(context)
+            val actionAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, listOf("Tap · sentuh satu titik", "Slide · geser dari titik awal"))
+            actionAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            actionSpinner.adapter = actionAdapter
+            actionSpinner.setSelection(if (target.actionType == NexusTarget.ACTION_SLIDE) 1 else 0)
+            actionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    updateTarget(target.id) { it.copy(actionType = if (position == 1) NexusTarget.ACTION_SLIDE else NexusTarget.ACTION_TAP) }
+                    val bubble = bubbleWindows[target.id]?.first
+                    bubble?.text = if (position == 1) "${index + 1}↕" else (index + 1).toString()
+                }
+            }
+            card.addView(actionSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)))
+
+            card.addView(TextView(context).apply {
+                text = "PENGATURAN SLIDE · dipakai jika jenis aksi Slide"
+                textSize = 8f
+                setTextColor(Color.rgb(112, 198, 232))
+                setPadding(dp(1), dp(7), 0, dp(2))
+            })
+            val directionSpinner = Spinner(context)
+            val directionOptions = listOf("Atas", "Bawah", "Kiri", "Kanan")
+            val directionAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, directionOptions)
+            directionAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+            directionSpinner.adapter = directionAdapter
+            directionSpinner.setSelection(listOf(NexusTarget.DIRECTION_UP, NexusTarget.DIRECTION_DOWN, NexusTarget.DIRECTION_LEFT, NexusTarget.DIRECTION_RIGHT).indexOf(target.slideDirection).coerceAtLeast(0))
+            directionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                    val direction = listOf(NexusTarget.DIRECTION_UP, NexusTarget.DIRECTION_DOWN, NexusTarget.DIRECTION_LEFT, NexusTarget.DIRECTION_RIGHT)[position]
+                    updateTarget(target.id) { it.copy(slideDirection = direction) }
+                }
+            }
+            card.addView(directionSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)))
+            val distance = seekLine("Jarak Slide", target.slideDistanceDp, 1200, " dp") { value ->
+                updateTarget(target.id) { it.copy(slideDistanceDp = value.coerceAtLeast(10)) }
+            }
+            card.addView(distance.first)
+            card.addView(distance.second)
+            val duration = seekLine("Durasi Slide", target.slideDurationMs, 2000, " ms") { value ->
+                updateTarget(target.id) { it.copy(slideDurationMs = value.coerceAtLeast(60)) }
+            }
+            card.addView(duration.first)
+            card.addView(duration.second)
+
             val delay = seekLine("Delay sebelum Target ${index + 1}", target.delayBeforeMs, NexusLimits.MAX_DELAY_MS, " ms") { value ->
                 updateTarget(target.id) { it.copy(delayBeforeMs = value) }
             }
@@ -460,7 +513,7 @@ class NexusOverlay(
         draft.targets.forEachIndexed { index, target ->
             addBubble(
                 key = target.id,
-                label = (index + 1).toString(),
+                label = if (target.actionType == NexusTarget.ACTION_SLIDE) "${index + 1}↕" else (index + 1).toString(),
                 x = target.x,
                 y = target.y,
                 sizeDp = target.sizeDp,
