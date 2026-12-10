@@ -36,6 +36,9 @@ class GameSuiteLineDrawable(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    fun withAccent(color: Int): GameSuiteLineDrawable =
+        GameSuiteLineDrawable(color, cornerRadiusPx, fillColor, emphasis)
+
     private var drawableAlpha = 255
     private var pressed = false
     private var enabled = true
@@ -77,8 +80,8 @@ class GameSuiteLineDrawable(
         if (!measure.getSegment(totalLength * start, totalLength * end, segment, true)) return
         val accentAlpha = (if (pressed) 235 else 190) * emphasis.coerceIn(0.15f, 1.25f) * stateScale
         glowPaint.color = accentColor
-        glowPaint.alpha = (accentAlpha * 0.22f * drawableAlpha / 255f).toInt().coerceIn(0, 100)
-        glowPaint.strokeWidth = width + glowWidth * 2.1f
+        glowPaint.alpha = (accentAlpha * 0.34f * drawableAlpha / 255f).toInt().coerceIn(0, 132)
+        glowPaint.strokeWidth = width + glowWidth * 2.7f
         canvas.drawPath(segment, glowPaint)
 
         linePaint.color = accentColor

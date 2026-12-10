@@ -19,6 +19,11 @@ import android.graphics.drawable.Drawable
 import android.graphics.drawable.ColorDrawable
 import android.graphics.ColorFilter
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.SoundPool
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
@@ -157,6 +162,20 @@ class FloatingControlBubble(
     private var musicPanelVinyl: VinylRecordView? = null
     private var musicPanelTone: MusicToneView? = null
     private var leftFooterControl: View? = null
+    private var activeNavPage: String = "crosshair"
+    private val navigationButtons = linkedMapOf<String, View>()
+    private var networkPingValue: TextView? = null
+    private var networkJitterValue: TextView? = null
+    private var networkLossValue: TextView? = null
+    private var networkQualityValue: TextView? = null
+    private var networkConnectionValue: TextView? = null
+    private var networkProbeInProgress = false
+    private var codexBodyText: TextView? = null
+    private var codexTypingRunnable: Runnable? = null
+    private var codexFullText: String = ""
+    private var codexSoundPool: SoundPool? = null
+    private var codexSoundId: Int = 0
+    private var codexSoundReady: Boolean = false
     private var voiceEffect: String = "NORMAL"
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "gamesuite-floating-tools").apply { isDaemon = true }
@@ -309,6 +328,15 @@ class FloatingControlBubble(
         sensitivityDraft = null
         touchFeatureAdvancedView = null
         leftFooterControl = null
+        navigationButtons.clear()
+        networkPingValue = null
+        networkJitterValue = null
+        networkLossValue = null
+        networkQualityValue = null
+        networkConnectionValue = null
+        networkProbeInProgress = false
+        stopCodexTyping()
+        codexBodyText = null
     }
 
     private fun overlayParams(
@@ -438,131 +466,58 @@ class FloatingControlBubble(
         if (expanded) return
         removeWindow("indicator")
         expanded = true
-
-        val dm = context.resources.displayMetrics
-        val density = dm.density.coerceAtLeast(0.1f)
-        val screenWidthDp = (dm.widthPixels / density).toInt()
+        val density = context.resources.displayMetrics.density.coerceAtLeast(0.1f)
         val safe = safeDisplayBounds()
-        val safeLeftDp = (safe.left / density).toInt()
-        val safeTopDp = (safe.top / density).toInt()
-        val safeRightDp = (safe.right / density).toInt()
-        val safeBottomDp = (safe.bottom / density).toInt()
-        val safeWidthDp = (safe.width() / density).toInt().coerceAtLeast(160)
-        val safeHeightDp = (safe.height() / density).toInt().coerceAtLeast(180)
-        val physicalLandscape = isLandscape()
-        // On narrow landscape windows, stacked decks are safer than forcing two columns
-        // into the same space. This removes the old 150dp minimum that caused collisions.
-        val sideBySide = physicalLandscape && safeWidthDp >= 620
-        val headerHeightEstimate = if (physicalLandscape) 60 else 96
-        val headerWidthDp = (safeWidthDp - 16).coerceAtLeast(1)
-        val headerX = safeLeftDp + 8
-        val headerY = safeTopDp + 6
+        val left = (safe.left / density).toInt()
+        val top = (safe.top / density).toInt()
+        val width = (safe.width() / density).toInt().coerceAtLeast(160)
+        val height = (safe.height() / density).toInt().coerceAtLeast(180)
+        val landscape = isLandscape()
+        val headerH = if (landscape) 62 else 98
+        val navW = if (width < 360) 44 else 52
+        val navGap = if (width < 360) 6 else 9
+        val dockH = 58
+        val headerW = (width - 16).coerceAtLeast(1)
+        val headerX = left + 8
+        val headerY = top + 6
+        val bodyY = top + headerH + 10
+        val available = (height - headerH - 10 - dockH - 8 - 10).coerceAtLeast(1)
+        val bodyH = min(if (landscape) 330 else 560, available).coerceAtLeast(1)
+        val navX = left + 3
+        val contentX = left + navW + navGap
+        val contentW = (width - navW - navGap - 16).coerceAtLeast(1)
+        val dockY = bodyY + bodyH + 8
 
-        val sideWidthDp = when {
-            sideBySide -> 52
-            safeWidthDp < 360 -> 32
-            else -> 38
-        }
-        val railGapDp = if (sideBySide) 12 else 7
-        val leftRailX = safeLeftDp + 3
-        val rightRailInset = (screenWidthDp - safeRightDp + 3).coerceAtLeast(0)
-        val panelGapDp = if (sideBySide) 14 else 12
-
-        val panelWidthDp: Int
-        val panelHeightDp: Int
-        val leftX: Int
-        val rightX: Int
-        val leftY: Int
-        val rightY: Int
-        val sideHeightDp: Int
-        val sideYDp: Int
-
-        if (sideBySide) {
-            val centerWidth = (safeWidthDp - 2 * (sideWidthDp + railGapDp) - panelGapDp).coerceAtLeast(0)
-            panelWidthDp = (centerWidth / 2).coerceAtLeast(1)
-            val availableBelowHeader = (safeHeightDp - headerHeightEstimate - 24).coerceAtLeast(1)
-            panelHeightDp = min(320, availableBelowHeader).coerceAtLeast(1)
-            val deckTop = safeTopDp + headerHeightEstimate + 12 +
-                ((availableBelowHeader - panelHeightDp) / 2).coerceAtLeast(0)
-            leftX = safeLeftDp + sideWidthDp + railGapDp
-            rightX = leftX + panelWidthDp + panelGapDp
-            leftY = deckTop
-            rightY = deckTop
-            sideHeightDp = min(panelHeightDp, 340)
-            sideYDp = deckTop + ((panelHeightDp - sideHeightDp) / 2)
-        } else {
-            panelWidthDp = (safeWidthDp - 2 * (sideWidthDp + railGapDp)).coerceAtLeast(1)
-            val topGap = if (physicalLandscape) 14 else 12
-            val bottomGap = 12
-            val stackAvailable = (safeHeightDp - headerHeightEstimate - topGap - bottomGap).coerceAtLeast(0)
-            val calculatedHeight = ((stackAvailable - panelGapDp) / 2).coerceAtLeast(1)
-            panelHeightDp = min(248, calculatedHeight)
-            val stackHeight = panelHeightDp * 2 + panelGapDp
-            val stackTop = safeTopDp + headerHeightEstimate + topGap
-            leftX = safeLeftDp + sideWidthDp + railGapDp
-            rightX = leftX
-            leftY = stackTop
-            rightY = stackTop + panelHeightDp + panelGapDp
-            sideHeightDp = min(stackHeight, 480)
-            sideYDp = stackTop + ((stackHeight - sideHeightDp) / 2).coerceAtLeast(0)
-        }
-
-        val header = buildHeader()
-        val headerLp = overlayParams(
-            dp(headerWidthDp),
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            Gravity.TOP or Gravity.START,
-            x = dp(headerX), y = dp(headerY)
-        )
-        if (!addWindow("header", header, headerLp)) {
+        if (!addWindow("header", buildHeader(), overlayParams(
+                dp(headerW), WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.START, x = dp(headerX), y = dp(headerY)))) {
             expanded = false
             showEdgeIndicator()
             return
         }
-
-        val panelHeight = dp(panelHeightDp)
-        val panelWidth = dp(panelWidthDp)
-        val left = buildSidePanel(left = true)
-        val right = buildSidePanel(left = false)
-        val leftLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.START, x = dp(leftX), y = dp(leftY))
-        val rightLp = overlayParams(panelWidth, panelHeight, Gravity.TOP or Gravity.START, x = dp(rightX), y = dp(rightY))
-        val leftOk = addWindow("left", left, leftLp)
-        val rightOk = addWindow("right", right, rightLp)
-
-        val brightnessControl = buildVerticalControl(brightness = true)
-        val volumeControl = buildVerticalControl(brightness = false)
-        val sideControlHeight = dp(sideHeightDp)
-        val leftControlLp = overlayParams(
-            dp(sideWidthDp), sideControlHeight,
-            Gravity.TOP or Gravity.START,
-            x = dp(leftRailX), y = dp(sideYDp)
-        )
-        val rightControlLp = overlayParams(
-            dp(sideWidthDp), sideControlHeight,
-            Gravity.TOP or Gravity.END,
-            x = dp(rightRailInset), y = dp(sideYDp)
-        )
-        val brightnessOk = addWindow("brightness_side", brightnessControl, leftControlLp)
-        val volumeOk = addWindow("volume_side", volumeControl, rightControlLp)
-
-        if (!leftOk || !rightOk || !brightnessOk || !volumeOk) {
+        val nav = buildNavigationRail()
+        val content = buildMainContentPanel()
+        val dock = buildBottomControls()
+        val navLp = overlayParams(dp(navW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(navX), y = dp(bodyY))
+        val contentLp = overlayParams(dp(contentW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(contentX), y = dp(bodyY))
+        val dockLp = overlayParams(dp(contentW), dp(dockH), Gravity.TOP or Gravity.START, x = dp(contentX), y = dp(dockY))
+        val navOk = addWindow("nav", nav, navLp)
+        val contentOk = addWindow("content", content, contentLp)
+        val dockOk = addWindow("bottom", dock, dockLp)
+        if (!navOk || !contentOk || !dockOk) {
             removeAllWindows()
             expanded = false
+            clearPanelReferences()
             showEdgeIndicator()
             return
         }
-
-        // One coordinated reveal replaces the previous competing 1.3s + 360ms animators.
-        val revealOrder = listOf("header", "left", "right", "brightness_side", "volume_side")
-        revealOrder.forEachIndexed { index, key ->
-            val view = windows[key]?.first ?: return@forEachIndexed
-            view.animate().cancel()
-            view.animate()
-                .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                .setStartDelay(index * 22L)
-                .setDuration(360L)
-                .setInterpolator(DecelerateInterpolator(1.5f))
-                .start()
+        listOf("header","nav","content","bottom").forEachIndexed { i,key ->
+            windows[key]?.first?.let { view ->
+                view.animate().cancel()
+                view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
+                    .setStartDelay(i * 24L).setDuration(360L)
+                    .setInterpolator(DecelerateInterpolator(1.5f)).start()
+            }
         }
         refreshAll()
         startPeriodicUpdates()
@@ -616,16 +571,21 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
         }
         val logo = TextView(context).apply {
-            text = "GS"
-            textSize = 22f
+            text = android.text.SpannableString("GS").apply {
+                setSpan(android.text.style.ForegroundColorSpan(Color.WHITE), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(NEON), 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            textSize = 23f
+            letterSpacing = 0.10f
             typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD_ITALIC)
-            setTextColor(NEON)
-            setShadowLayer(dp(12).toFloat(), 0f, 0f, NEON)
             gravity = Gravity.CENTER
-            background = NeonGlowDrawable(dp(18).toFloat(), dp(2).toFloat(), Color.argb(42, 255, 23, 68), NEON)
+            setShadowLayer(dp(15).toFloat(), 0f, 0f, NEON)
+            background = NeonGlowDrawable(dp(19).toFloat(), dp(2).toFloat(),
+                Color.argb(56, Color.red(NEON), Color.green(NEON), Color.blue(NEON)), NEON)
             tag = "gs-accent"
+            contentDescription = "Game Suite flagship emblem"
         }
-        identityRow.addView(logo, LinearLayout.LayoutParams(dp(64), dp(42)))
+        identityRow.addView(logo, LinearLayout.LayoutParams(dp(60), dp(44)))
 
         val brandColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -673,7 +633,6 @@ class FloatingControlBubble(
             root.addView(time.first, LinearLayout.LayoutParams(0, dp(48), 0.88f))
             root.addView(headerDivider(), LinearLayout.LayoutParams(dp(1), dp(40)))
             root.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
-            root.addView(headerButton("›") { openGameModeSelector() }, LinearLayout.LayoutParams(dp(38), dp(42)))
             root.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(38), dp(42)))
             root.addView(headerButton("×") {
                 OverlayRecoveryStore.dismissForCurrentGame(context)
@@ -682,7 +641,6 @@ class FloatingControlBubble(
         } else {
             val actions = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
             actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
-            actions.addView(headerButton("›") { openGameModeSelector() }, LinearLayout.LayoutParams(dp(34), dp(38)))
             actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(34), dp(38)))
             actions.addView(headerButton("×") {
                 OverlayRecoveryStore.dismissForCurrentGame(context)
@@ -1006,66 +964,439 @@ class FloatingControlBubble(
         } catch (_: Exception) { null }
     }
 
-    private fun buildSidePanel(left: Boolean): LinearLayout {
+    private fun buildNavigationRail(): LinearLayout {
+        val rail = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(7), dp(4), dp(7))
+            background = panelBackground(19)
+            elevation = dp(17).toFloat()
+        }
+        val items = listOf(
+            Triple("crosshair", "⊕", "AIM"),
+            Triple("network", "⌁", "NET"),
+            Triple("controller", "🎮", "MODE"),
+            Triple("tools", "▤", "TOOLS"),
+            Triple("information", "ⓘ", "INFO")
+        )
+        items.forEach { (key,glyph,caption) ->
+            val tile = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                contentDescription = caption
+                setPadding(dp(2),dp(4),dp(2),dp(4))
+                setOnClickListener { showNavigationPage(key, playSound = key == "information") }
+            }
+            tile.addView(TextView(context).apply {
+                text = glyph
+                textSize = if (key == "controller") 22f else 25f
+                gravity = Gravity.CENTER
+                setTextColor(if (key == "crosshair") NEON else Color.rgb(207,211,222))
+                tag = if (key == "crosshair") "gs-accent" else null
+                setShadowLayer(dp(8).toFloat(),0f,0f,if (key == "crosshair") NEON else Color.TRANSPARENT)
+            },LinearLayout.LayoutParams(-1,0,1.25f))
+            tile.addView(TextView(context).apply {
+                text = caption
+                textSize = 6.5f
+                letterSpacing = 0.08f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.rgb(151,158,173))
+            },LinearLayout.LayoutParams(-1,0,0.55f))
+            navigationButtons[key] = tile
+            rail.addView(tile,LinearLayout.LayoutParams(-1,0,1f).apply { bottomMargin=dp(4) })
+        }
+        refreshNavigationSelection()
+        return rail
+    }
+
+    private fun buildMainContentPanel(): LinearLayout {
         val shell = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(8), dp(8), dp(8), dp(7))
-            background = panelBackground(18)
-            elevation = dp(14).toFloat()
+            setPadding(dp(10),dp(8),dp(9),dp(8))
+            background = panelBackground(20)
+            elevation = dp(16).toFloat()
         }
-        val title = TextView(context).apply {
-            text = if (left) "▰  CONTROL DECK" else "ϟ  QUICK SWITCHES"
+        advancedTitle = TextView(context).apply {
             textSize = 12f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            typeface = android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
             setTextColor(NEON)
             tag = "gs-accent"
-            setShadowLayer(dp(9).toFloat(), 0f, 0f, NEON)
+            setShadowLayer(dp(10).toFloat(),0f,0f,NEON)
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3), 0, dp(3), dp(7))
+            setPadding(dp(3),0,dp(3),dp(7))
         }
-        if (left) advancedTitle = title
-        shell.addView(title, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(34)))
-
+        shell.addView(advancedTitle,LinearLayout.LayoutParams(-1,dp(34)))
         val scroll = ScrollView(context).apply {
-            isFillViewport = false
-            isVerticalScrollBarEnabled = true
-            isScrollbarFadingEnabled = false
-            scrollBarFadeDuration = 0
-            scrollBarSize = dp(3)
-            scrollBarStyle = View.SCROLLBARS_INSIDE_INSET
-            setPadding(0, 0, dp(3), 0)
-            layoutParams = LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, 0, 1f)
-            if (Build.VERSION.SDK_INT >= 29) {
-                setVerticalScrollbarThumbDrawable(rounded(NEON, dp(3).toFloat()))
-                setVerticalScrollbarTrackDrawable(rounded(Color.TRANSPARENT, dp(3).toFloat()))
+            isFillViewport=false
+            isVerticalScrollBarEnabled=true
+            isScrollbarFadingEnabled=false
+            scrollBarFadeDuration=0
+            scrollBarSize=dp(3)
+            scrollBarStyle=View.SCROLLBARS_INSIDE_INSET
+            setPadding(0,dp(2),dp(3),dp(5))
+            if (Build.VERSION.SDK_INT>=29) {
+                setVerticalScrollbarThumbDrawable(rounded(NEON,dp(3).toFloat()))
+                setVerticalScrollbarTrackDrawable(rounded(Color.TRANSPARENT,dp(3).toFloat()))
             }
         }
         val content = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(2), 0, dp(5))
+            orientation=LinearLayout.VERTICAL
+            setPadding(0,dp(2),0,dp(5))
         }
+        advancedContent=content
         scroll.addView(content)
-        if (left) {
-            buildAdvancedTools(content)
-        } else {
-            quickTogglesContent = content
-            buildQuickToggles(content)
-        }
-        shell.addView(scroll)
-        val footer = if (left) buildVolumeControl() else buildBrightnessControl()
-        if (left) leftFooterControl = footer
-        shell.addView(footer)
+        shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
+        showNavigationPage(activeNavPage,playSound=false)
         return shell
+    }
+
+    private fun buildBottomControls(): LinearLayout {
+        val dock=LinearLayout(context).apply {
+            orientation=LinearLayout.HORIZONTAL
+            gravity=Gravity.CENTER_VERTICAL
+            setPadding(dp(7),dp(4),dp(7),dp(4))
+            background=panelBackground(18)
+            elevation=dp(17).toFloat()
+        }
+        dock.addView(buildVolumeControl(),LinearLayout.LayoutParams(0,-1,1f))
+        dock.addView(View(context).apply {
+            setBackgroundColor(Color.argb(62,255,255,255))
+        },LinearLayout.LayoutParams(dp(1),dp(30)).apply { leftMargin=dp(5);rightMargin=dp(5) })
+        dock.addView(buildBrightnessControl(),LinearLayout.LayoutParams(0,-1,1f))
+        return dock
+    }
+
+    private fun refreshNavigationSelection() {
+        navigationButtons.forEach { (key,view) ->
+            val selected=key==activeNavPage
+            view.background=GameSuiteLineDrawable(
+                NEON,dp(13).toFloat(),
+                Color.argb(if(selected) 58 else 14,Color.red(NEON),Color.green(NEON),Color.blue(NEON)),
+                if(selected) 1.08f else 0.24f
+            )
+            view.alpha=if(selected) 1f else 0.78f
+        }
+    }
+
+    private fun showNavigationPage(page: String, playSound: Boolean = true) {
+        if (playSound && page=="information") playCodexSfx()
+        activeNavPage=page
+        refreshNavigationSelection()
+        stopCodexTyping()
+        stopMusicPanelRefresh()
+        finishNotesEditing()
+        val content=advancedContent ?: return
+        content.removeAllViews()
+        toggleLabels.clear()
+        quickTogglesContent=null
+        advancedTitle?.text=when(page) {
+            "crosshair" -> "⊕  CROSSHAIR SYSTEM"
+            "network" -> "⌁  NETWORK INTELLIGENCE"
+            "controller" -> "🎮  SINGULARITY"
+            "tools" -> "▤  TOOLS"
+            else -> "ⓘ  GAME SUITE CODEX"
+        }
+        when(page) {
+            "crosshair" -> renderCrosshairHome(content)
+            "network" -> renderNetworkPanel(content)
+            "controller" -> renderSingularityHome(content)
+            "tools" -> buildAdvancedTools(content)
+            else -> renderInformationIndex(content)
+        }
+        content.alpha=0f
+        content.translationY=dp(6).toFloat()
+        content.animate().alpha(1f).translationY(0f).setDuration(220L)
+            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+    }
+
+    private fun renderCrosshairHome(content: LinearLayout) {
+        content.addView(sectionLabel("LIVE AIM INTERFACE"))
+        content.addView(smallLabel("Crosshair adalah titik referensi visual yang tampil di atas game. Pengaturan posisi dan tampilannya tetap memakai editor yang sudah ada."))
+        addToggle(content,"Crosshair",{isCrosshairOn()}) { onToggleCrosshair() }
+        content.addView(toolRow("◎","Crosshair Live Editor","Atur posisi, ukuran, warna, dan gaya crosshair") { openCrosshairEditor() })
+        content.addView(sectionLabel("SESSION DISPLAY"))
+        addToggle(content,"Monitor HUD",{isStatsOn()}) { onToggleStats() }
+        content.addView(toolRow("▥","Monitor Settings","Pilih metrik CPU, GPU, RAM, temperatur, baterai, dan jam") { renderMonitorPanel() })
+    }
+
+    private fun renderSingularityHome(content: LinearLayout) {
+        val mode=GameModeProfileController.currentMode(context)
+        content.addView(sectionLabel("ACTIVE SESSION PROFILE"))
+        val card=LinearLayout(context).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(14),dp(13),dp(14),dp(13))
+            background=GameSuiteLineDrawable(NEON,dp(17).toFloat(),Color.argb(235,13,15,24),0.98f)
+        }
+        card.addView(TextView(context).apply {
+            text=mode.title.uppercase(Locale.getDefault())
+            textSize=20f
+            typeface=android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
+            setTextColor(NEON)
+            setShadowLayer(dp(12).toFloat(),0f,0f,NEON)
+        })
+        card.addView(TextView(context).apply {
+            text=mode.subtitle
+            textSize=10f
+            setTextColor(Color.rgb(188,195,209))
+            setPadding(0,dp(5),0,0)
+        })
+        content.addView(card,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(10) })
+        content.addView(toolRow("✦","Open Singularity Profiles","Singularity · Balanced · Battery Saver") { openGameModeSelector() })
+        content.addView(sectionLabel("PROFILE NOTES"))
+        content.addView(smallLabel("Pemilihan mode menggunakan Game Mode engine yang sudah ada. Hasil aktual dan peringatan sistem tetap ditampilkan oleh layar profil."))
+    }
+
+    private fun renderNetworkPanel(content: LinearLayout) {
+        content.addView(sectionLabel("LIVE NETWORK TELEMETRY"))
+        networkConnectionValue=smallLabel("Checking active network…")
+        content.addView(networkConnectionValue)
+        content.addView(sectionLabel("CONNECTION QUALITY"))
+        val grid=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL }
+        fun metric(label:String,initial:String,assign:(TextView)->Unit) {
+            val box=LinearLayout(context).apply {
+                orientation=LinearLayout.VERTICAL
+                gravity=Gravity.CENTER
+                setPadding(dp(6),dp(9),dp(6),dp(9))
+                background=GameSuiteLineDrawable(NEON,dp(13).toFloat(),Color.argb(224,17,20,29),0.62f)
+            }
+            box.addView(TextView(context).apply {
+                text=label;textSize=8f;letterSpacing=0.06f
+                typeface=android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(157,165,182))
+            })
+            val value=TextView(context).apply {
+                text=initial;textSize=17f
+                typeface=android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
+                setTextColor(Color.WHITE);setPadding(0,dp(4),0,0)
+            }
+            assign(value);box.addView(value)
+            grid.addView(box,LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin=dp(5) })
+        }
+        metric("TCP LATENCY","—"){networkPingValue=it}
+        metric("JITTER","—"){networkJitterValue=it}
+        metric("PACKET LOSS","—"){networkLossValue=it}
+        content.addView(grid,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
+        networkQualityValue=smallLabel("QUALITY · SAMPLING")
+        content.addView(networkQualityValue)
+        content.addView(smallActionButton("RUN LIVE PING TEST"){runNetworkPingTest()},
+            LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(8);bottomMargin=dp(6) })
+        content.addView(sectionLabel("LINK INFORMATION"))
+        content.addView(smallLabel("Downstream dan upstream adalah estimasi bandwidth yang diumumkan jaringan oleh Android, bukan hasil speed test."))
+        content.addView(smallLabel("Latency diukur dengan koneksi TCP ke 8.8.8.8:53. Ini estimasi waktu koneksi, bukan ICMP ping murni. Packet loss adalah rasio sampel koneksi yang gagal."))
+        refreshNetworkPanel()
+    }
+
+    private fun networkConnectionSummary(): String = try {
+        val manager=context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return "Network service tidak tersedia."
+        val active=manager.activeNetwork ?: return "Tidak ada jaringan aktif."
+        val caps=manager.getNetworkCapabilities(active) ?: return "Network capability tidak tersedia."
+        val transport=when {
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)->"WI-FI"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)->"CELLULAR"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)->"ETHERNET"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH)->"BLUETOOTH"
+            else->"OTHER"
+        }
+        val verified=if(caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) "INTERNET VERIFIED" else "NETWORK UNVERIFIED"
+        val down=(caps.linkDownstreamBandwidthKbps/1000f).coerceAtLeast(0f)
+        val up=(caps.linkUpstreamBandwidthKbps/1000f).coerceAtLeast(0f)
+        val bandwidth=if(down>0f||up>0f)
+            "Link estimate  ↓ ${String.format(Locale.US,"%.1f",down)} Mbps  ↑ ${String.format(Locale.US,"%.1f",up)} Mbps"
+        else "Link bandwidth tidak dilaporkan Android"
+        "$transport  ·  $verified\n$bandwidth"
+    } catch(error:Exception) {
+        "Network detail tidak dapat dibaca: ${error.javaClass.simpleName}"
+    }
+
+    private fun refreshNetworkPanel() {
+        if(activeNavPage!="network") return
+        val r=networkMonitor.latest()
+        networkPingValue?.text=r.pingMs?.let{"~${it} ms"} ?: "—"
+        networkJitterValue?.text=r.jitterMs?.let{"~${it} ms"} ?: "—"
+        networkLossValue?.text="${r.packetLossPercent}%"
+        networkQualityValue?.text=when(r.quality) {
+            PingMonitor.PingQuality.GOOD->"QUALITY  ·  GOOD"
+            PingMonitor.PingQuality.OK->"QUALITY  ·  FAIR"
+            PingMonitor.PingQuality.BAD->"QUALITY  ·  UNSTABLE"
+            PingMonitor.PingQuality.UNKNOWN->"QUALITY  ·  WAITING FOR SAMPLES"
+        }
+        networkConnectionValue?.text=networkConnectionSummary()
+    }
+
+    private fun runNetworkPingTest() {
+        if(networkProbeInProgress) return
+        networkProbeInProgress=true
+        networkPingValue?.text="TEST…"
+        ioExecutor.execute {
+            val result=PingMonitor.measure()
+            handler.post {
+                networkProbeInProgress=false
+                if(!expanded||activeNavPage!="network") return@post
+                networkPingValue?.text=result.ms?.let{"~${it} ms"} ?: "TIMEOUT"
+                showMessage(result.ms?.let{"TCP connection probe: ~${it} ms"} ?: "Ping test gagal terhubung")
+            }
+        }
+    }
+
+    private data class CodexEntry(val title:String,val subtitle:String,val body:String)
+    private fun codexEntries():List<CodexEntry> = listOf(
+        CodexEntry("Crosshair System","AIM INTERFACE · VISUAL MODULE","Crosshair menyediakan titik referensi visual yang dapat ditempatkan di atas permainan. Buka editor untuk mengubah posisi, bentuk, ukuran, dan warna. Status ON/OFF hanya mengatur overlay crosshair; pengaturan lain tetap tersimpan terpisah."),
+        CodexEntry("Network Intelligence","CONNECTION MONITOR · LIVE DATA","Network membaca jalur koneksi yang dilaporkan Android dan menampilkan estimasi latency, jitter, serta rasio sampel koneksi yang gagal. Pengukuran latency memakai TCP connect-time ke 8.8.8.8:53, bukan ICMP ping. Bandwidth link dari Android adalah estimasi jaringan, bukan hasil unduh atau unggah aktual."),
+        CodexEntry("Singularity","SESSION PROFILE · SYSTEM MODE","Singularity adalah nama baru untuk profil Performance. Balanced mengembalikan preferensi sistem normal, sedangkan Battery Saver mengutamakan penghematan daya. Penerapan tetap menggunakan Game Mode engine dan Shizuku yang sudah tersedia. Android atau ROM dapat menolak sebagian perubahan; hasil dan peringatan akan ditampilkan."),
+        CodexEntry("Sensitivity","TOUCH RESPONSE · PROFILE","Sensitivity menyimpan konfigurasi respons sentuhan seperti skala X/Y, akselerasi, smoothing, dan focus area. Editor serta runtime tetap memakai modul Sensitivity yang sudah ada. Perubahan pengaturan tidak otomatis berarti setiap game akan merespons dengan cara yang sama."),
+        CodexEntry("Drag","TOUCH PROFILE · INDEPENDENT TOOL","Drag adalah profil tersendiri dengan area dan parameter yang dapat diatur. Pengaturannya disimpan terpisah dari Sensitivity dan Stable Aim. Gunakan editor Drag untuk mengatur profil, lalu kendalikan statusnya melalui Quick Switches di halaman Tools."),
+        CodexEntry("Stable Aim","STABILITY PROFILE · INDEPENDENT TOOL","Stable Aim memiliki profil dan penyimpanan sendiri, terpisah dari Drag. Halaman editornya mengatur area serta parameter profil. Status ON/OFF dikendalikan secara independen sehingga tidak mengubah status Drag."),
+        CodexEntry("Macro Trigger","SEQUENCE TOOL · USER CONFIGURED","Macro mengelola trigger dan urutan tindakan yang dikonfigurasi pengguna. Editor digunakan untuk membuat atau mengubah pemetaan. Saat Macro dimatikan, trigger yang dikelola runtime akan dihentikan melalui mekanisme layanan yang sudah ada."),
+        CodexEntry("Nexus","SEQUENTIAL TRIGGER · TARGET","Nexus menyediakan template urutan Trigger → Target yang dikelola secara terpisah. Pilih dan terapkan template untuk game aktif sebelum mengaktifkannya. Runtime tetap mengikuti pemeriksaan izin Shizuku serta urutan dan pembatalan yang sudah diterapkan."),
+        CodexEntry("Monitor HUD","LIVE TELEMETRY · OVERLAY","Monitor HUD menampilkan metrik perangkat yang tersedia, seperti FPS, CPU, GPU, RAM, temperatur, baterai, dan jam. Ketersediaan setiap metrik bergantung pada perangkat dan akses sistem. Nilai yang tidak tersedia tetap ditandai n/a, bukan dibuat-buat."),
+        CodexEntry("Tools & Theme Studio","UTILITY ARCHIVE · PERSONALIZATION","Tools menyatukan Quick System, Monitor Settings, Refresh Rate, Device Info, Voice Preview, Offline Music, Theme Studio, stopwatch, timer, dan Game Notes. Theme Studio mengubah warna aksen panel; detail neon mengikuti pilihan tema.")
+    )
+
+    private fun renderInformationIndex(content:LinearLayout) {
+        stopCodexTyping()
+        content.removeAllViews()
+        advancedTitle?.text="ⓘ  GAME SUITE CODEX"
+        content.addView(sectionLabel("FIELD ARCHIVE  ·  SELECT A CHAPTER"))
+        content.addView(smallLabel("Pilih topik yang ingin dibaca. Teks berjalan seperti dialog game; sentuh area teks atau tombol SKIP untuk menampilkan seluruh isi sekaligus."))
+        codexEntries().forEachIndexed { i,entry ->
+            content.addView(toolRow("✦",entry.title,entry.subtitle) {
+                playCodexSfx()
+                renderCodexEntry(i)
+            })
+        }
+    }
+
+    private fun renderCodexEntry(index:Int) {
+        val entries=codexEntries()
+        if(entries.isEmpty()) return
+        val selected=index.coerceIn(0,entries.lastIndex)
+        val entry=entries[selected]
+        val content=advancedContent ?: return
+        stopCodexTyping()
+        content.removeAllViews()
+        advancedTitle?.text="CODEX  /  CHAPTER ${selected+1}"
+        content.addView(smallActionButton("←  CHAPTER INDEX") {
+            playCodexSfx();renderInformationIndex(content)
+        },LinearLayout.LayoutParams(-1,dp(36)).apply { bottomMargin=dp(8) })
+        val chapter=LinearLayout(context).apply {
+            orientation=LinearLayout.VERTICAL
+            setPadding(dp(12),dp(12),dp(12),dp(11))
+            background=GameSuiteLineDrawable(NEON,dp(16).toFloat(),Color.argb(238,13,15,24),0.98f)
+        }
+        chapter.addView(TextView(context).apply {
+            text="GAME SUITE  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
+            typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(Color.rgb(154,165,190))
+        })
+        chapter.addView(TextView(context).apply {
+            text=entry.title;textSize=19f
+            typeface=android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
+            setTextColor(NEON);setShadowLayer(dp(9).toFloat(),0f,0f,NEON);setPadding(0,dp(5),0,dp(2))
+        })
+        chapter.addView(TextView(context).apply {
+            text=entry.subtitle;textSize=8f;letterSpacing=0.08f
+            setTextColor(Color.rgb(155,164,183))
+        })
+        val body=TextView(context).apply {
+            text="";textSize=12f;setTextColor(Color.rgb(226,230,239))
+            setPadding(0,dp(15),0,dp(8));setLineSpacing(dp(4).toFloat(),1.04f)
+            isClickable=true;isFocusable=true;contentDescription="Tap to skip the text reveal"
+            setOnClickListener { playCodexSfx();skipCodexTyping() }
+        }
+        codexBodyText=body
+        chapter.addView(body,LinearLayout.LayoutParams(-1,-2))
+        chapter.addView(TextView(context).apply {
+            text="TAP THE TEXT TO REVEAL ALL";textSize=7f;letterSpacing=0.12f
+            setTextColor(NEON);tag="gs-accent"
+        })
+        content.addView(chapter,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(9) })
+        val actions=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL }
+        actions.addView(smallActionButton("SKIP TEXT") {
+            playCodexSfx();skipCodexTyping()
+        },LinearLayout.LayoutParams(0,dp(38),1f).apply { rightMargin=dp(5) })
+        actions.addView(smallActionButton(if(selected==entries.lastIndex) "BACK TO INDEX" else "NEXT CHAPTER") {
+            playCodexSfx()
+            if(selected==entries.lastIndex) renderInformationIndex(content) else renderCodexEntry(selected+1)
+        },LinearLayout.LayoutParams(0,dp(38),1f).apply { leftMargin=dp(5) })
+        content.addView(actions)
+        startCodexTyping(entry.body,body)
+    }
+
+    private fun startCodexTyping(fullText:String,target:TextView) {
+        stopCodexTyping()
+        codexFullText=fullText
+        target.text=""
+        var cursor=0
+        val task=object:Runnable {
+            override fun run() {
+                if(target!==codexBodyText||!target.isAttachedToWindow) {
+                    codexTypingRunnable=null;return
+                }
+                cursor=(cursor+3).coerceAtMost(fullText.length)
+                target.text=fullText.substring(0,cursor)
+                if(cursor<fullText.length) handler.postDelayed(this,18L) else codexTypingRunnable=null
+            }
+        }
+        codexTypingRunnable=task
+        handler.post(task)
+    }
+
+    private fun skipCodexTyping() {
+        val body=codexBodyText ?: return
+        val task=codexTypingRunnable
+        if(task!=null) {
+            handler.removeCallbacks(task)
+            codexTypingRunnable=null
+            body.text=codexFullText
+        }
+    }
+
+    private fun stopCodexTyping() {
+        codexTypingRunnable?.let { handler.removeCallbacks(it) }
+        codexTypingRunnable=null
+    }
+
+    private fun ensureCodexSfx() {
+        if(codexSoundPool!=null) return
+        val attributes=AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_GAME)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+        val pool=SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attributes).build()
+        codexSoundPool=pool
+        pool.setOnLoadCompleteListener { _,sampleId,status -> if(sampleId==codexSoundId) codexSoundReady=status==0 }
+        codexSoundId=pool.load(context,R.raw.game_card_retro,1)
+    }
+
+    private fun playCodexSfx() {
+        ensureCodexSfx()
+        val pool=codexSoundPool
+        if(pool!=null&&codexSoundReady&&codexSoundId!=0) pool.play(codexSoundId,0.24f,0.24f,2,0,1.04f)
+        else runCatching {
+            (context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager)
+                ?.playSoundEffect(android.view.SoundEffectConstants.CLICK)
+        }
+    }
+
+    private fun releaseCodexSfx() {
+        stopCodexTyping()
+        try { codexSoundPool?.release() } catch (_:Exception) { }
+        codexSoundPool=null;codexSoundId=0;codexSoundReady=false
     }
 
     private fun buildAdvancedTools(content: LinearLayout) {
         advancedContent = content
-        advancedTitle?.text = "▰  CONTROL DECK"
-        content.addView(toolRow("◈", "Game Mode", "Performance · Balanced · Battery Saver") { openGameModeSelector() })
+        advancedTitle?.text = "▤  TOOLS"
+        val toggles = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        quickTogglesContent = toggles
+        content.addView(sectionLabel("LIVE QUICK SWITCHES"))
+        buildQuickToggles(toggles)
+        content.addView(toggles)
+        content.addView(sectionLabel("ADVANCED UTILITIES"))
         content.addView(toolRow("⌘", "Quick System", "Wireless · Display · Focus · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
         content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
-        content.addView(toolRow("◎", "Crosshair Live Editor", "Adjust langsung di atas game") { openCrosshairEditor() })
         content.addView(toolRow("✧", "Nexus", "Sequential Auto Tap · Trigger → Target") { renderNexusPanel() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", "X/Y scale · acceleration · smoothing · focus area") { renderSensitivityPanel() })
@@ -1161,7 +1492,7 @@ class FloatingControlBubble(
         finishNotesEditing()
         content.removeAllViews()
         advancedTitle?.text = "‹  $title  ›"
-        content.addView(smallActionButton("← BACK TO ADVANCED TOOLS") { showAdvancedHome() },
+        content.addView(smallActionButton("← BACK TO ${activeNavPage.uppercase(Locale.getDefault())}") { showAdvancedHome() },
             LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(7) })
         builder(content)
         content.alpha = 0f
@@ -1174,14 +1505,18 @@ class FloatingControlBubble(
         stopMusicPanelRefresh()
         val content = advancedContent ?: return
         content.removeAllViews()
-        buildAdvancedTools(content)
+        when (activeNavPage) {
+            "crosshair" -> renderCrosshairHome(content)
+            "network" -> renderNetworkPanel(content)
+            "controller" -> renderSingularityHome(content)
+            "information" -> renderInformationIndex(content)
+            else -> buildAdvancedTools(content)
+        }
         content.alpha = 0f
         content.translationY = dp(7).toFloat()
         content.animate().alpha(1f).translationY(0f).setDuration(360L).start()
     }
 
-
-    /** Hide every Floating Panel window while the full-screen Game Mode selector is open. */
     private fun openGameModeSelector() {
         if (disposed || gameModeOverlayActive) return
         gameModeRestoreExpandedPanel = expanded
@@ -2172,7 +2507,11 @@ class FloatingControlBubble(
             "ICE BLUE" to "#31C8FF",
             "TOXIC" to "#39FF6A",
             "VIOLET" to "#B56CFF",
-            "GOLD" to "#F2C85C"
+            "GOLD" to "#F2C85C",
+            "MAGENTA" to "#FF4FD8",
+            "CYAN" to "#00E5FF",
+            "ORANGE" to "#FF8A3D",
+            "LIME" to "#D5FF3F"
         )
         themes.forEach { (name, hex) ->
             content.addView(smallActionButton("●  $name") {
@@ -2185,6 +2524,8 @@ class FloatingControlBubble(
     }
 
     private fun applyThemeToTree(view: View) {
+        val line = view.background as? GameSuiteLineDrawable
+        if (line != null) view.background = line.withAccent(NEON)
         val existing = view.background as? NeonGlowDrawable
         if (existing != null) view.background = existing.withGlow(NEON)
         if (view is TextView && view.tag == "gs-accent") {
@@ -2942,6 +3283,7 @@ class FloatingControlBubble(
                 }
                 verticalBrightnessSlider?.isEnabled = BrightnessController.isGranted(context)
                 refreshToggleStates()
+                refreshNetworkPanel()
                 requestFpsUpdate()
                 handler.postDelayed(this, 1500L)
             }
@@ -3014,6 +3356,7 @@ class FloatingControlBubble(
         if (!expanded) return
         refreshToggleStates()
         updateMetrics()
+        refreshNetworkPanel()
     }
 
     private fun refreshToggleStates() {
@@ -3073,6 +3416,7 @@ class FloatingControlBubble(
         removeAllWindows()
         clearPanelReferences()
         unregisterConfigurationReceiver()
+        releaseCodexSfx()
         try { ioExecutor.shutdownNow() } catch (_: Exception) { }
     }
 

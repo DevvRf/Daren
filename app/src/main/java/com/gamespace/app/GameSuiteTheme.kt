@@ -18,7 +18,9 @@ object GameSuiteTheme {
     data class Accent(val name: String, val hex: String)
     val accents = listOf(
         Accent("CRIMSON", "#FF1744"), Accent("ICE BLUE", "#31C8FF"),
-        Accent("TOXIC", "#39FF6A"), Accent("VIOLET", "#B56CFF"), Accent("GOLD", "#F2C85C")
+        Accent("TOXIC", "#39FF6A"), Accent("VIOLET", "#B56CFF"), Accent("GOLD", "#F2C85C"),
+        Accent("MAGENTA", "#FF4FD8"), Accent("CYAN", "#00E5FF"),
+        Accent("ORANGE", "#FF8A3D"), Accent("LIME", "#D5FF3F")
     )
     private val attachedGroups = WeakHashMap<ViewGroup, Boolean>()
 

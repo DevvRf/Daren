@@ -12,7 +12,7 @@ import kotlin.math.abs
  */
 object GameModeProfileController {
     enum class Mode(val title: String, val subtitle: String) {
-        PERFORMANCE("Performance", "Dorong CPU/GPU, refresh rate, dan respons"),
+        PERFORMANCE("Singularity", "Dorong CPU/GPU, refresh rate, dan respons"),
         BALANCED("Balanced", "Kembalikan preferensi sistem normal"),
         BATTERY_SAVER("Battery Saver", "Kurangi konsumsi daya selama bermain")
     }
