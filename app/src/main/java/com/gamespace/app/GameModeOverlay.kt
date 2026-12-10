@@ -344,9 +344,9 @@ private class GameModeRadarView(
     }
 
     private fun valuesFor(value: GameModeProfileController.Mode): FloatArray = when (value) {
-        GameModeProfileController.Mode.PERFORMANCE -> floatArrayOf(0.96f, 0.91f, 0.89f, 0.62f, 0.82f, 0.34f)
-        GameModeProfileController.Mode.BALANCED -> floatArrayOf(0.68f, 0.64f, 0.64f, 0.72f, 0.66f, 0.68f)
-        GameModeProfileController.Mode.BATTERY_SAVER -> floatArrayOf(0.34f, 0.36f, 0.38f, 0.91f, 0.91f, 0.96f)
+        GameModeProfileController.Mode.PERFORMANCE -> floatArrayOf(0.96f, 0.91f, 0.89f, 0.62f, 0.82f, 0.95f)
+        GameModeProfileController.Mode.BALANCED -> floatArrayOf(0.68f, 0.66f, 0.65f, 0.70f, 0.68f, 0.70f)
+        GameModeProfileController.Mode.BATTERY_SAVER -> floatArrayOf(0.38f, 0.42f, 0.38f, 0.96f, 0.82f, 0.80f)
     }
 
     private fun colorFor(value: GameModeProfileController.Mode): Int = when (value) {
@@ -437,7 +437,7 @@ private class GameModeRadarView(
             drawPolygon(canvas, cx, cy, radius * level / 4f, gridPaint)
         }
 
-        val names = arrayOf("FPS", "CPU", "GPU", "THERMAL", "RAM", "BATTERY")
+        val names = arrayOf("FPS", "CPU", "GPU", "THERMAL", "NETWORK", "STABILITY")
         for (index in 0 until 6) {
             val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
             val x = cx + radius * cos(angle)
