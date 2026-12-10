@@ -47,8 +47,15 @@ check("Six-axis radar has animated profile interpolation",
       all(x in HEX for x in ['floatArrayOf(.94f','.72f','.48f','ValueAnimator.ofFloat(0f, 1f)','drawHex']))
 check("Energy core uses a monochrome black/white gradient and rotating arcs",
       all(x in HEX for x in ['RadialGradient(','Color.WHITE','Color.BLACK','canvas.drawArc','rotationAnimator']))
-check("Singularity activation SFX runs about three seconds",
-      all(x in SFX for x in ['seconds = 3.0','Thread.sleep(3150L)','AudioTrack.Builder()']))
+check("Singularity activation SFX runs four seconds with smooth fades",
+      all(x in SFX for x in [
+          'durationMs = 4_000',
+          'frames = rate * durationMs / 1_000',
+          'fadeIn = smooth(',
+          'fadeOut = smooth(',
+          'Thread.sleep(durationMs.toLong() + 180L)',
+          'AudioTrack.Builder()'
+      ]))
 check("Dark SFX only plays after mode has actually been persisted and verified",
       'trulyActive && mode == GameModeProfileController.Mode.PERFORMANCE' in B and 'SingularityActivationSfx.play' in B)
 check("New performance apply does not force a fake cool thermal status",
