@@ -72,6 +72,9 @@ class OverlayService : Service() {
     private val displayConfigurationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             syncTouchProfileBubbles()
+            if (GameSessionManager.currentProfileId != null) {
+                applyTouchRuntime("orientasi", showSuccess = false)
+            }
         }
     }
     private val networkMonitor = NetworkMonitor()
