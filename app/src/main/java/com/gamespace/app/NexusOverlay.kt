@@ -561,20 +561,50 @@ class NexusOverlay(
         targetIndex: Int?
     ) {
         val size = dp(sizeDp)
+        val isTrigger = key == TRIGGER_KEY
         val bubble = TextView(context).apply {
-            text = label
-            textSize = if (key == TRIGGER_KEY) 14f else 13f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            text = if (isTrigger) "NX" else label
+            textSize = if (isTrigger) 17f else 13f
+            typeface = if (isTrigger) {
+                android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            } else {
+                android.graphics.Typeface.DEFAULT_BOLD
+            }
+            letterSpacing = if (isTrigger) 0.04f else 0f
             gravity = Gravity.CENTER
             setTextColor(Color.WHITE)
-            contentDescription = if (key == TRIGGER_KEY) "Nexus Trigger" else "Nexus Target ${(targetIndex ?: 0) + 1}"
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (key == TRIGGER_KEY) Color.rgb(102, 32, 50) else Color.rgb(20, 75, 105))
-                setStroke(dp(if (edit) 2 else 1), if (key == TRIGGER_KEY) accent else Color.rgb(93, 210, 246))
+            contentDescription = if (isTrigger) "Nexus premium trigger" else "Nexus Target ${(targetIndex ?: 0) + 1}"
+            background = if (isTrigger) {
+                val halo = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(46, 255, 148, 106))
+                    setStroke(dp(1), Color.rgb(255, 191, 143))
+                }
+                val core = GradientDrawable(
+                    GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(255, 126, 77), Color.rgb(220, 47, 91), Color.rgb(83, 39, 104))
+                ).apply {
+                    shape = GradientDrawable.OVAL
+                    setStroke(dp(2), Color.rgb(255, 221, 177))
+                }
+                android.graphics.drawable.LayerDrawable(arrayOf(halo, core)).apply {
+                    setLayerInset(1, dp(4), dp(4), dp(4), dp(4))
+                }
+            } else {
+                GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.rgb(20, 75, 105))
+                    setStroke(dp(if (edit) 2 else 1), Color.rgb(93, 210, 246))
+                }
             }
-            alpha = if (edit) 0.96f else opacity.coerceIn(0, 100) / 100f
-            elevation = dp(10).toFloat()
+            if (isTrigger) setShadowLayer(dp(5).toFloat(), 0f, dp(2).toFloat(), Color.argb(180, 255, 93, 83))
+            alpha = if (edit) 0.98f else opacity.coerceIn(0, 100) / 100f
+            elevation = dp(if (isTrigger) 18 else 10).toFloat()
+            if (isTrigger) {
+                isFocusable = true
+                isClickable = true
+                backgroundTintList = null
+            }
         }
         val flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
