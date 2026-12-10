@@ -41,6 +41,14 @@ data class NexusTarget(
     }
 
     companion object {
+        const val ACTION_TAP = "tap"
+        const val ACTION_SLIDE = "slide"
+        const val DIRECTION_UP = "up"
+        const val DIRECTION_DOWN = "down"
+        const val DIRECTION_LEFT = "left"
+        const val DIRECTION_RIGHT = "right"
+        val DIRECTIONS = setOf(DIRECTION_UP, DIRECTION_DOWN, DIRECTION_LEFT, DIRECTION_RIGHT)
+
         fun fromJson(json: JSONObject) = NexusTarget(
             id = json.optString("id").ifBlank { UUID.randomUUID().toString() },
             label = json.optString("label", "Target"),
@@ -54,16 +62,6 @@ data class NexusTarget(
             slideDistanceDp = json.optInt("slideDistanceDp", 180),
             slideDurationMs = json.optInt("slideDurationMs", 220)
         ).sanitized()
-    }
-
-    companion object {
-        const val ACTION_TAP = "tap"
-        const val ACTION_SLIDE = "slide"
-        const val DIRECTION_UP = "up"
-        const val DIRECTION_DOWN = "down"
-        const val DIRECTION_LEFT = "left"
-        const val DIRECTION_RIGHT = "right"
-        val DIRECTIONS = setOf(DIRECTION_UP, DIRECTION_DOWN, DIRECTION_LEFT, DIRECTION_RIGHT)
     }
 }
 
