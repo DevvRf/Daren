@@ -1,6 +1,8 @@
 package com.gamespace.app
 
 import android.content.Context
+import android.util.DisplayMetrics
+import android.view.WindowManager
 import org.json.JSONObject
 
 /**
@@ -212,7 +214,11 @@ object StableAimSettingsStore {
 data class TouchRuntimeSettings(
     val sensitivity: SensitivitySettings,
     val drag: DragSettings,
-    val stableAim: StableAimSettings
+    val stableAim: StableAimSettings,
+    /** Current full-display geometry, kept separate from persisted Sensitivity/Focus geometry. */
+    val profileScreenW: Int = sensitivity.screenW,
+    val profileScreenH: Int = sensitivity.screenH,
+    val profileRotation: Int = sensitivity.rotation
 ) {
     val engineRequired: Boolean
         get() = sensitivity.enabled || drag.enabled || stableAim.enabled
@@ -220,7 +226,10 @@ data class TouchRuntimeSettings(
     fun normalized() = copy(
         sensitivity = sensitivity.normalized(),
         drag = drag.normalized(),
-        stableAim = stableAim.normalized()
+        stableAim = stableAim.normalized(),
+        profileScreenW = profileScreenW.coerceIn(1, 20000),
+        profileScreenH = profileScreenH.coerceIn(1, 20000),
+        profileRotation = profileRotation.coerceIn(0, 3)
     )
 
     fun toJson(): JSONObject {
@@ -244,6 +253,12 @@ data class TouchRuntimeSettings(
             put("rotation", s.rotation)
             put("density", s.screenDensity.toDouble())
 
+            // Zayon maps profile zones against real display dimensions and current rotation.
+            // Keep these separate so the legacy Sensitivity Focus geometry is not reinterpreted.
+            put("profileScreenW", profileScreenW)
+            put("profileScreenH", profileScreenH)
+            put("profileRotation", profileRotation)
+
             put("dragOn", d.enabled)
             put("dragStrength", d.strength)
             put("dragSize", d.size)
@@ -263,10 +278,22 @@ data class TouchRuntimeSettings(
     }
 
     companion object {
-        fun load(context: Context) = TouchRuntimeSettings(
-            SensitivitySettingsStore.load(context),
-            DragSettingsStore.load(context),
-            StableAimSettingsStore.load(context)
-        ).normalized()
+        fun load(context: Context): TouchRuntimeSettings {
+            val windowManager = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+            @Suppress("DEPRECATION")
+            val display = windowManager.defaultDisplay
+            val metrics = DisplayMetrics()
+            @Suppress("DEPRECATION")
+            display.getRealMetrics(metrics)
+
+            return TouchRuntimeSettings(
+                sensitivity = SensitivitySettingsStore.load(context),
+                drag = DragSettingsStore.load(context),
+                stableAim = StableAimSettingsStore.load(context),
+                profileScreenW = metrics.widthPixels.coerceAtLeast(1),
+                profileScreenH = metrics.heightPixels.coerceAtLeast(1),
+                profileRotation = display.rotation.coerceIn(0, 3)
+            ).normalized()
+        }
     }
 }
