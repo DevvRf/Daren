@@ -4,6 +4,8 @@
 #include <sys/ioctl.h>
 #include <sys/inotify.h>
 #include <poll.h>
+#include <sched.h>
+#include <sys/resource.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <dirent.h>
@@ -29,6 +31,7 @@ std::string g_error = "idle";
 
 constexpr int kMaxSlots = 64;
 constexpr int kMaxPacketEvents = 512;
+constexpr size_t kInputReadBatchEvents = 64; // Zayon reads 0x600 bytes = 64 input_event records on ARM64.
 constexpr int kSmoothTickIntervalUs = 8333;    // smoothing catch-up tick, about 120 Hz
 constexpr double kMaxSmoothTauUs = 60000.0;    // smoothing 100% = 60 ms time constant
 
@@ -378,6 +381,17 @@ bool inTouchProfileZone(const Config& config, float centerX, float centerY, int 
     return dx * dx + dy * dy <= radius * radius;
 }
 
+void promoteTouchProcessingThread() {
+    // Match Zayon's low-priority real-time input loop. The loop blocks in poll()
+    // between reports, so this is a best-effort latency reduction, not a busy loop.
+    sched_param realtime{};
+    realtime.sched_priority = 2;
+    if (sched_setscheduler(0, SCHED_FIFO, &realtime) == 0) return;
+
+    // Zayon falls back to a higher nice priority when real-time scheduling is denied.
+    (void)setpriority(PRIO_PROCESS, 0, -10);
+}
+
 int64_t monotonicMicros() {
     timespec value{};
     clock_gettime(CLOCK_MONOTONIC, &value);
@@ -600,6 +614,7 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         return -4;
     }
 
+    promoteTouchProcessingThread();
     status("running · GS-Core Touch Engine v3 (paired XY)", 2);
     int terminalCode = 0;
     std::string terminalMessage = "stopped";
@@ -610,6 +625,10 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
     int fwdSlotValue = touch.minSlot;
     std::array<input_event, kMaxPacketEvents> packet{};
     size_t packetCount = 0;
+    // Drain evdev in 64-event batches, matching Zayon's 1536-byte read path on ARM64.
+    std::array<input_event, kInputReadBatchEvents> inputReadBuffer{};
+    size_t inputReadBufferCount = 0;
+    size_t inputReadBufferIndex = 0;
     int64_t lastConfigReloadUs = 0;
 
     auto failWrite = [&](const char* what) {
@@ -654,17 +673,26 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
 
         if (pollResult > 0 && (descriptor.revents & POLLIN)) {
             while (!g_stop.load()) {
-                input_event event{};
-                const ssize_t count = read(touch.fd, &event, sizeof(event));
-                if (count < 0) {
-                    if (errno == EAGAIN || errno == EINTR) break;
-                    terminalCode = -5;
-                    terminalMessage = std::string("read touchscreen gagal: ") + std::strerror(errno);
-                    status(terminalMessage, terminalCode);
-                    break;
+                if (inputReadBufferIndex >= inputReadBufferCount) {
+                    const ssize_t count = read(touch.fd, inputReadBuffer.data(), sizeof(inputReadBuffer));
+                    if (count < 0) {
+                        if (errno == EAGAIN || errno == EINTR) break;
+                        terminalCode = -5;
+                        terminalMessage = std::string("read touchscreen gagal: ") + std::strerror(errno);
+                        status(terminalMessage, terminalCode);
+                        break;
+                    }
+                    if (count == 0) break;
+                    if (static_cast<size_t>(count) % sizeof(input_event) != 0U) {
+                        terminalCode = -5;
+                        terminalMessage = "Pembacaan touchscreen menghasilkan event parsial";
+                        status(terminalMessage, terminalCode);
+                        break;
+                    }
+                    inputReadBufferCount = static_cast<size_t>(count) / sizeof(input_event);
+                    inputReadBufferIndex = 0;
                 }
-                if (count == 0) break;
-                if (count != static_cast<ssize_t>(sizeof(event))) continue;
+                const input_event event = inputReadBuffer[inputReadBufferIndex++];
 
                 if (packetCount >= packet.size()) {
                     terminalCode = -7;
