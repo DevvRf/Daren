@@ -283,10 +283,10 @@ object GameModeProfileController {
         )
         var animationCount = 0
         animationKeys.forEach { key ->
-            if (writeAndVerify("global", key, "0")) animationCount++
+            if (writeAndVerify("global", key, "0.5")) animationCount++
             else warnings.add("Animasi sistem: ${key} tidak dapat diverifikasi")
         }
-        if (animationCount > 0) applied.add("Animasi sistem OFF · 0x (${animationCount}/3)")
+        if (animationCount > 0) applied.add("Animasi sistem · 0.5x (${animationCount}/3)")
 
         if (prefs.getBoolean(SNAPSHOT_DND_READY, false) &&
             prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false) && DndController.isGranted(context)
