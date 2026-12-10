@@ -62,9 +62,16 @@ class NexusShellEngine {
             val x = item.optInt("x", -1)
             val y = item.optInt("y", -1)
             val delay = item.optInt("delayBeforeMs", -1)
+            val type = item.optString("actionType", NexusTarget.ACTION_TAP)
+            val endX = item.optInt("endX", x)
+            val endY = item.optInt("endY", y)
+            val duration = item.optInt("slideDurationMs", 220)
             validateTarget(x, y)
+            validateTarget(endX, endY)
             require(delay in 0..NexusLimits.MAX_DELAY_MS) { "Delay Target ${index + 1} tidak valid." }
-            Triple(x, y, delay)
+            require(type == NexusTarget.ACTION_TAP || type == NexusTarget.ACTION_SLIDE) { "Jenis aksi Target ${index + 1} tidak valid." }
+            require(duration in 60..2000) { "Durasi Slide Target ${index + 1} tidak valid." }
+            Action(x, y, endX, endY, delay, type, duration)
         }
 
         synchronized(stateLock) {
@@ -80,9 +87,13 @@ class NexusShellEngine {
                 try {
                     // The array order is authoritative. Delays never reorder targets.
                     ordered.forEachIndexed { index, target ->
-                        waitBeforeTarget(target.third)
+                        waitBeforeTarget(target.delayBeforeMs)
                         checkCancelled()
-                        tap(target.first, target.second)
+                        if (target.actionType == NexusTarget.ACTION_SLIDE) {
+                            slide(target.x, target.y, target.endX, target.endY, target.slideDurationMs)
+                        } else {
+                            tap(target.x, target.y)
+                        }
                         completedTargets = index + 1
                     }
                 } catch (_: InterruptedException) {
@@ -105,6 +116,11 @@ class NexusShellEngine {
         }
         return response(requestId, true, statusJson())
     }
+
+    private data class Action(
+        val x: Int, val y: Int, val endX: Int, val endY: Int,
+        val delayBeforeMs: Int, val actionType: String, val slideDurationMs: Int
+    )
 
     @Throws(InterruptedException::class)
     private fun waitBeforeTarget(delayMs: Int) {
@@ -142,6 +158,36 @@ class NexusShellEngine {
                 Thread.sleep(NexusLimits.TAP_HOLD_MS.toLong())
             } finally {
                 inject(MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), downTime)
+            }
+        }
+    }
+
+    /** One continuous swipe gesture. Always releases the pointer, including on cancellation. */
+    @Throws(InterruptedException::class)
+    private fun slide(startX: Int, startY: Int, endX: Int, endY: Int, durationMs: Int) {
+        validateTarget(startX, startY)
+        validateTarget(endX, endY)
+        require(durationMs in 60..2000) { "Durasi Slide tidak valid." }
+        synchronized(injectionLock) {
+            val downTime = SystemClock.uptimeMillis()
+            inject(MotionEvent.ACTION_DOWN, startX.toFloat(), startY.toFloat(), downTime)
+            var released = false
+            try {
+                val steps = (durationMs / 16).coerceIn(4, 80)
+                for (step in 1..steps) {
+                    checkCancelled()
+                    val fraction = step.toFloat() / steps
+                    val x = startX + (endX - startX) * fraction
+                    val y = startY + (endY - startY) * fraction
+                    inject(MotionEvent.ACTION_MOVE, x, y, downTime)
+                    Thread.sleep((durationMs.toLong() / steps).coerceAtLeast(1L))
+                }
+                inject(MotionEvent.ACTION_UP, endX.toFloat(), endY.toFloat(), downTime)
+                released = true
+            } finally {
+                if (!released) {
+                    runCatching { inject(MotionEvent.ACTION_UP, endX.toFloat(), endY.toFloat(), downTime) }
+                }
             }
         }
     }
