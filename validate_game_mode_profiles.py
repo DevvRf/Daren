@@ -38,7 +38,7 @@ checks = {
     "App Hibernation is toggled and restored": 'cmd app_hibernation set-state' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "Hexagon changes use a visible timed morph animation": 'duration = 980L' in overlay and 'transitionRotation' in overlay and 'transitionScale' in overlay,
     "DND original filter is restored": 'restoreInterruptionFilter(context, filter)' in controller,
-    "Thermal override requests level zero": 'cmd thermalservice override-status 0' in controller,
+    "New performance applies keep Android thermal protection in control": 'clearOwnedThermalStatusOverride(prefs)' in controller and 'cmd thermalservice override-status 0' not in controller,
     "Thermal override resets on Balanced with read-back": 'cmd thermalservice reset' in controller and 'THERMAL_OVERRIDE_OWNED' in controller and 'reset.ok && state.ok && !stillOverridden' in controller,
     "ART speed profile follows accepted GameManager intervention": 'cmd package compile -m speed-profile -f $gamePackage' in controller and 'gamePackage != null && gameIntervention.success' in controller,
     "Controller does not use root fallback": 'PrivilegedExec' not in controller and 'libsu' not in controller and 'su ' not in controller,
