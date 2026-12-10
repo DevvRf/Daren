@@ -478,7 +478,7 @@ class NexusOverlay(
             label = "Target ${index + 1}",
             x = (0.72f + (index % 3) * 0.05f).coerceAtMost(0.94f),
             y = (0.48f + (index % 4) * 0.07f).coerceAtMost(0.90f),
-            delayBeforeMs = 100
+            delayBeforeMs = 0
         )
         draft = draft.copy(targets = draft.targets + newTarget)
         selectedTargetId = newTarget.id
