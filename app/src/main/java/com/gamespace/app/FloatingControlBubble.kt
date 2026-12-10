@@ -1246,7 +1246,7 @@ class FloatingControlBubble(
                 if (selected) 1.05f else 0.24f
             )
             view.setTextColor(if (selected) color else Color.rgb(158, 168, 185))
-            if (selected) view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(130, color))
+            if (selected) view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(130, Color.red(color), Color.green(color), Color.blue(color)))
             else view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
     }
