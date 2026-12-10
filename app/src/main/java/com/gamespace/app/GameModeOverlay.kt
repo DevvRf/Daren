@@ -78,6 +78,7 @@ class GameModeOverlay(
         radar?.setMode(shownMode)
         if (result.success && wasPending && mode == GameModeProfileController.Mode.PERFORMANCE) {
             radar?.playSingularityActivation()
+            SingularityActivationSfx.play()
         }
     }
 
@@ -620,4 +621,76 @@ private class GameModeRadarView(
         Color.argb(alpha.coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color))
 
     private fun dp(value: Float): Float = value * resources.displayMetrics.density
+}
+
+// Original four-second dark metallic tone; smooth fade envelope is baked into PCM.
+private object SingularityActivationSfx {
+    private const val RATE = 48_000
+    private const val DURATION_MS = 4_000
+
+    fun play() {
+        Thread({
+            var track: android.media.AudioTrack? = null
+            try {
+                val frames = RATE * DURATION_MS / 1_000
+                val pcm = ShortArray(frames * 2)
+                var seed = 0x13579BDF
+                var noise = 0.0
+                for (i in 0 until frames) {
+                    val t = i.toDouble() / RATE
+                    val p = (t / 4.0).coerceIn(0.0, 1.0)
+                    val fadeIn = smooth((t / 0.42).coerceIn(0.0, 1.0))
+                    val fadeOut = smooth(((4.0 - t) / 0.58).coerceIn(0.0, 1.0))
+                    val sub = kotlin.math.sin(2.0 * Math.PI * (43.0 + 15.0 * p) * t) * 0.34
+                    val body = kotlin.math.sin(2.0 * Math.PI * (71.0 + 38.0 * p) * t) * 0.19
+                    val f = 390.0 + 720.0 * p + 24.0 * kotlin.math.sin(2.0 * Math.PI * 0.7 * t)
+                    val metal = kotlin.math.sin(2.0 * Math.PI * f * t) * 0.075 +
+                        kotlin.math.sin(2.0 * Math.PI * f * 1.503 * t) * 0.038
+                    seed = seed * 1_103_515_245 + 12_345
+                    val white = (((seed ushr 16) and 0x7fff) / 16384.0) - 1.0
+                    noise = noise * 0.91 + white * 0.09
+                    val impactWindow = if (t >= 2.82 && t <= 3.42) {
+                        kotlin.math.sin(Math.PI * ((t - 2.82) / 0.60)).coerceAtLeast(0.0) * 0.12
+                    } else 0.0
+                    val impact = kotlin.math.sin(2.0 * Math.PI * (118.0 - 42.0 * p) * t) * impactWindow
+                    val sample = ((sub + body + metal + noise * (0.045 + 0.12 * p) + impact) *
+                        (0.30 + 0.70 * p) * fadeIn * fadeOut * 0.72).coerceIn(-0.92, 0.92)
+                    val value = (sample * Short.MAX_VALUE).toInt().toShort()
+                    pcm[i * 2] = value
+                    pcm[i * 2 + 1] = value
+                }
+                val format = android.media.AudioFormat.Builder()
+                    .setSampleRate(RATE)
+                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_STEREO)
+                    .build()
+                val attributes = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_GAME)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                track = android.media.AudioTrack.Builder()
+                    .setAudioAttributes(attributes)
+                    .setAudioFormat(format)
+                    .setTransferMode(android.media.AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(pcm.size * 2)
+                    .build()
+                if (track.state == android.media.AudioTrack.STATE_INITIALIZED &&
+                    track.write(pcm, 0, pcm.size) > 0
+                ) {
+                    track.setVolume(0.78f)
+                    track.play()
+                    Thread.sleep(DURATION_MS.toLong() + 180L)
+                }
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+            } catch (_: Throwable) {
+                // Optional sound must never interrupt applying a game profile.
+            } finally {
+                runCatching { track?.stop() }
+                runCatching { track?.release() }
+            }
+        }, "Singularity-Activation-SFX").apply { isDaemon = true }.start()
+    }
+
+    private fun smooth(x: Double): Double = x * x * (3.0 - 2.0 * x)
 }
