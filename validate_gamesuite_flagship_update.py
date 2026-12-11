@@ -115,7 +115,7 @@ check("MP4 generator renders the new settings deployment transition at 960x540",
 check("Intro video generator renders splash, deploy and settings scenes", "def corridor(" in read("generate_intro_videos.py") and "def bridge(" in read("generate_intro_videos.py") and "def reactor(" in read("generate_intro_videos.py") and 'encode("gamesuite_splash_ship.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_game_deploy.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4"' in read("generate_intro_videos.py"))
 
 check("Sensitivity editor reveals only after its overlay window attaches",
-      'sensitivityOverlayActive && windows[key]?.first === view' in floating
+      '(sensitivityOverlayActive) && windows[key]?.first === view' in floating
       and '.alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)' in floating
       and 'touchFeatureOverlayActive' not in floating)
 check("System Status Thermal and Network captions use compact non-clipping labels", 'ANDROID · UNKNOWN' in game_list_layout and 'WAITING FOR DATA' in game_list_layout and 'TEST UNAVAILABLE' in game_list)
