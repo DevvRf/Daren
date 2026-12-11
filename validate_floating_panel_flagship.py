@@ -41,7 +41,7 @@ check("Two-tier command deck keeps identity, LIVE state and utility actions",
 check("Telemetry is split into four premium metric cards on the lower header row",
       all(x in B for x in ['telemetrySegment("▦", "CPU LOAD"','telemetrySegment("♨", "THERMAL"','telemetrySegment("▮", "FRAME RATE"','telemetrySegment("◷", "SESSION TIME"']))
 check("Header geometry reserves vertical room for both tiers",
-      'val headerH = 86' in B and 'orientation = LinearLayout.VERTICAL' in B)
+      'val headerH = 94' in B and 'orientation = LinearLayout.VERTICAL' in B)
 check("Every floating panel window applies MMORPG serif typography",
       'applyMmorpgTypeface(view)' in B and 'Typeface.create("serif", style)' in B)
 mode_start=B.index('private fun renderSingularityHome')
