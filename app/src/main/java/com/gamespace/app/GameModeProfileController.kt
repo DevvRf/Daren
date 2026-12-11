@@ -93,13 +93,27 @@ object GameModeProfileController {
             )
         }
 
+        var snapshotCapturedNow = false
+        var restorationWarnings = emptyList<String>()
+
         if (target == Mode.BALANCED) {
             if (!prefs.getBoolean(SNAPSHOT_READY, false)) {
                 prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
                 return ApplyResult(true, "Balanced aktif sebagai mode default. Belum ada tweak profil yang perlu dipulihkan.")
             }
+
             val restored = restoreSnapshot(context, prefs)
-            if (!restored.success) return restored
+            if (!restored.success) {
+                // Keep the original baseline and mark Balanced as selected. A single optional
+                // ROM/notification-policy failure must not lock the user inside Performance.
+                prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
+                return restored.copy(
+                    success = true,
+                    message = "Balanced aktif. Sebagian nilai belum bisa dipulihkan; baseline tetap disimpan agar pemulihan bisa dicoba lagi.",
+                    warnings = restored.warnings
+                )
+            }
+
             prefs.edit()
                 .putString(ACTIVE_MODE, Mode.BALANCED.name)
                 .putBoolean(SNAPSHOT_READY, false)
@@ -124,32 +138,40 @@ object GameModeProfileController {
             return restored.copy(message = "Balanced aktif. Pengaturan awal berhasil dipulihkan.")
         }
 
-        if (!prefs.getBoolean(SNAPSHOT_READY, false) || previous == Mode.BALANCED) {
+        if (!prefs.getBoolean(SNAPSHOT_READY, false)) {
             val captured = captureSnapshot(context, prefs, gamePackage)
             if (!captured.success) return captured
+            snapshotCapturedNow = true
         } else {
             val oldPackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
             val switchingGame = gamePackage != null && gamePackage != oldPackage
             val restored = restoreSnapshot(context, prefs)
             if (!restored.success) {
-                return ApplyResult(
-                    false,
-                    "Tidak bisa berpindah mode karena baseline sebelumnya belum berhasil dipulihkan.",
-                    warnings = restored.warnings
-                )
-            }
-            if (switchingGame) {
+                if (switchingGame) {
+                    return ApplyResult(
+                        false,
+                        "Perpindahan game dibatalkan karena baseline game sebelumnya belum pulih sepenuhnya.",
+                        warnings = restored.warnings
+                    )
+                }
+                // Same game: keep the first baseline and continue to the requested profile.
+                // Never re-snapshot partially modified settings as if they were the defaults.
+                restorationWarnings = restored.warnings
+            } else if (switchingGame) {
                 prefs.edit().putBoolean(SNAPSHOT_READY, false).apply()
                 val captured = captureSnapshot(context, prefs, gamePackage)
                 if (!captured.success) return captured
-            } else {
-                prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
+                snapshotCapturedNow = true
             }
         }
 
-        val extensionSnapshotWarnings = captureExtendedSnapshot(context, prefs, gamePackage)
+        val extensionSnapshotWarnings = if (snapshotCapturedNow) {
+            captureExtendedSnapshot(context, prefs, gamePackage)
+        } else {
+            emptyList()
+        }
         val applied = mutableListOf<String>()
-        val warnings = extensionSnapshotWarnings.toMutableList()
+        val warnings = (extensionSnapshotWarnings + restorationWarnings).toMutableList()
         val lowPowerValue = if (target == Mode.BATTERY_SAVER) "1" else "0"
 
         if (!applyLowPowerMode(context, lowPowerValue)) {
