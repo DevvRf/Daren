@@ -70,6 +70,11 @@ check("Network page uses actual monitor readings and TCP probe",
       all(x in B for x in ['networkMonitor.latest()','PingMonitor.measure()','r.jitterMs','r.packetLossPercent','NET_CAPABILITY_VALIDATED']))
 check("Network latency discloses TCP connect-time vs ICMP",
       'bukan ICMP ping murni' in B and 'estimasi bandwidth' in B)
+DISPLAY=(JAVA/"DisplayController.kt").read_text()
+check("Refresh-rate selection uses Xiaomi HyperOS secure vendor keys when applicable",
+      all(x in DISPLAY for x in ['isXiaomi()','user_refresh_rate','miui_refresh_rate','settings put secure']))
+check("Refresh-rate success is accepted only after physical display mode verification",
+      'awaitPhysicalMode(context, target)' in DISPLAY and 'actualMatchesRequest' in DISPLAY and 'restoreSetting(context, key, previous)' in DISPLAY)
 check("Tools retains advanced utilities",
       all(x in B for x in ['renderQuickSystemPanel()','renderMonitorPanel()','renderRefreshRatePanel()','renderDeviceInfoPanel()','renderVoicePreviewPanel()','renderMusicPanel()','Game Notes']))
 check("Codex retains chapter index, typewriter, tap-to-skip, Skip Text and local SFX",
