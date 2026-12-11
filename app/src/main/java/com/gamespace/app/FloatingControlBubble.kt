@@ -2353,7 +2353,7 @@ class FloatingControlBubble(
             info.addView(musicPanelSubText)
             musicPanelTone = MusicToneView(context).apply {
                 setAccentColor(NEON)
-                setFrameInterval(180L)
+                setFrameInterval(16L)
             }
             info.addView(musicPanelTone, LinearLayout.LayoutParams(dp(118), dp(15)))
             hero.addView(info, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))

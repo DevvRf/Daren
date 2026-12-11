@@ -26,12 +26,10 @@ class GameDeployTransitionView(context: Context, private val gameName: String) :
     private val title = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE; textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD); textSize = 27f * density
-        letterSpacing = 0.04f
     }
     private val subtitle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = accent; textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif", Typeface.BOLD); textSize = 9f * density
-        letterSpacing = 0.18f
     }
     private val game = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFFD6DCE6.toInt(); textAlign = Paint.Align.CENTER
@@ -40,7 +38,6 @@ class GameDeployTransitionView(context: Context, private val gameName: String) :
     private val tiny = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = 0xFF9CA8B9.toInt(); textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); textSize = 7.5f * density
-        letterSpacing = 0.13f
     }
 
     override fun onDraw(canvas: Canvas) {

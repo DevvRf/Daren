@@ -169,10 +169,25 @@
             <View android:layout_width="match_parent" android:layout_height="1dp"
                 android:layout_marginTop="6dp" android:background="#35404C" />
             <com.gamespace.app.GsHologramView android:id="@+id/neonX"
-                android:layout_width="match_parent" android:layout_height="74dp" android:layout_marginTop="3dp" />
+                android:layout_width="match_parent" android:layout_height="52dp" android:layout_marginTop="3dp" />
+            <LinearLayout android:layout_width="match_parent" android:layout_height="34dp"
+                android:layout_marginTop="4dp" android:orientation="horizontal" android:gravity="center_vertical">
+                <TextView android:id="@+id/txtLibraryCpu" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:gravity="center" android:background="@drawable/card_game_bg"
+                    android:text="CPU  N/A" android:textColor="#DDE3EC" android:textSize="7sp" android:textStyle="bold" />
+                <View android:layout_width="4dp" android:layout_height="1dp" />
+                <TextView android:id="@+id/txtLibraryRam" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1" android:gravity="center" android:background="@drawable/card_game_bg"
+                    android:text="RAM  N/A" android:textColor="#DDE3EC" android:textSize="7sp" android:textStyle="bold" />
+                <View android:layout_width="4dp" android:layout_height="1dp" />
+                <TextView android:id="@+id/txtLibraryRefreshRate" android:layout_width="0dp" android:layout_height="match_parent"
+                    android:layout_weight="1.12" android:gravity="center" android:background="@drawable/card_game_bg"
+                    android:text="DISPLAY  N/A" android:textColor="#DDE3EC" android:textSize="7sp" android:textStyle="bold" />
+            </LinearLayout>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:gravity="center" android:text="PLAY  ·  TUNE  ·  CONTROL"
-                android:textColor="#7D8795" android:textSize="7sp" android:letterSpacing="0.13" />
+                android:gravity="center" android:paddingTop="4dp"
+                android:text="LIVE DEVICE TELEMETRY  ·  SYSTEM STATUS"
+                android:textColor="#7D8795" android:textSize="6.5sp" android:letterSpacing="0.09" />
         </LinearLayout>
     </LinearLayout>
 </LinearLayout>

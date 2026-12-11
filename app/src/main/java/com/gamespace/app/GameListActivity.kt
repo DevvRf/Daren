@@ -27,6 +27,9 @@ class GameListActivity : GameSuiteActivity() {
     private lateinit var store: GameProfileStore
     private lateinit var adapter: GameListAdapter
     private val pingTracker = PingTracker()
+    private val statsReader by lazy { SystemStatsReader(applicationContext) }
+    private val statsExecutor = java.util.concurrent.Executors.newSingleThreadExecutor()
+    private var statsReadInFlight = false
     private val uiHandler = Handler(Looper.getMainLooper())
     private var pingUpdatesActive = false
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
@@ -61,6 +64,39 @@ class GameListActivity : GameSuiteActivity() {
                 status.text = "BATTERY N/A · ${thermalStatusLabel()}"
                 sidebar.text = "BATTERY TEMP  •  N/A"
             }
+        }
+    }
+
+    private val deviceStatsPulse = object : Runnable {
+        override fun run() {
+            if (!pingUpdatesActive || isFinishing || isDestroyed) return
+            if (!statsReadInFlight) {
+                statsReadInFlight = true
+                statsExecutor.execute {
+                    val snapshot = runCatching { statsReader.snapshot(null) }.getOrNull()
+                    uiHandler.post {
+                        statsReadInFlight = false
+                        if (!pingUpdatesActive || snapshot == null) return@post
+                        findViewById<TextView>(R.id.txtLibraryCpu).text =
+                            snapshot.cpuUsagePercent?.let {
+                                "CPU  " + "%.0f".format(java.util.Locale.US, it) + "%"
+                            } ?: "CPU  N/A"
+                        val ramPercent = if (snapshot.ramTotalMb > 0L) {
+                            snapshot.ramUsedMb * 100f / snapshot.ramTotalMb
+                        } else null
+                        findViewById<TextView>(R.id.txtLibraryRam).text =
+                            ramPercent?.let {
+                                "RAM  " + "%.0f".format(java.util.Locale.US, it) + "%"
+                            } ?: "RAM  N/A"
+                        val hz = DisplayController.currentRefreshRate(this@GameListActivity)
+                        findViewById<TextView>(R.id.txtLibraryRefreshRate).text =
+                            hz?.let {
+                                "DISPLAY  " + "%.0f".format(java.util.Locale.US, it) + " Hz"
+                            } ?: "DISPLAY  N/A"
+                    }
+                }
+            }
+            uiHandler.postDelayed(this, 2400L)
         }
     }
 
@@ -216,6 +252,8 @@ class GameListActivity : GameSuiteActivity() {
             pingUpdatesActive = true
             pingTracker.start(5000L)
             uiHandler.post(pingUiUpdate)
+            uiHandler.removeCallbacks(deviceStatsPulse)
+            uiHandler.post(deviceStatsPulse)
         }
         try {
             val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
@@ -358,6 +396,7 @@ class GameListActivity : GameSuiteActivity() {
         removeGalaxyTransition()
         pingUpdatesActive = false
         uiHandler.removeCallbacks(pingUiUpdate)
+        uiHandler.removeCallbacks(deviceStatsPulse)
         pingTracker.stop()
         findViewById<PingRadarView>(R.id.pingRadar).stop()
         findViewById<GsHologramView>(R.id.neonX).stop()
@@ -397,6 +436,7 @@ class GameListActivity : GameSuiteActivity() {
     override fun onDestroy() {
         try { cardSoundPool?.release() } catch (_: Exception) { }
         cardSoundPool = null
+        statsExecutor.shutdownNow()
         super.onDestroy()
     }
 

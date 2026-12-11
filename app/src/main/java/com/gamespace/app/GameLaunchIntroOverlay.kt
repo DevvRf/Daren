@@ -168,43 +168,120 @@ object GameLaunchIntroOverlay {
 
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val fadeOut = if (progress <= 0.78f) 1f else (1f - (progress - 0.78f) / 0.22f).coerceIn(0f, 1f)
-            val fadeIn = (progress / 0.10f).coerceIn(0f, 1f)
-            val overall = fadeOut * fadeIn
-            val alpha = (255 * overall).toInt()
-            val panelW = min(width - 36f * density, 430f * density)
-            val panelH = 164f * density
-            val cx = width / 2f
-            val cy = height / 2f
-            val scale = 0.965f + 0.035f * fadeIn
-            val rect = RectF(cx - panelW * scale / 2, cy - panelH * scale / 2, cx + panelW * scale / 2, cy + panelH * scale / 2)
-            panelPaint.alpha = (218 * overall).toInt()
-            glowPaint.alpha = (190 * overall).toInt()
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val p = progress.coerceIn(0f, 1f)
+            val fadeIn = (p / 0.09f).coerceIn(0f, 1f)
+            val fadeOut = if (p < 0.86f) 1f else ((1f - p) / 0.14f).coerceIn(0f, 1f)
+            val overall = fadeIn * fadeOut
+            val alpha = (255f * overall).toInt()
+            val cx = w / 2f
+            val cy = h / 2f
+            val side = min(width, height).toFloat()
+            val radius = side * (0.13f + 0.08f * p)
+            val angle = p * 420f
+
+            panelPaint.alpha = (184f * overall).toInt()
+            canvas.drawRect(0f, 0f, w, h, panelPaint)
+
+            linePaint.color = Color.rgb(95, 110, 135)
+            linePaint.alpha = (38f * overall).toInt()
+            linePaint.strokeWidth = 1f * density
+            val grid = 42f * density
+            var gx = (w % grid) / 2f
+            while (gx < w) { canvas.drawLine(gx, 0f, gx, h, linePaint); gx += grid }
+            var gy = (h % grid) / 2f
+            while (gy < h) { canvas.drawLine(0f, gy, w, gy, linePaint); gy += grid }
+
+            borderPaint.alpha = (alpha * 0.36f).toInt()
+            borderPaint.strokeWidth = 1.3f * density
+            canvas.drawCircle(cx, cy, radius * 1.55f, borderPaint)
+            canvas.drawCircle(cx, cy, radius * 1.82f, borderPaint)
+            glowPaint.alpha = (alpha * 0.74f).toInt()
+            glowPaint.strokeWidth = 3.2f * density
+            glowPaint.setShadowLayer(18f * density, 0f, 0f, Color.rgb(255, 15, 62))
+            canvas.drawCircle(cx, cy, radius, glowPaint)
+            glowPaint.clearShadowLayer()
+
             borderPaint.alpha = alpha
-            linePaint.alpha = alpha
+            borderPaint.strokeWidth = 4f * density
+            val orbit = RectF(cx - radius * 1.55f, cy - radius * 1.55f,
+                cx + radius * 1.55f, cy + radius * 1.55f)
+            canvas.drawArc(orbit, angle, 230f, false, borderPaint)
+            linePaint.color = Color.rgb(87, 165, 255)
+            linePaint.alpha = (alpha * 0.92f).toInt()
+            linePaint.strokeWidth = 3f * density
+            canvas.drawArc(orbit, angle + 185f, 118f, false, linePaint)
+
+            for (i in 0 until 26) {
+                val a = Math.toRadians((i * 13.7f + angle).toDouble())
+                val orbitRadius = radius * (1.28f + (i % 4) * 0.16f)
+                val px = cx + kotlin.math.cos(a).toFloat() * orbitRadius
+                val py = cy + kotlin.math.sin(a).toFloat() * orbitRadius
+                val particle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                    color = if (i % 3 == 0) Color.rgb(102, 194, 255) else Color.rgb(255, 55, 96)
+                    this.alpha = (alpha * (0.28f + (i % 4) * 0.16f)).toInt()
+                }
+                canvas.drawCircle(px, py, (1f + (i % 3) * 0.5f) * density, particle)
+            }
+
+            linePaint.color = Color.rgb(255, 54, 94)
+            linePaint.alpha = (alpha * 0.52f).toInt()
+            linePaint.strokeWidth = 1.4f * density
+            val sweepY = h * (0.16f + 0.68f * p)
+            canvas.drawLine(w * 0.11f, sweepY, w * 0.89f, sweepY, linePaint)
+
+            val panelW = min(width - 40f * density, 460f * density)
+            val panelH = 170f * density
+            val panelRect = RectF(cx - panelW / 2f, cy + side * 0.205f - panelH / 2f,
+                cx + panelW / 2f, cy + side * 0.205f + panelH / 2f)
+            panelPaint.alpha = (214f * overall).toInt()
+            canvas.drawRoundRect(panelRect, 18f * density, 18f * density, panelPaint)
+            borderPaint.alpha = (alpha * 0.76f).toInt()
+            borderPaint.strokeWidth = 1.1f * density
+            canvas.drawRoundRect(panelRect, 18f * density, 18f * density, borderPaint)
+
             titlePaint.alpha = alpha
             subPaint.alpha = alpha
-            gamePaint.alpha = (230 * overall).toInt()
-            glowPaint.setShadowLayer(18f * density, 0f, 0f, Color.rgb(255, 10, 48))
-            canvas.drawRoundRect(rect, 20f * density, 20f * density, glowPaint)
-            glowPaint.clearShadowLayer()
-            canvas.drawRoundRect(rect, 18f * density, 18f * density, panelPaint)
-            borderPaint.setShadowLayer(10f * density, 0f, 0f, Color.rgb(255, 23, 68))
-            canvas.drawRoundRect(rect, 18f * density, 18f * density, borderPaint)
-            borderPaint.clearShadowLayer()
-            linePaint.setShadowLayer(12f * density, 0f, 0f, Color.rgb(255, 58, 105))
-            val scanX = rect.left + (rect.width() * progress.coerceIn(0f, 1f))
-            canvas.drawLine(scanX, rect.top + 10f * density, scanX, rect.bottom - 10f * density, linePaint)
-            linePaint.clearShadowLayer()
-            val y1 = cy - 15f * density
-            canvas.drawText("GAME SESSION", cx, y1, titlePaint)
-            canvas.drawText("SYNCING GAME SESSION", cx, y1 + 24f * density, subPaint)
-            canvas.drawText(gameName.take(42), cx, y1 + 49f * density, gamePaint)
-            val corner = 16f * density
-            canvas.drawLine(rect.left, rect.top + corner, rect.left, rect.top, borderPaint)
-            canvas.drawLine(rect.left, rect.top, rect.left + corner, rect.top, borderPaint)
-            canvas.drawLine(rect.right - corner, rect.bottom, rect.right, rect.bottom, borderPaint)
-            canvas.drawLine(rect.right, rect.bottom - corner, rect.right, rect.bottom, borderPaint)
+            gamePaint.alpha = (alpha * 0.94f).toInt()
+            val top = panelRect.centerY() - 36f * density
+            canvas.drawText("GAME SESSION", cx, top, titlePaint)
+            val phase = when {
+                p < 0.20f -> "LINKING GAME PROFILE"
+                p < 0.43f -> "APPLYING DEVICE SETTINGS"
+                p < 0.68f -> "SYNCING INPUT & DISPLAY"
+                p < 0.88f -> "PREPARING GAME ENVIRONMENT"
+                else -> "READY"
+            }
+            canvas.drawText(phase, cx, top + 22f * density, subPaint)
+            canvas.drawText(gameName.take(48), cx, top + 47f * density, gamePaint)
+
+            val left = panelRect.left + 28f * density
+            val right = panelRect.right - 28f * density
+            val progressY = panelRect.bottom - 28f * density
+            linePaint.color = Color.rgb(62, 72, 88)
+            linePaint.alpha = (alpha * 0.8f).toInt()
+            linePaint.strokeWidth = 3f * density
+            canvas.drawLine(left, progressY, right, progressY, linePaint)
+            linePaint.color = Color.rgb(255, 43, 86)
+            linePaint.strokeWidth = 3f * density
+            canvas.drawLine(left, progressY, left + (right - left) * p, progressY, linePaint)
+            subPaint.alpha = (alpha * 0.65f).toInt()
+            subPaint.textSize = 7f * density
+            canvas.drawText("SESSION PREPARATION  ·  ${(p * 100f).toInt()}%", cx,
+                progressY + 17f * density, subPaint)
+            subPaint.textSize = 10f * density
+
+            linePaint.alpha = (alpha * 0.8f).toInt()
+            linePaint.strokeWidth = 2f * density
+            val edge = 18f * density
+            val corner = 18f * density
+            canvas.drawLine(edge, edge + corner, edge, edge, linePaint)
+            canvas.drawLine(edge, edge, edge + corner, edge, linePaint)
+            canvas.drawLine(w - edge - corner, edge, w - edge, edge, linePaint)
+            canvas.drawLine(w - edge, edge, w - edge, edge + corner, linePaint)
+            if (isAttachedToWindow && p < 1f) postInvalidateOnAnimation()
         }
     }
 }

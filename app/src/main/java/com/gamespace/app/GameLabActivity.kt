@@ -25,7 +25,7 @@ import java.util.concurrent.Executors
 /**
  * Central diagnostics and per-game tuning workspace.
  * Sensor values come from Android/system readers; hidden sensors stay N/A.
- * Display preference changes use Shizuku shell UID 2000 and read-back checks.
+ * Display preferences are verified against the active Android display mode.
  */
 class GameLabActivity : GameSuiteActivity() {
 
@@ -116,9 +116,9 @@ class GameLabActivity : GameSuiteActivity() {
             setPadding(dp(10), 0, 0, 0)
         }
         brand.addView(text("GAME SUITE", 12f, Color.WHITE, true, 0.10f))
-        brand.addView(text("GAME LAB  /  SYSTEM INTELLIGENCE", 8f, accent, true, 0.13f))
+        brand.addView(text("GAME LAB  /  PERFORMANCE & DEVICE TOOLS", 8f, accent, true, 0.10f))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(text("LIVE DEVICE TELEMETRY", 8f, 0xFF9AA6B7.toInt(), true, 0.08f))
+        header.addView(text("LIVE DEVICE READOUTS", 8f, 0xFF9AA6B7.toInt(), true, 0.08f))
         header.addView(actionText("‹  LIBRARY", false) { finish() },
             LinearLayout.LayoutParams(dp(105), dp(36)).apply { marginStart = dp(12) })
         root.addView(header, LinearLayout.LayoutParams(-1, dp(43)))
@@ -168,8 +168,8 @@ class GameLabActivity : GameSuiteActivity() {
             setPadding(dp(17), dp(12), dp(17), dp(12))
         }
         val copy = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        copy.addView(text("FIELD SYSTEM  /  01", 8f, accent, true, 0.18f))
-        copy.addView(text("CONTROL YOUR GAME.", 24f, Color.WHITE, true, 0.015f), margin(top = 3))
+        copy.addView(text("GAME CONTROL  /  DEVICE STATUS", 8f, accent, true, 0.14f))
+        copy.addView(text("GAME CONTROL ROOM", 24f, Color.WHITE, true, 0.015f), margin(top = 3))
         copy.addView(text(
             "Inspect the device, diagnose weak points, and tune each game from one workspace.",
             9f, 0xFFAAB4C2.toInt(), false, 0f
@@ -183,7 +183,7 @@ class GameLabActivity : GameSuiteActivity() {
             background = GameSuiteLineDrawable(accent, dp(12).toFloat(), 0xC9161721.toInt(), 0.44f)
         }
         badge.addView(text("GAME LAB", 9f, Color.WHITE, true, 0.13f))
-        badge.addView(text("DIAGNOSTIC DECK", 7f, accent, true, 0.11f), margin(top = 3))
+        badge.addView(text("DEVICE TOOLKIT", 7f, accent, true, 0.11f), margin(top = 3))
         hero.addView(badge, LinearLayout.LayoutParams(dp(142), dp(55)))
         return hero
     }
@@ -336,22 +336,26 @@ class GameLabActivity : GameSuiteActivity() {
             margin(top = 2, bottom = 8))
 
         val tools = listOf(
-            LabTool("01", "TOUCH LAB", "Multitouch & sample test") { launchModule(TouchTestActivity::class.java) },
+            LabTool("01", "TOUCH LAB", "Multitouch & response sample") { launchModule(TouchTestActivity::class.java) },
             LabTool("02", "NETWORK INTEL", "Latency & connection details") { launchModule(NetworkDetailsActivity::class.java) },
-            LabTool("03", "THERMAL GUARD", "Android thermal state") { launchModule(ThermalDetailsActivity::class.java) },
-            LabTool("04", "DISPLAY CONTROL", "Supported refresh modes") { launchModule(DisplayControllerActivity::class.java) },
+            LabTool("03", "THERMAL GUARD", "Android thermal state & sensors") { launchModule(ThermalDetailsActivity::class.java) },
+            LabTool("04", "DISPLAY CONTROL", "Actual refresh mode & settings") { launchModule(DisplayControllerActivity::class.java) },
             LabTool("05", "DEVICE PASSPORT", "Hardware & Android details") { launchModule(DeviceInfoActivity::class.java) },
-            LabTool("06", "RAM MANAGER", "Memory overview & cleanup") { launchModule(RamCleanerActivity::class.java) }
+            LabTool("06", "RAM MANAGER", "Memory overview & cleanup") { launchModule(RamCleanerActivity::class.java) },
+            LabTool("07", "CROSSHAIR STUDIO", "Shape, color & size editor") { launchModule(CrosshairEditorActivity::class.java) },
+            LabTool("08", "VOICE PREVIEW", "Local microphone effect preview") { launchModule(VoiceChangerActivity::class.java) },
+            LabTool("09", "AMBIENT SPACE", "Offline ambience & sound") { launchModule(AmbientSpaceActivity::class.java) },
+            LabTool("10", "ACCESS MANAGER", "Shizuku & Root access status") { launchModule(AccessManagerActivity::class.java) }
         )
         tools.chunked(2).forEachIndexed { rowIndex, pair ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
             pair.forEachIndexed { columnIndex, tool ->
-                line.addView(toolTile(tool), LinearLayout.LayoutParams(0, dp(66), 1f).apply {
+                line.addView(toolTile(tool), LinearLayout.LayoutParams(0, dp(70), 1f).apply {
                     if (columnIndex == 0) marginEnd = dp(6)
                 })
             }
             if (pair.size == 1) line.addView(View(this), LinearLayout.LayoutParams(0, dp(66), 1f))
-            card.addView(line, margin(bottom = if (rowIndex == 2) 0 else 6))
+            card.addView(line, margin(bottom = if (rowIndex == tools.chunked(2).lastIndex) 0 else 6))
         }
 
         card.addView(separator().apply { alpha = 0.55f }, margin(top = 8, bottom = 7))
@@ -457,7 +461,7 @@ class GameLabActivity : GameSuiteActivity() {
         scroll.addView(refreshRateContainer)
         card.addView(scroll, LinearLayout.LayoutParams(-1, dp(37)))
         card.addView(text(
-            "Refresh rate is a screen setting, not a guarantee of in-game FPS. Applying it requires Shizuku UID 2000.",
+            "Refresh rate is a screen setting, not a guarantee of in-game FPS. Apply requires Shizuku or Root access.",
             7f, 0xFF808C9C.toInt()
         ), margin(top = 6))
         return card
@@ -526,7 +530,7 @@ class GameLabActivity : GameSuiteActivity() {
     }
 
     private fun confirmResetRefreshRate() {
-        if (!ShizukuManager.hasPermission()) {
+        if (!PrivilegedExec.isAvailable()) {
             startActivity(Intent(this, AccessManagerActivity::class.java))
             return
         }
@@ -534,7 +538,7 @@ class GameLabActivity : GameSuiteActivity() {
             .setTitle("RESET DISPLAY MODE?")
             .setMessage("Remove the preferred min/max refresh-rate values and return control to Android/OEM defaults?")
             .setNegativeButton("CANCEL", null)
-            .setPositiveButton("RESET") { _, _ -> resetRefreshRate() }
+            .setPositiveButton("RESTORE") { _, _ -> resetRefreshRate() }
             .show()
     }
 
