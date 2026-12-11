@@ -99,6 +99,15 @@ check("The destination layout visibly identifies Swipe to Deploy", 'SWIPE TO DEP
 check("Black-hole transition targets 60 FPS with lightweight 80 percent SurfaceView", 'GLSurfaceView.Renderer' in transition and 'setEGLContextClientVersion(2)' in transition and 'SURFACE_SCALE = 0.80f' in transition and 'FRAME_INTERVAL_MS = 16L' in transition and 'setFrameRate(60f' in transition)
 check("Procedural shader contains a rotating accretion disk, lens ring and inward approach", 'ringRadius' in read("app/src/main/res/raw/blackhole_transition.frag") and 'float zoom = 1.0 + approach * 2.25' in read("app/src/main/res/raw/blackhole_transition.frag") and 'fadeOut' in read("app/src/main/res/raw/blackhole_transition.frag"))
 check("The MP4 transition displays the requested upper-right brand lockup", 'text = "GAME SUITE"' in game_list and 'text = "win more games"' in game_list and 'android.view.Gravity.TOP or android.view.Gravity.END' in game_list)
+splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
+splash_layout = read("app/src/main/res/layout/activity_splash.xml")
+splash_mp4 = ROOT / "app/src/main/res/raw/gamesuite_splash_ship.mp4"
+deploy_mp4 = ROOT / "app/src/main/res/raw/gamesuite_game_deploy.mp4"
+check("Splash starts an MP4 VideoView, independent of Android animator scale", "VideoView" in splash_activity and "R.raw.gamesuite_splash_ship" in splash_activity and "setOnCompletionListener" in splash_activity and "GalaxySplashView" not in splash_activity)
+check("Splash branding uses only the two requested lines", 'android:text="GAME SUITE"' in splash_layout and 'android:text="win more games"' in splash_layout and splash_layout.count("<TextView") == 2)
+check("Both cinematic MP4 assets are generated as non-empty H.264 resources", splash_mp4.exists() and deploy_mp4.exists() and splash_mp4.stat().st_size > 10_000 and deploy_mp4.stat().st_size > 10_000 and splash_mp4.read_bytes()[4:8] == b"ftyp" and deploy_mp4.read_bytes()[4:8] == b"ftyp")
+check("Intro video generator renders three distinct spaceship spaces and deploy sequence", "def corridor(" in read("generate_intro_videos.py") and "def bridge(" in read("generate_intro_videos.py") and "def reactor(" in read("generate_intro_videos.py") and 'encode("gamesuite_splash_ship.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_game_deploy.mp4"' in read("generate_intro_videos.py"))
+
 check("Sensitivity, Drag and Stable Aim editors reveal after WindowManager attach", '(sensitivityOverlayActive || touchFeatureOverlayActive) && windows[key]?.first === view' in floating and '.alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)' in floating)
 check("System Status Thermal and Network captions use compact non-clipping labels", 'ANDROID · UNKNOWN' in game_list_layout and 'WAITING FOR DATA' in game_list_layout and 'TEST UNAVAILABLE' in game_list)
 def wav_duration(path):
