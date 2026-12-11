@@ -3522,7 +3522,7 @@ class FloatingControlBubble(
         background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
         isClickable = true
         isFocusable = true
-        minHeight = dp(44)
+        minimumHeight = dp(44)
         setOnClickListener { animateTapFeedback(this); action() }
     }
 
@@ -4090,7 +4090,7 @@ class FloatingControlBubble(
             background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
             isClickable = true
             isFocusable = true
-            minHeight = dp(44)
+            minimumHeight = dp(44)
             setOnClickListener { animateTapFeedback(this); action() }
         }
         card.addView(HudLineIconView(context, icon, HUD_CYAN), LinearLayout.LayoutParams(dp(23), dp(23)).apply {
