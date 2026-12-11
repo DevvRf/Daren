@@ -34,10 +34,14 @@ check("Quick toggles are rendered compactly",
       (B.count("compact = true") >= 7) and 'LIVE QUICK SWITCHES' not in B)
 check("Volume and brightness stay together in bottom dock",
       all(x in B for x in ["buildBottomControls()","buildVolumeControl()","buildBrightnessControl()"]))
-check("GS monogram is a clean typographic mark without outline",
-      'SpannableString("GS")' in B and 'background = ColorDrawable(Color.TRANSPARENT)' in B)
-check("CPU, temperature, FPS, time and header actions remain",
-      all(x in B for x in ['telemetrySegment("▦", "CPU"','telemetrySegment("♨", "TEMP"','telemetrySegment("▮", "FPS"','telemetrySegment("◷", "TIME"','headerButton("⚙")','headerButton("—")']))
+check("GS monogram sits in a restrained premium identity badge",
+      'SpannableString("GS")' in B and 'logoFrame' in B and 'GameSuiteLineDrawable(' in B)
+check("Two-tier command deck keeps identity, LIVE state and utility actions",
+      all(x in B for x in ['TACTICAL CONTROL DECK','text = "LIVE"','headerButton("⚙")','headerButton("—")','headerButton("×")']))
+check("Telemetry is split into four premium metric cards on the lower header row",
+      all(x in B for x in ['telemetrySegment("▦", "CPU LOAD"','telemetrySegment("♨", "THERMAL"','telemetrySegment("▮", "FRAME RATE"','telemetrySegment("◷", "SESSION TIME"']))
+check("Header geometry reserves vertical room for both tiers",
+      'val headerH = 86' in B and 'orientation = LinearLayout.VERTICAL' in B)
 check("Every floating panel window applies MMORPG serif typography",
       'applyMmorpgTypeface(view)' in B and 'Typeface.create("serif", style)' in B)
 mode_start=B.index('private fun renderSingularityHome')
