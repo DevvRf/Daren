@@ -1010,7 +1010,7 @@ class FloatingControlBubble(
             Triple("crosshair", "⊕", "AIM"),
             Triple("network", "⌁", "NET"),
             Triple("controller", "🎮", "MODE"),
-            Triple("tools", "▤", "TOOLS"),
+            Triple("tools", "⚒", "TOOLS"),
             Triple("information", "ⓘ", "INFO")
         )
         items.forEach { (key,glyph,caption) ->
@@ -1128,7 +1128,7 @@ class FloatingControlBubble(
             "crosshair" -> "⊕  CROSSHAIR SYSTEM"
             "network" -> "⌁  NETWORK INTELLIGENCE"
             "controller" -> "♜  CORE MODES"
-            "tools" -> "▤  TOOLS"
+            "tools" -> "⚒  ADVANCED TOOLS"
             else -> "ⓘ  GAME SUITE CODEX"
         }
         when(page) {
@@ -1146,12 +1146,9 @@ class FloatingControlBubble(
     }
 
     private fun renderCrosshairHome(content: LinearLayout) {
-        content.addView(sectionLabel("LIVE AIM INTERFACE"))
-        content.addView(smallLabel("Crosshair adalah titik referensi visual yang tampil di atas game. Pengaturan posisi dan tampilannya tetap memakai editor yang sudah ada."))
-        addToggle(content,"Crosshair",{isCrosshairOn()}) { onToggleCrosshair() }
+        content.addView(sectionLabel("ADVANCED SETTINGS"))
+        content.addView(smallLabel("Pengaturan lanjutan untuk tampilan bidik dan informasi sesi. Status ON/OFF tidak ditaruh di halaman ini; kendali overlay tetap tersedia melalui pengaturan masing-masing."))
         content.addView(toolRow("◎","Crosshair Live Editor","Atur posisi, ukuran, warna, dan gaya crosshair") { openCrosshairEditor() })
-        content.addView(sectionLabel("SESSION DISPLAY"))
-        addToggle(content,"Monitor HUD",{isStatsOn()}) { onToggleStats() }
         content.addView(toolRow("▥","Monitor Settings","Pilih metrik CPU, GPU, RAM, temperatur, baterai, dan jam") { renderMonitorPanel() })
     }
 
@@ -1304,6 +1301,7 @@ class FloatingControlBubble(
                 }
                 refreshModeChoiceButtons(shownMode)
                 if (trulyActive && mode == GameModeProfileController.Mode.PERFORMANCE) {
+                    modeHexagonView?.playSingularityActivation()
                     SingularityActivationSfx.play(context.applicationContext)
                 }
                 if (trulyActive) showMessage(mode.title + " aktif")
