@@ -492,7 +492,7 @@ class FloatingControlBubble(
         val width = (safe.width() / density).toInt().coerceAtLeast(180)
         val height = (safe.height() / density).toInt().coerceAtLeast(200)
         val landscape = isLandscape()
-        val headerH = 54
+        val headerH = 78
         val dockH = 48
         val panelX = left + 8
         val panelW = (width - 16).coerceAtLeast(1)
@@ -577,83 +577,137 @@ class FloatingControlBubble(
     }
 
     private fun buildHeader(): View {
+        // Two-tier command deck: identity/actions above, live device telemetry below.
+        // The old single-row strip compressed every control into a narrow 54dp rail.
         val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(6), dp(8), dp(6))
+            background = panelBackground(20)
+            elevation = dp(20).toFloat()
+        }
+
+        val topRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(7), dp(3), dp(5), dp(3))
-            background = panelBackground(20)
-            elevation = dp(18).toFloat()
         }
         val identity = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val logoFrame = FrameLayout(context).apply {
+            background = GameSuiteLineDrawable(
+                NEON, dp(11).toFloat(), Color.argb(224, 18, 21, 31), 0.82f
+            )
+            elevation = dp(5).toFloat()
+        }
         val logo = TextView(context).apply {
             text = android.text.SpannableString("GS").apply {
                 setSpan(android.text.style.ForegroundColorSpan(Color.rgb(249, 251, 255)), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(android.text.style.ForegroundColorSpan(Color.rgb(154, 167, 190)), 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(android.text.style.ForegroundColorSpan(Color.rgb(154, 176, 207)), 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             }
-            textSize = 21f
-            letterSpacing = 0.015f
+            textSize = 18f
+            letterSpacing = -0.035f
             typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD_ITALIC)
             gravity = Gravity.CENTER
-            setShadowLayer(dp(5).toFloat(), 0f, dp(1).toFloat(), Color.argb(150, 210, 224, 255))
-            background = ColorDrawable(Color.TRANSPARENT)
+            setShadowLayer(dp(6).toFloat(), 0f, dp(1).toFloat(), Color.argb(145, 210, 224, 255))
             contentDescription = "Game Suite monogram"
         }
-        identity.addView(logo, LinearLayout.LayoutParams(dp(34), dp(42)))
+        logoFrame.addView(logo, FrameLayout.LayoutParams(-1, -1))
+        identity.addView(logoFrame, LinearLayout.LayoutParams(dp(37), dp(35)))
+
         val brand = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), 0, dp(3), 0)
+            setPadding(dp(8), 0, dp(4), 0)
         }
         brand.addView(TextView(context).apply {
             text = "GAME SUITE"
-            textSize = 9.5f
-            letterSpacing = 0.075f
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            textSize = 10.2f
+            letterSpacing = 0.105f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(249, 251, 255))
             maxLines = 1
         })
         brand.addView(TextView(context).apply {
-            text = "FLAGSHIP HUD"
-            textSize = 6.2f
-            letterSpacing = 0.12f
-            setTextColor(Color.rgb(142, 153, 173))
+            text = "TACTICAL CONTROL DECK"
+            textSize = 6.1f
+            letterSpacing = 0.13f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+            setTextColor(Color.rgb(129, 145, 169))
             maxLines = 1
         })
-        identity.addView(brand, LinearLayout.LayoutParams(dp(67), dp(40)))
-        root.addView(identity, LinearLayout.LayoutParams(dp(103), dp(44)))
+        identity.addView(brand, LinearLayout.LayoutParams(-2, dp(35)))
+        topRow.addView(identity, LinearLayout.LayoutParams(0, dp(38), 1f))
 
-        val metrics = LinearLayout(context).apply {
+        val session = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(7), dp(5), dp(8), dp(5))
+            background = GameSuiteLineDrawable(
+                NEON, dp(12).toFloat(), Color.argb(190, 19, 22, 31), 0.42f
+            )
         }
-        val cpu = telemetrySegment("▦", "CPU", "n/a", Color.rgb(221, 227, 239))
-        cpuValueText = cpu.second
-        metrics.addView(cpu.first, LinearLayout.LayoutParams(0, dp(40), 0.9f))
-        val temp = telemetrySegment("♨", "TEMP", "n/a", Color.rgb(255, 92, 114))
-        temperatureValueText = temp.second
-        metrics.addView(temp.first, LinearLayout.LayoutParams(0, dp(40), 0.95f))
-        val fps = telemetrySegment("▮", "FPS", "n/a", Color.rgb(221, 227, 239))
-        fpsValueText = fps.second
-        metrics.addView(fps.first, LinearLayout.LayoutParams(0, dp(40), 0.8f))
-        val time = telemetrySegment("◷", "TIME", "--:--", Color.rgb(221, 227, 239))
-        clockValueText = time.second
-        metrics.addView(time.first, LinearLayout.LayoutParams(0, dp(40), 1.05f))
-        root.addView(metrics, LinearLayout.LayoutParams(0, dp(44), 1f))
+        val liveDot = View(context).apply {
+            background = rounded(NEON, dp(4).toFloat())
+            elevation = dp(2).toFloat()
+        }
+        session.addView(liveDot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { rightMargin = dp(5) })
+        session.addView(TextView(context).apply {
+            text = "LIVE"
+            textSize = 7f
+            letterSpacing = 0.13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(242, 246, 255))
+            maxLines = 1
+        })
+        topRow.addView(session, LinearLayout.LayoutParams(-2, dp(25)).apply {
+            rightMargin = dp(8)
+        })
 
         val actions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
         }
-        actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(25), dp(34)))
-        actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(25), dp(34)))
+        actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(29), dp(32)).apply {
+            rightMargin = dp(4)
+        })
+        actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(29), dp(32)).apply {
+            rightMargin = dp(4)
+        })
         actions.addView(headerButton("×") {
             OverlayRecoveryStore.dismissForCurrentGame(context)
             context.stopService(Intent(context, OverlayService::class.java))
-        }, LinearLayout.LayoutParams(dp(25), dp(34)))
-        root.addView(actions, LinearLayout.LayoutParams(dp(78), dp(42)))
+        }, LinearLayout.LayoutParams(dp(29), dp(32)))
+        topRow.addView(actions, LinearLayout.LayoutParams(dp(95), dp(35)))
+        root.addView(topRow, LinearLayout.LayoutParams(-1, dp(38)))
+
+        val separator = View(context).apply {
+            setBackgroundColor(Color.argb(38, 192, 207, 228))
+        }
+        root.addView(separator, LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(4)
+        })
+
+        val metrics = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val metricGap = dp(5)
+        val cpu = telemetrySegment("▦", "CPU LOAD", "n/a", Color.rgb(204, 218, 239))
+        cpuValueText = cpu.second
+        metrics.addView(cpu.first, LinearLayout.LayoutParams(0, dp(25), 1f).apply { rightMargin = metricGap })
+        val temp = telemetrySegment("♨", "THERMAL", "n/a", Color.rgb(255, 92, 114))
+        temperatureValueText = temp.second
+        metrics.addView(temp.first, LinearLayout.LayoutParams(0, dp(25), 1f).apply { rightMargin = metricGap })
+        val fps = telemetrySegment("▮", "FRAME RATE", "n/a", Color.rgb(204, 218, 239))
+        fpsValueText = fps.second
+        metrics.addView(fps.first, LinearLayout.LayoutParams(0, dp(25), 1f).apply { rightMargin = metricGap })
+        val time = telemetrySegment("◷", "SESSION TIME", "--:--", Color.rgb(204, 218, 239))
+        clockValueText = time.second
+        metrics.addView(time.first, LinearLayout.LayoutParams(0, dp(25), 1f))
+        root.addView(metrics, LinearLayout.LayoutParams(-1, dp(25)))
         return root
     }
 
@@ -667,44 +721,55 @@ class FloatingControlBubble(
         initialValue: String,
         accent: Int
     ): Pair<View, TextView> {
-        val row = LinearLayout(context).apply {
+        val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(4), 0, dp(4), 0)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(5), 0, dp(5), 0)
+            background = GameSuiteLineDrawable(
+                accent, dp(8).toFloat(), Color.argb(205, 17, 21, 30), 0.34f
+            )
         }
+        val rail = View(context).apply {
+            background = rounded(accent, dp(2).toFloat())
+            alpha = 0.92f
+        }
+        card.addView(rail, LinearLayout.LayoutParams(dp(2), dp(14)).apply {
+            rightMargin = dp(5)
+        })
         val iconView = TextView(context).apply {
             text = icon
-            textSize = 21f
+            textSize = 10f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(accent)
             gravity = Gravity.CENTER
-            setShadowLayer(dp(7).toFloat(), 0f, 0f, if (accent == NEON) NEON else Color.TRANSPARENT)
+            maxLines = 1
         }
-        iconView.textSize = 12f
-        row.addView(iconView, LinearLayout.LayoutParams(dp(15), dp(30)))
+        card.addView(iconView, LinearLayout.LayoutParams(dp(12), dp(20)))
         val textColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(4), 0, 0, 0)
+            setPadding(dp(3), 0, 0, 0)
         }
         textColumn.addView(TextView(context).apply {
             text = label
-            textSize = 6.2f
-            letterSpacing = 0.035f
+            textSize = 5.8f
+            letterSpacing = 0.09f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(168, 169, 181))
+            setTextColor(Color.rgb(132, 148, 173))
             maxLines = 1
         })
         val valueView = TextView(context).apply {
             text = initialValue
-            textSize = 9.8f
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            textSize = 9.3f
+            letterSpacing = 0.015f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(246, 248, 253))
             maxLines = 1
+            setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.argb(52, 205, 224, 255))
         }
         textColumn.addView(valueView)
-        row.addView(textColumn, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
-        return row to valueView
+        card.addView(textColumn, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
+        return card to valueView
     }
 
     private fun buildVerticalControl(brightness: Boolean): View {
