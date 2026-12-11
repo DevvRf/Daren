@@ -114,7 +114,10 @@ check("All cinematic MP4 assets are generated as non-empty H.264 resources", all
 check("MP4 generator renders the new settings deployment transition at 960x540", "def settings_scene(" in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4","settings",2.35)' in read("generate_intro_videos.py") and "OUTPUT_W,OUTPUT_H=960,540" in read("generate_intro_videos.py"))
 check("Intro video generator renders splash, deploy and settings scenes", "def corridor(" in read("generate_intro_videos.py") and "def bridge(" in read("generate_intro_videos.py") and "def reactor(" in read("generate_intro_videos.py") and 'encode("gamesuite_splash_ship.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_game_deploy.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4"' in read("generate_intro_videos.py"))
 
-check("Sensitivity, Drag and Stable Aim editors reveal after WindowManager attach", '(sensitivityOverlayActive || touchFeatureOverlayActive) && windows[key]?.first === view' in floating and '.alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)' in floating)
+check("Sensitivity editor reveals only after its overlay window attaches",
+      'sensitivityOverlayActive && windows[key]?.first === view' in floating
+      and '.alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)' in floating
+      and 'touchFeatureOverlayActive' not in floating)
 check("System Status Thermal and Network captions use compact non-clipping labels", 'ANDROID · UNKNOWN' in game_list_layout and 'WAITING FOR DATA' in game_list_layout and 'TEST UNAVAILABLE' in game_list)
 def wav_duration(path):
     try:
@@ -161,7 +164,10 @@ check("Completed permissions open the first-run Library codex before Library", "
 check("Player Codex lets users expand chapters and individual topics", "itemsContainer.visibility = View.GONE" in library_about and "itemHeader.setOnClickListener" in library_about and "chapterHeader.setOnClickListener" in library_about)
 check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER GAME SUITE" in library_about)
 check("Player Codex chapter and topic taps play a quiet generated touch chime", "playCodexTouch()" in library_about and "R.raw.codex_touch" in library_about and "write_codex_touch_audio()" in read("generate_intro_videos.py"))
-check("Library and codex use a clean GS neon monogram without the old image outline", 'android:text="GS"' in game_list_layout and '@drawable/gs_icon' not in game_list_layout and 'text = "GS"' in library_about and "R.drawable.gs_icon" not in library_about)
+check("Library uses the profile bolt logo and in-game cards use a plain bolt mark",
+      '@drawable/gs_profile_logo' in game_list_layout
+      and 'android:src="@drawable/ic_logo_z"' in read("app/src/main/res/layout/item_game.xml")
+      and "android:text=\"GS\"" not in game_list_layout)
 check("Game card click explicitly plays its selection SFX", "onCardTap = { playCardTapSfx() }" in game_list and "onCardTap()" in game_adapter and "R.raw.game_card_retro" in game_list)
 check("Singularity cue is played on selection and uses a packaged four-second sound", "SingularityActivationSfx.play(context.applicationContext)" in mode_overlay and "R.raw.singularity_activation" in singularity_sfx and 'write_audio("singularity_activation.wav",4' in read("generate_intro_videos.py"))
 check("Per-game additional settings open directly without a cinematic animation", "Intent(this, GameSettingsActivity::class.java)" in run_dashboard and "startActivityWithoutDefaultTransition(intent)" in run_dashboard and "gamesuite_settings_transition" not in run_dashboard and "finishSettingsTransition()" not in run_dashboard)
@@ -190,6 +196,22 @@ check("Press feedback is subtle, non-consuming, and avoids switches/sliders", "P
 check("Shared navigation and back transitions use smooth resources", "gs_smooth_enter" in base_activity and "gs_smooth_back_exit" in base_activity)
 check("All four smooth transition resources exist", all((RES / "anim" / f"gs_smooth_{n}.xml").exists() for n in ["enter", "exit", "back_enter", "back_exit"]))
 check("Dashboard MP4 handoff and permission gate use intentional transitions", "startActivityWithoutDefaultTransition(intent)" in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and "R.anim.gs_smooth_enter" in read("app/src/main/java/com/gamespace/app/PermissionGateActivity.kt"))
+check("Splash shares the immersive edge-to-edge policy with other Game Suite screens",
+      "applyImmersiveFullscreen()" in splash_activity
+      and "protected fun applyImmersiveFullscreen()" in base_activity
+      and "WindowInsetsControllerCompat" in base_activity)
+check("Registered games opened outside the Library show the arrival sequence and panel",
+      "showDetectedOnce(this@GameMonitorService" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
+      and "startPanelForProfile" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
+      and "ACTION_START_GAME_PANEL" in read("app/src/main/java/com/gamespace/app/OverlayService.kt"))
+check("The post-launch arrival cue is synthesised and follows the six-second intro",
+      "AudioTrack" in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt")
+      and "ARRIVAL_DURATION_MS = 6_000L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt"))
+check("Arrival cue does not use the swipe gesture sound",
+      "SwipeLaunchSfx" not in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "R.raw.swipe_launch" not in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt"))
+
 check("Smooth motion view-tag resource exists", 'name="gs_smooth_motion_bound"' in read("app/src/main/res/values/ids.xml"))
 
 # --- Protected subsystems and resource integrity ---

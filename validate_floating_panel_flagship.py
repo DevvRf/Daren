@@ -68,11 +68,11 @@ check("Actual crosshair overlay is draggable and reports movement to the service
       'attachMoveHandling(drawView, layoutParams, density)' in (JAVA / "CrosshairOverlayView.kt").read_text()
       and 'onCrosshairMovePosition(updated)' in S
       and 'crosshairOverlay.updateStyle(style)' in S)
-check("Quick Toggle retains independent Sensitivity, Drag, Stable Aim, Nexus, Macro, Crosshair and Monitor HUD toggles",
-      all(x in B for x in ['addToggle(content, "Sensitivity"', 'addToggle(content, "Drag"',
-                            'addToggle(content, "Stable Aim"', 'addToggle(content, "Nexus"',
+check("Quick Toggle retains Sensitivity, Nexus, Macro, Crosshair and Monitor HUD",
+      all(x in B for x in ['addToggle(content, "Sensitivity"', 'addToggle(content, "Nexus"',
                             'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"',
                             'addToggle(content, "Monitor HUD"']))
+      and all(x not in B for x in ['addToggle(content, "Drag"', 'addToggle(content, "Stable Aim"']))
 check("Volume and brightness controls remain in the right deck",
       'buildVolumeControl()' in B and 'buildBrightnessControl()' in B)
 check("Bottom dock uses four reference destinations and removes the standalone MODE destination",
@@ -94,8 +94,8 @@ check("Mode colors are fixed and independent from Theme Studio",
 check("Balanced and Saver use distinct looping plasma treatments while Singularity retains its multi-layer plasma",
       all(x in HEX for x in ['drawBalancedPlasma(canvas, cx, cy, r)', 'drawSaverPlasma(canvas, cx, cy, r)',
                              'drawPlasmaOrbit(canvas, cx, cy, r)', 'repeatCount = ValueAnimator.INFINITE']))
-check("Shared Game Suite theme defaults to the existing ice-cyan HUD identity",
-      'getString(KEY, "#22D3EE")' in THEME)
+check("Library and panel use crimson as the default Game Suite accent",
+      '#FF1744' in THEME and '#22D3EE' not in THEME)
 check("Network page continues to use live connection telemetry and TCP measurement",
       all(x in B for x in ['networkMonitor.latest()', 'PingMonitor.measure()', 'r.jitterMs',
                             'r.packetLossPercent', 'NET_CAPABILITY_VALIDATED'])
@@ -103,14 +103,15 @@ check("Network page continues to use live connection telemetry and TCP measureme
 check("Refresh-rate changes remain vendor-aware and reversible",
       all(x in DISPLAY for x in ['isXiaomi()', 'user_refresh_rate', 'miui_refresh_rate',
                                   'awaitPhysicalMode(context, target)', 'restoreSetting(context, key, previous)']))
-check("Drag and Stable Aim retain independent settings profiles",
-      all(x in PROFILES for x in ['data class DragSettings', 'object DragSettingsStore',
-                                  'data class StableAimSettings', 'object StableAimSettingsStore']))
+check("Touch runtime stores Sensitivity only",
+      'val sensitivity: SensitivitySettings' in PROFILES
+      and 'DragSettings' not in PROFILES and 'StableAimSettings' not in PROFILES)
 check("Sensitivity editor remains separate from Drag and Stable Aim",
       all(x not in SENS for x in ['GS DRAG', 'GS STABLE AIM', 'dragEnabled', 'stableAimEnabled']))
-check("Shizuku, native touch library and game session integration remain present",
-      all(x in S for x in ['onToggleSensitivity', 'onSensitivityChanged', 'onToggleDrag', 'onToggleStableAim'])
-      and 'gscore_touch' in CMAKE and 'ACTION_MACRO_REFRESH_TRIGGERS' in SESSION)
+check("Sensitivity remains connected to the native engine; removed touch tools are absent",
+      all(x in S for x in ['onToggleSensitivity', 'onSensitivityChanged', 'SensitivityShizukuClient'])
+      and all(x not in S + B + CMAKE for x in ['onToggleDrag', 'onToggleStableAim', 'DragSettings', 'StableAimSettings', 'gscore_touch_engine.cpp'])
+      and 'sensitivity_engine_v2.cpp' in CMAKE and 'ACTION_MACRO_REFRESH_TRIGGERS' in SESSION)
 check("Nexus and Macro engines remain in independent modules",
       'MacroShizukuClient' in S and 'nexus_independent_store_v1' in NEXUS
       and 'cancelRequested' in NEXUS_ENGINE)
