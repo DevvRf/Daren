@@ -82,9 +82,14 @@ object GameProtectionController {
     /** Rechecks only protections the user enabled and repairs any drift. */
     @Synchronized
     fun repairEnabledFeatures(context: Context): List<String> {
-        if (!anyFeatureEnabled(context) || !requireShizukuShell().success) return emptyList()
-        val repaired = mutableListOf<String>()
         val p = prefs(context)
+        val hasPendingRollback = Feature.values().any {
+            p.getBoolean(it.key + "_recovery_pending", false)
+        }
+        if ((!anyFeatureEnabled(context) && !hasPendingRollback) || !requireShizukuShell().success) {
+            return emptyList()
+        }
+        val repaired = mutableListOf<String>()
         Feature.values().forEach { feature ->
             if (p.getBoolean(feature.key + "_recovery_pending", false)) {
                 val rollback = restoreFeature(p, feature, context.packageName)
