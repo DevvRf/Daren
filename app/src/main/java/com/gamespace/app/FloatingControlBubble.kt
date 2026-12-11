@@ -1510,7 +1510,7 @@ class FloatingControlBubble(
         })
 
         content.addView(TextView(context).apply {
-            text = "Latency memakai estimasi waktu koneksi TCP ke 8.8.8.8:53, bukan ICMP ping murni. Packet loss dihitung dari sampel koneksi yang gagal. Downlink dan uplink adalah estimasi link dari Android, bukan hasil speed test aktual."
+            text = "Latency memakai estimasi waktu koneksi TCP ke 8.8.8.8:53, bukan ICMP ping murni. Packet loss dihitung dari sampel koneksi yang gagal. Downlink dan uplink adalah estimasi bandwidth dari Android, bukan hasil speed test aktual."
             textSize = 7.1f
             lineSpacing = dp(2).toFloat()
             setTextColor(Color.rgb(126, 139, 158))
@@ -1564,12 +1564,12 @@ class FloatingControlBubble(
 
     private fun refreshNetworkPanel() {
         if (activeNavPage != "network") return
-        val sample = networkMonitor.latest()
-        networkPingValue?.text = sample.pingMs?.toString() ?: "—"
-        networkJitterValue?.text = sample.jitterMs?.toString() ?: "—"
-        networkLossValue?.text = "${sample.packetLossPercent}%"
+        val r = networkMonitor.latest()
+        networkPingValue?.text = r.pingMs?.toString() ?: "—"
+        networkJitterValue?.text = r.jitterMs?.toString() ?: "—"
+        networkLossValue?.text = "${r.packetLossPercent}%"
 
-        val quality = when (sample.quality) {
+        val quality = when (r.quality) {
             PingMonitor.PingQuality.GOOD -> Triple("GOOD", Color.rgb(106, 231, 164), Color.rgb(35, 124, 88))
             PingMonitor.PingQuality.OK -> Triple("FAIR", Color.rgb(106, 190, 255), Color.rgb(48, 105, 151))
             PingMonitor.PingQuality.BAD -> Triple("UNSTABLE", Color.rgb(255, 123, 123), Color.rgb(151, 54, 66))
