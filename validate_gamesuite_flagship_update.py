@@ -203,7 +203,8 @@ check("Splash shares the immersive edge-to-edge policy with other Game Suite scr
       and "protected fun applyImmersiveFullscreen()" in read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt")
       and "WindowInsetsControllerCompat" in read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt"))
 check("Registered games opened outside the Library show the arrival sequence and panel",
-      "showDetectedOnce(this@GameMonitorService" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
+      "GameLaunchIntroOverlay.showDetectedOnce(" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
+      and "this@GameMonitorService" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
       and "startPanelForProfile" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
       and "ACTION_START_GAME_PANEL" in read("app/src/main/java/com/gamespace/app/OverlayService.kt"))
 check("The post-launch arrival cue is synthesised and follows the six-second intro",
