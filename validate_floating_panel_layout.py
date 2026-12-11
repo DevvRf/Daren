@@ -8,7 +8,7 @@ def overlap(a,b):
 def layout(sw,sh,inset=(0,0,0,0),landscape=False):
     left,top,right,bottom=inset
     safe_w,safe_h=sw-left-right,sh-top-bottom
-    header_h,dock_h=54,48
+    header_h,dock_h=86,48
     panel_x,panel_w=left+8,max(1,safe_w-16)
     body_y=top+header_h+7
     body_h=max(1,min(274 if landscape else 474,safe_h-header_h-7-dock_h-7-12))
