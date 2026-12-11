@@ -120,9 +120,9 @@ class GamePerformanceActivity : GameSuiteActivity() {
             prefs.getString("downscale", "1.0") ?: "1.0"
         ) { value ->
             if (value.toFloatOrNull()?.let { it < .7f } == true) {
-                AlertDialog.Builder(this).setTitle("Faktor rendah")
-                    .setMessage("Faktor di bawah 0.7x dapat menyebabkan masalah pada popup, toast, atau proses turunan di sebagian perangkat Android. Tetap terapkan?")
-                    .setNegativeButton("BATAL", null).setPositiveButton("LANJUTKAN") { _, _ -> applyDownscale(value) }.show()
+                AlertDialog.Builder(this).setTitle("Kualitas tampilan")
+                    .setMessage("Skala di bawah 0,7x dapat membuat popup atau elemen antarmuka sulit dibaca pada beberapa perangkat. Pengaturan ini memengaruhi skala rendering game, bukan resolusi fisik layar. Tetap terapkan?")
+                    .setNegativeButton("KEMBALI", null).setPositiveButton("TERAPKAN") { _, _ -> applyDownscale(value) }.show()
             } else applyDownscale(value)
         }
         content.addView(downscaleGrid)
@@ -598,10 +598,10 @@ class GamePerformanceActivity : GameSuiteActivity() {
 
     private fun showRecoveryDialog(pkg: String, lost: List<String>) {
         AlertDialog.Builder(this)
-            .setTitle("Configuration Lost")
-            .setMessage("Konfigurasi berikut terdeteksi berubah atau hilang:\n\n${lost.joinToString("\n")}\n\nApakah ingin memulihkan konfigurasi yang sebelumnya digunakan?")
+            .setTitle("Pengaturan perlu dipulihkan")
+            .setMessage("Beberapa pengaturan tidak lagi cocok dengan nilai yang tersimpan:\n\n${lost.joinToString("\n")}\n\nLu bisa mencoba menerapkan ulang pengaturan tersebut. Hasil pemulihan tetap bergantung pada dukungan Android dan perangkat.")
             .setPositiveButton("PULIHKAN") { _, _ ->
-                runWithLoading("Restoring Configuration", "Mencoba menerapkan konfigurasi tersimpan…") {
+                runWithLoading("Memulihkan pengaturan", "Menerapkan ulang nilai yang tersimpan…") {
                     val outcomes = mutableListOf<ShizukuOnlyExecutor.Result>()
                     if (lost.any { it.startsWith("Downscale") }) {
                         val factor = prefs.getString("downscale", null)
@@ -679,7 +679,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
                     else ShizukuOnlyExecutor.Result(false, failures.joinToString("\n") { it.reason ?: it.output }.ifBlank { "Tidak ada konfigurasi yang dapat dipulihkan." }, "Sebagian konfigurasi gagal dipulihkan. Periksa alasan di bawah.")
                 }
             }
-            .setNegativeButton("TIDAK") { _, _ ->
+            .setNegativeButton("JANGAN PULIHKAN") { _, _ ->
                 val edit = prefs.edit()
                 if (lost.any { it.startsWith("Downscale") }) edit.remove("downscale")
                 if (lost.any { it.startsWith("Compiler") }) edit.remove("compiler").remove("compiler_status")
@@ -706,11 +706,11 @@ class GamePerformanceActivity : GameSuiteActivity() {
                 hideLoading {
                     if (isFinishing || isDestroyed) return@hideLoading
                     AlertDialog.Builder(this)
-                        .setTitle(if (result.ok) "Applied" else "Not Applied")
+                        .setTitle(if (result.ok) "Perubahan diterapkan" else "Perubahan belum terkonfirmasi")
                         .setMessage(buildString {
-                            append(if (result.ok) "Konfigurasi berhasil diterapkan dan diverifikasi sejauh yang dapat dibaca.\n\n" else "Konfigurasi belum dapat dinyatakan aktif.\n\n")
-                            if (!result.reason.isNullOrBlank()) append("Alasan: ${result.reason}\n\n")
-                            if (result.output.isNotBlank()) append("Detail Android:\n${result.output.take(1000)}")
+                            append(if (result.ok) "Android mengonfirmasi perintah dan nilai yang dapat dibaca. Ini belum menjamin setiap game akan memperoleh FPS lebih tinggi.\n\n" else "Android belum mengonfirmasi bahwa pengaturan ini aktif. Nilai tidak akan ditampilkan sebagai berhasil.\n\n")
+                            if (!result.reason.isNullOrBlank()) append("Keterangan: ${result.reason}\n\n")
+                            if (result.output.isNotBlank()) append("Respons sistem:\n${result.output.take(1000)}")
                         })
                         .setPositiveButton("OK") { _, _ -> if (result.ok) recreate() }.show()
                 }
