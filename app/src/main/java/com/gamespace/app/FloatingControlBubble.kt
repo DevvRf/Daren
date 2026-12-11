@@ -685,9 +685,7 @@ class FloatingControlBubble(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(5), 0, dp(5), 0)
-            background = GameSuiteLineDrawable(
-                accent, dp(8).toFloat(), Color.argb(205, 17, 21, 30), 0.34f
-            )
+            background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(8))
         }
         val rail = View(context).apply {
             background = rounded(accent, dp(2).toFloat())
@@ -1562,9 +1560,7 @@ class FloatingControlBubble(
         val hero = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), dp(12), dp(13), dp(12))
-            background = GameSuiteLineDrawable(
-                NEON, dp(17).toFloat(), Color.parseColor("#F2131A27"), 0.88f
-            )
+            background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1659,9 +1655,7 @@ class FloatingControlBubble(
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(10), dp(10), dp(8), dp(10))
-                background = GameSuiteLineDrawable(
-                    NEON, dp(13).toFloat(), Color.parseColor("#F20F1622"), 0.32f
-                )
+                background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
             }
             card.addView(TextView(context).apply {
                 text = title
@@ -1703,9 +1697,7 @@ class FloatingControlBubble(
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(10), dp(9), dp(8), dp(9))
-                background = GameSuiteLineDrawable(
-                    NEON, dp(12).toFloat(), Color.parseColor("#F20C131E"), 0.24f
-                )
+                background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
             }
             card.addView(TextView(context).apply {
                 text = title
@@ -1903,7 +1895,7 @@ class FloatingControlBubble(
         val chapter=LinearLayout(context).apply {
             orientation=LinearLayout.VERTICAL
             setPadding(dp(12),dp(12),dp(12),dp(11))
-            background=GameSuiteLineDrawable(NEON,dp(16).toFloat(),Color.argb(238,13,15,24),0.98f)
+            background=HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         chapter.addView(TextView(context).apply {
             text="GAME SUITE  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
@@ -2480,7 +2472,7 @@ class FloatingControlBubble(
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(dp(9), dp(8), dp(9), dp(8))
-                background = GameSuiteLineDrawable(NEON, dp(13).toFloat(), Color.argb(224, 14, 17, 24), 0.62f)
+                background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
             }
             musicPanelVinyl = VinylRecordView(context).apply { setAccentColor(NEON) }
             hero.addView(musicPanelVinyl, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
@@ -2683,7 +2675,7 @@ class FloatingControlBubble(
                     val card = LinearLayout(context).apply {
                         orientation = LinearLayout.VERTICAL
                         setPadding(dp(9), dp(8), dp(9), dp(8))
-                        background = GameSuiteLineDrawable(NEON, dp(12).toFloat(), Color.argb(218, 17, 25, 36), if (isActive) 0.78f else 0.34f)
+                        background = HudCutCornerDrawable(if (isActive) Color.parseColor("#0C2A33") else HUD_TILE, if (isActive) HUD_CYAN else HUD_BORDER, dp(12))
                     }
                     card.addView(smallLabel((if (isActive) "✓  " else "") + template.name))
                     card.addView(smallLabel("${template.triggerAppName} → ${template.targetAppName} · ${template.targets.size} targets"))
@@ -3633,7 +3625,7 @@ class FloatingControlBubble(
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(NEON)
             setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = GameSuiteLineDrawable(NEON, dp(14).toFloat(), Color.argb(35, 255, 255, 255), 0.75f)
+            background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
         })
         shell.addView(header, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(52)))
 
@@ -3642,7 +3634,7 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER
         }
         val previewCard = FrameLayout(context).apply {
-            background = GameSuiteLineDrawable(NEON, dp(18).toFloat(), Color.argb(235, 11, 16, 25), 0.60f)
+            background = HudCutCornerDrawable(Color.parseColor("#0B1218"), Color.parseColor("#1F3A46"), dp(14), dashed = true)
             isClickable = true
             isFocusable = true
         }
@@ -3723,9 +3715,9 @@ class FloatingControlBubble(
         val shapeRowTwo = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER }
         shapes.forEachIndexed { index, shape ->
             val tile = FrameLayout(context).apply {
-                background = GameSuiteLineDrawable(
-                    NEON, dp(12).toFloat(), Color.argb(225, 16, 21, 31),
-                    if (editingCrosshairStyle.shape == shape) 0.96f else 0.22f
+                background = HudCutCornerDrawable(
+                    if (editingCrosshairStyle.shape == shape) Color.parseColor("#0C2A33") else HUD_TILE,
+                    if (editingCrosshairStyle.shape == shape) HUD_CYAN else HUD_BORDER, dp(12)
                 )
                 contentDescription = "Pilih bentuk crosshair ${index + 1}"
                 isClickable = true
@@ -3743,9 +3735,9 @@ class FloatingControlBubble(
                 for (i in 0 until (shapeRowOne.childCount + shapeRowTwo.childCount)) {
                     val target = if (i < shapeRowOne.childCount) shapeRowOne.getChildAt(i)
                         else shapeRowTwo.getChildAt(i - shapeRowOne.childCount)
-                    target.background = GameSuiteLineDrawable(
-                        NEON, dp(12).toFloat(), Color.argb(225, 16, 21, 31),
-                        if (i == index) 0.96f else 0.22f
+                    target.background = HudCutCornerDrawable(
+                        if (i == index) Color.parseColor("#0C2A33") else HUD_TILE,
+                        if (i == index) HUD_CYAN else HUD_BORDER, dp(12)
                     )
                 }
             }
