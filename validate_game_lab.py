@@ -23,7 +23,7 @@ required_activity_markers = (
     "SystemStatsReader(applicationContext)",
     "PerfGraphView(this)",
     "DisplayController.supportedRefreshRates(this)",
-    "DisplayController.setSystemWideRefreshRate(this, rate)",
+    "DisplayController.applySystemWideRefreshRate(this, rate)",
     "DisplayController.resetSystemWideRefreshRate(this)",
     "ShizukuManager.hasPermission()",
     "PingMonitor.measure()",
