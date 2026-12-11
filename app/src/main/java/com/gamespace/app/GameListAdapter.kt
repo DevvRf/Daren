@@ -13,6 +13,7 @@ import android.view.animation.DecelerateInterpolator
 class GameListAdapter(
     private var items: List<GameProfile>,
     private val packageManager: PackageManager,
+    private val onCardTap: () -> Unit = {},
     private val onClick: (GameProfile) -> Unit,
 ) : RecyclerView.Adapter<GameListAdapter.ViewHolder>() {
 
@@ -93,7 +94,7 @@ class GameListAdapter(
         }
         holder.itemView.isClickable = selected
         holder.itemView.isFocusable = selected
-        holder.itemView.setOnClickListener(if (selected) View.OnClickListener { onClick(profile) } else null)
+        holder.itemView.setOnClickListener(if (selected) View.OnClickListener { onCardTap(); onClick(profile) } else null)
         SmoothMotionFeedback.bind(holder.itemView)
 
         val pkg = profile.packageName
