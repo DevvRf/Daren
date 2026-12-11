@@ -169,7 +169,7 @@ check("Library profile and Codex use the profile logo; in-game marks use a solid
       and 'android:src="@drawable/ic_logo_z"' in read("app/src/main/res/layout/item_game.xml")
       and "R.drawable.gs_profile_logo" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
       and "Game Suite GS neon monogram" not in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
-      and "android:text=\\"GS\\"" not in game_list_layout)
+      and 'android:text="GS"' not in game_list_layout)
 check("Game card click explicitly plays its selection SFX", "onCardTap = { playCardTapSfx() }" in game_list and "onCardTap()" in game_adapter and "R.raw.game_card_retro" in game_list)
 check("Singularity cue is played on selection and uses a packaged four-second sound", "SingularityActivationSfx.play(context.applicationContext)" in mode_overlay and "R.raw.singularity_activation" in singularity_sfx and 'write_audio("singularity_activation.wav",4' in read("generate_intro_videos.py"))
 check("Per-game additional settings open directly without a cinematic animation", "Intent(this, GameSettingsActivity::class.java)" in run_dashboard and "startActivityWithoutDefaultTransition(intent)" in run_dashboard and "gamesuite_settings_transition" not in run_dashboard and "finishSettingsTransition()" not in run_dashboard)
