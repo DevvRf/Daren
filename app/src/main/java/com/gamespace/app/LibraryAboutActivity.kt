@@ -1,6 +1,8 @@
 package com.gamespace.app
 
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.graphics.Color
 import android.graphics.Typeface
 import android.os.Bundle
@@ -19,10 +21,14 @@ class LibraryAboutActivity : GameSuiteActivity() {
     private data class InfoItem(val title: String, val description: String)
     private data class GuideSection(val number: String, val title: String, val subtitle: String, val items: List<InfoItem>)
     private val density get() = resources.displayMetrics.density
+    private var touchSoundPool: SoundPool? = null
+    private var touchSoundId = 0
+    private var touchSoundReady = false
     private fun dp(value: Int) = (value * density).toInt()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initCodexTouchAudio()
 
         val onboarding = intent.getBooleanExtra(EXTRA_ONBOARDING, false)
         val root = LinearLayout(this).apply {
@@ -39,6 +45,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
             isAllCaps = false
             textSize = 9f
             setOnClickListener {
+                playCodexTouch()
                 if (onboarding) completeOnboarding() else finish()
             }
         }
@@ -170,7 +177,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 textSize = 8f
                 minHeight = dp(34)
                 setPadding(dp(10), 0, dp(10), 0)
-                setOnClickListener { scroll.post { scroll.smoothScrollTo(0, anchors.getOrNull(index)?.top ?: 0) } }
+                setOnClickListener { playCodexTouch(); scroll.post { scroll.smoothScrollTo(0, anchors.getOrNull(index)?.top ?: 0) } }
             }
             tabRow.addView(tab, LinearLayout.LayoutParams(-2, dp(34)).apply { rightMargin = dp(6) })
         }
@@ -192,7 +199,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
             textSize = 10f
             setTextColor(Color.WHITE)
             background = GameSuiteLineDrawable(GameSuiteTheme.color(this@LibraryAboutActivity), dp(12).toFloat(), Color.argb(238, 20, 25, 36), 0.95f)
-            setOnClickListener { if (onboarding) completeOnboarding() else finish() }
+            setOnClickListener { playCodexTouch(); if (onboarding) completeOnboarding() else finish() }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         setContentView(root)
     }
@@ -276,6 +283,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 visibility = View.GONE
             }
             itemHeader.setOnClickListener {
+                playCodexTouch()
                 val open = description.visibility != View.VISIBLE
                 description.visibility = if (open) View.VISIBLE else View.GONE
                 itemArrow.text = if (open) "−" else "＋"
@@ -288,11 +296,38 @@ class LibraryAboutActivity : GameSuiteActivity() {
         }
         card.addView(itemsContainer)
         chapterHeader.setOnClickListener {
+            playCodexTouch()
             val open = itemsContainer.visibility != View.VISIBLE
             itemsContainer.visibility = if (open) View.VISIBLE else View.GONE
             chapterArrow.text = if (open) "−" else "＋"
         }
         return card
+    }
+
+    private fun initCodexTouchAudio() {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        touchSoundPool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attributes).build().also { pool ->
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (sampleId == touchSoundId) touchSoundReady = status == 0
+            }
+        }
+        touchSoundId = touchSoundPool?.load(this, R.raw.codex_touch, 1) ?: 0
+    }
+
+    private fun playCodexTouch() {
+        if (touchSoundReady && touchSoundId != 0) {
+            touchSoundPool?.play(touchSoundId, 0.24f, 0.24f, 1, 0, 1f)
+        }
+    }
+
+    override fun onDestroy() {
+        try { touchSoundPool?.release() } catch (_: Exception) { }
+        touchSoundPool = null
+        touchSoundReady = false
+        super.onDestroy()
     }
 
     private fun completeOnboarding() {
