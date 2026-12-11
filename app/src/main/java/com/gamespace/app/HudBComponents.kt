@@ -339,29 +339,36 @@ class HudSixAxisRadarView(context: Context, private val accent: Int) : View(cont
             canvas.drawText(axes[i], lx, ly, labelPaint)
             canvas.drawText(valueLabels[i], lx, ly + 10f * density, valuePaint)
         }
-        val path = Path()
+        val points = arrayOfNulls<Pair<Float, Float>>(6)
         var valid = 0
         for (i in 0 until 6) {
-            val v = values[i] ?: continue
-            val a = -PI / 2.0 + i * PI / 3.0
-            val x = cx + cos(a).toFloat() * radius * (0.08f + 0.92f * v / 100f)
-            val y = cy + sin(a).toFloat() * radius * (0.08f + 0.92f * v / 100f)
-            if (valid == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            val value = values[i] ?: continue
+            val angle = -PI / 2.0 + i * PI / 3.0
+            val x = cx + cos(angle).toFloat() * radius * (0.08f + 0.92f * value / 100f)
+            val y = cy + sin(angle).toFloat() * radius * (0.08f + 0.92f * value / 100f)
+            points[i] = x to y
             valid++
         }
-        if (valid >= 3) {
-            if (values.all { it != null }) path.close()
-            canvas.drawPath(path, dataPaint)
-            canvas.drawPath(path, strokePaint)
-        } else if (valid == 2) {
-            canvas.drawPath(path, strokePaint)
+        if (valid == 6) {
+            val polygon = Path()
+            points.forEachIndexed { index, point ->
+                val p = point ?: return@forEachIndexed
+                if (index == 0) polygon.moveTo(p.first, p.second) else polygon.lineTo(p.first, p.second)
+            }
+            polygon.close()
+            canvas.drawPath(polygon, dataPaint)
+            canvas.drawPath(polygon, strokePaint)
+        } else {
+            // Draw only adjacent known axes. Do not bridge an unavailable metric
+            // across the radar or imply a complete polygon from incomplete telemetry.
+            for (index in 0 until 5) {
+                val from = points[index] ?: continue
+                val to = points[index + 1] ?: continue
+                canvas.drawLine(from.first, from.second, to.first, to.second, strokePaint)
+            }
         }
-        for (i in 0 until 6) {
-            val v = values[i] ?: continue
-            val a = -PI / 2.0 + i * PI / 3.0
-            val x = cx + cos(a).toFloat() * radius * (0.08f + 0.92f * v / 100f)
-            val y = cy + sin(a).toFloat() * radius * (0.08f + 0.92f * v / 100f)
-            canvas.drawCircle(x, y, 2.1f * density, dotPaint)
+        points.forEach { point ->
+            if (point != null) canvas.drawCircle(point.first, point.second, 2.1f * density, dotPaint)
         }
         if (singularityActive) drawSilverCore(canvas, cx, cy, radius * 0.19f)
     }
