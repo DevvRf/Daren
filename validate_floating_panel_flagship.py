@@ -25,7 +25,9 @@ check("Navigation and page content are embedded in the left deck, not separate w
 check("Two-deck geometry adapts to safe display bounds",
       all(x in B for x in ["safeDisplayBounds()","leftRatio","quickDeckW","bodyH"]))
 check("Left navigation retains Crosshair, Network, Joystick, Tools and Information",
-      all(x in B for x in ['"crosshair", "⊕"','"network", "⌁"','"controller", "🎮"','"tools", "▤"','"information", "ⓘ"']))
+      all(x in B for x in ['"crosshair", "⊕"','"network", "⌁"','"controller", "🎮"','"tools", "⚒"','"information", "ⓘ"']))
+check("Crosshair page keeps Advanced Settings without redundant ON/OFF toggles",
+      'sectionLabel("ADVANCED SETTINGS")' in B and 'addToggle(content,"Crosshair"' not in B and 'addToggle(content,"Monitor HUD"' not in B)
 check("Right deck retains seven quick toggles",
       all(x in B for x in ['buildQuickTogglesDeck()','addToggle(content, "Sensitivity"','addToggle(content, "Drag"','addToggle(content, "Stable Aim"','addToggle(content, "Nexus"','addToggle(content, "Macro"','addToggle(content, "Crosshair"','addToggle(content, "Monitor HUD"']))
 check("Quick toggles are rendered compactly",
