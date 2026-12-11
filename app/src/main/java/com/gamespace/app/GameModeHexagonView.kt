@@ -132,9 +132,35 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         val values = FloatArray(6) { i -> fromValues[i] + (toValues[i] - fromValues[i]) * transition }
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1f * density
+        val singularity = displayedMode == GameModeProfileController.Mode.PERFORMANCE
         for (ring in 1..3) {
-            paint.color = withAlpha(accent, 45)
+            paint.color = withAlpha(accent, if (singularity) 58 + ring * 7 else 45)
+            paint.strokeWidth = (if (singularity) 1.15f else 1f) * density
             drawHex(canvas, cx, cy, radius * ring / 3f, paint)
+        }
+        if (singularity) {
+            // Dedicated Singularity frame: layered hard edges, a counter-rotating inner
+            // frame and six luminous corner anchors. All rotations are phase-continuous.
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 2.25f * density
+            paint.color = Color.argb(115, 238, 244, 255)
+            drawHex(canvas, cx, cy, radius * 1.015f, paint)
+            canvas.save()
+            canvas.rotate(-phase * 0.18f, cx, cy)
+            paint.strokeWidth = 1.05f * density
+            paint.color = Color.argb(66, 171, 190, 215)
+            drawHex(canvas, cx, cy, radius * 0.79f, paint)
+            canvas.restore()
+            paint.style = Paint.Style.FILL
+            for (i in 0 until 6) {
+                val angle = -PI / 2.0 + i * PI / 3.0
+                val x = cx + cos(angle).toFloat() * radius
+                val y = cy + sin(angle).toFloat() * radius
+                paint.color = Color.argb(54, 245, 249, 255)
+                canvas.drawCircle(x, y, 5.2f * density, paint)
+                paint.color = Color.argb(235, 245, 249, 255)
+                canvas.drawCircle(x, y, 1.8f * density, paint)
+            }
         }
         for (i in 0 until 6) {
             val angle = -PI / 2.0 + i * PI / 3.0
@@ -227,6 +253,10 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             paint.color = Color.argb(210, 16, 19, 26)
             canvas.drawCircle(cx - r * 0.42f, cy + r * 0.54f, 1.3f * density, paint)
 
+            // Multi-layer plasma filaments. Integer angular speeds make every orbit
+            // land on its exact starting pose when phase wraps from 360° to 0°.
+            drawPlasmaOrbit(canvas, cx, cy, r)
+
             if (activationProgress > 0f) {
                 val p = activationProgress.coerceIn(0f, 1f)
                 val wave = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)
@@ -298,6 +328,64 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         canvas.drawCircle(highlightX, highlightY, 1.65f * density, paint)
+    }
+
+    private fun drawPlasmaOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val radians = Math.toRadians(phase.toDouble())
+        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+        }
+        val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val rings = listOf(
+            Triple(8, 1.72f, 1),
+            Triple(7, 2.28f, 2),
+            Triple(9, 2.82f, 3)
+        )
+        rings.forEachIndexed { ringIndex, ring ->
+            val count = ring.first
+            val baseRadius = ring.second
+            val speed = ring.third
+            for (index in 0 until count) {
+                val angle = radians * speed + index * (Math.PI * 2.0 / count) +
+                    ringIndex * 0.31
+                val pulse = 1f + 0.045f * sin(radians * speed + index * 1.37).toFloat()
+                val orbitX = r * baseRadius * pulse
+                val orbitY = r * (baseRadius * (0.43f + ringIndex * 0.055f)) * pulse
+                val x = cx + cos(angle).toFloat() * orbitX
+                val y = cy + sin(angle).toFloat() * orbitY
+                val radius = (0.85f + (index % 3) * 0.28f) * density
+                val alpha = 120 + ((index * 17 + ringIndex * 29) % 110)
+                glow.color = Color.argb((alpha * 0.34f).toInt(), 226, 238, 255)
+                glow.strokeWidth = radius * 3.4f
+                val tail = angle - 0.13
+                canvas.drawLine(
+                    x - cos(tail).toFloat() * radius * (2.2f + ringIndex),
+                    y - sin(tail).toFloat() * radius * (2.2f + ringIndex),
+                    x, y, glow
+                )
+                core.color = Color.argb(alpha.coerceIn(0, 255), 240, 246, 255)
+                canvas.drawCircle(x, y, radius, core)
+                core.color = Color.argb((alpha * 0.32f).toInt(), 255, 255, 255)
+                canvas.drawCircle(x, y, radius * 2.25f, core)
+            }
+        }
+        // A few long, faint plasma ribbons add depth without a visible loop seam.
+        glow.style = Paint.Style.STROKE
+        glow.strokeWidth = 0.85f * density
+        for (index in 0 until 3) {
+            glow.color = Color.argb(42 + index * 12, 223, 233, 248)
+            val orbit = RectF(
+                cx - r * (2.0f + index * 0.34f),
+                cy - r * (0.68f + index * 0.10f),
+                cx + r * (2.0f + index * 0.34f),
+                cy + r * (0.68f + index * 0.10f)
+            )
+            canvas.save()
+            canvas.rotate(phase * (index + 1), cx, cy)
+            canvas.drawArc(orbit, 28f + index * 37f, 78f + index * 19f, false, glow)
+            canvas.restore()
+        }
     }
 
     private fun drawHex(canvas: Canvas, cx: Float, cy: Float, radius: Float, target: Paint) {
