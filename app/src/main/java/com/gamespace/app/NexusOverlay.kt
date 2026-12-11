@@ -220,19 +220,36 @@ class NexusOverlay(
         triggerOpacitySeek = triggerOpacity.second
         body.addView(triggerOpacity.first)
         body.addView(triggerOpacity.second)
-        val triggerSize = seekLine("Ukuran Trigger", draft.triggerSizeDp, 76, " dp") { value ->
-            val safeSize = value.coerceAtLeast(32)
-            draft = draft.copy(triggerSizeDp = safeSize)
-            bubbleWindows[TRIGGER_KEY]?.let { (bubble, params) ->
-                params.width = dp(safeSize)
-                params.height = dp(safeSize)
-                runCatching { wm.updateViewLayout(bubble, params) }
-            }
+        triggerSizeLabel = TextView(context).apply {
+            text = "Ukuran Trigger · ${draft.triggerSizeDp} dp"
+            textSize = 9f
+            setTextColor(Color.rgb(211, 225, 238))
+            setPadding(dp(1), dp(5), dp(1), 0)
         }
-        triggerSizeLabel = triggerSize.first
-        triggerSizeSeek = triggerSize.second
-        body.addView(triggerSize.first)
-        body.addView(triggerSize.second)
+        triggerSizeSeek = SeekBar(context).apply {
+            max = 44 // 32–76 dp, represented as an offset to keep the minimum exact.
+            progress = draft.triggerSizeDp.coerceIn(32, 76) - 32
+            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(84, 196, 238))
+            thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(139, 225, 255))
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    val sizeDp = progress + 32
+                    triggerSizeLabel?.text = "Ukuran Trigger · ${sizeDp} dp"
+                    if (fromUser) {
+                        draft = draft.copy(triggerSizeDp = sizeDp)
+                        bubbleWindows[TRIGGER_KEY]?.let { (bubble, params) ->
+                            params.width = dp(sizeDp)
+                            params.height = dp(sizeDp)
+                            runCatching { wm.updateViewLayout(bubble, params) }
+                        }
+                    }
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+        }
+        body.addView(triggerSizeLabel)
+        body.addView(triggerSizeSeek)
 
         val targetHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
