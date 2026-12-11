@@ -1065,7 +1065,6 @@ class FloatingControlBubble(
 
         val active = GameModeProfileController.currentMode(context)
         val modeHexagon = GameModeHexagonView(context, active).apply {
-            setThemeAccent(HUD_CYAN)
             minimumHeight = dp(48)
             contentDescription = "Six-axis Core Engine mode visualization"
         }
@@ -1461,9 +1460,9 @@ class FloatingControlBubble(
     }
 
     private fun modeDisplayColor(mode: GameModeProfileController.Mode): Int = when (mode) {
-        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(235, 240, 248)
-        GameModeProfileController.Mode.BALANCED -> HUD_CYAN
-        GameModeProfileController.Mode.BATTERY_SAVER -> HUD_MUTED
+        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252) // silver-white
+        GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)    // blue plasma
+        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106) // green plasma
     }
 
     private fun refreshModeChoiceButtons(active: GameModeProfileController.Mode) {
@@ -1484,19 +1483,18 @@ class FloatingControlBubble(
     }
 
     private fun refreshLeftModeButtons(active: GameModeProfileController.Mode) {
-        modeHexagonView?.setThemeAccent(HUD_CYAN)
         modeStatusText?.text = (if (modeApplyPending) "APPLYING  ·  " else "ACTIVE  ·  ") + active.title.uppercase(Locale.getDefault())
         leftModeChoiceButtons.forEach { (mode, view) ->
             val selected = mode == active
-            val color = if (mode == GameModeProfileController.Mode.PERFORMANCE) HUD_TEXT else HUD_CYAN
+            val color = modeDisplayColor(mode)
             view.isEnabled = !modeApplyPending && !selected
             view.alpha = if (modeApplyPending && !selected) 0.48f else 1f
             view.background = HudCutCornerDrawable(
-                if (selected) HUD_CYAN else HUD_TILE,
-                if (selected) HUD_CYAN else HUD_BORDER,
+                if (selected) color else HUD_TILE,
+                color,
                 dp(8)
             )
-            view.setTextColor(if (selected) HUD_INK else color)
+            view.setTextColor(if (selected) Color.rgb(5, 10, 15) else color)
         }
     }
 
@@ -3138,14 +3136,12 @@ class FloatingControlBubble(
     }
 
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
-        content.addView(smallLabel("Pilih aksen untuk seluruh Floating Panel. Permukaan graphite tetap gelap; garis, hexagon, meter, indikator, dan kontrol mengikuti pilihan tema."))
+        content.addView(smallLabel("Pilih aksen untuk Floating Panel. Permukaan graphite tetap gelap; garis, meter, indikator, dan kontrol mengikuti pilihan tema."))
         GameSuiteTheme.accents.forEach { accent ->
             content.addView(smallActionButton("●  ${accent.name}") {
                 prefs.edit().putString("theme_accent", accent.hex).apply()
                 windows.values.forEach { (view, _) -> applyThemeToTree(view) }
                 coreEngineGaugeView?.setAccent(NEON)
-                modeHexagonView?.setThemeAccent(NEON)
-                refreshLeftModeButtons(GameModeProfileController.currentMode(context))
                 refreshToggleStates()
                 showMessage("Tema ${accent.name} diterapkan")
             }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(6) })
@@ -3166,7 +3162,6 @@ class FloatingControlBubble(
         }
         if (view is HudLineIconView) view.setTint(accent)
         if (view is HudCpuGaugeView) view.setAccent(accent)
-        if (view is GameModeHexagonView) view.setThemeAccent(accent)
         if (view is NeonVerticalSliderView) view.setAccent(accent)
         if (view is android.view.ViewGroup) {
             for (index in 0 until view.childCount) applyThemeToTree(view.getChildAt(index))

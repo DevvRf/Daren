@@ -46,6 +46,11 @@ check("Singularity, Balanced and Saver profiles live on the Core Engine deck",
 check("Original animated hexagon and profile transitions remain connected to Core Engine",
       'GameModeHexagonView(context, active)' in B and 'modeHexagonView?.setMode(mode, animate = true)' in B
       and 'modeHexagonView?.playSingularityActivation()' in B)
+mode_start = B.index("val orderedModes = listOf(")
+mode_end = B.index("orderedModes.forEach", mode_start)
+mode_order = B[mode_start:mode_end]
+check("Mode activation buttons are ordered Singularity left, Balanced center and Saver right",
+      mode_order.index("Mode.PERFORMANCE") < mode_order.index("Mode.BALANCED") < mode_order.index("Mode.BATTERY_SAVER"))
 check("Singularity view keeps the four-second activation cue and continuous plasma animation",
       'duration = 4_000L' in HEX and 'repeatCount = ValueAnimator.INFINITE' in HEX
       and 'drawPlasmaOrbit(canvas, cx, cy, r)' in HEX)
@@ -77,12 +82,18 @@ check("Bottom dock uses four reference destinations and removes the standalone M
 check("Dock active state retains the underline and outline icon treatment",
       'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B
       and 'HudLineIconView(context, iconKind, HUD_MUTED)' in B)
-check("Theme Studio recolors panel accents, Core Engine gauge, hexagon and cut-corner surfaces",
-      'GameSuiteTheme.accents.forEach' in B and 'GameSuiteTheme.color(context)' in B
-      and 'coreEngineGaugeView?.setAccent(NEON)' in B and 'modeHexagonView?.setThemeAccent(NEON)' in B
-      and 'fun withAccent(accent: Int)' in HUD and 'view is HudCpuGaugeView' in B)
-check("Balanced profile and its energy orb follow the chosen theme accent",
-      'GameModeProfileController.Mode.BALANCED -> themeAccent' in HEX and 'fun setThemeAccent(accent: Int)' in HEX)
+check("Theme Studio recolors panel accents and CPU gauge only; it never modifies the mode hexagon",
+      'GameSuiteTheme.accents.forEach' in B and 'coreEngineGaugeView?.setAccent(NEON)' in B
+      and 'fun withAccent(accent: Int)' in HUD and 'view is HudCpuGaugeView' in B
+      and 'modeHexagonView?.setThemeAccent' not in B and 'view is GameModeHexagonView' not in B
+      and 'fun setThemeAccent' not in HEX)
+check("Mode colors are fixed and independent from Theme Studio",
+      all(x in HEX for x in ['GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252)',
+                             'GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)',
+                             'GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106)']))
+check("Balanced and Saver use distinct looping plasma treatments while Singularity retains its multi-layer plasma",
+      all(x in HEX for x in ['drawBalancedPlasma(canvas, cx, cy, r)', 'drawSaverPlasma(canvas, cx, cy, r)',
+                             'drawPlasmaOrbit(canvas, cx, cy, r)', 'repeatCount = ValueAnimator.INFINITE']))
 check("Shared Game Suite theme defaults to the existing ice-cyan HUD identity",
       'getString(KEY, "#22D3EE")' in THEME)
 check("Network page continues to use live connection telemetry and TCP measurement",

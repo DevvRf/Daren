@@ -20,7 +20,6 @@ import kotlin.math.sin
 class GameModeHexagonView(context: Context, initialMode: GameModeProfileController.Mode) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private var themeAccent: Int = GameSuiteTheme.color(context)
     private val plasmaGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -52,20 +51,9 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     }
 
     private fun colorFor(value: GameModeProfileController.Mode): Int = when (value) {
-        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252)
-        GameModeProfileController.Mode.BALANCED -> themeAccent
-        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(124, 135, 153)
-    }
-
-    fun setThemeAccent(accent: Int) {
-        if (themeAccent == accent) return
-        themeAccent = accent
-        if (displayedMode == GameModeProfileController.Mode.BALANCED) {
-            fromColor = accent
-            toColor = accent
-            transition = 1f
-        }
-        invalidate()
+        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252) // silver-white
+        GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)    // blue plasma
+        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106) // green plasma
     }
 
     fun setMode(next: GameModeProfileController.Mode, animate: Boolean) {
@@ -170,7 +158,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             paint.color = Color.argb(115, 238, 244, 255)
             drawHex(canvas, cx, cy, radius * 1.015f, paint)
             canvas.save()
-            canvas.rotate(-phase * 0.18f, cx, cy)
+            canvas.rotate(-phase * 2f, cx, cy)
             paint.strokeWidth = 1.05f * density
             paint.color = Color.argb(66, 171, 190, 215)
             drawHex(canvas, cx, cy, radius * 0.79f, paint)
@@ -194,7 +182,8 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         val shape = Path()
         for (i in 0 until 6) {
             val angle = -PI / 2.0 + i * PI / 3.0
-            val wobble = 1f + .025f * sin(phase * .035f + i * 1.7f)
+            val phaseRadians = Math.toRadians(phase.toDouble())
+            val wobble = 1f + .025f * sin(phaseRadians * 3.0 + i * 1.7).toFloat()
             val r = radius * values[i].coerceIn(.25f, 1f) * wobble
             val x = cx + cos(angle).toFloat() * r
             val y = cy + sin(angle).toFloat() * r
@@ -221,9 +210,9 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     private fun drawEnergyCore(canvas: Canvas, cx: Float, cy: Float, r: Float, accent: Int) {
         val singularity = displayedMode == GameModeProfileController.Mode.PERFORMANCE
         val orbColor = when (displayedMode) {
-            GameModeProfileController.Mode.PERFORMANCE -> Color.WHITE
-            GameModeProfileController.Mode.BALANCED -> themeAccent
-            GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(124, 135, 153)
+            GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(245, 248, 255)
+            GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
+            GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106)
         }
 
         paint.style = Paint.Style.FILL
@@ -237,7 +226,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
         if (singularity) {
             canvas.save()
-            canvas.rotate(phase * 0.22f, cx, cy)
+            canvas.rotate(phase * 2f, cx, cy)
             paint.shader = RadialGradient(
                 cx - r * 0.34f, cy - r * 0.42f, r * 1.58f,
                 intArrayOf(Color.WHITE, 0xFFE6EAF1.toInt(), 0xFF87909E.toInt(), 0xFF252A34.toInt(), Color.BLACK),
@@ -268,7 +257,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
             paint.style = Paint.Style.FILL
             paint.color = Color.WHITE
-            val particleAngle = Math.toRadians((phase * 0.9f).toDouble())
+            val particleAngle = Math.toRadians(phase.toDouble())
             canvas.drawCircle(
                 cx + kotlin.math.cos(particleAngle).toFloat() * r * 2.04f,
                 cy + kotlin.math.sin(particleAngle).toFloat() * r * 0.92f,
@@ -341,17 +330,70 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         )
         canvas.drawCircle(cx, cy, r, paint)
         paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.1f * density
-        paint.color = withAlpha(orbColor, 195)
-        val orbit = RectF(cx - r * 1.72f, cy - r * 0.72f, cx + r * 1.72f, cy + r * 0.72f)
-        canvas.save()
-        canvas.rotate(phase, cx, cy)
-        canvas.drawArc(orbit, 14f, 152f, false, paint)
-        canvas.restore()
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         canvas.drawCircle(highlightX, highlightY, 1.65f * density, paint)
+        when (displayedMode) {
+            GameModeProfileController.Mode.BALANCED -> drawBalancedPlasma(canvas, cx, cy, r)
+            GameModeProfileController.Mode.BATTERY_SAVER -> drawSaverPlasma(canvas, cx, cy, r)
+            GameModeProfileController.Mode.PERFORMANCE -> Unit
+        }
+    }
+
+    /** Blue plasma halo and a few particles orbiting the Balanced core. */
+    private fun drawBalancedPlasma(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val blue = Color.rgb(49, 200, 255)
+        val orbit = RectF(cx - r * 1.9f, cy - r * 0.86f, cx + r * 1.9f, cy + r * 0.86f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.05f * density
+        paint.color = Color.argb(150, 49, 200, 255)
+        canvas.save()
+        canvas.rotate(phase, cx, cy)
+        canvas.drawArc(orbit, 18f, 112f, false, paint)
+        paint.color = Color.argb(82, 125, 224, 255)
+        canvas.drawArc(orbit, 204f, 54f, false, paint)
+        canvas.restore()
+        val radians = Math.toRadians(phase.toDouble())
+        for (index in 0 until 4) {
+            val angle = radians + index * (Math.PI / 2.0)
+            val px = cx + cos(angle).toFloat() * r * 1.9f
+            val py = cy + sin(angle).toFloat() * r * 0.86f
+            val tailAngle = angle - 0.16
+            plasmaGlowPaint.color = Color.argb(72, 49, 200, 255)
+            plasmaGlowPaint.strokeWidth = 2.2f * density
+            canvas.drawLine(
+                px - cos(tailAngle).toFloat() * 4.2f * density,
+                py - sin(tailAngle).toFloat() * 2.5f * density,
+                px, py, plasmaGlowPaint
+            )
+            plasmaCorePaint.color = Color.argb(210, Color.red(blue), Color.green(blue), Color.blue(blue))
+            canvas.drawCircle(px, py, 1.05f * density, plasmaCorePaint)
+        }
+    }
+
+    /** One green plasma loop and one moving spark for the Saver core. */
+    private fun drawSaverPlasma(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val green = Color.rgb(57, 255, 106)
+        val orbit = RectF(cx - r * 1.82f, cy - r * 0.72f, cx + r * 1.82f, cy + r * 0.72f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.15f * density
+        paint.color = Color.argb(175, 57, 255, 106)
+        canvas.save()
+        canvas.rotate(phase, cx, cy)
+        canvas.drawArc(orbit, 24f, 300f, false, paint)
+        canvas.restore()
+        val angle = Math.toRadians(phase.toDouble())
+        val px = cx + cos(angle).toFloat() * r * 1.82f
+        val py = cy + sin(angle).toFloat() * r * 0.72f
+        plasmaGlowPaint.color = Color.argb(90, 57, 255, 106)
+        plasmaGlowPaint.strokeWidth = 3f * density
+        canvas.drawLine(
+            px - cos(angle - 0.14).toFloat() * 4.6f * density,
+            py - sin(angle - 0.14).toFloat() * 2f * density,
+            px, py, plasmaGlowPaint
+        )
+        plasmaCorePaint.color = green
+        canvas.drawCircle(px, py, 1.25f * density, plasmaCorePaint)
     }
 
     private fun drawPlasmaOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
