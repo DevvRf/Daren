@@ -221,7 +221,13 @@ class NexusOverlay(
         body.addView(triggerOpacity.first)
         body.addView(triggerOpacity.second)
         val triggerSize = seekLine("Ukuran Trigger", draft.triggerSizeDp, 76, " dp") { value ->
-            draft = draft.copy(triggerSizeDp = value.coerceAtLeast(32))
+            val safeSize = value.coerceAtLeast(32)
+            draft = draft.copy(triggerSizeDp = safeSize)
+            bubbleWindows[TRIGGER_KEY]?.let { (bubble, params) ->
+                params.width = dp(safeSize)
+                params.height = dp(safeSize)
+                runCatching { wm.updateViewLayout(bubble, params) }
+            }
         }
         triggerSizeLabel = triggerSize.first
         triggerSizeSeek = triggerSize.second
