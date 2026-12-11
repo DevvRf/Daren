@@ -18,37 +18,37 @@ SFX=(JAVA/"SingularityActivationSfx.kt").read_text()
 WF=(ROOT/".github/workflows/build-apk.yml").read_text()
 checks=[]
 def check(name,ok): checks.append((name,bool(ok)))
-check("Compact layout has header, left deck, right Quick Toggles deck and bottom sliders",
-      all(x in B for x in ['addWindow("header"','addWindow("left"','addWindow("quick"','addWindow("bottom"']))
-check("Navigation and page content are embedded in the left deck, not separate windows",
-      'addWindow("nav"' not in B and 'addWindow("content"' not in B)
-check("Two-deck geometry adapts to safe display bounds",
-      all(x in B for x in ["safeDisplayBounds()","leftRatio","quickDeckW","bodyH"]))
+check("HUD B layout contains header, left radar, center content, right toggles and bottom navigation",
+      all(x in B for x in ['addWindow("header"','addWindow("left"','addWindow("middle"','addWindow("quick"','addWindow("bottom"']))
+check("Center content remains a dedicated middle column and navigation is a horizontal bottom bar",
+      'buildMainContentPanel()' in B and 'Triple("crosshair", "AIM", "aim")' in B and 'navigationButtons[key] = item' in B)
+check("Three-column geometry adapts to safe display bounds using HUD B proportions",
+      all(x in B for x in ["safeDisplayBounds()","0.255f","0.455f","middleW","quickW","bodyH"]))
 check("Left navigation retains Crosshair, Network, Joystick, Tools and Information",
       all(x in B for x in ['"crosshair", "⊕"','"network", "⌁"','"controller", "🎮"','"tools", "⚒"','"information", "ⓘ"']))
-check("Crosshair page keeps Advanced Settings without redundant ON/OFF toggles",
-      'sectionLabel("ADVANCED SETTINGS")' in B and 'addToggle(content,"Crosshair"' not in B and 'addToggle(content,"Monitor HUD"' not in B)
+check("Crosshair page uses a real-style preview and keeps Live Editor and Monitor entry points",
+      all(x in B for x in ["CrosshairPreviewView(context)","hudShortcutCard(\"editor\"","Live Editor","Monitor","openCrosshairEditor()","renderMonitorPanel()"]))
 check("Right deck retains seven quick toggles",
       all(x in B for x in ['buildQuickTogglesDeck()','addToggle(content, "Sensitivity"','addToggle(content, "Drag"','addToggle(content, "Stable Aim"','addToggle(content, "Nexus"','addToggle(content, "Macro"','addToggle(content, "Crosshair"','addToggle(content, "Monitor HUD"']))
 check("Quick toggles are rendered compactly",
       (B.count("compact = true") >= 7) and 'LIVE QUICK SWITCHES' not in B)
-check("Volume and brightness stay together in bottom dock",
-      all(x in B for x in ["buildBottomControls()","buildVolumeControl()","buildBrightnessControl()"]))
-check("GS monogram sits in a restrained premium identity badge",
-      'SpannableString("GS")' in B and 'logoFrame' in B and 'GameSuiteLineDrawable(' in B)
-check("Two-tier command deck keeps identity, LIVE state and utility actions",
-      all(x in B for x in ['TACTICAL CONTROL DECK','text = "LIVE"','headerButton("⚙")','headerButton("—")','headerButton("×")']))
-check("Telemetry is split into four premium metric cards on the lower header row",
-      all(x in B for x in ['telemetrySegment("▦", "CPU LOAD"','telemetrySegment("♨", "THERMAL"','telemetrySegment("▮", "FRAME RATE"','telemetrySegment("◷", "SESSION TIME"']))
-check("Header geometry reserves vertical room for both tiers",
-      'val headerH = 94' in B and 'orientation = LinearLayout.VERTICAL' in B)
-check("Every floating panel window applies MMORPG serif typography",
-      'applyMmorpgTypeface(view)' in B and 'Typeface.create("serif", style)' in B)
+check("Volume and brightness are bottom-anchored in the right Quick Toggle deck",
+      all(x in B for x in ["buildQuickTogglesDeck()","buildVolumeControl()","buildBrightnessControl()"]))
+check("Header uses the plain GAME SUITE wordmark and local Rajdhani typography",
+      all(x in B for x in ['text = "GAME SUITE"','typeface = rajdhaniBold','text = "LIVE"']) and 'SpannableString("GS")' not in B)
+check("Quick header keeps 44dp Settings, Minimize and Close actions",
+      all(x in B for x in ['text = "QUICK TOGGLE"','headerButton("gear")','headerButton("minimize")','headerButton("close")','LinearLayout.LayoutParams(dp(44), dp(44))']))
+check("Six-axis radar is fed from live CPU, RAM, battery, temperature, FPS and refresh-rate readings",
+      all(x in B for x in ['HudSixAxisRadarView(context, HUD_CYAN)','refreshSystemRadar(snap)','snapshot.ramUsedMb','BatteryManager.EXTRA_LEVEL','DisplayController.supportedRefreshRates(context)','lastReportedFps']))
+check("Compact header leaves body space for the three-column HUD",
+      'val headerH = 46' in B and 'val bodyH = min(if (landscape) 372 else 474, available)' in B)
+check("Floating panel uses bundled Rajdhani and Inter fonts instead of Android serif fallback",
+      all(x in B for x in ['fonts/Rajdhani-Medium.ttf','fonts/Rajdhani-SemiBold.ttf','fonts/Rajdhani-Bold.ttf','fonts/Inter-Variable.ttf']) and 'Typeface.create("serif", style)' not in B)
 mode_start=B.index('private fun renderSingularityHome')
 mode_end=B.index('private fun renderNetworkPanel',mode_start)
 mode_page=B[mode_start:mode_end]
-check("Joystick opens three inline modes without another page/modal",
-      all(x in mode_page for x in ['"SINGULARITY"','"BALANCED"','"BATTERY"','applyInlineGameMode(mode)']) and 'openGameModeSelector()' not in mode_page)
+check("Mode page keeps inline Singularity, Balanced and Saver profiles",
+      all(x in mode_page for x in ['"SINGULARITY"','"BALANCED"','"SAVER"','applyInlineGameMode(mode)']) and 'openGameModeSelector()' not in mode_page)
 check("Six-axis radar has animated profile interpolation",
       all(x in HEX for x in ['floatArrayOf(.94f','.72f','.48f','ValueAnimator.ofFloat(0f, 1f)','drawHex']))
 check("Energy core uses a monochrome black/white gradient and rotating arcs",
