@@ -105,6 +105,7 @@ class FloatingControlBubble(
     private var cpuValueText: TextView? = null
     private var systemRadarView: HudSixAxisRadarView? = null
     private var lastReportedFps: Float? = null
+    private var lastTelemetrySnapshot: SystemStatsReader.Snapshot? = null
     private var quickToggleGrid: GridLayout? = null
     private val leftModeChoiceButtons = linkedMapOf<GameModeProfileController.Mode, TextView>()
     private val rajdhaniMedium: android.graphics.Typeface by lazy {
@@ -372,6 +373,7 @@ class FloatingControlBubble(
         systemRadarView = null
         quickToggleGrid = null
         lastReportedFps = null
+        lastTelemetrySnapshot = null
         modeApplyPending = false
         networkPingValue = null
         networkJitterValue = null
@@ -3323,6 +3325,7 @@ class FloatingControlBubble(
         })
         if (compact) {
             tile.addView(label, LinearLayout.LayoutParams(-1, -2))
+            tile.addView(status)
         } else {
             tile.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
             tile.addView(status)
@@ -4002,17 +4005,44 @@ class FloatingControlBubble(
             handler.post {
                 metricsReadInProgress = false
                 if (!expanded) return@post
-                cpuValueText?.text = snap.cpuUsagePercent?.let { String.format(Locale.US, "%.0f%%", it) } ?: "n/a"
-                // Match the Library HUD: show battery temperature first, CPU only as a fallback.
+                lastTelemetrySnapshot = snap
+                cpuValueText?.text = snap.cpuUsagePercent?.let {
+                    "CPU  " + "%.0f%%".format(Locale.US, it)
+                } ?: "CPU  N/A"
+                // Display the battery sensor first; use CPU temperature only when the battery sensor is unavailable.
                 val temp = when {
-                    snap.batteryTempC != null -> String.format(Locale.US, "BAT %.0f°C", snap.batteryTempC)
-                    snap.cpuTempC != null -> String.format(Locale.US, "CPU %.0f°C", snap.cpuTempC)
+                    snap.batteryTempC != null -> "BAT " + "%.0f°".format(Locale.US, snap.batteryTempC)
+                    snap.cpuTempC != null -> "CPU " + "%.0f°".format(Locale.US, snap.cpuTempC)
                     else -> "N/A"
                 }
                 temperatureValueText?.text = temp
-                clockValueText?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                clockValueText?.text = gameTimer.formatted()
+                refreshSystemRadar(snap)
             }
         }
+    }
+
+    private fun refreshSystemRadar(snapshot: SystemStatsReader.Snapshot) {
+        val battery = runCatching {
+            val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
+            val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
+            if (level >= 0 && scale > 0) level * 100f / scale else null
+        }.getOrNull()
+        val refresh = DisplayController.currentRefreshRate(context)
+        val maximum = DisplayController.supportedRefreshRates(context).maxOrNull() ?: refresh
+        val ramPercent = if (snapshot.ramTotalMb > 0L) {
+            snapshot.ramUsedMb * 100f / snapshot.ramTotalMb
+        } else null
+        systemRadarView?.setMetrics(
+            cpu = snapshot.cpuUsagePercent,
+            ram = ramPercent,
+            battery = battery,
+            temperature = snapshot.batteryTempC ?: snapshot.cpuTempC,
+            fps = lastReportedFps,
+            refreshRate = refresh,
+            maxRefreshRate = maximum
+        )
     }
 
     private fun requestFpsUpdate() {
@@ -4032,7 +4062,11 @@ class FloatingControlBubble(
             } catch (_: Exception) { null }
             handler.post {
                 fpsReadInProgress = false
-                if (expanded) fpsValueText?.text = fps?.let { "$it FPS" } ?: "N/A"
+                if (expanded) {
+                    lastReportedFps = fps?.toFloat()
+                    fpsValueText?.text = fps?.toString() ?: "—"
+                    lastTelemetrySnapshot?.let { refreshSystemRadar(it) }
+                }
             }
         }
     }
