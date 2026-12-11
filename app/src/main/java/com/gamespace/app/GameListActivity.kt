@@ -221,11 +221,16 @@ class GameListActivity : GameSuiteActivity() {
             startActivity(Intent(this, ThermalDetailsActivity::class.java))
         }
         findViewById<TextView>(R.id.navMonitor).setOnClickListener { startActivity(Intent(this, NetworkDetailsActivity::class.java)) }
+        findViewById<TextView>(R.id.navProtection).apply {
+            tag = "gs-nav-button"
+            setOnClickListener { startActivity(Intent(this@GameListActivity, GameProtectionActivity::class.java)) }
+        }
         findViewById<TextView>(R.id.navAbout).apply {
             tag = "gs-nav-button"
             setOnClickListener { startActivity(Intent(this@GameListActivity, LibraryAboutActivity::class.java)) }
         }
         findViewById<TextView>(R.id.navMonitor).tag = "gs-nav-button"
+        findViewById<TextView>(R.id.navProtection).tag = "gs-nav-button"
         findViewById<TextView>(R.id.navAmbientSpace).tag = "gs-nav-button"
 
         findViewById<TextView>(R.id.navAmbientSpace).setOnClickListener {

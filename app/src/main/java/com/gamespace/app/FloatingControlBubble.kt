@@ -1357,6 +1357,7 @@ class FloatingControlBubble(
     }
 
     private fun renderCrosshairHome(content: LinearLayout) {
+        addUtilityIdentity(content, "CROSSHAIR SYSTEM")
         val preview = FrameLayout(context).apply {
             background = HudCutCornerDrawable(Color.parseColor("#0B1218"), Color.parseColor("#1F3A46"), dp(14), dashed = true)
             contentDescription = "Preview crosshair saat ini"
@@ -1555,6 +1556,7 @@ class FloatingControlBubble(
     }
 
     private fun renderNetworkPanel(content: LinearLayout) {
+        addUtilityIdentity(content, "NETWORK INTELLIGENCE")
         content.addView(sectionLabel("NETWORK INTELLIGENCE"))
         content.addView(TextView(context).apply {
             text = "LIVE CONNECTION TELEMETRY  ·  GAME SESSION"
@@ -1864,7 +1866,7 @@ class FloatingControlBubble(
     private fun codexEntries():List<CodexEntry> = listOf(
         CodexEntry("Crosshair System","AIM INTERFACE · VISUAL MODULE","Crosshair menyediakan titik referensi visual yang dapat ditempatkan di atas permainan. Buka editor untuk mengubah posisi, bentuk, ukuran, dan warna. Status ON/OFF hanya mengatur overlay crosshair; pengaturan lain tetap tersimpan terpisah."),
         CodexEntry("Network Intelligence","CONNECTION MONITOR · LIVE DATA","Network membaca jalur koneksi yang dilaporkan Android dan menampilkan estimasi latency, jitter, serta rasio sampel koneksi yang gagal. Pengukuran latency memakai TCP connect-time ke 8.8.8.8:53, bukan ICMP ping. Bandwidth link dari Android adalah estimasi jaringan, bukan hasil unduh atau unggah aktual."),
-        CodexEntry("Singularity","SESSION PROFILE · SYSTEM MODE","Singularity adalah nama baru untuk profil Performance. Balanced mengembalikan preferensi sistem normal, sedangkan Battery Saver mengutamakan penghematan daya. Penerapan tetap menggunakan Game Mode engine dan Shizuku yang sudah tersedia. Android atau ROM dapat menolak sebagian perubahan; hasil dan peringatan akan ditampilkan."),
+        CodexEntry("Singularity","CORE ENGINE · MAXIMUM GAMING PERFORMANCE","Singularity adalah mode gaming dengan target performa paling tinggi di Game Suite. Balanced menjaga performa dan efisiensi tetap seimbang, sedangkan Saver mengutamakan penggunaan daya yang lebih hemat. Core Engine memantau tweak wajib pada Singularity dan Saver; jika satu atau beberapa tweak terdeteksi mati, engine mencoba mengaktifkannya kembali lalu memverifikasi status. Hasil tetap bergantung Shizuku, Android, dan ROM; proteksi thermal Android tetap aktif."),
         CodexEntry("Sensitivity","TOUCH RESPONSE · PROFILE","Sensitivity menyimpan konfigurasi respons sentuhan seperti skala X/Y, akselerasi, smoothing, dan focus area. Editor serta runtime tetap memakai modul Sensitivity yang sudah ada. Perubahan pengaturan tidak otomatis berarti setiap game akan merespons dengan cara yang sama."),
         CodexEntry("Drag","TOUCH PROFILE · INDEPENDENT TOOL","Drag adalah profil tersendiri dengan area dan parameter yang dapat diatur. Pengaturannya disimpan terpisah dari Sensitivity dan Stable Aim. Gunakan editor Drag untuk mengatur profil, lalu kendalikan statusnya melalui Quick Switches di halaman Tools."),
         CodexEntry("Stable Aim","STABILITY PROFILE · INDEPENDENT TOOL","Stable Aim memiliki profil dan penyimpanan sendiri, terpisah dari Drag. Halaman editornya mengatur area serta parameter profil. Status ON/OFF dikendalikan secara independen sehingga tidak mengubah status Drag."),
@@ -2099,6 +2101,75 @@ class FloatingControlBubble(
         content.addView(notesEdit)
     }
 
+    private fun addUtilityIdentity(content: LinearLayout, title: String) {
+        val upper = title.uppercase(Locale.getDefault())
+        val spec = when {
+            "CROSSHAIR" in upper || "AIM" in upper -> Triple("aim", "AIM / VISUAL TARGET", Color.rgb(74, 204, 255))
+            "NETWORK" in upper || "NEXUS" in upper -> Triple("net", "LINK / CONNECTION", Color.rgb(79, 213, 190))
+            "MONITOR" in upper -> Triple("monitor", "LIVE TELEMETRY", Color.rgb(91, 225, 173))
+            "REFRESH" in upper || "DISPLAY" in upper -> Triple("display", "DISPLAY / FRAME CONTROL", Color.rgb(124, 166, 255))
+            "VOICE" in upper || "MUSIC" in upper -> Triple("volume", "AUDIO / SOUND LAB", Color.rgb(206, 151, 255))
+            "DEVICE" in upper -> Triple("info", "HARDWARE / DEVICE DATA", Color.rgb(255, 190, 105))
+            "THEME" in upper -> Triple("tools", "VISUAL / PERSONALIZATION", Color.rgb(255, 126, 161))
+            "QUICK SYSTEM" in upper -> Triple("display", "ANDROID / SYSTEM ACTIONS", Color.rgb(255, 174, 92))
+            "MACRO" in upper -> Triple("tools", "INPUT / SEQUENCE CONTROL", Color.rgb(255, 115, 145))
+            else -> Triple("tools", "GAME SUITE / UTILITY", HUD_CYAN)
+        }
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(9), dp(10), dp(9))
+            background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
+            contentDescription = title + " utility identity"
+        }
+        val iconFrame = FrameLayout(context).apply {
+            background = HudCutCornerDrawable(
+                Color.argb(32, Color.red(spec.third), Color.green(spec.third), Color.blue(spec.third)),
+                spec.third, dp(9)
+            )
+        }
+        iconFrame.addView(HudLineIconView(context, spec.first, spec.third),
+            FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
+        card.addView(iconFrame, LinearLayout.LayoutParams(dp(43), dp(43)).apply { rightMargin = dp(10) })
+        val copy = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        copy.addView(TextView(context).apply {
+            text = spec.second
+            textSize = 7f
+            letterSpacing = 0.13f
+            typeface = rajdhaniSemiBold
+            setTextColor(spec.third)
+        })
+        copy.addView(TextView(context).apply {
+            text = title
+            textSize = 13f
+            letterSpacing = 0.025f
+            typeface = rajdhaniBold
+            setTextColor(HUD_TEXT)
+            maxLines = 1
+        }, LinearLayout.LayoutParams(-1, dp(21)))
+        copy.addView(TextView(context).apply {
+            text = when {
+                "CROSSHAIR" in upper -> "Reticle editor and placement tools"
+                "NETWORK" in upper -> "Connection quality and latency diagnostics"
+                "MONITOR" in upper -> "Choose the live indicators shown in the HUD"
+                "REFRESH" in upper -> "Display refresh modes reported by Android"
+                "VOICE" in upper -> "Preview voice effects and input levels"
+                "MUSIC" in upper -> "Local audio library and playback controls"
+                "DEVICE" in upper -> "Hardware, display and Android information"
+                "THEME" in upper -> "Accent palette and panel appearance"
+                "QUICK SYSTEM" in upper -> "Fast access to supported system controls"
+                "MACRO" in upper -> "Configure user-defined input sequences"
+                "NEXUS" in upper -> "Sequential trigger and target configuration"
+                else -> "Dedicated Game Suite utility"
+            }
+            textSize = 8.2f
+            setTextColor(HUD_MUTED)
+            maxLines = 1
+        })
+        card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(card, LinearLayout.LayoutParams(-1, dp(61)).apply { bottomMargin = dp(8) })
+    }
+
     private fun prepareAdvancedSubpanel(title: String, builder: (LinearLayout) -> Unit) {
         stopMusicPanelRefresh()
         val content = advancedContent ?: return
@@ -2107,6 +2178,7 @@ class FloatingControlBubble(
         advancedTitle?.text = "‹  $title  ›"
         content.addView(smallActionButton("← BACK TO ${activeNavPage.uppercase(Locale.getDefault())}") { showAdvancedHome() },
             LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(7) })
+        addUtilityIdentity(content, title)
         builder(content)
         content.alpha = 0f
         content.translationY = dp(8).toFloat()

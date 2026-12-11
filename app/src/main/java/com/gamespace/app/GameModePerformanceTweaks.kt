@@ -245,6 +245,40 @@ object GameModePerformanceTweaks {
         }
     }
 
+    /** Checks Singularity-owned shell tweaks without changing their stored baseline. */
+    fun hasActiveDrift(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(READY, false)) return true
+
+        if (prefs.getBoolean(DYNAMIC_POWER_READY, false)) {
+            val dynamic = ShizukuOnlyExecutor.execute("settings get global dynamic_power_savings_enabled")
+            if (!dynamic.ok || dynamic.output.trim() != "0") return true
+        }
+        val uid = prefs.getInt(UID, -1)
+        if (uid > 0) {
+            if (prefs.getBoolean(DATA_SAVER_READY, false)) {
+                val list = ShizukuOnlyExecutor.execute("cmd netpolicy list restrict-background-whitelist")
+                if (!list.ok || !containsUid(list.output, uid)) return true
+            }
+            if (prefs.getBoolean(APP_IDLE_READY, false)) {
+                val list = ShizukuOnlyExecutor.execute("cmd netpolicy list app-idle-whitelist")
+                if (!list.ok || !containsUid(list.output, uid)) return true
+            }
+        }
+        val pkg = prefs.getString(PACKAGE, null)
+        if (!pkg.isNullOrBlank() && prefs.getBoolean(APP_OP_READY, false)) {
+            val appOp = ShizukuOnlyExecutor.execute("cmd appops get " + pkg + " " + APP_OP)
+            if (!appOp.ok || parseAppOpMode(appOp.output) != "allow") return true
+        }
+        if (!pkg.isNullOrBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            prefs.getBoolean(HIBERNATION_READY, false)
+        ) {
+            val state = ShizukuOnlyExecutor.execute("cmd app_hibernation get-state " + pkg)
+            if (!state.ok || parseBoolean(state.output) != false) return true
+        }
+        return false
+    }
+
     fun restore(context: Context, warnings: MutableList<String>) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         releaseWifiLock()

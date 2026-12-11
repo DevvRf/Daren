@@ -46,6 +46,7 @@ class GameMonitorService : Service() {
     private var missCount = 0         // consecutive polls without that game
     private var lastOverlayRecoveryAttemptAt = 0L
     private var overlayRecoveryBackoffMs = 3_000L
+    private var lastProtectionPulseAt = 0L
     private lateinit var store: GameProfileStore
 
     override fun onCreate() {
@@ -122,7 +123,27 @@ class GameMonitorService : Service() {
                 }
             }
 
+            runProtectionPulse()
             handler.postDelayed(this, POLL_INTERVAL_MS)
+        }
+    }
+
+    /** Runs protection checks away from the UI thread, at most once every 30 seconds. */
+    private fun runProtectionPulse() {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastProtectionPulseAt < 30_000L) return
+        lastProtectionPulseAt = now
+        if (!ShizukuManager.hasPermission()) return
+
+        if (GameProtectionController.anyFeatureEnabled(this)) {
+            val repaired = GameProtectionController.repairEnabledFeatures(this)
+            if (repaired.isNotEmpty()) Log.i("GameSuiteProtection", "Restored app protections: " + repaired.joinToString())
+        }
+        if (GameSessionManager.currentProfileId != null) {
+            GameModeProfileController.verifyAndRepairActiveMode(this)?.let { result ->
+                if (result.success) Log.i("GameSuiteCoreEngine", result.message)
+                else Log.w("GameSuiteCoreEngine", result.message)
+            }
         }
     }
 
@@ -175,6 +196,22 @@ class GameMonitorService : Service() {
         currentAppliedProfileId = null
         gameSeen = false
         missCount = 0
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        if (GameProtectionController.isRestartOnTaskRemovedEnabled(this)) {
+            val restart = Intent(applicationContext, GameMonitorService::class.java).apply {
+                action = "com.gamespace.app.ACTION_RESTART_AFTER_TASK_REMOVED"
+            }
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(restart)
+                else startService(restart)
+                Log.i("GameSuiteProtection", "Task-removed recovery start requested.")
+            } catch (error: Exception) {
+                Log.w("GameSuiteProtection", "Task-removed recovery was rejected by Android/OEM.", error)
+            }
+        }
     }
 
     override fun onDestroy() {

@@ -14,7 +14,7 @@ object GameModeProfileController {
     enum class Mode(val title: String, val subtitle: String) {
         PERFORMANCE("Singularity", "Dorong CPU/GPU, refresh rate, dan respons"),
         BALANCED("Balanced", "Kembalikan preferensi sistem normal"),
-        BATTERY_SAVER("Battery Saver", "Kurangi konsumsi daya selama bermain")
+        BATTERY_SAVER("Saver", "Efisiensi daya untuk sesi gaming yang lebih hemat")
     }
 
     data class ApplyResult(
@@ -73,6 +73,56 @@ object GameModeProfileController {
             .getString(ACTIVE_MODE, Mode.BALANCED.name)
         return runCatching { Mode.valueOf(raw ?: Mode.BALANCED.name) }
             .getOrDefault(Mode.BALANCED)
+    }
+
+    /**
+     * Core Engine watchdog: check the active profile and repair only when drift is observed.
+     * Called by GameMonitorService on its worker thread.
+     */
+    fun verifyAndRepairActiveMode(context: Context): ApplyResult? {
+        val target = currentMode(context)
+        if (target == Mode.BALANCED || !ShizukuManager.hasPermission()) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (!prefs.getBoolean(SNAPSHOT_READY, false)) return null
+
+        var drift = isPowerSaveMode(context) != (target == Mode.BATTERY_SAVER)
+        val gamePackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
+
+        if (target == Mode.PERFORMANCE) {
+            val adaptiveBaseline = snapshotValue(prefs, "global", ADAPTIVE_BATTERY_KEY)
+            if (adaptiveBaseline != null) {
+                val adaptive = readSetting("global", ADAPTIVE_BATTERY_KEY)
+                if (!adaptive.ok || adaptive.output.trim() != "0") drift = true
+            }
+            if (gamePackage != null) {
+                if (prefs.getBoolean(SNAPSHOT_DOZE_READY, false)) {
+                    val list = ShizukuOnlyExecutor.execute("cmd deviceidle whitelist")
+                    if (!list.ok || !containsExactPackage(list.output, gamePackage)) drift = true
+                }
+                if (prefs.getBoolean(SNAPSHOT_INACTIVE_READY, false)) {
+                    val inactive = ShizukuOnlyExecutor.execute("am get-inactive " + gamePackage)
+                    if (!inactive.ok || parseInactiveFlag(inactive.output.trim()) != false) drift = true
+                }
+                if (prefs.getBoolean(SNAPSHOT_STANDBY_READY, false)) {
+                    val standby = ShizukuOnlyExecutor.execute("am get-standby-bucket " + gamePackage)
+                    val actual = standby.output.trim().lineSequence().lastOrNull()?.trim()?.substringBefore(' ')?.lowercase()
+                    if (!standby.ok || normalizeStandbyBucket(actual) != "active") drift = true
+                }
+            }
+            if (GameModePerformanceTweaks.hasActiveDrift(context)) drift = true
+        } else {
+            val rates = runCatching { DisplayController.supportedRefreshRates(context) }
+                .getOrDefault(emptyList()).filter { it > 0f }
+            val targetRate = rates.filter { it <= 60.5f }.maxOrNull() ?: rates.minOrNull()
+            val actualRate = runCatching { DisplayController.currentRefreshRate(context) }.getOrNull()
+            if (targetRate != null && actualRate != null && abs(targetRate - actualRate) > 1.1f) drift = true
+        }
+
+        if (!drift) return null
+        android.util.Log.w("GameSuiteCoreEngine", "Active " + target.title + " tweak drift detected; attempting verified recovery.")
+        return runCatching { apply(context, target) }.getOrElse {
+            ApplyResult(false, "Core Engine gagal memulihkan " + target.title + ": " + (it.message ?: it.javaClass.simpleName))
+        }
     }
 
     fun apply(context: Context, target: Mode): ApplyResult {
