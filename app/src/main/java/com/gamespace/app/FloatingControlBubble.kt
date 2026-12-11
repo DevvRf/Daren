@@ -1,5 +1,6 @@
 package com.gamespace.app
 
+import android.animation.ValueAnimator
 import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -36,6 +37,7 @@ import android.view.View
 import android.view.WindowManager
 import android.view.WindowInsets
 import android.view.animation.DecelerateInterpolator
+import android.view.animation.LinearInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
@@ -174,6 +176,9 @@ class FloatingControlBubble(
     private var networkLossValue: TextView? = null
     private var networkQualityValue: TextView? = null
     private var networkConnectionValue: TextView? = null
+    private var networkDownlinkValue: TextView? = null
+    private var networkUplinkValue: TextView? = null
+    private var networkProbeButton: TextView? = null
     private var networkProbeInProgress = false
     private var codexBodyText: TextView? = null
     private var codexTypingRunnable: Runnable? = null
@@ -344,6 +349,9 @@ class FloatingControlBubble(
         networkLossValue = null
         networkQualityValue = null
         networkConnectionValue = null
+        networkDownlinkValue = null
+        networkUplinkValue = null
+        networkProbeButton = null
         networkProbeInProgress = false
         stopCodexTyping()
         codexBodyText = null
@@ -1305,102 +1313,313 @@ class FloatingControlBubble(
     }
 
     private fun renderNetworkPanel(content: LinearLayout) {
-        content.addView(sectionLabel("LIVE NETWORK TELEMETRY"))
-        networkConnectionValue=smallLabel("Checking active network…")
-        content.addView(networkConnectionValue)
-        content.addView(sectionLabel("CONNECTION QUALITY"))
-        val grid=LinearLayout(context).apply { orientation=LinearLayout.HORIZONTAL }
-        fun metric(label:String,initial:String,assign:(TextView)->Unit) {
-            val box=LinearLayout(context).apply {
-                orientation=LinearLayout.VERTICAL
-                gravity=Gravity.CENTER
-                setPadding(dp(6),dp(9),dp(6),dp(9))
-                background=GameSuiteLineDrawable(NEON,dp(13).toFloat(),Color.argb(224,17,20,29),0.62f)
-            }
-            box.addView(TextView(context).apply {
-                text=label;textSize=8f;letterSpacing=0.06f
-                typeface=android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(157,165,182))
-            })
-            val value=TextView(context).apply {
-                text=initial;textSize=17f
-                typeface=android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
-                setTextColor(Color.WHITE);setPadding(0,dp(4),0,0)
-            }
-            assign(value);box.addView(value)
-            grid.addView(box,LinearLayout.LayoutParams(0,-2,1f).apply { rightMargin=dp(5) })
+        content.addView(sectionLabel("NETWORK INTELLIGENCE"))
+        content.addView(TextView(context).apply {
+            text = "LIVE CONNECTION TELEMETRY  ·  GAME SESSION"
+            textSize = 7.4f
+            letterSpacing = 0.13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(125, 140, 160))
+            setPadding(dp(2), 0, 0, dp(10))
+        })
+
+        val hero = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(12), dp(13), dp(12))
+            background = GameSuiteLineDrawable(
+                NEON, dp(17).toFloat(), Color.parseColor("#F2131A27"), 0.88f
+            )
         }
-        metric("TCP LATENCY","—"){networkPingValue=it}
-        metric("JITTER","—"){networkJitterValue=it}
-        metric("PACKET LOSS","—"){networkLossValue=it}
-        content.addView(grid,LinearLayout.LayoutParams(-1,-2).apply { bottomMargin=dp(8) })
-        networkQualityValue=smallLabel("QUALITY · SAMPLING")
-        content.addView(networkQualityValue)
-        content.addView(smallActionButton("RUN LIVE PING TEST"){runNetworkPingTest()},
-            LinearLayout.LayoutParams(-1,dp(40)).apply { topMargin=dp(8);bottomMargin=dp(6) })
-        content.addView(sectionLabel("LINK INFORMATION"))
-        content.addView(smallLabel("Downstream dan upstream adalah estimasi bandwidth yang diumumkan jaringan oleh Android, bukan hasil speed test."))
-        content.addView(smallLabel("Latency diukur dengan koneksi TCP ke 8.8.8.8:53. Ini estimasi waktu koneksi, bukan ICMP ping murni. Packet loss adalah rasio sampel koneksi yang gagal."))
+        val top = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val identity = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        identity.addView(TextView(context).apply {
+            text = "ACTIVE LINK"
+            textSize = 7.5f
+            letterSpacing = 0.14f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(143, 154, 174))
+        })
+        networkConnectionValue = TextView(context).apply {
+            text = "CHECKING CONNECTION…"
+            textSize = 9.2f
+            letterSpacing = 0.035f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            setTextColor(Color.rgb(222, 229, 240))
+            setPadding(0, dp(5), 0, 0)
+            maxLines = 2
+        }
+        identity.addView(networkConnectionValue)
+        top.addView(identity, LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(NetworkPulseView(context, NEON), LinearLayout.LayoutParams(dp(66), dp(66)))
+        hero.addView(top)
+
+        val separator = View(context).apply {
+            setBackgroundColor(Color.argb(42, 190, 202, 220))
+        }
+        hero.addView(separator, LinearLayout.LayoutParams(-1, dp(1)).apply {
+            topMargin = dp(4)
+            bottomMargin = dp(10)
+        })
+
+        val latencyRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val latencyColumn = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        latencyColumn.addView(TextView(context).apply {
+            text = "TCP LATENCY"
+            textSize = 7.6f
+            letterSpacing = 0.13f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.rgb(149, 161, 181))
+        })
+        networkPingValue = TextView(context).apply {
+            text = "—"
+            textSize = 31f
+            letterSpacing = -0.035f
+            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            setPadding(0, dp(1), 0, 0)
+        }
+        latencyColumn.addView(networkPingValue)
+        latencyColumn.addView(TextView(context).apply {
+            text = "ms  ·  TCP CONNECT ESTIMATE"
+            textSize = 6.7f
+            letterSpacing = 0.07f
+            setTextColor(Color.rgb(119, 133, 154))
+        })
+        latencyRow.addView(latencyColumn, LinearLayout.LayoutParams(0, -2, 1f))
+
+        networkQualityValue = TextView(context).apply {
+            text = "SAMPLING"
+            textSize = 7.2f
+            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(7), dp(10), dp(7))
+            setTextColor(Color.rgb(190, 199, 214))
+            background = rounded(Color.argb(34, 190, 199, 214), dp(18).toFloat())
+        }
+        latencyRow.addView(networkQualityValue)
+        hero.addView(latencyRow)
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+
+        content.addView(sectionLabel("SIGNAL METRICS"))
+        val metricGrid = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        fun metricCard(title: String, initial: String, unit: String, assign: (TextView) -> Unit) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(10), dp(8), dp(10))
+                background = GameSuiteLineDrawable(
+                    NEON, dp(13).toFloat(), Color.parseColor("#F20F1622"), 0.32f
+                )
+            }
+            card.addView(TextView(context).apply {
+                text = title
+                textSize = 7.1f
+                letterSpacing = 0.095f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(143, 155, 175))
+            })
+            val value = TextView(context).apply {
+                text = initial
+                textSize = 20f
+                typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+                setTextColor(Color.rgb(239, 243, 250))
+                setPadding(0, dp(5), 0, 0)
+            }
+            assign(value)
+            card.addView(value)
+            card.addView(TextView(context).apply {
+                text = unit
+                textSize = 6.7f
+                letterSpacing = 0.035f
+                setTextColor(Color.rgb(113, 128, 149))
+            })
+            metricGrid.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (title != "PACKET LOSS") rightMargin = dp(7)
+            })
+        }
+        metricCard("JITTER", "—", "ms  ·  VARIATION") { networkJitterValue = it }
+        metricCard("PACKET LOSS", "—", "%  ·  FAILED SAMPLES") { networkLossValue = it }
+        content.addView(metricGrid, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+
+        content.addView(sectionLabel("LINK CAPACITY  ·  ANDROID ESTIMATE"))
+        val linkGrid = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        fun rateCard(title: String, assign: (TextView) -> Unit, trailing: Boolean) {
+            val card = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(10), dp(9), dp(8), dp(9))
+                background = GameSuiteLineDrawable(
+                    NEON, dp(12).toFloat(), Color.parseColor("#F20C131E"), 0.24f
+                )
+            }
+            card.addView(TextView(context).apply {
+                text = title
+                textSize = 7f
+                letterSpacing = 0.09f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(137, 151, 171))
+            })
+            val value = TextView(context).apply {
+                text = "—"
+                textSize = 15f
+                typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.BOLD)
+                setTextColor(Color.rgb(218, 231, 245))
+                setPadding(0, dp(4), 0, 0)
+            }
+            assign(value)
+            card.addView(value)
+            linkGrid.addView(card, LinearLayout.LayoutParams(0, -2, 1f).apply {
+                if (!trailing) rightMargin = dp(7)
+            })
+        }
+        rateCard("↓  DOWNLINK", { networkDownlinkValue = it }, false)
+        rateCard("↑  UPLINK", { networkUplinkValue = it }, true)
+        content.addView(linkGrid, LinearLayout.LayoutParams(-1, -2).apply {
+            bottomMargin = dp(12)
+        })
+
+        networkProbeButton = smallActionButton("RUN NETWORK DIAGNOSTIC") {
+            runNetworkPingTest()
+        }
+        networkProbeButton?.apply {
+            textSize = 8.7f
+            letterSpacing = 0.055f
+            setPadding(dp(8), dp(10), dp(8), dp(10))
+        }
+        content.addView(networkProbeButton, LinearLayout.LayoutParams(-1, dp(44)).apply {
+            bottomMargin = dp(9)
+        })
+
+        content.addView(TextView(context).apply {
+            text = "Latency memakai estimasi waktu koneksi TCP ke 8.8.8.8:53, bukan ICMP ping murni. Packet loss dihitung dari sampel koneksi yang gagal. Downlink dan uplink adalah estimasi link dari Android, bukan hasil speed test aktual."
+            textSize = 7.1f
+            lineSpacing = dp(2).toFloat()
+            setTextColor(Color.rgb(126, 139, 158))
+            setPadding(dp(2), dp(1), dp(2), dp(4))
+        })
         refreshNetworkPanel()
     }
 
-    private fun networkConnectionSummary(): String {
+    private data class NetworkLinkSnapshot(
+        val transport: String,
+        val status: String,
+        val downstreamMbps: Float?,
+        val upstreamMbps: Float?
+    )
+
+    private fun networkLinkSnapshot(): NetworkLinkSnapshot {
         return try {
             val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
-                ?: return "Network service tidak tersedia."
-            val active = manager.activeNetwork ?: return "Tidak ada jaringan aktif."
-            val caps = manager.getNetworkCapabilities(active) ?: return "Network capability tidak tersedia."
+                ?: return NetworkLinkSnapshot("UNKNOWN", "SERVICE UNAVAILABLE", null, null)
+            val active = manager.activeNetwork
+                ?: return NetworkLinkSnapshot("OFFLINE", "NO ACTIVE NETWORK", null, null)
+            val caps = manager.getNetworkCapabilities(active)
+                ?: return NetworkLinkSnapshot("UNKNOWN", "CAPABILITY UNAVAILABLE", null, null)
             val transport = when {
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WI-FI"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "CELLULAR"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET"
                 caps.hasTransport(NetworkCapabilities.TRANSPORT_BLUETOOTH) -> "BLUETOOTH"
-                else -> "OTHER"
+                else -> "OTHER NETWORK"
             }
-            val verified = if (caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)) {
-                "INTERNET VERIFIED"
-            } else {
-                "NETWORK UNVERIFIED"
+            val status = when {
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> "INTERNET VERIFIED"
+                caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) -> "INTERNET NOT VERIFIED"
+                else -> "LOCAL NETWORK"
             }
-            val down = (caps.linkDownstreamBandwidthKbps / 1000f).coerceAtLeast(0f)
-            val up = (caps.linkUpstreamBandwidthKbps / 1000f).coerceAtLeast(0f)
-            val bandwidth = if (down > 0f || up > 0f) {
-                "Link estimate  ↓ ${String.format(Locale.US, "%.1f", down)} Mbps  ↑ ${String.format(Locale.US, "%.1f", up)} Mbps"
-            } else {
-                "Link bandwidth tidak dilaporkan Android"
-            }
-            "$transport  ·  $verified\n$bandwidth"
-        } catch (error: Exception) {
-            "Network detail tidak dapat dibaca: ${error.javaClass.simpleName}"
+            NetworkLinkSnapshot(
+                transport,
+                status,
+                caps.linkDownstreamBandwidthKbps.takeIf { it > 0 }?.div(1000f),
+                caps.linkUpstreamBandwidthKbps.takeIf { it > 0 }?.div(1000f)
+            )
+        } catch (_: Exception) {
+            NetworkLinkSnapshot("UNKNOWN", "STATUS UNAVAILABLE", null, null)
         }
     }
 
+    private fun formatNetworkRate(value: Float?): String = value?.let {
+        if (it >= 10f) String.format(Locale.US, "%.0f Mbps", it)
+        else String.format(Locale.US, "%.1f Mbps", it)
+    } ?: "—"
+
     private fun refreshNetworkPanel() {
-        if(activeNavPage!="network") return
-        val r=networkMonitor.latest()
-        networkPingValue?.text=r.pingMs?.let{"~${it} ms"} ?: "—"
-        networkJitterValue?.text=r.jitterMs?.let{"~${it} ms"} ?: "—"
-        networkLossValue?.text="${r.packetLossPercent}%"
-        networkQualityValue?.text=when(r.quality) {
-            PingMonitor.PingQuality.GOOD->"QUALITY  ·  GOOD"
-            PingMonitor.PingQuality.OK->"QUALITY  ·  FAIR"
-            PingMonitor.PingQuality.BAD->"QUALITY  ·  UNSTABLE"
-            PingMonitor.PingQuality.UNKNOWN->"QUALITY  ·  WAITING FOR SAMPLES"
+        if (activeNavPage != "network") return
+        val sample = networkMonitor.latest()
+        networkPingValue?.text = sample.pingMs?.toString() ?: "—"
+        networkJitterValue?.text = sample.jitterMs?.toString() ?: "—"
+        networkLossValue?.text = "${sample.packetLossPercent}%"
+
+        val quality = when (sample.quality) {
+            PingMonitor.PingQuality.GOOD -> Triple("GOOD", Color.rgb(106, 231, 164), Color.rgb(35, 124, 88))
+            PingMonitor.PingQuality.OK -> Triple("FAIR", Color.rgb(106, 190, 255), Color.rgb(48, 105, 151))
+            PingMonitor.PingQuality.BAD -> Triple("UNSTABLE", Color.rgb(255, 123, 123), Color.rgb(151, 54, 66))
+            PingMonitor.PingQuality.UNKNOWN -> Triple("SAMPLING", Color.rgb(190, 199, 214), Color.rgb(100, 110, 126))
         }
-        networkConnectionValue?.text=networkConnectionSummary()
+        networkQualityValue?.apply {
+            text = quality.first
+            setTextColor(quality.second)
+            background = rounded(
+                Color.argb(42, Color.red(quality.third), Color.green(quality.third), Color.blue(quality.third)),
+                dp(18).toFloat()
+            )
+        }
+
+        val link = networkLinkSnapshot()
+        val statusColor = when (link.status) {
+            "INTERNET VERIFIED" -> Color.rgb(106, 231, 164)
+            "INTERNET NOT VERIFIED" -> Color.rgb(255, 195, 104)
+            "LOCAL NETWORK" -> Color.rgb(116, 190, 255)
+            else -> Color.rgb(255, 133, 133)
+        }
+        networkConnectionValue?.apply {
+            text = "${link.transport}  ·  ${link.status}"
+            setTextColor(statusColor)
+        }
+        networkDownlinkValue?.text = formatNetworkRate(link.downstreamMbps)
+        networkUplinkValue?.text = formatNetworkRate(link.upstreamMbps)
     }
 
     private fun runNetworkPingTest() {
-        if(networkProbeInProgress) return
-        networkProbeInProgress=true
-        networkPingValue?.text="TEST…"
+        if (networkProbeInProgress) return
+        networkProbeInProgress = true
+        networkProbeButton?.apply {
+            isEnabled = false
+            text = "RUNNING DIAGNOSTIC…"
+            alpha = 0.72f
+        }
+        networkPingValue?.text = "…"
         ioExecutor.execute {
-            val result=PingMonitor.measure()
+            val result = runCatching { PingMonitor.measure() }.getOrNull()
             handler.post {
-                networkProbeInProgress=false
-                if(!expanded||activeNavPage!="network") return@post
-                networkPingValue?.text=result.ms?.let{"~${it} ms"} ?: "TIMEOUT"
-                showMessage(result.ms?.let{"TCP connection probe: ~${it} ms"} ?: "Ping test gagal terhubung")
+                networkProbeInProgress = false
+                networkProbeButton?.apply {
+                    isEnabled = true
+                    text = "RUN NETWORK DIAGNOSTIC"
+                    alpha = 1f
+                }
+                if (!expanded || activeNavPage != "network") return@post
+                networkPingValue?.text = result?.ms?.let { "~$it" } ?: "TIMEOUT"
+                showMessage(result?.ms?.let { "TCP connection probe: ~${it} ms" } ?: "Diagnostic gagal terhubung")
             }
         }
     }
@@ -3551,7 +3770,7 @@ class FloatingControlBubble(
     private fun panelBackground(radius: Int = 16): Drawable = GameSuiteLineDrawable(
         accentColor = NEON,
         cornerRadiusPx = dp(radius).toFloat(),
-        fillColor = Color.parseColor("#E0090B11"),
+        fillColor = Color.parseColor("#F2090B11"),
         emphasis = 0.82f
     )
 
@@ -3598,6 +3817,85 @@ class FloatingControlBubble(
         try { ioExecutor.shutdownNow() } catch (_: Exception) { }
     }
 
+}
+
+/**
+ * Lightweight, self-contained signal visual for Network Intelligence.
+ * The animation is cancelled as soon as the page leaves the overlay hierarchy.
+ */
+private class NetworkPulseView(
+    context: Context,
+    private val accentColor: Int
+) : View(context) {
+    private var phase = 0f
+    private var pulseAnimator: ValueAnimator? = null
+    private val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.25f * resources.displayMetrics.density
+    }
+    private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.FILL
+        color = accentColor
+    }
+    private val tracePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.5f * resources.displayMetrics.density
+        strokeCap = Paint.Cap.ROUND
+        color = accentColor
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (pulseAnimator != null) return
+        pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2600L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                phase = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    override fun onDetachedFromWindow() {
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+        super.onDetachedFromWindow()
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val cx = width / 2f
+        val cy = height / 2f
+        val outer = min(width, height) * 0.43f
+        for (index in 0..2) {
+            val progress = (phase + index / 3f) % 1f
+            ringPaint.color = accentColor
+            ringPaint.alpha = (78f * (1f - progress)).toInt().coerceIn(0, 78)
+            canvas.drawCircle(cx, cy, outer * (0.22f + 0.76f * progress), ringPaint)
+        }
+        ringPaint.alpha = 54
+        canvas.drawCircle(cx, cy, outer * 0.48f, ringPaint)
+        corePaint.alpha = 34
+        canvas.drawCircle(cx, cy, outer * 0.34f, corePaint)
+        corePaint.alpha = 235
+        canvas.drawCircle(cx, cy, outer * 0.16f, corePaint)
+
+        tracePaint.alpha = 170
+        val orbitRadius = outer * 0.68f
+        val angle = phase * (Math.PI.toFloat() * 2f)
+        val pointX = cx + kotlin.math.cos(angle) * orbitRadius
+        val pointY = cy + kotlin.math.sin(angle) * orbitRadius
+        canvas.drawLine(cx, cy, pointX, pointY, tracePaint)
+        tracePaint.alpha = 95
+        canvas.drawArc(
+            cx - orbitRadius, cy - orbitRadius,
+            cx + orbitRadius, cy + orbitRadius,
+            -110f + phase * 360f, 72f, false, tracePaint
+        )
+    }
 }
 
 /** Static, low-cost graphite border with two short neon light strokes. */
