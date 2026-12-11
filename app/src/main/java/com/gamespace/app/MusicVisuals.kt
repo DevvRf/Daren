@@ -116,7 +116,7 @@ class MusicToneView @JvmOverloads constructor(
         style = Paint.Style.FILL
     }
     private var accentColor: Int = 0xFFFF526F.toInt()
-    private var frameIntervalMs = 150L
+    private var frameIntervalMs = 16L
 
     var active: Boolean = false
         set(value) {
@@ -132,7 +132,7 @@ class MusicToneView @JvmOverloads constructor(
     }
 
     fun setFrameInterval(milliseconds: Long) {
-        frameIntervalMs = milliseconds.coerceIn(100L, 300L)
+        frameIntervalMs = milliseconds.coerceIn(16L, 33L)
     }
 
     override fun onDraw(canvas: Canvas) {

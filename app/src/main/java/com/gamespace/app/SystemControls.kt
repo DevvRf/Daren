@@ -147,12 +147,15 @@ object BrightnessController {
     fun setCurrent(context: Context, value0to255: Int): Boolean {
         if (!isGranted(context)) return false
         return try {
-            Settings.System.putInt(
-                context.contentResolver,
-                Settings.System.SCREEN_BRIGHTNESS,
-                value0to255.coerceIn(0, 255)
+            val resolver = context.contentResolver
+            val manual = Settings.System.putInt(
+                resolver, Settings.System.SCREEN_BRIGHTNESS_MODE,
+                Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
             )
-            true
+            if (!manual) return false
+            val requested = value0to255.coerceIn(0, 255)
+            val written = Settings.System.putInt(resolver, Settings.System.SCREEN_BRIGHTNESS, requested)
+            written && getCurrent(context) == requested
         } catch (e: Exception) {
             false
         }

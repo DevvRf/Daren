@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.view.MotionEvent
 import android.view.View
 
@@ -33,6 +35,17 @@ class NeonVerticalSliderView(
     private val thumbPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = android.graphics.Color.WHITE
         style = Paint.Style.FILL
+    }
+    private val edgePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 1.15f * density
+        color = android.graphics.Color.WHITE
+        alpha = 105
+    }
+    private val tickPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        strokeWidth = 1f * density
+        color = 0xFFCBD2DF.toInt()
+        alpha = 65
     }
 
     init {
@@ -68,18 +81,38 @@ class NeonVerticalSliderView(
 
         val track = RectF(centerX - trackWidth / 2f, top, centerX + trackWidth / 2f, bottom)
         canvas.drawRoundRect(track, trackWidth, trackWidth, trackPaint)
-
         val progress = RectF(centerX - trackWidth / 2f, progressTop, centerX + trackWidth / 2f, bottom)
-        glowPaint.alpha = 36
-        val softProgress = RectF(progress).apply { inset(-2.2f * density, -1f * density) }
+        progressPaint.shader = LinearGradient(
+            0f, progressTop, 0f, bottom,
+            intArrayOf(blend(accentColor, android.graphics.Color.WHITE, 0.28f), accentColor,
+                blend(accentColor, 0xFF710D32.toInt(), 0.22f)),
+            null, Shader.TileMode.CLAMP
+        )
+        glowPaint.alpha = 54
+        val softProgress = RectF(progress).apply { inset(-3.2f * density, -1.5f * density) }
         canvas.drawRoundRect(softProgress, trackWidth, trackWidth, glowPaint)
         glowPaint.alpha = 255
         canvas.drawRoundRect(progress, trackWidth, trackWidth, progressPaint)
-
-        glowPaint.alpha = 42
-        canvas.drawCircle(centerX, progressTop, 8f * density, glowPaint)
+        progressPaint.shader = null
+        canvas.drawRoundRect(progress, trackWidth, trackWidth, edgePaint)
+        for (tick in 1..4) {
+            val y = top + (bottom - top) * tick / 5f
+            canvas.drawLine(centerX - 7f * density, y, centerX + 7f * density, y, tickPaint)
+        }
+        glowPaint.alpha = 60
+        canvas.drawCircle(centerX, progressTop, 10f * density, glowPaint)
         glowPaint.alpha = 255
-        canvas.drawCircle(centerX, progressTop, 6f * density, thumbPaint)
+        canvas.drawCircle(centerX, progressTop, 6.4f * density, thumbPaint)
+        canvas.drawCircle(centerX, progressTop, 3.2f * density, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor })
+    }
+
+    private fun blend(from: Int, to: Int, fraction: Float): Int {
+        val f = fraction.coerceIn(0f, 1f)
+        val a = (android.graphics.Color.alpha(from) * (1f - f) + android.graphics.Color.alpha(to) * f).toInt()
+        val r = (android.graphics.Color.red(from) * (1f - f) + android.graphics.Color.red(to) * f).toInt()
+        val g = (android.graphics.Color.green(from) * (1f - f) + android.graphics.Color.green(to) * f).toInt()
+        val b = (android.graphics.Color.blue(from) * (1f - f) + android.graphics.Color.blue(to) * f).toInt()
+        return android.graphics.Color.argb(a, r, g, b)
     }
 
     private fun updateFromTouch(y: Float) {
