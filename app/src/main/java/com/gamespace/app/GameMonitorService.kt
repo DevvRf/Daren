@@ -123,13 +123,13 @@ class GameMonitorService : Service() {
                 }
             }
 
-            runProtectionPulse()
+            runProtectionPulse(if (game != null) pkg else null)
             handler.postDelayed(this, POLL_INTERVAL_MS)
         }
     }
 
     /** Runs protection checks away from the UI thread, at most once every 30 seconds. */
-    private fun runProtectionPulse() {
+    private fun runProtectionPulse(activeGamePackage: String?) {
         val now = SystemClock.elapsedRealtime()
         if (now - lastProtectionPulseAt < 30_000L) return
         lastProtectionPulseAt = now
@@ -139,7 +139,9 @@ class GameMonitorService : Service() {
             val repaired = GameProtectionController.repairEnabledFeatures(this)
             if (repaired.isNotEmpty()) Log.i("GameSuiteProtection", "Restored app protections: " + repaired.joinToString())
         }
-        if (GameSessionManager.currentProfileId != null) {
+        if (activeGamePackage != null &&
+            GameModeProfileController.currentMode(this) != GameModeProfileController.Mode.BALANCED
+        ) {
             GameModeProfileController.verifyAndRepairActiveMode(this)?.let { result ->
                 if (result.success) Log.i("GameSuiteCoreEngine", result.message)
                 else Log.w("GameSuiteCoreEngine", result.message)
