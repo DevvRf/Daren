@@ -11,14 +11,12 @@
     <LinearLayout
         android:layout_width="match_parent" android:layout_height="50dp"
         android:gravity="center_vertical" android:orientation="horizontal">
-        <TextView
+        <ImageView
             android:layout_width="48dp" android:layout_height="42dp"
-            android:gravity="center"
-            android:text="GS" android:textColor="#FFFF315F"
-            android:textSize="27sp" android:textStyle="bold|italic"
-            android:fontFamily="serif" android:letterSpacing="-0.06"
-            android:shadowColor="#CCFF1744" android:shadowRadius="10"
-            android:contentDescription="Game Suite GS neon monogram" />
+            android:padding="1dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/gs_profile_logo"
+            android:contentDescription="Logo Game Suite" />
         <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
             android:orientation="vertical" android:paddingStart="9dp" android:gravity="center_vertical">
             <TextView android:layout_width="wrap_content" android:layout_height="wrap_content"

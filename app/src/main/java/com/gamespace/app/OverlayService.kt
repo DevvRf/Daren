@@ -69,12 +69,9 @@ class OverlayService : Service() {
     private lateinit var crosshairOverlay: CrosshairOverlayView
     private lateinit var statsOverlay: StatsOverlayView
     private lateinit var controlBubble: FloatingControlBubble
-    private lateinit var dragProfileBubble: TouchProfileBubbleOverlay
-    private lateinit var stableAimProfileBubble: TouchProfileBubbleOverlay
     private val displayConfigurationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            syncTouchProfileBubbles()
-            if (GameSessionManager.currentProfileId != null) {
+                if (GameSessionManager.currentProfileId != null) {
                 applyTouchRuntime("orientasi", showSuccess = false)
             }
         }
@@ -124,8 +121,6 @@ class OverlayService : Service() {
         statsOverlay = StatsOverlayView(this)
         statsOverlay.metrics = MonitorSettingsStore.load(this)
         notesStore = NotesStore(this)
-        dragProfileBubble = TouchProfileBubbleOverlay(this)
-        stableAimProfileBubble = TouchProfileBubbleOverlay(this)
         networkMonitor.start()
         gameTimer.startSession()
         controlBubble = FloatingControlBubble(
@@ -154,12 +149,6 @@ class OverlayService : Service() {
             isSensitivityOn = { SensitivitySettingsStore.load(this).enabled },
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
-            isDragOn = { DragSettingsStore.load(this).enabled },
-            isStableAimOn = { StableAimSettingsStore.load(this).enabled },
-            onToggleDrag = { toggleDragFromBubble() },
-            onToggleStableAim = { toggleStableAimFromBubble() },
-            onDragChanged = { applyDragSettings(it) },
-            onStableAimChanged = { applyStableAimSettings(it) },
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
         )
         registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
@@ -170,7 +159,6 @@ class OverlayService : Service() {
             @Suppress("DEPRECATION")
             registerReceiver(displayConfigurationReceiver, displayFilter)
         }
-        syncTouchProfileBubbles()
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
         activeInstance = this
@@ -624,44 +612,20 @@ class OverlayService : Service() {
         applySensitivitySettings(current.copy(enabled = !current.enabled))
     }
 
-    private fun toggleDragFromBubble() {
-        val current = DragSettingsStore.load(this)
-        applyDragSettings(current.copy(enabled = !current.enabled))
-    }
-
-    private fun toggleStableAimFromBubble() {
-        val current = StableAimSettingsStore.load(this)
-        applyStableAimSettings(current.copy(enabled = !current.enabled))
-    }
-
     private fun applySensitivitySettings(settings: SensitivitySettings) {
         SensitivitySettingsStore.save(this, settings.normalized())
         applyTouchRuntime("Sensitivity")
     }
 
-    private fun applyDragSettings(settings: DragSettings) {
-        DragSettingsStore.save(this, settings.normalized())
-        syncTouchProfileBubbles()
-        applyTouchRuntime("Drag")
-    }
-
-    private fun applyStableAimSettings(settings: StableAimSettings) {
-        StableAimSettingsStore.save(this, settings.normalized())
-        syncTouchProfileBubbles()
-        applyTouchRuntime("Stable Aim")
-    }
-
     /**
-     * All three features share one input transport, while settings, toggles and ownership
-     * remain feature-local. A failed reconfigure never silently turns off another feature.
+     * Reconfigure Sensitivity without changing its stored profile.
      */
     private fun applyTouchRuntime(changedFeature: String, showSuccess: Boolean = true) {
         val settings = TouchRuntimeSettings.load(this)
         // Do not keep the physical touchscreen grabbed after the selected game session ends.
         // Settings remain saved and will be restored when GameSessionManager applies the next game.
         if (GameSessionManager.currentProfileId == null) {
-            syncTouchProfileBubbles()
-            if (touchRuntimeActive) {
+                if (touchRuntimeActive) {
                 try {
                     sensitivityExecutor.execute {
                         val error = try { SensitivityShizukuClient.stop(this) }
@@ -723,22 +687,8 @@ class OverlayService : Service() {
         }
     }
 
-    /** Keep the two visual zones independent from the native input runtime. */
-    private fun syncTouchProfileBubbles() {
-        if (!::dragProfileBubble.isInitialized || !::stableAimProfileBubble.isInitialized) return
-        // Keep zone indicators tied to the selected game session, like Zayon's UID/session gate.
-        if (GameSessionManager.currentProfileId == null) {
-            dragProfileBubble.hide()
-            stableAimProfileBubble.hide()
-            return
-        }
-        dragProfileBubble.update(DragSettingsStore.load(this).toProfile())
-        stableAimProfileBubble.update(StableAimSettingsStore.load(this).toProfile())
-    }
-
     /** Restore all enabled independent profiles after a game session/service restart. */
     private fun refreshTouchRuntime() {
-        syncTouchProfileBubbles()
         applyTouchRuntime("profil", showSuccess = false)
     }
 
@@ -894,8 +844,6 @@ class OverlayService : Service() {
         if (activeInstance === this) activeInstance = null
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
         controlBubble.hide()
-        if (::dragProfileBubble.isInitialized) dragProfileBubble.hide()
-        if (::stableAimProfileBubble.isInitialized) stableAimProfileBubble.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()
         ColorFilterManager.clear(this)

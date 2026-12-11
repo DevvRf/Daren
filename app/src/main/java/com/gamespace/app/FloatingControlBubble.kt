@@ -84,12 +84,6 @@ class FloatingControlBubble(
     private val isSensitivityOn: () -> Boolean = { SensitivitySettingsStore.load(context).enabled },
     private val onToggleSensitivity: () -> Unit = {},
     private val onSensitivityChanged: (SensitivitySettings) -> Unit = {},
-    private val isDragOn: () -> Boolean = { DragSettingsStore.load(context).enabled },
-    private val isStableAimOn: () -> Boolean = { StableAimSettingsStore.load(context).enabled },
-    private val onToggleDrag: () -> Unit = {},
-    private val onToggleStableAim: () -> Unit = {},
-    private val onDragChanged: (DragSettings) -> Unit = {},
-    private val onStableAimChanged: (StableAimSettings) -> Unit = {},
     private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -169,9 +163,6 @@ class FloatingControlBubble(
     private var sensitivityOverlayActive = false
     private var sensitivityRestoreExpandedPanel = false
     private var sensitivityAdvancedView: SensitivityAdvancedOverlay? = null
-    private var touchFeatureOverlayActive = false
-    private var touchFeatureRestoreExpandedPanel = false
-    private var touchFeatureAdvancedView: TouchFeatureAdvancedOverlay? = null
     private var gameModeOverlayActive = false
     private var gameModeRestoreExpandedPanel = false
     private var gameModeOverlayView: GameModeOverlay? = null
@@ -248,7 +239,7 @@ class FloatingControlBubble(
     /** True while another full-screen editor intentionally owns the game screen. */
     private fun isIntentionalOverlayHide(): Boolean =
         macroEditTemporarilyHidden || screenshotInProgress || nexusEditTemporarilyHidden || sensitivityOverlayActive ||
-            gameModeOverlayActive || touchFeatureOverlayActive || crosshairEditorActive
+            gameModeOverlayActive || crosshairEditorActive
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
@@ -259,7 +250,7 @@ class FloatingControlBubble(
 
     fun show() {
         disposed = false
-        if (sensitivityOverlayActive || touchFeatureOverlayActive || gameModeOverlayActive || crosshairEditorActive || nexusEditTemporarilyHidden) return
+        if (sensitivityOverlayActive || gameModeOverlayActive || crosshairEditorActive || nexusEditTemporarilyHidden) return
         if (windows.values.any { it.first.isAttachedToWindow }) return
         // A WindowManager detach can leave stale View references in the local map.
         if (windows.isNotEmpty()) {
@@ -360,7 +351,6 @@ class FloatingControlBubble(
         voiceStatusText = null
         voiceRecordedPcm = null
         sensitivityDraft = null
-        touchFeatureAdvancedView = null
         leftFooterControl = null
         navigationButtons.clear()
         modeHexagonView = null
@@ -1868,8 +1858,6 @@ class FloatingControlBubble(
         CodexEntry("Network Intelligence","CONNECTION MONITOR · LIVE DATA","Network membaca jalur koneksi yang dilaporkan Android dan menampilkan estimasi latency, jitter, serta rasio sampel koneksi yang gagal. Pengukuran latency memakai TCP connect-time ke 8.8.8.8:53, bukan ICMP ping. Bandwidth link dari Android adalah estimasi jaringan, bukan hasil unduh atau unggah aktual."),
         CodexEntry("Singularity","CORE ENGINE · MAXIMUM GAMING PERFORMANCE","Singularity adalah mode gaming dengan target performa paling tinggi di Game Suite. Balanced menjaga performa dan efisiensi tetap seimbang, sedangkan Saver mengutamakan penggunaan daya yang lebih hemat. Core Engine memantau tweak wajib pada Singularity dan Saver; jika satu atau beberapa tweak terdeteksi mati, engine mencoba mengaktifkannya kembali lalu memverifikasi status. Hasil tetap bergantung Shizuku, Android, dan ROM; proteksi thermal Android tetap aktif."),
         CodexEntry("Sensitivity","TOUCH RESPONSE · PROFILE","Sensitivity menyimpan konfigurasi respons sentuhan seperti skala X/Y, akselerasi, smoothing, dan focus area. Editor serta runtime tetap memakai modul Sensitivity yang sudah ada. Perubahan pengaturan tidak otomatis berarti setiap game akan merespons dengan cara yang sama."),
-        CodexEntry("Drag","TOUCH PROFILE · INDEPENDENT TOOL","Drag adalah profil tersendiri dengan area dan parameter yang dapat diatur. Pengaturannya disimpan terpisah dari Sensitivity dan Stable Aim. Gunakan editor Drag untuk mengatur profil, lalu kendalikan statusnya melalui Quick Switches di halaman Tools."),
-        CodexEntry("Stable Aim","STABILITY PROFILE · INDEPENDENT TOOL","Stable Aim memiliki profil dan penyimpanan sendiri, terpisah dari Drag. Halaman editornya mengatur area serta parameter profil. Status ON/OFF dikendalikan secara independen sehingga tidak mengubah status Drag."),
         CodexEntry("Macro Trigger","SEQUENCE TOOL · USER CONFIGURED","Macro mengelola trigger dan urutan tindakan yang dikonfigurasi pengguna. Editor digunakan untuk membuat atau mengubah pemetaan. Saat Macro dimatikan, trigger yang dikelola runtime akan dihentikan melalui mekanisme layanan yang sudah ada."),
         CodexEntry("Nexus","SEQUENTIAL TRIGGER · TARGET","Nexus menyediakan template urutan Trigger → Target yang dikelola secara terpisah. Pilih dan terapkan template untuk game aktif sebelum mengaktifkannya. Runtime tetap mengikuti pemeriksaan izin Shizuku serta urutan dan pembatalan yang sudah diterapkan."),
         CodexEntry("Monitor HUD","LIVE TELEMETRY · OVERLAY","Monitor HUD menampilkan metrik perangkat yang tersedia, seperti FPS, CPU, GPU, RAM, temperatur, baterai, dan jam. Ketersediaan setiap metrik bergantung pada perangkat dan akses sistem. Nilai yang tidak tersedia tetap ditandai n/a, bukan dibuat-buat."),
@@ -2015,8 +2003,6 @@ class FloatingControlBubble(
         content.addView(toolRow("✧", "Nexus", "Sequential Auto Tap · Trigger → Target") { renderNexusPanel() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", "X/Y scale · acceleration · smoothing · focus area") { renderSensitivityPanel() })
-        content.addView(toolRow("⇧", "Drag Control", "Independent drag zone · strength · size · opacity") { renderDragPanel() })
-        content.addView(toolRow("◎", "Stable Aim", "Independent stability zone · strength · delay · opacity") { renderStableAimPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("◉", "Offline Music", "Local tracks · Playlists · Repeat controls") { renderMusicPanel() })
@@ -2286,76 +2272,6 @@ class FloatingControlBubble(
         notifyRecoveryEligibility()
     }
 
-    private fun renderDragPanel() {
-        openTouchFeatureEditor(TouchFeatureKind.DRAG, DragSettingsStore.load(context).toProfile()) { profile ->
-            onDragChanged(DragSettings.fromProfile(profile))
-        }
-    }
-
-    private fun renderStableAimPanel() {
-        openTouchFeatureEditor(TouchFeatureKind.STABLE_AIM, StableAimSettingsStore.load(context).toProfile()) { profile ->
-            onStableAimChanged(StableAimSettings.fromProfile(profile))
-        }
-    }
-
-    /** Full-screen editor for one feature-owned profile and its movable bubble. */
-    private fun openTouchFeatureEditor(
-        feature: TouchFeatureKind,
-        initial: TouchProfileSettings,
-        onSaved: (TouchProfileSettings) -> Unit
-    ) {
-        if (disposed || touchFeatureOverlayActive || sensitivityOverlayActive) return
-        touchFeatureRestoreExpandedPanel = expanded
-        touchFeatureOverlayActive = true
-        finishNotesEditing()
-        stopPeriodicUpdates()
-        collapseInProgress = false
-        removeAllWindows()
-        expanded = false
-        clearPanelReferences()
-
-        val view = TouchFeatureAdvancedOverlay(
-            context = context,
-            feature = feature,
-            initial = initial,
-            onDismiss = { closeTouchFeatureEditor() },
-            onSave = { updated ->
-                onSaved(updated.normalized())
-                closeTouchFeatureEditor()
-            }
-        )
-        touchFeatureAdvancedView = view
-        if (!addSensitivityEditorWindow("touch_feature_advanced", view)) {
-            touchFeatureAdvancedView = null
-            touchFeatureOverlayActive = false
-            restorePanelAfterTouchFeatureEditor()
-            showMessage("${feature.title} tidak dapat dibuka. Periksa izin overlay.")
-        }
-    }
-
-    private fun closeTouchFeatureEditor() {
-        if (!touchFeatureOverlayActive) return
-        removeWindow("touch_feature_advanced")
-        touchFeatureAdvancedView = null
-        touchFeatureOverlayActive = false
-        expanded = false
-        clearPanelReferences()
-        restorePanelAfterTouchFeatureEditor()
-        notifyRecoveryEligibility()
-    }
-
-    private fun restorePanelAfterTouchFeatureEditor() {
-        expanded = false
-        if (disposed) return
-        if (touchFeatureRestoreExpandedPanel) {
-            touchFeatureRestoreExpandedPanel = false
-            expandPanel()
-        } else {
-            showEdgeIndicator()
-        }
-        notifyRecoveryEligibility()
-    }
-
     private fun renderSensitivityPanel() {
         val stored = SensitivitySettingsStore.load(context)
         val dm = context.resources.displayMetrics
@@ -2415,7 +2331,7 @@ class FloatingControlBubble(
             // addWindow() intentionally starts overlay windows transparent; unlike the main
             // Floating Panel, this full-screen editor has its own reveal path.
             view.post {
-                if (!disposed && (sensitivityOverlayActive || touchFeatureOverlayActive) && windows[key]?.first === view && view.isAttachedToWindow) {
+                if (!disposed && (sensitivityOverlayActive) && windows[key]?.first === view && view.isAttachedToWindow) {
                     view.animate().cancel()
                     view.animate()
                         .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
@@ -3301,8 +3217,6 @@ class FloatingControlBubble(
         }
         content.addView(quickToggleGrid, LinearLayout.LayoutParams(-1, -2))
         addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) { onToggleSensitivity() }
-        addToggle(content, "Drag", { isDragOn() }, compact = true) { onToggleDrag() }
-        addToggle(content, "Stable Aim", { isStableAimOn() }, compact = true) { onToggleStableAim() }
         addToggle(content, "Nexus", { activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false }, compact = true) {
             val packageName = activeNexusPackage()
             if (packageName == null) {
@@ -3375,9 +3289,7 @@ class FloatingControlBubble(
         }
         val iconKind = when (title) {
             "Sensitivity" -> "aim"
-            "Drag" -> "drag"
-            "Stable Aim" -> "stable"
-            "Nexus" -> "nexus"
+                "Nexus" -> "nexus"
             "Macro" -> "macro"
             "Crosshair" -> "aim"
             "Monitor HUD" -> "monitor"
@@ -4056,8 +3968,6 @@ class FloatingControlBubble(
 
     private fun refreshToggleStates() {
         toggleLabels["Sensitivity"]?.let { setToggleStatus(it, isSensitivityOn()) }
-        toggleLabels["Drag"]?.let { setToggleStatus(it, isDragOn()) }
-        toggleLabels["Stable Aim"]?.let { setToggleStatus(it, isStableAimOn()) }
         toggleLabels["Nexus"]?.let { setToggleStatus(it, activeNexusPackage()?.let { pkg -> nexusStore.isEnabled(pkg) } ?: false) }
         toggleLabels["Macro"]?.let { setToggleStatus(it, macroStore.isEnabled(GameSessionManager.currentProfileId)) }
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
@@ -4126,9 +4036,6 @@ class FloatingControlBubble(
         sensitivityOverlayActive = false
         sensitivityRestoreExpandedPanel = false
         sensitivityAdvancedView = null
-        touchFeatureOverlayActive = false
-        touchFeatureRestoreExpandedPanel = false
-        touchFeatureAdvancedView = null
         gameModeOverlayActive = false
         gameModeRestoreExpandedPanel = false
         gameModeOverlayView = null
