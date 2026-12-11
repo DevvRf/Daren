@@ -1099,7 +1099,7 @@ class FloatingControlBubble(
                 letterSpacing = 0.035f
                 typeface = rajdhaniBold
                 gravity = Gravity.CENTER
-                minHeight = dp(44)
+                minimumHeight = dp(44)
                 setPadding(dp(2), 0, dp(2), 0)
                 isClickable = true
                 isFocusable = true
@@ -1251,7 +1251,7 @@ class FloatingControlBubble(
             setPadding(0, dp(2), 0, dp(5))
         }
         advancedContent = content
-        scroll.addView(content, ScrollView.LayoutParams(-1, -1))
+        scroll.addView(content, android.view.ViewGroup.LayoutParams(-1, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
         shell.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         showNavigationPage(activeNavPage, playSound = false)
         return shell
@@ -1276,7 +1276,7 @@ class FloatingControlBubble(
             val item = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
-                minHeight = dp(44)
+                minimumHeight = dp(44)
                 setPadding(dp(9), 0, dp(9), 0)
                 isClickable = true
                 isFocusable = true
