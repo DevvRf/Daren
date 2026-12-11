@@ -30,10 +30,10 @@ class GameMonitorService : Service() {
     companion object {
         const val CHANNEL_ID = "gs_monitor"
         const val NOTIF_ID = 3001
-        private const val POLL_INTERVAL_MS = 3000L
+        private const val POLL_INTERVAL_MS = 1_500L
 
         /** Polls in a row the game must be absent before we tear the overlay down (6 s). */
-        private const val LEAVE_POLLS = 2
+        private const val LEAVE_POLLS = 3
 
         /** Apps that come to the foreground briefly while the user is still "in" the game. */
         private val TRANSIENT_PACKAGES = setOf("com.android.systemui")
@@ -64,10 +64,11 @@ class GameMonitorService : Service() {
     private val pollRunnable = object : Runnable {
         override fun run() {
             val pkg = ForegroundAppDetector.detect(this@GameMonitorService).packageName
-            if (pkg != null) {
-                GameLaunchIntroOverlay.consumeIfTarget(this@GameMonitorService, pkg)?.let { gameName ->
-                    GameLaunchIntroOverlay.show(this@GameMonitorService, gameName)
-                }
+            val armedIntroName = pkg?.let {
+                GameLaunchIntroOverlay.consumeIfTarget(this@GameMonitorService, it)
+            }
+            if (armedIntroName != null) {
+                GameLaunchIntroOverlay.show(this@GameMonitorService, armedIntroName)
             }
             // Nexus may temporarily launch its configured Target Software. Keep the
             // trigger game's session alive until that single sequence completes.
@@ -90,11 +91,27 @@ class GameMonitorService : Service() {
                             lastOverlayRecoveryAttemptAt = SystemClock.elapsedRealtime()
                             overlayRecoveryBackoffMs = 3_000L
                             val panelAllowed = OverlayRecoveryStore.shouldRecover(this@GameMonitorService, game.id)
-                            GameSessionManager.applyProfile(
-                                this@GameMonitorService,
-                                game,
-                                launchOverlay = panelAllowed,
-                            )
+                            // A registered game always gets its panel. autoApply only controls profile tweaks.
+                            if (armedIntroName == null) {
+                                GameLaunchIntroOverlay.showDetectedOnce(
+                                    this@GameMonitorService,
+                                    pkg ?: game.packageName.orEmpty(),
+                                    game.displayName
+                                )
+                            }
+                            if (game.autoApply) {
+                                GameSessionManager.applyProfile(
+                                    this@GameMonitorService,
+                                    game,
+                                    launchOverlay = panelAllowed,
+                                )
+                            } else {
+                                GameSessionManager.startPanelForProfile(
+                                    this@GameMonitorService,
+                                    game,
+                                    launchOverlay = panelAllowed,
+                                )
+                            }
                             if (!panelAllowed) {
                                 Log.i("GameSuiteOverlayRecovery", "Panel restore suppressed because the user closed it for profile=${game.id}")
                             }
@@ -175,7 +192,8 @@ class GameMonitorService : Service() {
         }
         if (now - lastOverlayRecoveryAttemptAt < overlayRecoveryBackoffMs) return
         val intent = Intent(this, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_RECOVERY_RESTORE
+            action = if (game.autoApply) OverlayService.ACTION_RECOVERY_RESTORE
+                else OverlayService.ACTION_START_GAME_PANEL
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)

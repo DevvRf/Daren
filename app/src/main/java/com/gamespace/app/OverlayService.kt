@@ -36,6 +36,7 @@ class OverlayService : Service() {
         const val ACTION_NEXUS_REFRESH = "com.gamespace.app.NEXUS_REFRESH"
         const val ACTION_SENSITIVITY_REFRESH = "com.gamespace.app.SENSITIVITY_REFRESH"
         const val ACTION_RECOVERY_RESTORE = "com.gamespace.app.RECOVERY_RESTORE"
+        const val ACTION_START_GAME_PANEL = "com.gamespace.app.START_GAME_PANEL"
 
         const val EXTRA_CROSSHAIR_STYLE_JSON = "crosshair_style_json"
         const val EXTRA_VISIBLE = "visible"
@@ -226,6 +227,7 @@ class OverlayService : Service() {
             ACTION_NEXUS_REFRESH -> refreshNexusOverlay()
             ACTION_SENSITIVITY_REFRESH -> refreshTouchRuntime()
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
+            ACTION_START_GAME_PANEL -> controlBubble.refreshAll()
         }
         controlBubble.refreshAll()
         return START_STICKY

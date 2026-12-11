@@ -25,7 +25,10 @@ object GameLaunchIntroOverlay {
     private const val KEY_PACKAGE = "pending_package"
     private const val KEY_NAME = "pending_name"
     private const val KEY_TIME = "pending_time"
+    private const val KEY_LAST_DETECTED_PACKAGE = "last_detected_package"
+    private const val KEY_LAST_DETECTED_AT = "last_detected_at"
     private const val MAX_AGE_MS = 25_000L
+    private const val ARRIVAL_DURATION_MS = 6_000L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeView: IntroView? = null
     private var activeAnimator: ValueAnimator? = null
@@ -67,6 +70,22 @@ object GameLaunchIntroOverlay {
         mainHandler.post { showOnMain(context.applicationContext, gameName) }
     }
 
+    /** Show the arrival sequence when a registered game is opened outside the Library. */
+    @Synchronized
+    fun showDetectedOnce(context: Context, packageName: String, gameName: String) {
+        if (!Settings.canDrawOverlays(context)) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val now = System.currentTimeMillis()
+        val previousPackage = prefs.getString(KEY_LAST_DETECTED_PACKAGE, null)
+        val previousAt = prefs.getLong(KEY_LAST_DETECTED_AT, 0L)
+        if (previousPackage == packageName && now - previousAt in 0..MAX_AGE_MS) return
+        prefs.edit()
+            .putString(KEY_LAST_DETECTED_PACKAGE, packageName)
+            .putLong(KEY_LAST_DETECTED_AT, now)
+            .apply()
+        show(context, gameName)
+    }
+
     private fun showOnMain(context: Context, gameName: String) {
         removeActive()
         val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
@@ -89,9 +108,9 @@ object GameLaunchIntroOverlay {
         }
         activeWm = wm
         activeView = view
-        GameLaunchSfx.play(context)
+        GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 6000L
+            duration = ARRIVAL_DURATION_MS
             addUpdateListener {
                 view.progress = it.animatedValue as Float
                 view.invalidate()
@@ -116,6 +135,7 @@ object GameLaunchIntroOverlay {
         activeAnimator = null
         animator?.removeAllUpdateListeners()
         animator?.cancel()
+        GameLaunchSfx.stop()
         detachView()
     }
 

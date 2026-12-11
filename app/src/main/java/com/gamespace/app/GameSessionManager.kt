@@ -80,6 +80,16 @@ object GameSessionManager {
         // through Shizuku shell. Do not apply legacy wm-size or root-fallback tweaks here.
     }
 
+    /** Start the in-game panel without applying saved crosshair or display tweaks. */
+    fun startPanelForProfile(context: Context, profile: GameProfile, launchOverlay: Boolean = true) {
+        currentProfileId = profile.id
+        if (!launchOverlay) return
+        OverlayRecoveryStore.allowRecoveryForCurrentGame(context)
+        context.startService(Intent(context, OverlayService::class.java).apply {
+            action = OverlayService.ACTION_START_GAME_PANEL
+        })
+    }
+
     /** Reverts everything to defaults — called when the detected foreground game changes away. */
     fun revertAll(context: Context) {
         endNexusAutomation()
