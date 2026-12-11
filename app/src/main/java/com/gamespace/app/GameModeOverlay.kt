@@ -79,7 +79,6 @@ class GameModeOverlay(
         radar?.setMode(shownMode)
         if (result.success && wasPending && mode == GameModeProfileController.Mode.PERFORMANCE) {
             radar?.playSingularityActivation()
-            SingularityActivationSfx.play(context.applicationContext)
         }
     }
 
