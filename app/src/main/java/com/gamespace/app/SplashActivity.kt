@@ -40,6 +40,10 @@ class SplashActivity : GameSuiteActivity() {
         video.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.gamesuite_splash_ship}"))
         video.setOnPreparedListener { player: MediaPlayer ->
             player.isLooping = false
+            // Use the platform's crop mode so the video surface fills the immersive window.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
+                player.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
+            }
             player.setVolume(0f, 0f)
             video.post {
                 val videoAspect = if (player.videoHeight > 0) player.videoWidth.toFloat() / player.videoHeight else 16f / 9f

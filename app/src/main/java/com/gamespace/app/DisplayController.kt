@@ -46,16 +46,6 @@ object DisplayController {
             return ApplyResult(false, currentRefreshRate(context), false)
         }
 
-        val xiaomiDevice = listOf(android.os.Build.MANUFACTURER, android.os.Build.BRAND).any {
-            it.contains("xiaomi", true) || it.contains("redmi", true) || it.contains("poco", true)
-        }
-        // Some MIUI/HyperOS builds expose this preference. Only write it when it already exists.
-        if (xiaomiDevice) {
-            val userRate = readSetting(context, "system", "user_refresh_rate")
-                ?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
-            if (userRate != null) run(context, "settings put system user_refresh_rate $target")
-        }
-
         val peakWrite = run(context, "settings put system peak_refresh_rate $target")
         val minWrite = run(context, "settings put system min_refresh_rate $target")
         if (peakWrite == null || minWrite == null) {
@@ -64,10 +54,8 @@ object DisplayController {
 
         val peak = readSetting(context, "system", "peak_refresh_rate")?.toFloatOrNull()
         val min = readSetting(context, "system", "min_refresh_rate")?.toFloatOrNull()
-        val userRate = if (xiaomiDevice) readSetting(context, "system", "user_refresh_rate")?.toFloatOrNull() else null
         val preferenceVerified = peak != null && min != null &&
-            abs(peak - target) < 1.1f && abs(min - target) < 1.1f &&
-            (userRate == null || abs(userRate - target) < 1.1f)
+            abs(peak - target) < 1.1f && abs(min - target) < 1.1f
 
         var actual = currentRefreshRate(context)
         for (attempt in 0 until 8) {
@@ -118,7 +106,7 @@ object DisplayController {
 
     private fun readSetting(context: Context, table: String, key: String): String? {
         if (table !in setOf("system", "global", "secure") ||
-            key !in setOf("peak_refresh_rate", "min_refresh_rate", "user_refresh_rate")) return null
+            key !in setOf("peak_refresh_rate", "min_refresh_rate")) return null
         return run(context, "settings get $table $key")?.trim()
     }
 
