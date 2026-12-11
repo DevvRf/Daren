@@ -22,6 +22,7 @@ class PermissionGateActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_permission_gate)
+        NotificationPermissionHelper.requestOnce(this)
         ShizukuManager.addStatusListener(shizukuStatusListener)
 
         findViewById<Button>(R.id.btnOverlay).setOnClickListener {
@@ -83,8 +84,7 @@ class PermissionGateActivity : GameSuiteActivity() {
             ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 77)
         }
         findViewById<Button>(R.id.btnContinue).setOnClickListener {
-            startActivity(Intent(this, GameListActivity::class.java))
-            finish()
+            openCodexOrLibrary()
         }
     }
 
@@ -124,16 +124,24 @@ class PermissionGateActivity : GameSuiteActivity() {
         val allOk = overlayOk && shizukuOk && usageOk && dndOk && writeSettingsOk && micOk
         findViewById<Button>(R.id.btnContinue).isEnabled = allOk
 
-        // Finish onboarding as soon as every required access is active. On later launches
-        // SplashActivity routes directly to the Library while these grants remain valid.
         if (allOk && !navigatedToLibrary) {
-            navigatedToLibrary = true
             getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
                 .edit().putBoolean("access_setup_complete", true).apply()
-            startActivity(Intent(this, GameListActivity::class.java))
-            overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
-            finish()
+            openCodexOrLibrary()
         }
+    }
+
+    private fun openCodexOrLibrary() {
+        if (navigatedToLibrary || isFinishing || isDestroyed) return
+        navigatedToLibrary = true
+        val prefs = getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
+        val guideComplete = prefs.getBoolean("library_codex_complete", false)
+        val destination = if (guideComplete) GameListActivity::class.java else LibraryAboutActivity::class.java
+        val intent = Intent(this, destination)
+        if (!guideComplete) intent.putExtra(LibraryAboutActivity.EXTRA_ONBOARDING, true)
+        startActivity(intent)
+        overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
+        finish()
     }
 
     private fun setStatus(viewId: Int, label: String, ok: Boolean) {
