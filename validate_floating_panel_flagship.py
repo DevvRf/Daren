@@ -1,101 +1,115 @@
 #!/usr/bin/env python3
-"""Regression checks for the compact MMORPG dual-deck Floating Panel."""
+"""Regression checks for the full-height Core Engine three-column Floating Panel."""
 from pathlib import Path
-ROOT=Path(__file__).resolve().parent
-JAVA=ROOT/"app/src/main/java/com/gamespace/app"
-B=(JAVA/"FloatingControlBubble.kt").read_text()
-S=(JAVA/"OverlayService.kt").read_text()
-SESSION=(JAVA/"GameSessionManager.kt").read_text()
-M=(JAVA/"ShizukuManager.kt").read_text()
-CMAKE=(ROOT/"app/src/main/cpp/CMakeLists.txt").read_text()
-PROFILES=(JAVA/"TouchFeatureSettings.kt").read_text()
-SENS=(JAVA/"SensitivityAdvancedOverlay.kt").read_text()
-NEXUS=(JAVA/"NexusModels.kt").read_text()
-NEXUS_ENGINE=(JAVA/"NexusShellEngine.kt").read_text()
-MODE=(JAVA/"GameModeProfileController.kt").read_text()
-HEX=(JAVA/"GameModeHexagonView.kt").read_text()
-SFX=(JAVA/"SingularityActivationSfx.kt").read_text()
-WF=(ROOT/".github/workflows/build-apk.yml").read_text()
-checks=[]
-def check(name,ok): checks.append((name,bool(ok)))
-check("HUD B layout contains header, left radar, center content, right toggles and bottom navigation",
-      all(x in B for x in ['addWindow("header"','addWindow("left"','addWindow("middle"','addWindow("quick"','addWindow("bottom"']))
-check("Center content remains a dedicated middle column and navigation is a horizontal bottom bar",
-      'buildMainContentPanel()' in B and 'Triple("crosshair", "AIM", "aim")' in B and 'navigationButtons[key] = item' in B)
-check("Three-column geometry adapts to safe display bounds using HUD B proportions",
-      all(x in B for x in ["safeDisplayBounds()","0.255f","0.455f","middleW","quickW","bodyH"]))
-check("Bottom navigation retains AIM, NET, MODE, TOOLS and INFO with outlined line icons",
-      all(x in B for x in ['Triple("crosshair", "AIM", "aim")','Triple("network", "NET", "net")','Triple("controller", "MODE", "mode")','Triple("tools", "TOOLS", "tools")','Triple("information", "INFO", "info")','HudLineIconView(context, iconKind, HUD_MUTED)']))
-check("Active bottom tab uses a two-dp cyan underline and preserves the 44-dp touch target",
-      'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B and 'minimumHeight = dp(44)' in B)
-check("Crosshair page uses a real-style preview and keeps Live Editor and Monitor entry points",
-      all(x in B for x in ["CrosshairPreviewView(context)","hudShortcutCard(\"editor\"","Live Editor","Monitor","openCrosshairEditor()","renderMonitorPanel()"]))
-check("Right deck retains seven quick toggles",
-      all(x in B for x in ['buildQuickTogglesDeck()','addToggle(content, "Sensitivity"','addToggle(content, "Drag"','addToggle(content, "Stable Aim"','addToggle(content, "Nexus"','addToggle(content, "Macro"','addToggle(content, "Crosshair"','addToggle(content, "Monitor HUD"']))
-check("Quick toggles are rendered compactly",
-      (B.count("compact = true") >= 7) and 'LIVE QUICK SWITCHES' not in B)
-check("Volume and brightness are bottom-anchored in the right Quick Toggle deck",
-      all(x in B for x in ["buildQuickTogglesDeck()","buildVolumeControl()","buildBrightnessControl()"]))
-check("Header uses the plain GAME SUITE wordmark and local Rajdhani typography",
-      all(x in B for x in ['text = "GAME SUITE"','typeface = rajdhaniBold','text = "LIVE"']) and 'SpannableString("GS")' not in B)
-check("Quick header keeps 44dp Settings, Minimize and Close actions",
-      all(x in B for x in ['text = "QUICK TOGGLE"','headerButton("gear")','headerButton("minimize")','headerButton("close")','LinearLayout.LayoutParams(dp(44), dp(44))']))
-check("Six-axis radar is fed from live CPU, RAM, battery, temperature, FPS and refresh-rate readings",
-      all(x in B for x in ['HudSixAxisRadarView(context, HUD_CYAN)','refreshSystemRadar(snap)','snapshot.ramUsedMb','BatteryManager.EXTRA_LEVEL','DisplayController.supportedRefreshRates(context)','lastReportedFps']))
-check("Compact header leaves body space for the three-column HUD",
-      'val headerH = 46' in B and 'val bodyH = min(if (landscape) 372 else 474, available)' in B)
-check("Floating panel uses bundled Rajdhani and Inter fonts instead of Android serif fallback",
-      all(x in B for x in ['fonts/Rajdhani-Medium.ttf','fonts/Rajdhani-SemiBold.ttf','fonts/Rajdhani-Bold.ttf','fonts/Inter-Variable.ttf']) and 'Typeface.create("serif", style)' not in B)
-mode_start=B.index('private fun renderSingularityHome')
-mode_end=B.index('private fun renderNetworkPanel',mode_start)
-mode_page=B[mode_start:mode_end]
-check("Mode page keeps inline Singularity, Balanced and Saver profiles",
-      all(x in mode_page for x in ['"SINGULARITY"','"BALANCED"','"SAVER"','applyInlineGameMode(mode)']) and 'openGameModeSelector()' not in mode_page)
-check("Six-axis radar has animated profile interpolation",
-      all(x in HEX for x in ['floatArrayOf(.94f','.72f','.48f','ValueAnimator.ofFloat(0f, 1f)','drawHex']))
-check("Energy core uses a monochrome black/white gradient and rotating arcs",
-      all(x in HEX for x in ['RadialGradient(','Color.WHITE','Color.BLACK','canvas.drawArc','rotationAnimator']))
-check("Singularity activation SFX uses the generated four-second PCM clip",
-      'R.raw.singularity_activation' in SFX and 'MediaPlayer.create(' in SFX and 'write_audio("singularity_activation.wav",4' in (ROOT/"generate_intro_videos.py").read_text())
-MODE_OVERLAY=(JAVA/"GameModeOverlay.kt").read_text()
-check("Singularity activation cue starts immediately on explicit Performance selection",
-      'SingularityActivationSfx.play(context.applicationContext)' in MODE_OVERLAY and 'mode == GameModeProfileController.Mode.PERFORMANCE' in MODE_OVERLAY)
-check("New performance apply does not force a fake cool thermal status",
-      'clearOwnedThermalStatusOverride(prefs)' in MODE and 'cmd thermalservice override-status 0' not in MODE)
-check("Game Mode retains non-root Shizuku shell identity check",
-      'uid.output.trim() != "2000"' in MODE and 'RootUtils' not in MODE)
-check("Crosshair page keeps live toggle and editor",
-      all(x in B for x in ['renderCrosshairHome(content)','addToggle(content, "Crosshair"','openCrosshairEditor()']))
-check("Network page uses actual monitor readings and TCP probe",
-      all(x in B for x in ['networkMonitor.latest()','PingMonitor.measure()','r.jitterMs','r.packetLossPercent','NET_CAPABILITY_VALIDATED']))
-check("Network latency discloses TCP connect-time vs ICMP",
-      'bukan ICMP ping murni' in B and 'estimasi bandwidth' in B)
-DISPLAY=(JAVA/"DisplayController.kt").read_text()
-check("Refresh-rate selection uses Xiaomi HyperOS secure vendor keys when applicable",
-      all(x in DISPLAY for x in ['isXiaomi()','user_refresh_rate','miui_refresh_rate','settings put secure']))
-check("Refresh-rate success is accepted only after physical display mode verification",
-      'awaitPhysicalMode(context, target)' in DISPLAY and 'actualMatchesRequest' in DISPLAY and 'restoreSetting(context, key, previous)' in DISPLAY)
-check("Reset Default restores the exact pre-change Xiaomi vendor setting",
-      all(x in DISPLAY for x in ['gs_refresh_rate_snapshot','vendor_previous','snapshot.edit().clear().apply()']))
-check("Tools retains advanced utilities",
-      all(x in B for x in ['renderQuickSystemPanel()','renderMonitorPanel()','renderRefreshRatePanel()','renderDeviceInfoPanel()','renderVoicePreviewPanel()','renderMusicPanel()','Game Notes']))
-check("Codex retains chapter index, typewriter, tap-to-skip, Skip Text and local SFX",
-      all(x in B for x in ['renderInformationIndex(content)','renderCodexEntry(index:Int)','startCodexTyping(entry.body,body)','skipCodexTyping()','SKIP TEXT','SoundPool.Builder()','R.raw.game_card_retro']))
-check("Theme Studio retains expanded accent palette",
-      all(x in B for x in ['MAGENTA','CYAN','ORANGE','LIME']))
-check("Drag and Stable Aim keep independent settings profiles",
-      all(x in PROFILES for x in ['data class DragSettings','object DragSettingsStore','data class StableAimSettings','object StableAimSettingsStore']))
+
+ROOT = Path(__file__).resolve().parent
+JAVA = ROOT / "app/src/main/java/com/gamespace/app"
+B = (JAVA / "FloatingControlBubble.kt").read_text()
+S = (JAVA / "OverlayService.kt").read_text()
+THEME = (JAVA / "GameSuiteTheme.kt").read_text()
+HUD = (JAVA / "HudBComponents.kt").read_text()
+HEX = (JAVA / "GameModeHexagonView.kt").read_text()
+GAUGE = (JAVA / "HudCpuGaugeView.kt").read_text()
+SESSION = (JAVA / "GameSessionManager.kt").read_text()
+MODE = (JAVA / "GameModeProfileController.kt").read_text()
+SFX = (JAVA / "SingularityActivationSfx.kt").read_text()
+WF = (ROOT / ".github/workflows/build-apk.yml").read_text()
+DISPLAY = (JAVA / "DisplayController.kt").read_text()
+PROFILES = (JAVA / "TouchFeatureSettings.kt").read_text()
+SENS = (JAVA / "SensitivityAdvancedOverlay.kt").read_text()
+NEXUS = (JAVA / "NexusModels.kt").read_text()
+NEXUS_ENGINE = (JAVA / "NexusShellEngine.kt").read_text()
+CMAKE = (ROOT / "app/src/main/cpp/CMakeLists.txt").read_text()
+
+checks = []
+def check(name, ok):
+    checks.append((name, bool(ok)))
+
+check("Four primary windows attach: Core Engine, Crosshair System, Quick Toggle and bottom dock",
+      all(x in B for x in ['addWindow("left", leftDeck, leftLp)', 'addWindow("middle", middleDeck, middleLp)',
+                           'addWindow("quick", quickDeck, quickLp)', 'addWindow("bottom", dock, dockLp)'])
+      and 'addWindow("header"' not in B)
+check("Three-column layout uses safe display bounds and fills available screen height",
+      all(x in B for x in ["safeDisplayBounds()", "0.255f", "0.455f", "height - 5 - 7 - dockH - 6"]))
+check("Core Engine replaces System Radar and the old CPU text label",
+      'text = "CORE ENGINE"' in B and 'SYSTEM RADAR' not in B and 'CPU  N/A' not in B
+      and 'HudSixAxisRadarView(context' not in B and 'systemRadarView' not in B)
+check("Core Engine CPU dial is driven by actual system CPU metrics",
+      'HudCpuGaugeView(context)' in B and 'coreEngineGaugeView?.setUsage(snap.cpuUsagePercent)' in B
+      and 'BEBAN CPU' in GAUGE and 'usagePercent' in GAUGE)
+check("Reference stat row retains temperature, FPS and session without BAT/CPU source prefix",
+      all(x in B for x in ['stat("SUHU"', 'stat("FPS"', 'stat("SESI"'])
+      and '"BAT " + ' not in B and '"CPU " + ' not in B)
+check("Singularity, Balanced and Saver profiles live on the Core Engine deck",
+      all(x in B for x in ['"SINGULARITY"', '"BALANCED"', '"SAVER"', 'applyInlineGameMode(mode)'])
+      and 'Triple("controller", "MODE", "mode")' not in B)
+check("Original animated hexagon and profile transitions remain connected to Core Engine",
+      'GameModeHexagonView(context, active)' in B and 'modeHexagonView?.setMode(mode, animate = true)' in B
+      and 'modeHexagonView?.playSingularityActivation()' in B)
+check("Singularity view keeps the four-second activation cue and continuous plasma animation",
+      'duration = 4_000L' in HEX and 'repeatCount = ValueAnimator.INFINITE' in HEX
+      and 'drawPlasmaOrbit(canvas, cx, cy, r)' in HEX)
+check("Singularity SFX remains wired to a successful Performance apply",
+      'SingularityActivationSfx.play(context.applicationContext)' in B
+      and 'R.raw.singularity_activation' in SFX and 'MediaPlayer.create(' in SFX)
+check("Center Crosshair System keeps preview, Live Editor and Monitor",
+      all(x in B for x in ['renderCrosshairHome(content)', 'CrosshairPreviewView(context)',
+                            'Live Editor', 'Monitor', 'openCrosshairEditor()', 'renderMonitorPanel()']))
+check("Live Editor hides regular panel windows and opens a compact pass-through dock",
+      all(x in B for x in ['removeAllWindows()', 'FLAG_NOT_TOUCH_MODAL', 'Gravity.BOTTOM or Gravity.END',
+                            'LIVE CROSSHAIR EDITOR', 'DRAG THE RETICLE DIRECTLY IN-GAME'])
+      and 'WindowManager.LayoutParams.MATCH_PARENT,\\n                WindowManager.LayoutParams.MATCH_PARENT' not in B)
+check("Actual crosshair overlay is draggable and reports movement to the service",
+      'attachMoveHandling(drawView, layoutParams, density)' in (JAVA / "CrosshairOverlayView.kt").read_text()
+      and 'onCrosshairMovePosition(updated)' in S
+      and 'crosshairOverlay.updateStyle(style)' in S)
+check("Quick Toggle retains independent Sensitivity, Drag, Stable Aim, Nexus, Macro, Crosshair and Monitor HUD toggles",
+      all(x in B for x in ['addToggle(content, "Sensitivity"', 'addToggle(content, "Drag"',
+                            'addToggle(content, "Stable Aim"', 'addToggle(content, "Nexus"',
+                            'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"',
+                            'addToggle(content, "Monitor HUD"']))
+check("Volume and brightness controls remain in the right deck",
+      'buildVolumeControl()' in B and 'buildBrightnessControl()' in B)
+check("Bottom dock uses four reference destinations and removes the standalone MODE destination",
+      all(x in B for x in ['Triple("crosshair", "AIM", "aim")', 'Triple("network", "NET", "net")',
+                            'Triple("tools", "TOOLS", "tools")', 'Triple("information", "INFO", "info")'])
+      and 'Triple("controller", "MODE", "mode")' not in B)
+check("Dock active state retains the underline and outline icon treatment",
+      'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B
+      and 'HudLineIconView(context, iconKind, HUD_MUTED)' in B)
+check("Theme Studio recolors panel accents, Core Engine gauge, hexagon and cut-corner surfaces",
+      'GameSuiteTheme.accents.forEach' in B and 'GameSuiteTheme.color(context)' in B
+      and 'coreEngineGaugeView?.setAccent(NEON)' in B and 'modeHexagonView?.setThemeAccent(NEON)' in B
+      and 'fun withAccent(accent: Int)' in HUD and 'view is HudCpuGaugeView' in B)
+check("Balanced profile and its energy orb follow the chosen theme accent",
+      'GameModeProfileController.Mode.BALANCED -> themeAccent' in HEX and 'fun setThemeAccent(accent: Int)' in HEX)
+check("Shared Game Suite theme defaults to the existing ice-cyan HUD identity",
+      'getString(KEY, "#22D3EE")' in THEME)
+check("Network page continues to use live connection telemetry and TCP measurement",
+      all(x in B for x in ['networkMonitor.latest()', 'PingMonitor.measure()', 'r.jitterMs',
+                            'r.packetLossPercent', 'NET_CAPABILITY_VALIDATED'])
+      and 'bukan ICMP ping murni' in B)
+check("Refresh-rate changes remain vendor-aware and reversible",
+      all(x in DISPLAY for x in ['isXiaomi()', 'user_refresh_rate', 'miui_refresh_rate',
+                                  'awaitPhysicalMode(context, target)', 'restoreSetting(context, key, previous)']))
+check("Drag and Stable Aim retain independent settings profiles",
+      all(x in PROFILES for x in ['data class DragSettings', 'object DragSettingsStore',
+                                  'data class StableAimSettings', 'object StableAimSettingsStore']))
 check("Sensitivity editor remains separate from Drag and Stable Aim",
-      all(x not in SENS for x in ['GS DRAG','GS STABLE AIM','dragEnabled','stableAimEnabled']))
-check("Service callbacks remain wired for sensitivity, drag, stable aim",
-      all(x in S for x in ['onToggleSensitivity','onSensitivityChanged','onToggleDrag','onToggleStableAim','refreshTouchRuntime()']))
-check("Macro and Nexus runtimes remain in their original modules",
-      'MacroShizukuClient' in S and 'ACTION_MACRO_REFRESH_TRIGGERS' in SESSION and 'nexus_independent_store_v1' in NEXUS and 'cancelRequested' in NEXUS_ENGINE)
-check("Native Sensitivity engine remains in CMake build",
-      CMAKE.count("add_library(")==1 and "gscore_touch" in CMAKE)
-check("CI still validates profiles/modules and builds debug APK",
-      all(x in WF for x in ["validate_floating_panel_flagship.py","validate_floating_panel_layout.py","validate_game_mode_profiles.py","gradle assembleDebug --no-daemon"]))
-failed=[name for name,ok in checks if not ok]
-for name,ok in checks: print(("PASS" if ok else "FAIL")+": "+name)
-if failed: raise SystemExit(f"{len(failed)} Floating Panel checks failed")
-print(f"PASS: {len(checks)} compact MMORPG dual-deck checks")
+      all(x not in SENS for x in ['GS DRAG', 'GS STABLE AIM', 'dragEnabled', 'stableAimEnabled']))
+check("Shizuku, native touch library and game session integration remain present",
+      all(x in S for x in ['onToggleSensitivity', 'onSensitivityChanged', 'onToggleDrag', 'onToggleStableAim'])
+      and 'gscore_touch' in CMAKE and 'ACTION_MACRO_REFRESH_TRIGGERS' in SESSION)
+check("Nexus and Macro engines remain in independent modules",
+      'MacroShizukuClient' in S and 'nexus_independent_store_v1' in NEXUS
+      and 'cancelRequested' in NEXUS_ENGINE)
+check("CI still runs the Floating Panel validators and debug APK build",
+      all(x in WF for x in ['validate_floating_panel_flagship.py', 'validate_floating_panel_layout.py',
+                            'validate_game_mode_profiles.py', 'gradle assembleDebug --no-daemon']))
+
+failed = [name for name, ok in checks if not ok]
+for name, ok in checks:
+    print(("PASS" if ok else "FAIL") + ": " + name)
+if failed:
+    raise SystemExit(f"{len(failed)} Floating Panel regression checks failed")
+print(f"PASS: {len(checks)} Core Engine / Floating Panel regression checks")

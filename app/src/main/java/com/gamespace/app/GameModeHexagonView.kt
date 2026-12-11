@@ -20,6 +20,7 @@ import kotlin.math.sin
 class GameModeHexagonView(context: Context, initialMode: GameModeProfileController.Mode) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var themeAccent: Int = GameSuiteTheme.color(context)
     private val plasmaGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
@@ -52,8 +53,19 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
     private fun colorFor(value: GameModeProfileController.Mode): Int = when (value) {
         GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252)
-        GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
+        GameModeProfileController.Mode.BALANCED -> themeAccent
         GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(124, 135, 153)
+    }
+
+    fun setThemeAccent(accent: Int) {
+        if (themeAccent == accent) return
+        themeAccent = accent
+        if (displayedMode == GameModeProfileController.Mode.BALANCED) {
+            fromColor = accent
+            toColor = accent
+            transition = 1f
+        }
+        invalidate()
     }
 
     fun setMode(next: GameModeProfileController.Mode, animate: Boolean) {
@@ -210,7 +222,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         val singularity = displayedMode == GameModeProfileController.Mode.PERFORMANCE
         val orbColor = when (displayedMode) {
             GameModeProfileController.Mode.PERFORMANCE -> Color.WHITE
-            GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
+            GameModeProfileController.Mode.BALANCED -> themeAccent
             GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(124, 135, 153)
         }
 

@@ -22,7 +22,7 @@ class HudCutCornerDrawable(
     strokeColor: Int,
     private val cutPx: Int,
     strokeWidthPx: Float = 1f,
-    dashed: Boolean = false
+    private val dashed: Boolean = false
 ) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = fillColor
@@ -34,6 +34,9 @@ class HudCutCornerDrawable(
         strokeWidth = strokeWidthPx
     }
     private val path = Path()
+    fun withAccent(accent: Int): HudCutCornerDrawable =
+        HudCutCornerDrawable(fillPaint.color, accent, cutPx, strokePaint.strokeWidth, dashed)
+
     init {
         if (dashed) strokePaint.pathEffect = DashPathEffect(
             floatArrayOf((cutPx * 0.82f).coerceAtLeast(3f), (cutPx * 0.52f).coerceAtLeast(2f)), 0f

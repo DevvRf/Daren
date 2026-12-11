@@ -102,8 +102,7 @@ class FloatingControlBubble(
 
     private var expanded = false
     private var updateRunnable: Runnable? = null
-    private var cpuValueText: TextView? = null
-    private var systemRadarView: HudSixAxisRadarView? = null
+    private var coreEngineGaugeView: HudCpuGaugeView? = null
     private var lastReportedFps: Float? = null
     private var lastTelemetrySnapshot: SystemStatsReader.Snapshot? = null
     private var quickToggleGrid: GridLayout? = null
@@ -212,14 +211,14 @@ class FloatingControlBubble(
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "gamesuite-floating-tools").apply { isDaemon = true }
     }
-    private val NEON: Int = Color.parseColor("#22D3EE")
+    private val NEON: Int get() = GameSuiteTheme.color(context)
     private val HUD_BG: Int = Color.parseColor("#080B10")
     private val HUD_PANEL: Int = Color.parseColor("#0F141B")
     private val HUD_TILE: Int = Color.parseColor("#111821")
     private val HUD_BORDER: Int = Color.parseColor("#1C2633")
     private val HUD_TEXT: Int = Color.parseColor("#E6EBF2")
     private val HUD_MUTED: Int = Color.parseColor("#7C8799")
-    private val HUD_CYAN: Int = Color.parseColor("#22D3EE")
+    private val HUD_CYAN: Int get() = GameSuiteTheme.color(context)
     private val HUD_INK: Int = Color.parseColor("#04141A")
     private val HUD_TEMP: Int = Color.parseColor("#FBBF24")
 
@@ -331,7 +330,6 @@ class FloatingControlBubble(
     }
 
     private fun clearPanelReferences() {
-        cpuValueText = null
         temperatureValueText = null
         fpsValueText = null
         clockValueText = null
@@ -370,7 +368,7 @@ class FloatingControlBubble(
         modeDetailText = null
         modeChoiceButtons.clear()
         leftModeChoiceButtons.clear()
-        systemRadarView = null
+        coreEngineGaugeView = null
         quickToggleGrid = null
         lastReportedFps = null
         lastTelemetrySnapshot = null
@@ -528,15 +526,11 @@ class FloatingControlBubble(
         val top = (safe.top / density).toInt()
         val width = (safe.width() / density).toInt().coerceAtLeast(180)
         val height = (safe.height() / density).toInt().coerceAtLeast(200)
-        val landscape = isLandscape()
-        val headerH = 46
         val dockH = 48
         val panelX = left + 8
         val panelW = (width - 16).coerceAtLeast(1)
-        val headerY = top + 5
-        val bodyY = top + headerH + 7
-        val available = (height - headerH - 7 - dockH - 7 - 12).coerceAtLeast(1)
-        val bodyH = min(if (landscape) 372 else 474, available).coerceAtLeast(1)
+        val bodyY = top + 5
+        val bodyH = (height - 5 - 7 - dockH - 6).coerceAtLeast(1)
         val deckGap = 7
         val leftW = ((panelW - deckGap * 2) * 0.255f).toInt().coerceAtLeast(1)
         val middleW = ((panelW - deckGap * 2) * 0.455f).toInt().coerceAtLeast(1)
@@ -545,13 +539,6 @@ class FloatingControlBubble(
         val quickX = middleX + middleW + deckGap
         val dockY = bodyY + bodyH + 7
 
-        if (!addWindow("header", buildHeader(), overlayParams(
-                dp(panelW), dp(headerH), Gravity.TOP or Gravity.START,
-                x = dp(panelX), y = dp(headerY)))) {
-            expanded = false
-            showEdgeIndicator()
-            return
-        }
         val leftDeck = buildLeftDeck()
         val middleDeck = buildMainContentPanel()
         val quickDeck = buildQuickTogglesDeck()
@@ -571,7 +558,7 @@ class FloatingControlBubble(
             showEdgeIndicator()
             return
         }
-        listOf("header", "left", "middle", "quick", "bottom").forEach { key ->
+        listOf("left", "middle", "quick", "bottom").forEach { key ->
             windows[key]?.first?.let { view ->
                 view.animate().cancel()
                 view.animate().alpha(1f).scaleX(1f).scaleY(1f)
@@ -1000,30 +987,39 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
         }
         top.addView(TextView(context).apply {
-            text = "SYSTEM RADAR"
+            text = "CORE ENGINE"
             textSize = 11f
-            letterSpacing = 0.16f
+            letterSpacing = 0.17f
             typeface = rajdhaniSemiBold
             setTextColor(HUD_MUTED)
             tag = "hud-label"
-        }, LinearLayout.LayoutParams(0, dp(22), 1f))
-        cpuValueText = TextView(context).apply {
-            text = "CPU  N/A"
-            textSize = 10f
+        }, LinearLayout.LayoutParams(0, dp(24), 1f))
+        val live = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        live.addView(View(context).apply {
+            background = rounded(HUD_CYAN, dp(4).toFloat())
+            contentDescription = "Core Engine live"
+        }, LinearLayout.LayoutParams(dp(6), dp(6)).apply { rightMargin = dp(5) })
+        live.addView(TextView(context).apply {
+            text = "LIVE"
+            textSize = 9f
+            letterSpacing = 0.16f
             typeface = rajdhaniSemiBold
             setTextColor(HUD_CYAN)
             tag = "hud-label"
-        }
-        top.addView(cpuValueText)
+        })
+        top.addView(live)
         deck.addView(top)
 
-        systemRadarView = HudSixAxisRadarView(context, HUD_CYAN).apply {
-            contentDescription = "Radar enam sumbu CPU, RAM, baterai, suhu, FPS, refresh rate"
+        val cpuGauge = HudCpuGaugeView(context).apply {
+            setAccent(HUD_CYAN)
+            minimumHeight = dp(48)
+            contentDescription = "Core Engine CPU load gauge"
         }
-        deck.addView(systemRadarView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
-            topMargin = dp(2)
-            bottomMargin = dp(2)
-        })
+        coreEngineGaugeView = cpuGauge
+        deck.addView(cpuGauge, LinearLayout.LayoutParams(-1, 0, 1.15f))
 
         val stats = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1033,48 +1029,69 @@ class FloatingControlBubble(
             val box = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(dp(2), dp(3), dp(2), dp(3))
+                setPadding(dp(2), dp(2), dp(2), dp(2))
                 background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(8))
             }
             val value = TextView(context).apply {
                 text = initial
-                textSize = 15f
+                textSize = 14f
                 typeface = rajdhaniBold
                 setTextColor(accent)
                 gravity = Gravity.CENTER
                 maxLines = 1
+                includeFontPadding = false
             }
             box.addView(value)
             box.addView(TextView(context).apply {
                 text = label
                 textSize = 8f
-                letterSpacing = 0.15f
+                letterSpacing = 0.13f
                 typeface = rajdhaniSemiBold
                 setTextColor(HUD_MUTED)
                 gravity = Gravity.CENTER
             })
             return box to value
         }
-        val temp = stat("SUHU", "N/A", HUD_TEMP)
+        val temp = stat("SUHU", "—°", HUD_TEMP)
         temperatureValueText = temp.second
-        stats.addView(temp.first, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        stats.addView(temp.first, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(4) })
         val fps = stat("FPS", "—", HUD_TEXT)
         fpsValueText = fps.second
-        stats.addView(fps.first, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        stats.addView(fps.first, LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(4) })
         val time = stat("SESI", "--:--", HUD_TEXT)
         clockValueText = time.second
-        stats.addView(time.first, LinearLayout.LayoutParams(0, dp(42), 1f))
-        deck.addView(stats, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
+        stats.addView(time.first, LinearLayout.LayoutParams(0, dp(38), 1f))
+        deck.addView(stats, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(3) })
+
+        val active = GameModeProfileController.currentMode(context)
+        val modeHexagon = GameModeHexagonView(context, active).apply {
+            setThemeAccent(HUD_CYAN)
+            minimumHeight = dp(48)
+            contentDescription = "Six-axis Core Engine mode visualization"
+        }
+        modeHexagonView = modeHexagon
+        deck.addView(modeHexagon, LinearLayout.LayoutParams(-1, 0, 1f))
+        modeStatusText = TextView(context).apply {
+            text = "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault())
+            textSize = 8f
+            letterSpacing = 0.10f
+            typeface = rajdhaniSemiBold
+            setTextColor(modeDisplayColor(active))
+            gravity = Gravity.CENTER
+            setPadding(0, dp(1), 0, dp(2))
+            includeFontPadding = false
+        }
+        deck.addView(modeStatusText, LinearLayout.LayoutParams(-1, dp(17)))
 
         deck.addView(TextView(context).apply {
-            text = "PERFORMANCE PROFILE"
-            textSize = 9f
-            letterSpacing = 0.15f
+            text = "ENGINE PROFILES"
+            textSize = 8f
+            letterSpacing = 0.14f
             typeface = rajdhaniSemiBold
             setTextColor(HUD_MUTED)
             tag = "hud-label"
-            setPadding(0, dp(5), 0, dp(3))
-        })
+            setPadding(0, dp(1), 0, dp(1))
+        }, LinearLayout.LayoutParams(-1, dp(15)))
         val modes = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
@@ -1082,35 +1099,37 @@ class FloatingControlBubble(
         leftModeChoiceButtons.clear()
         val orderedModes = listOf(
             GameModeProfileController.Mode.PERFORMANCE,
-            GameModeProfileController.Mode.BATTERY_SAVER,
-            GameModeProfileController.Mode.BALANCED
+            GameModeProfileController.Mode.BALANCED,
+            GameModeProfileController.Mode.BATTERY_SAVER
         )
         orderedModes.forEach { mode ->
             val label = when (mode) {
                 GameModeProfileController.Mode.PERFORMANCE -> "SINGULARITY"
-                GameModeProfileController.Mode.BATTERY_SAVER -> "SAVER"
                 GameModeProfileController.Mode.BALANCED -> "BALANCED"
+                GameModeProfileController.Mode.BATTERY_SAVER -> "SAVER"
             }
             val chip = TextView(context).apply {
                 text = label
-                textSize = 10f
-                letterSpacing = 0.035f
+                textSize = 8.2f
+                letterSpacing = 0.015f
                 typeface = rajdhaniBold
                 gravity = Gravity.CENTER
-                minimumHeight = dp(44)
-                setPadding(dp(2), 0, dp(2), 0)
+                maxLines = 1
+                includeFontPadding = false
+                minimumHeight = dp(32)
+                setPadding(dp(1), 0, dp(1), 0)
                 isClickable = true
                 isFocusable = true
                 contentDescription = label + " performance profile"
                 setOnClickListener { applyInlineGameMode(mode) }
             }
             leftModeChoiceButtons[mode] = chip
-            modes.addView(chip, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+            modes.addView(chip, LinearLayout.LayoutParams(0, dp(32), 1f).apply {
                 if (mode != orderedModes.last()) rightMargin = dp(4)
             })
         }
-        deck.addView(modes, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
-        refreshLeftModeButtons(GameModeProfileController.currentMode(context))
+        deck.addView(modes, LinearLayout.LayoutParams(-1, dp(34)).apply { topMargin = dp(2) })
+        refreshLeftModeButtons(active)
         return deck
     }
 
@@ -1134,16 +1153,10 @@ class FloatingControlBubble(
             tag = "hud-label"
             gravity = Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(0, dp(28), 1f))
-        quickHeader.addView(headerButton("gear") { renderThemePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-            rightMargin = dp(3)
-        })
-        quickHeader.addView(headerButton("minimize") { collapsePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-            rightMargin = dp(3)
-        })
         quickHeader.addView(headerButton("close") {
             OverlayRecoveryStore.dismissForCurrentGame(context)
             context.stopService(Intent(context, OverlayService::class.java))
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        }, LinearLayout.LayoutParams(dp(40), dp(40)))
         deck.addView(quickHeader, LinearLayout.LayoutParams(-1, dp(44)))
         val scroll = ScrollView(context).apply {
             isFillViewport = false
@@ -1171,7 +1184,6 @@ class FloatingControlBubble(
         val items = listOf(
             Triple("crosshair", "aim", "AIM"),
             Triple("network", "net", "NET"),
-            Triple("controller", "mode", "MODE"),
             Triple("tools", "tools", "TOOLS"),
             Triple("information", "info", "INFO")
         )
@@ -1256,7 +1268,6 @@ class FloatingControlBubble(
         val tabs = listOf(
             Triple("crosshair", "AIM", "aim"),
             Triple("network", "NET", "net"),
-            Triple("controller", "MODE", "mode"),
             Triple("tools", "TOOLS", "tools"),
             Triple("information", "INFO", "info")
         )
@@ -1331,14 +1342,12 @@ class FloatingControlBubble(
         advancedTitle?.text = when (page) {
             "crosshair" -> "CROSSHAIR SYSTEM"
             "network" -> "NETWORK INTELLIGENCE"
-            "controller" -> "CORE MODES"
             "tools" -> "ADVANCED TOOLS"
             else -> "GAME SUITE CODEX"
         }
         when(page) {
             "crosshair" -> renderCrosshairHome(content)
             "network" -> renderNetworkPanel(content)
-            "controller" -> renderSingularityHome(content)
             "tools" -> buildAdvancedTools(content)
             else -> renderInformationIndex(content)
         }
@@ -1453,7 +1462,7 @@ class FloatingControlBubble(
 
     private fun modeDisplayColor(mode: GameModeProfileController.Mode): Int = when (mode) {
         GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(235, 240, 248)
-        GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
+        GameModeProfileController.Mode.BALANCED -> HUD_CYAN
         GameModeProfileController.Mode.BATTERY_SAVER -> HUD_MUTED
     }
 
@@ -1475,7 +1484,8 @@ class FloatingControlBubble(
     }
 
     private fun refreshLeftModeButtons(active: GameModeProfileController.Mode) {
-        systemRadarView?.setSingularityActive(active == GameModeProfileController.Mode.PERFORMANCE)
+        modeHexagonView?.setThemeAccent(HUD_CYAN)
+        modeStatusText?.text = (if (modeApplyPending) "APPLYING  ·  " else "ACTIVE  ·  ") + active.title.uppercase(Locale.getDefault())
         leftModeChoiceButtons.forEach { (mode, view) ->
             val selected = mode == active
             val color = if (mode == GameModeProfileController.Mode.PERFORMANCE) HUD_TEXT else HUD_CYAN
@@ -3128,38 +3138,36 @@ class FloatingControlBubble(
     }
 
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
-        content.addView(smallLabel("Atur warna aksen HUD. Permukaan graphite tetap gelap; garis neon, indikator, dan detail cahaya mengikuti warna tema."))
-        val themes = listOf(
-            "CRIMSON" to "#FF1744",
-            "ICE BLUE" to "#31C8FF",
-            "TOXIC" to "#39FF6A",
-            "VIOLET" to "#B56CFF",
-            "GOLD" to "#F2C85C",
-            "MAGENTA" to "#FF4FD8",
-            "CYAN" to "#00E5FF",
-            "ORANGE" to "#FF8A3D",
-            "LIME" to "#D5FF3F"
-        )
-        themes.forEach { (name, hex) ->
-            content.addView(smallActionButton("●  $name") {
-                prefs.edit().putString("theme_accent", hex).apply()
+        content.addView(smallLabel("Pilih aksen untuk seluruh Floating Panel. Permukaan graphite tetap gelap; garis, hexagon, meter, indikator, dan kontrol mengikuti pilihan tema."))
+        GameSuiteTheme.accents.forEach { accent ->
+            content.addView(smallActionButton("●  ${accent.name}") {
+                prefs.edit().putString("theme_accent", accent.hex).apply()
                 windows.values.forEach { (view, _) -> applyThemeToTree(view) }
+                coreEngineGaugeView?.setAccent(NEON)
+                modeHexagonView?.setThemeAccent(NEON)
+                refreshLeftModeButtons(GameModeProfileController.currentMode(context))
                 refreshToggleStates()
-                showMessage("Tema $name diterapkan")
+                showMessage("Tema ${accent.name} diterapkan")
             }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(6) })
         }
     }
 
     private fun applyThemeToTree(view: View) {
+        val accent = NEON
         val line = view.background as? GameSuiteLineDrawable
-        if (line != null) view.background = line.withAccent(NEON)
-        val existing = view.background as? NeonGlowDrawable
-        if (existing != null) view.background = existing.withGlow(NEON)
-        if (view is TextView && view.tag == "gs-accent") {
-            view.setTextColor(NEON)
-            view.setShadowLayer(dp(8).toFloat(), 0f, 0f, NEON)
+        if (line != null) view.background = line.withAccent(accent)
+        val cut = view.background as? HudCutCornerDrawable
+        if (cut != null) view.background = cut.withAccent(accent)
+        val glow = view.background as? NeonGlowDrawable
+        if (glow != null) view.background = glow.withGlow(accent)
+        if (view is TextView && (view.tag == "gs-accent" || view.tag == "hud-label")) {
+            view.setTextColor(accent)
+            view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(54, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
-        if (view is NeonVerticalSliderView) view.setAccent(NEON)
+        if (view is HudLineIconView) view.setTint(accent)
+        if (view is HudCpuGaugeView) view.setAccent(accent)
+        if (view is GameModeHexagonView) view.setThemeAccent(accent)
+        if (view is NeonVerticalSliderView) view.setAccent(accent)
         if (view is android.view.ViewGroup) {
             for (index in 0 until view.childCount) applyThemeToTree(view.getChildAt(index))
         }
@@ -3562,11 +3570,20 @@ class FloatingControlBubble(
         removeAllWindows()
         clearPanelReferences()
 
+        val safe = safeDisplayBounds()
+        val density = context.resources.displayMetrics.density.coerceAtLeast(0.1f)
+        val safeWidthDp = (safe.width() / density).toInt()
+        val safeHeightDp = (safe.height() / density).toInt()
+        val editorWidthDp = (if (isLandscape()) 306 else 380).coerceAtMost(safeWidthDp - 20).coerceAtLeast(220)
+        val editorHeightDp = (if (isLandscape()) 390 else 470).coerceAtMost(safeHeightDp - 20).coerceAtLeast(240)
         val editor = buildCrosshairEditorView()
         if (!addWindow("crosshair_editor", editor, overlayParams(
-                WindowManager.LayoutParams.MATCH_PARENT,
-                WindowManager.LayoutParams.MATCH_PARENT,
-                Gravity.TOP or Gravity.START
+                dp(editorWidthDp),
+                dp(editorHeightDp),
+                Gravity.BOTTOM or Gravity.END,
+                x = dp(12),
+                y = dp(12),
+                extraFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL
             ))
         ) {
             crosshairEditorActive = false
@@ -3581,121 +3598,62 @@ class FloatingControlBubble(
             .setInterpolator(DecelerateInterpolator(1.5f)).start()
     }
 
-    /** Fullscreen reticle lab. All regular Floating Panel windows stay hidden until exit. */
-    private fun buildCrosshairEditorView(): FrameLayout {
-        val root = FrameLayout(context).apply {
-            setBackgroundColor(Color.rgb(5, 8, 15))
-            isClickable = true
-            isFocusable = true
-        }
+    /**
+     * Compact Live Editor dock. The game remains visible outside this card; the real reticle
+     * is moved directly on the game through the separate CrosshairOverlayView window.
+     */
+    private fun buildCrosshairEditorView(): LinearLayout {
         val shell = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(12), dp(16), dp(12))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
+            isClickable = true
+            isFocusable = false
         }
-        root.addView(shell, FrameLayout.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.MATCH_PARENT
-        ))
-
         val header = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(7), dp(9), dp(7))
-            background = panelBackground(18)
         }
         val titleBox = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
         titleBox.addView(TextView(context).apply {
-            text = "RETICLE LAB"
-            textSize = 15f
-            letterSpacing = 0.18f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            setTextColor(Color.WHITE)
+            text = "LIVE CROSSHAIR EDITOR"
+            textSize = 12f
+            letterSpacing = 0.09f
+            typeface = rajdhaniBold
+            setTextColor(HUD_TEXT)
         })
         titleBox.addView(TextView(context).apply {
-            text = "LIVE CONFIGURATION  ·  DRAG TO ALIGN"
-            textSize = 8f
-            letterSpacing = 0.12f
-            setTextColor(Color.rgb(133, 151, 174))
+            text = "DRAG THE RETICLE DIRECTLY IN-GAME"
+            textSize = 7.5f
+            letterSpacing = 0.08f
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_MUTED)
             setPadding(0, dp(2), 0, 0)
         })
         header.addView(titleBox, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
         header.addView(TextView(context).apply {
             text = "LIVE"
             textSize = 8f
-            letterSpacing = 0.15f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(NEON)
-            setPadding(dp(10), dp(6), dp(10), dp(6))
-            background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
+            letterSpacing = 0.14f
+            typeface = rajdhaniBold
+            setTextColor(HUD_CYAN)
+            setPadding(dp(8), dp(5), dp(8), dp(5))
+            background = HudCutCornerDrawable(HUD_TILE, HUD_CYAN, dp(8))
         })
-        shell.addView(header, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(52)))
+        shell.addView(header, LinearLayout.LayoutParams(-1, dp(34)))
 
-        val body = LinearLayout(context).apply {
-            orientation = if (isLandscape()) LinearLayout.HORIZONTAL else LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-        }
-        val previewCard = FrameLayout(context).apply {
-            background = HudCutCornerDrawable(Color.parseColor("#0B1218"), Color.parseColor("#1F3A46"), dp(14), dashed = true)
-            isClickable = true
-            isFocusable = true
-        }
-        val preview = CrosshairDrawView(context).apply {
-            style = editingCrosshairStyle
-            elevation = dp(4).toFloat()
-        }
-        crosshairPreviewView = preview
-        previewCard.addView(preview, FrameLayout.LayoutParams(dp(132), dp(132), Gravity.CENTER))
         editorPositionLabel = TextView(context).apply {
             text = "POSITION  ·  X ${editingCrosshairStyle.offsetXDp}  /  Y ${editingCrosshairStyle.offsetYDp}"
             textSize = 8f
             letterSpacing = 0.08f
-            setTextColor(Color.rgb(161, 178, 198))
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-            background = rounded(Color.argb(180, 7, 11, 18), dp(9).toFloat())
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_MUTED)
+            setPadding(dp(2), dp(4), dp(2), dp(5))
         }
-        previewCard.addView(editorPositionLabel, FrameLayout.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
-        ).apply { bottomMargin = dp(10) })
-
-        var downX = 0f
-        var downY = 0f
-        var startOffsetX = editingCrosshairStyle.offsetXDp
-        var startOffsetY = editingCrosshairStyle.offsetYDp
-        previewCard.setOnTouchListener { _, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    downX = event.x
-                    downY = event.y
-                    startOffsetX = editingCrosshairStyle.offsetXDp
-                    startOffsetY = editingCrosshairStyle.offsetYDp
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    val density = context.resources.displayMetrics.density.coerceAtLeast(0.1f)
-                    val dx = ((event.x - downX) / density).toInt()
-                    val dy = ((event.y - downY) / density).toInt()
-                    val boundX = (previewCard.width / density * 0.35f).toInt().coerceAtLeast(30)
-                    val boundY = (previewCard.height / density * 0.35f).toInt().coerceAtLeast(30)
-                    val x = (startOffsetX + dx).coerceIn(-boundX, boundX)
-                    val y = (startOffsetY + dy).coerceIn(-boundY, boundY)
-                    updateEditingStyle(editingCrosshairStyle.copy(offsetXDp = x, offsetYDp = y))
-                    preview.translationX = (x - startOffsetX) * density
-                    preview.translationY = (y - startOffsetY) * density
-                    true
-                }
-                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                    preview.translationX = 0f
-                    preview.translationY = 0f
-                    true
-                }
-                else -> true
-            }
-        }
+        shell.addView(editorPositionLabel)
 
         val controlsScroll = ScrollView(context).apply {
             isFillViewport = false
@@ -3704,7 +3662,7 @@ class FloatingControlBubble(
         }
         val controls = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(11), dp(3), dp(3), dp(8))
+            setPadding(dp(1), dp(2), dp(1), dp(5))
         }
         controlsScroll.addView(controls)
         controls.addView(sectionLabel("RETICLE SHAPE"))
@@ -3721,7 +3679,7 @@ class FloatingControlBubble(
             val tile = FrameLayout(context).apply {
                 background = HudCutCornerDrawable(
                     if (editingCrosshairStyle.shape == shape) Color.parseColor("#0C2A33") else HUD_TILE,
-                    if (editingCrosshairStyle.shape == shape) HUD_CYAN else HUD_BORDER, dp(12)
+                    if (editingCrosshairStyle.shape == shape) HUD_CYAN else HUD_BORDER, dp(10)
                 )
                 contentDescription = "Pilih bentuk crosshair ${index + 1}"
                 isClickable = true
@@ -3730,10 +3688,10 @@ class FloatingControlBubble(
             tile.addView(CrosshairDrawView(context).apply {
                 style = editingCrosshairStyle.copy(
                     shape = shape,
-                    sizeDp = 24,
+                    sizeDp = 22,
                     thicknessDp = editingCrosshairStyle.thicknessDp.coerceIn(1, 4)
                 )
-            }, FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER))
+            }, FrameLayout.LayoutParams(dp(38), dp(38), Gravity.CENTER))
             tile.setOnClickListener {
                 updateEditingStyle(editingCrosshairStyle.copy(shape = shape))
                 for (i in 0 until (shapeRowOne.childCount + shapeRowTwo.childCount)) {
@@ -3741,14 +3699,14 @@ class FloatingControlBubble(
                         else shapeRowTwo.getChildAt(i - shapeRowOne.childCount)
                     target.background = HudCutCornerDrawable(
                         if (i == index) Color.parseColor("#0C2A33") else HUD_TILE,
-                        if (i == index) HUD_CYAN else HUD_BORDER, dp(12)
+                        if (i == index) HUD_CYAN else HUD_BORDER, dp(10)
                     )
                 }
             }
             val targetRow = if (index < 3) shapeRowOne else shapeRowTwo
-            targetRow.addView(tile, LinearLayout.LayoutParams(0, dp(56), 1f).apply {
+            targetRow.addView(tile, LinearLayout.LayoutParams(0, dp(46), 1f).apply {
                 marginEnd = dp(5)
-                bottomMargin = dp(5)
+                bottomMargin = dp(4)
             })
         }
         controls.addView(shapeRowOne)
@@ -3778,10 +3736,10 @@ class FloatingControlBubble(
                     }
                 }
             }
-            palette.addView(swatch, LinearLayout.LayoutParams(dp(28), dp(28)).apply {
+            palette.addView(swatch, LinearLayout.LayoutParams(dp(25), dp(25)).apply {
                 marginEnd = dp(8)
-                topMargin = dp(4)
-                bottomMargin = dp(5)
+                topMargin = dp(3)
+                bottomMargin = dp(4)
             })
         }
         controls.addView(palette)
@@ -3798,32 +3756,18 @@ class FloatingControlBubble(
         addEditorSlider(controls, "ROTATION", 0, 360, editingCrosshairStyle.rotationDeg.toInt()) {
             updateEditingStyle(editingCrosshairStyle.copy(rotationDeg = it.toFloat()))
         }
-
-        if (isLandscape()) {
-            body.addView(previewCard, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.MATCH_PARENT, 0.88f).apply {
-                marginEnd = dp(10)
-            })
-            body.addView(controlsScroll, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.MATCH_PARENT, 1.12f))
-        } else {
-            body.addView(previewCard, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(180)).apply {
-                bottomMargin = dp(8)
-            })
-            body.addView(controlsScroll, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, 0, 1f))
-        }
-        shell.addView(body, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, 0, 1f))
+        shell.addView(controlsScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val footer = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         footer.addView(smallActionButton("CANCEL") { finishCrosshairEditor(save = false) },
-            LinearLayout.LayoutParams(0, dp(40), 0.75f).apply { marginEnd = dp(8) })
+            LinearLayout.LayoutParams(0, dp(40), 0.72f).apply { marginEnd = dp(7) })
         footer.addView(smallActionButton("SAVE & LOCK") { finishCrosshairEditor(save = true) },
-            LinearLayout.LayoutParams(0, dp(40), 1.25f))
-        shell.addView(footer, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(44)).apply {
-            topMargin = dp(7)
-        })
-        return root
+            LinearLayout.LayoutParams(0, dp(40), 1.28f))
+        shell.addView(footer, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+        return shell
     }
 
     private fun addEditorSlider(
@@ -3998,43 +3942,17 @@ class FloatingControlBubble(
                 metricsReadInProgress = false
                 if (!expanded) return@post
                 lastTelemetrySnapshot = snap
-                cpuValueText?.text = snap.cpuUsagePercent?.let {
-                    "CPU  " + "%.0f%%".format(Locale.US, it)
-                } ?: "CPU  N/A"
-                // Display the battery sensor first; use CPU temperature only when the battery sensor is unavailable.
+                coreEngineGaugeView?.setUsage(snap.cpuUsagePercent)
+                // Sensor source stays internal; the compact stat tile displays only temperature.
                 val temp = when {
-                    snap.batteryTempC != null -> "BAT " + "%.0f°".format(Locale.US, snap.batteryTempC)
-                    snap.cpuTempC != null -> "CPU " + "%.0f°".format(Locale.US, snap.cpuTempC)
-                    else -> "N/A"
+                    snap.batteryTempC != null -> "%.0f°".format(Locale.US, snap.batteryTempC)
+                    snap.cpuTempC != null -> "%.0f°".format(Locale.US, snap.cpuTempC)
+                    else -> "—°"
                 }
                 temperatureValueText?.text = temp
                 clockValueText?.text = gameTimer.formatted()
-                refreshSystemRadar(snap)
             }
         }
-    }
-
-    private fun refreshSystemRadar(snapshot: SystemStatsReader.Snapshot) {
-        val battery = runCatching {
-            val intent = context.registerReceiver(null, android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED))
-            val level = intent?.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1) ?: -1
-            val scale = intent?.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, -1) ?: -1
-            if (level >= 0 && scale > 0) level * 100f / scale else null
-        }.getOrNull()
-        val refresh = DisplayController.currentRefreshRate(context)
-        val maximum = DisplayController.supportedRefreshRates(context).maxOrNull() ?: refresh
-        val ramPercent = if (snapshot.ramTotalMb > 0L) {
-            snapshot.ramUsedMb * 100f / snapshot.ramTotalMb
-        } else null
-        systemRadarView?.setMetrics(
-            cpu = snapshot.cpuUsagePercent,
-            ram = ramPercent,
-            battery = battery,
-            temperature = snapshot.batteryTempC ?: snapshot.cpuTempC,
-            fps = lastReportedFps,
-            refreshRate = refresh,
-            maxRefreshRate = maximum
-        )
     }
 
     private fun requestFpsUpdate() {
@@ -4057,7 +3975,6 @@ class FloatingControlBubble(
                 if (expanded) {
                     lastReportedFps = fps?.toFloat()
                     fpsValueText?.text = fps?.toString() ?: "—"
-                    lastTelemetrySnapshot?.let { refreshSystemRadar(it) }
                 }
             }
         }

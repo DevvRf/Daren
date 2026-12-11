@@ -25,8 +25,8 @@ object GameSuiteTheme {
     private val attachedGroups = WeakHashMap<ViewGroup, Boolean>()
 
     fun color(context: Context): Int {
-        val hex = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "#FF1744") ?: "#FF1744"
-        return runCatching { Color.parseColor(hex) }.getOrDefault(Color.rgb(255, 23, 68))
+        val hex = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "#22D3EE") ?: "#22D3EE"
+        return runCatching { Color.parseColor(hex) }.getOrDefault(Color.rgb(34, 211, 238))
     }
 
     fun buttonBackground(
