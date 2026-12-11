@@ -24,7 +24,10 @@ import kotlin.concurrent.thread
 
 /** Landscape per-game hub. Only exposes controls backed by real Android APIs or existing managers. */
 class GameSettingsActivity : GameSuiteActivity() {
-    companion object { const val EXTRA_GAME_ID = "game_id" }
+    companion object {
+        const val EXTRA_GAME_ID = "game_id"
+        const val EXTRA_REVEAL_FROM_DEPLOY = "reveal_from_deploy"
+    }
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var profile: GameProfile
@@ -138,6 +141,24 @@ class GameSettingsActivity : GameSuiteActivity() {
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(content, LinearLayout.LayoutParams(0, -1, 1f))
         setContentView(root)
+        if (intent.getBooleanExtra(EXTRA_REVEAL_FROM_DEPLOY, false) &&
+            android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            root.alpha = 0f
+            root.translationY = dp(14).toFloat()
+            root.scaleX = 0.985f
+            root.scaleY = 0.985f
+            root.post {
+                root.animate().cancel()
+                root.animate()
+                    .alpha(1f)
+                    .translationY(0f)
+                    .scaleX(1f)
+                    .scaleY(1f)
+                    .setDuration(560L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.35f))
+                    .start()
+            }
+        }
         renderPage()
     }
 
