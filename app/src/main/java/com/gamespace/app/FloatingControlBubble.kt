@@ -492,7 +492,7 @@ class FloatingControlBubble(
         val width = (safe.width() / density).toInt().coerceAtLeast(180)
         val height = (safe.height() / density).toInt().coerceAtLeast(200)
         val landscape = isLandscape()
-        val headerH = 86
+        val headerH = 94
         val dockH = 48
         val panelX = left + 8
         val panelW = (width - 16).coerceAtLeast(1)
@@ -697,17 +697,17 @@ class FloatingControlBubble(
         val metricGap = dp(5)
         val cpu = telemetrySegment("▦", "CPU LOAD", "n/a", Color.rgb(204, 218, 239))
         cpuValueText = cpu.second
-        metrics.addView(cpu.first, LinearLayout.LayoutParams(0, dp(25), 1f).apply { rightMargin = metricGap })
+        metrics.addView(cpu.first, LinearLayout.LayoutParams(0, dp(29), 1f).apply { rightMargin = metricGap })
         val temp = telemetrySegment("♨", "THERMAL", "n/a", Color.rgb(255, 92, 114))
         temperatureValueText = temp.second
-        metrics.addView(temp.first, LinearLayout.LayoutParams(0, dp(25), 1f).apply { rightMargin = metricGap })
+        metrics.addView(temp.first, LinearLayout.LayoutParams(0, dp(29), 1f).apply { rightMargin = metricGap })
         val fps = telemetrySegment("▮", "FRAME RATE", "n/a", Color.rgb(204, 218, 239))
         fpsValueText = fps.second
-        metrics.addView(fps.first, LinearLayout.LayoutParams(0, dp(25), 1f).apply { rightMargin = metricGap })
+        metrics.addView(fps.first, LinearLayout.LayoutParams(0, dp(29), 1f).apply { rightMargin = metricGap })
         val time = telemetrySegment("◷", "SESSION TIME", "--:--", Color.rgb(204, 218, 239))
         clockValueText = time.second
-        metrics.addView(time.first, LinearLayout.LayoutParams(0, dp(25), 1f))
-        root.addView(metrics, LinearLayout.LayoutParams(-1, dp(25)))
+        metrics.addView(time.first, LinearLayout.LayoutParams(0, dp(29), 1f))
+        root.addView(metrics, LinearLayout.LayoutParams(-1, dp(29)))
         return root
     }
 
@@ -752,7 +752,7 @@ class FloatingControlBubble(
         }
         textColumn.addView(TextView(context).apply {
             text = label
-            textSize = 5.8f
+            textSize = 6.4f
             letterSpacing = 0.09f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(132, 148, 173))
@@ -760,7 +760,7 @@ class FloatingControlBubble(
         })
         val valueView = TextView(context).apply {
             text = initialValue
-            textSize = 9.3f
+            textSize = 9.8f
             letterSpacing = 0.015f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             setTextColor(Color.rgb(246, 248, 253))
@@ -3785,7 +3785,11 @@ class FloatingControlBubble(
                 metricsReadInProgress = false
                 if (!expanded) return@post
                 cpuValueText?.text = snap.cpuUsagePercent?.let { String.format(Locale.US, "%.0f%%", it) } ?: "n/a"
-                val temp = (snap.cpuTempC ?: snap.batteryTempC)?.let { String.format(Locale.US, "%.0f°C", it) } ?: "n/a"
+                val temp = when {
+                    snap.cpuTempC != null -> String.format(Locale.US, "CPU %.0f°C", snap.cpuTempC)
+                    snap.batteryTempC != null -> String.format(Locale.US, "BAT %.0f°C", snap.batteryTempC)
+                    else -> "N/A"
+                }
                 temperatureValueText?.text = temp
                 clockValueText?.text = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             }
@@ -3799,15 +3803,17 @@ class FloatingControlBubble(
         fpsReadInProgress = true
         ioExecutor.execute {
             val fps = try {
-                val usageForeground = ForegroundAppDetector.detect(context).packageName
-                usageForeground?.let { PrivilegedExec.estimateFps(it) }
-                    ?: if (PrivilegedExec.isAvailable()) {
-                        PrivilegedExec.foregroundPackage()?.let { PrivilegedExec.estimateFps(it) }
-                    } else null
+                val profilePackage = GameSessionManager.currentProfileId?.let { id ->
+                    GameProfileStore(context).loadAll().firstOrNull { it.id == id }?.packageName
+                }
+                val foreground = profilePackage
+                    ?: ForegroundAppDetector.detect(context).packageName
+                    ?: if (PrivilegedExec.isAvailable()) PrivilegedExec.foregroundPackage() else null
+                foreground?.let { PrivilegedExec.estimateFps(it) }
             } catch (_: Exception) { null }
             handler.post {
                 fpsReadInProgress = false
-                if (expanded) fpsValueText?.text = fps?.let { it.toString() } ?: "n/a"
+                if (expanded) fpsValueText?.text = fps?.let { "$it FPS" } ?: "N/A"
             }
         }
     }
