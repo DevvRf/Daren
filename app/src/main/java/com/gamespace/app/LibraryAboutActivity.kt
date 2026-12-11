@@ -311,7 +311,10 @@ class LibraryAboutActivity : GameSuiteActivity() {
             .build()
         touchSoundPool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attributes).build().also { pool ->
             pool.setOnLoadCompleteListener { _, sampleId, status ->
-                if (sampleId == touchSoundId) touchSoundReady = status == 0
+                if (touchSoundId == 0 || sampleId == touchSoundId) {
+                    touchSoundId = sampleId
+                    touchSoundReady = status == 0
+                }
             }
         }
         touchSoundId = touchSoundPool?.load(this, R.raw.codex_touch, 1) ?: 0
