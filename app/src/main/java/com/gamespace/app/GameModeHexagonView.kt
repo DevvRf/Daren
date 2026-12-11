@@ -21,6 +21,9 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
+    private var displayedMode = initialMode
+    private var activationProgress = 0f
+    private var activationAnimator: ValueAnimator? = null
     private var transition = 1f
     private var fromValues = valuesFor(initialMode)
     private var toValues = valuesFor(initialMode)
@@ -42,6 +45,12 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     }
 
     fun setMode(next: GameModeProfileController.Mode, animate: Boolean) {
+        if (next != displayedMode) {
+            activationAnimator?.cancel()
+            activationAnimator = null
+            activationProgress = 0f
+            displayedMode = next
+        }
         fromValues = FloatArray(6) { i -> fromValues[i] + (toValues[i] - fromValues[i]) * transition }
         fromColor = blendColor(fromColor, toColor, transition)
         toValues = valuesFor(next)
@@ -64,6 +73,32 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         }
     }
 
+    /** Runs only after Android confirms that the Singularity profile was applied. */
+    fun playSingularityActivation() {
+        if (displayedMode != GameModeProfileController.Mode.PERFORMANCE) return
+        activationAnimator?.cancel()
+        activationProgress = 0f
+        activationAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 4_000L
+            interpolator = LinearInterpolator()
+            addUpdateListener {
+                activationProgress = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    activationProgress = 0f
+                    activationAnimator = null
+                    invalidate()
+                }
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    if (activationAnimator === animation) activationAnimator = null
+                }
+            })
+            start()
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         if (rotationAnimator?.isRunning == true) return
@@ -83,6 +118,8 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         rotationAnimator?.cancel()
         rotationAnimator = null
         morphAnimator?.cancel()
+        activationAnimator?.cancel()
+        activationAnimator = null
         super.onDetachedFromWindow()
     }
 
@@ -128,47 +165,139 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             val r = radius * values[i].coerceIn(.25f, 1f)
             canvas.drawCircle(cx + cos(angle).toFloat() * r, cy + sin(angle).toFloat() * r, 2.1f * density, paint)
         }
-        drawEnergyCore(canvas, cx, cy, radius * .205f, accent)
+        drawEnergyCore(canvas, cx, cy, radius * .255f, accent)
     }
 
     private fun drawEnergyCore(canvas: Canvas, cx: Float, cy: Float, r: Float, accent: Int) {
+        val singularity = displayedMode == GameModeProfileController.Mode.PERFORMANCE
+        val orbColor = when (displayedMode) {
+            GameModeProfileController.Mode.PERFORMANCE -> Color.WHITE
+            GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
+            GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(102, 230, 153)
+        }
+
         paint.style = Paint.Style.FILL
         paint.shader = RadialGradient(
-            cx - r * .20f, cy - r * .24f, r * 1.3f,
-            intArrayOf(Color.WHITE, 0xFFBFC7D4.toInt(), 0xFF343B49.toInt(), Color.BLACK),
-            floatArrayOf(0f, .24f, .62f, 1f), Shader.TileMode.CLAMP
+            cx, cy, r * 2.55f,
+            intArrayOf(withAlpha(orbColor, if (singularity) 78 else 58), Color.TRANSPARENT),
+            floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r * 2.55f, paint)
+        paint.shader = null
+
+        if (singularity) {
+            canvas.save()
+            canvas.rotate(phase * 0.22f, cx, cy)
+            paint.shader = RadialGradient(
+                cx - r * 0.34f, cy - r * 0.42f, r * 1.58f,
+                intArrayOf(Color.WHITE, 0xFFE6EAF1.toInt(), 0xFF87909E.toInt(), 0xFF252A34.toInt(), Color.BLACK),
+                floatArrayOf(0f, 0.19f, 0.43f, 0.73f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            canvas.drawCircle(cx, cy, r, paint)
+            paint.shader = null
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.05f * density
+            paint.color = Color.argb(155, 246, 249, 255)
+            val corona = RectF(cx - r * 1.62f, cy - r * 0.76f, cx + r * 1.62f, cy + r * 0.76f)
+            canvas.drawArc(corona, 192f, 156f, false, paint)
+            paint.color = Color.argb(92, 24, 28, 36)
+            canvas.drawArc(corona, 12f, 150f, false, paint)
+            canvas.restore()
+
+            val orbit = RectF(cx - r * 2.05f, cy - r * 0.92f, cx + r * 2.05f, cy + r * 0.92f)
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1.25f * density
+            paint.color = Color.argb(190, 239, 244, 252)
+            canvas.save()
+            canvas.rotate(phase, cx, cy)
+            canvas.drawArc(orbit, 18f, 108f, false, paint)
+            paint.color = Color.argb(110, 92, 101, 117)
+            canvas.drawArc(orbit, 198f, 108f, false, paint)
+            canvas.restore()
+
+            paint.style = Paint.Style.FILL
+            paint.color = Color.WHITE
+            val particleAngle = Math.toRadians((phase * 0.9f).toDouble())
+            canvas.drawCircle(
+                cx + kotlin.math.cos(particleAngle).toFloat() * r * 2.04f,
+                cy + kotlin.math.sin(particleAngle).toFloat() * r * 0.92f,
+                1.55f * density, paint
+            )
+            paint.color = Color.argb(210, 16, 19, 26)
+            canvas.drawCircle(cx - r * 0.42f, cy + r * 0.54f, 1.3f * density, paint)
+
+            if (activationProgress > 0f) {
+                val p = activationProgress.coerceIn(0f, 1f)
+                val wave = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)
+                val fade = (1f - wave).coerceIn(0f, 1f)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = (1.2f + 2.1f * (1f - wave)) * density
+                paint.color = Color.argb((205f * fade).toInt(), 247, 250, 255)
+                for (ring in 0..2) {
+                    val radius = r * (1.65f + wave * (3.1f + ring * 1.08f) + ring * 0.55f)
+                    canvas.drawCircle(cx, cy, radius, paint)
+                }
+                val rays = 22
+                for (index in 0 until rays) {
+                    val angle = phase * 0.018f + index * (Math.PI.toFloat() * 2f / rays)
+                    val inner = r * (1.2f + wave * 1.7f)
+                    val outer = r * (2.0f + wave * (3.3f + (index % 4) * 0.42f))
+                    paint.color = Color.argb(
+                        (fade * if (index % 3 == 0) 220 else 125).toInt().coerceIn(0, 255),
+                        if (index % 2 == 0) 250 else 170,
+                        if (index % 2 == 0) 252 else 184,
+                        255
+                    )
+                    canvas.drawLine(
+                        cx + kotlin.math.cos(angle) * inner,
+                        cy + kotlin.math.sin(angle) * inner,
+                        cx + kotlin.math.cos(angle) * outer,
+                        cy + kotlin.math.sin(angle) * outer,
+                        paint
+                    )
+                }
+                val flash = (1f - (p / 0.72f)).coerceIn(0f, 1f)
+                if (flash > 0f) {
+                    paint.style = Paint.Style.FILL
+                    paint.shader = RadialGradient(
+                        cx, cy, r * (1.2f + flash * 1.4f),
+                        intArrayOf(Color.argb((190f * flash).toInt(), 255, 255, 255), Color.TRANSPARENT),
+                        floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
+                    )
+                    canvas.drawCircle(cx, cy, r * (1.2f + flash * 1.4f), paint)
+                    paint.shader = null
+                }
+            }
+            return
+        }
+
+        val highlightX = cx - r * 0.34f
+        val highlightY = cy - r * 0.42f
+        val dark = Color.rgb(
+            (Color.red(orbColor) * 0.20f).toInt(),
+            (Color.green(orbColor) * 0.20f).toInt(),
+            (Color.blue(orbColor) * 0.20f).toInt()
+        )
+        paint.shader = RadialGradient(
+            highlightX, highlightY, r * 1.62f,
+            intArrayOf(Color.WHITE, orbColor, dark, Color.BLACK),
+            floatArrayOf(0f, 0.28f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, r, paint)
         paint.shader = null
-        val orbit = RectF(cx - r * 1.75f, cy - r * 1.18f, cx + r * 1.75f, cy + r * 1.18f)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.6f * density
-        paint.color = Color.argb(205, 244, 247, 255)
+        paint.strokeWidth = 1.1f * density
+        paint.color = withAlpha(orbColor, 195)
+        val orbit = RectF(cx - r * 1.72f, cy - r * 0.72f, cx + r * 1.72f, cy + r * 0.72f)
         canvas.save()
         canvas.rotate(phase, cx, cy)
-        canvas.drawArc(orbit, 16f, 108f, false, paint)
-        paint.color = Color.argb(190, 12, 15, 22)
-        canvas.drawArc(orbit, 196f, 112f, false, paint)
-        canvas.restore()
-        paint.strokeWidth = 1f * density
-        paint.color = withAlpha(accent, 220)
-        val inner = RectF(cx - r * 1.36f, cy - r * 1.36f, cx + r * 1.36f, cy + r * 1.36f)
-        canvas.save()
-        canvas.rotate(-phase * 1.42f, cx, cy)
-        canvas.drawArc(inner, 205f, 72f, false, paint)
-        canvas.drawArc(inner, 25f, 52f, false, paint)
+        canvas.drawArc(orbit, 14f, 152f, false, paint)
         canvas.restore()
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
-        canvas.drawCircle(cx - r * .46f, cy - r * .56f, 1.5f * density, paint)
-        paint.color = Color.BLACK
-        canvas.drawCircle(cx + r * .48f, cy + r * .40f, 1.8f * density, paint)
-        paint.color = withAlpha(accent, 205)
-        for (i in 0 until 6) {
-            val angle = phase * .025f + i * (PI / 3.0)
-            val orbitR = r * (1.46f + .12f * sin(phase * .055f + i))
-            canvas.drawCircle(cx + cos(angle).toFloat() * orbitR, cy + sin(angle).toFloat() * orbitR, 1.3f * density, paint)
-        }
+        canvas.drawCircle(highlightX, highlightY, 1.65f * density, paint)
     }
 
     private fun drawHex(canvas: Canvas, cx: Float, cy: Float, radius: Float, target: Paint) {
