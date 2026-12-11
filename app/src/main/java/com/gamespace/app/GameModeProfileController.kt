@@ -557,12 +557,22 @@ object GameModeProfileController {
      * is not enough: some ROMs accept the write without switching the system Battery Saver.
      */
     private fun applyLowPowerMode(context: Context, value: String): Boolean {
-        ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
+        // OEM power services differ: some react to the global key, others to the
+        // PowerManager shell command. Try both immediately and verify the real state.
+        val settingWrite = ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
         if (waitForPowerSaveMode(context, value)) return true
 
-        // Compatibility fallback for ROMs that observe the global setting. It is still
-        // accepted only when PowerManager reports the requested state afterwards.
-        ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
+        val serviceWrite = ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
+        if (waitForPowerSaveMode(context, value)) return true
+
+        // One bounded paired retry handles slower OEM power-service transitions.
+        if (!settingWrite.ok || !serviceWrite.ok) {
+            ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
+            ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
+        } else {
+            ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
+            ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
+        }
         return waitForPowerSaveMode(context, value)
     }
 
