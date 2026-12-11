@@ -122,14 +122,16 @@ object DisplayController {
         return run(context, "settings get $table $key")?.trim()
     }
 
-    private fun run(context: Context, command: String): String? = try {
-        when (PrivilegedExec.activeMode()) {
-            PrivilegeMode.SHIZUKU -> {
-                if (!ShizukuManager.hasPermission() || ShizukuManager.exec("id -u")?.trim() != "2000") return null
-                ShizukuManager.execWhenReady(context.applicationContext, command, 6500L)
+    private fun run(context: Context, command: String): String? {
+        return try {
+            when (PrivilegedExec.activeMode()) {
+                PrivilegeMode.SHIZUKU -> {
+                    if (!ShizukuManager.hasPermission() || ShizukuManager.exec("id -u")?.trim() != "2000") null
+                    else ShizukuManager.execWhenReady(context.applicationContext, command, 6500L)
+                }
+                PrivilegeMode.ROOT -> RootUtils.runAsRoot(command)
+                PrivilegeMode.NONE -> null
             }
-            PrivilegeMode.ROOT -> RootUtils.runAsRoot(command)
-            PrivilegeMode.NONE -> null
-        }
-    } catch (_: Exception) { null }
+        } catch (_: Exception) { null }
+    }
 }
