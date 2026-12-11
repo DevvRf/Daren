@@ -1161,54 +1161,44 @@ class FloatingControlBubble(
     }
 
     private fun buildNavigationRail(): LinearLayout {
+        // Retained compatibility builder; the active HUD B layout uses buildBottomControls().
         val rail = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             setPadding(dp(4), dp(7), dp(4), dp(7))
-            background = panelBackground(19)
-            elevation = dp(17).toFloat()
+            background = panelBackground(14)
         }
         val items = listOf(
-            Triple("crosshair", "⊕", "AIM"),
-            Triple("network", "⌁", "NET"),
-            Triple("controller", "🎮", "MODE"),
-            Triple("tools", "⚒", "TOOLS"),
-            Triple("information", "ⓘ", "INFO")
+            Triple("crosshair", "aim", "AIM"),
+            Triple("network", "net", "NET"),
+            Triple("controller", "mode", "MODE"),
+            Triple("tools", "tools", "TOOLS"),
+            Triple("information", "info", "INFO")
         )
-        items.forEach { (key,glyph,caption) ->
+        items.forEach { (key, kind, caption) ->
             val tile = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
                 contentDescription = caption
-                setPadding(dp(2),dp(4),dp(2),dp(4))
                 setOnClickListener { showNavigationPage(key, playSound = key == "information") }
             }
-            tile.addView(TextView(context).apply {
-                text = glyph
-                textSize = if (key == "controller") 22f else 25f
-                gravity = Gravity.CENTER
-                setTextColor(if (key == "crosshair") NEON else Color.rgb(207,211,222))
-                tag = if (key == "crosshair") "gs-accent" else null
-                setShadowLayer(dp(8).toFloat(),0f,0f,if (key == "crosshair") NEON else Color.TRANSPARENT)
-            },LinearLayout.LayoutParams(-1,0,1.25f))
+            tile.addView(HudLineIconView(context, kind, HUD_MUTED),
+                LinearLayout.LayoutParams(dp(22), dp(22)))
             tile.addView(TextView(context).apply {
                 text = caption
-                textSize = 6.5f
-                letterSpacing = 0.08f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                textSize = 7f
+                letterSpacing = 0.12f
+                typeface = rajdhaniSemiBold
                 gravity = Gravity.CENTER
-                setTextColor(Color.rgb(151,158,173))
-            },LinearLayout.LayoutParams(-1,0,0.55f))
+                setTextColor(HUD_MUTED)
+            }, LinearLayout.LayoutParams(-1, dp(16)))
             navigationButtons[key] = tile
-            rail.addView(tile,LinearLayout.LayoutParams(-1,0,1f).apply { bottomMargin=dp(4) })
+            rail.addView(tile, LinearLayout.LayoutParams(-1, 0, 1f))
         }
-        refreshNavigationSelection()
         return rail
-    }
-
-    private fun buildMainContentPanel(): LinearLayout {
+    }    private fun buildMainContentPanel(): LinearLayout {
         val shell = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(9))
@@ -1272,19 +1262,23 @@ class FloatingControlBubble(
         )
         tabs.forEach { (key, label, iconKind) ->
             val item = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
+                orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 minimumHeight = dp(44)
-                setPadding(dp(9), 0, dp(9), 0)
                 isClickable = true
                 isFocusable = true
                 contentDescription = label
                 setOnClickListener { showNavigationPage(key, playSound = key == "information") }
             }
-            item.addView(HudLineIconView(context, iconKind, HUD_MUTED), LinearLayout.LayoutParams(dp(19), dp(19)).apply {
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                tag = "hud-tab-row"
+            }
+            row.addView(HudLineIconView(context, iconKind, HUD_MUTED), LinearLayout.LayoutParams(dp(19), dp(19)).apply {
                 rightMargin = dp(6)
             })
-            item.addView(TextView(context).apply {
+            row.addView(TextView(context).apply {
                 text = label
                 textSize = 13f
                 letterSpacing = 0.13f
@@ -1292,6 +1286,11 @@ class FloatingControlBubble(
                 setTextColor(HUD_MUTED)
                 gravity = Gravity.CENTER_VERTICAL
             })
+            item.addView(row, LinearLayout.LayoutParams(-1, 0, 1f))
+            item.addView(View(context).apply {
+                tag = "hud-tab-indicator"
+                setBackgroundColor(Color.TRANSPARENT)
+            }, LinearLayout.LayoutParams(-1, dp(2)))
             navigationButtons[key] = item
             dock.addView(item, LinearLayout.LayoutParams(0, dp(44), 1f))
         }
@@ -1302,20 +1301,21 @@ class FloatingControlBubble(
     private fun refreshNavigationSelection() {
         navigationButtons.forEach { (key, view) ->
             val selected = key == activeNavPage
-            view.background = HudCutCornerDrawable(
-                if (selected) Color.parseColor("#0C2A33") else HUD_TILE,
-                if (selected) HUD_CYAN else HUD_BORDER,
-                dp(10)
-            )
+            view.background = null
             view.alpha = if (selected) 1f else 0.78f
-            if (view is LinearLayout) {
-                for (i in 0 until view.childCount) {
-                    when (val child = view.getChildAt(i)) {
-                        is TextView -> child.setTextColor(if (selected) HUD_CYAN else HUD_MUTED)
-                        is HudLineIconView -> child.setTint(if (selected) HUD_CYAN else HUD_MUTED)
-                    }
+            fun tintTree(child: View) {
+                when (child) {
+                    is TextView -> child.setTextColor(if (selected) HUD_CYAN else HUD_MUTED)
+                    is HudLineIconView -> child.setTint(if (selected) HUD_CYAN else HUD_MUTED)
+                }
+                if (child.tag == "hud-tab-indicator") {
+                    child.setBackgroundColor(if (selected) HUD_CYAN else Color.TRANSPARENT)
+                }
+                if (child is android.view.ViewGroup) {
+                    for (index in 0 until child.childCount) tintTree(child.getChildAt(index))
                 }
             }
+            tintTree(view)
         }
     }
 
