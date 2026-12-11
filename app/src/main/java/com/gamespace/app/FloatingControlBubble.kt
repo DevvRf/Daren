@@ -3391,7 +3391,11 @@ class FloatingControlBubble(
             if (enabled) HUD_CYAN else HUD_BORDER,
             dp(12)
         )
-        val title = (tile?.getChildAt(1) as? TextView)?.text?.toString() ?: "Quick toggle"
+        val labelColor = if (enabled) Color.parseColor("#E6FBFF") else HUD_TEXT
+        (tile?.getChildAt(0) as? HudLineIconView)?.setTint(labelColor)
+        val titleView = tile?.getChildAt(1) as? TextView
+        titleView?.setTextColor(labelColor)
+        val title = titleView?.text?.toString() ?: "Quick toggle"
         tile?.contentDescription = title + " · " + if (enabled) "ON" else "OFF"
         tile?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
