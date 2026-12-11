@@ -4,6 +4,7 @@ import android.content.Context
 import android.hardware.display.DisplayManager
 import android.view.Display
 import android.view.WindowManager
+import android.os.Build
 import kotlin.math.abs
 
 /** Android display policy may select a different active mode than a stored preference. */
@@ -42,23 +43,85 @@ object DisplayController {
     fun applySystemWideRefreshRate(context: Context, hz: Float): ApplyResult {
         if (hz <= 0f) return ApplyResult(false, currentRefreshRate(context), false)
         val target = hz.toInt().coerceAtLeast(1)
-        if (supportedRefreshRates(context).none { abs(it - target) < 1.1f }) {
+        val supported = supportedRefreshRates(context)
+        if (supported.none { abs(it - target) < 1.1f }) {
             return ApplyResult(false, currentRefreshRate(context), false)
+        }
+
+        // Xiaomi ROMs can keep their vendor refresh policy above generic AOSP values.
+        // Try the matching vendor key first; accept it only after physical-mode readback.
+        if (isXiaomi()) {
+            val vendorResult = applyXiaomiRefreshRate(context, target, supported)
+            if (vendorResult?.actualMatchesRequest == true) return vendorResult
         }
 
         val peakWrite = run(context, "settings put system peak_refresh_rate $target")
         val minWrite = run(context, "settings put system min_refresh_rate $target")
         if (peakWrite == null || minWrite == null) {
-            return ApplyResult(false, currentRefreshRate(context), false)
+            val actual = currentRefreshRate(context)
+            return ApplyResult(false, actual, actual != null && abs(actual - target) < 1.1f)
         }
-
         val peak = readSetting(context, "system", "peak_refresh_rate")?.toFloatOrNull()
         val min = readSetting(context, "system", "min_refresh_rate")?.toFloatOrNull()
         val preferenceVerified = peak != null && min != null &&
             abs(peak - target) < 1.1f && abs(min - target) < 1.1f
+        val actual = awaitPhysicalMode(context, target)
+        return ApplyResult(preferenceVerified, actual, actual != null && abs(actual - target) < 1.1f)
+    }
 
+    private fun isXiaomi(): Boolean {
+        val maker = Build.MANUFACTURER.lowercase()
+        val brand = Build.BRAND.lowercase()
+        return maker in setOf("xiaomi", "redmi", "poco") ||
+            brand in setOf("xiaomi", "redmi", "poco")
+    }
+
+    private fun applyXiaomiRefreshRate(
+        context: Context,
+        target: Int,
+        supported: List<Float>
+    ): ApplyResult? {
+        val hyperOsName = run(context, "getprop ro.miui.ui.version.name").orEmpty().trim().uppercase()
+        val displayName = Build.DISPLAY.uppercase()
+        val hyperOs1 = hyperOsName.startsWith("OS1") || displayName.contains("OS1.")
+        val key = if (hyperOs1) "user_refresh_rate" else "miui_refresh_rate"
+        val previous = readSetting(context, "secure", key)
+        val maximum = supported.maxOrNull()?.toInt()
+        val minimum = supported.minOrNull()?.toInt()
+
+        // HyperOS 1 exposes fixed min/max as a binary vendor mode.
+        // Later HyperOS/MIUI builds use the selected Hz in miui_refresh_rate.
+        val value = if (hyperOs1) {
+            when (target) {
+                maximum -> "1"
+                minimum -> "0"
+                else -> return null
+            }
+        } else target.toString()
+
+        if (run(context, "settings put secure $key $value") == null) return null
+        if (readSetting(context, "secure", key)?.trim() != value) {
+            restoreSetting(context, key, previous)
+            return null
+        }
+        val actual = awaitPhysicalMode(context, target)
+        val matches = actual != null && abs(actual - target) < 1.1f
+        if (!matches) restoreSetting(context, key, previous)
+        return ApplyResult(matches, actual, matches)
+    }
+
+    private fun restoreSetting(context: Context, key: String, previous: String?) {
+        if (previous.isNullOrBlank() || previous == "null") {
+            run(context, "settings delete secure $key")
+        } else {
+            val safeValue = previous.trim().takeIf { it.matches(Regex("[0-9.]+")) } ?: return
+            run(context, "settings put secure $key $safeValue")
+        }
+    }
+
+    private fun awaitPhysicalMode(context: Context, target: Int): Float? {
         var actual = currentRefreshRate(context)
-        for (attempt in 0 until 8) {
+        for (attempt in 0 until 10) {
             if (actual != null && abs(actual - target) < 1.1f) break
             try { Thread.sleep(180L) } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
@@ -66,7 +129,7 @@ object DisplayController {
             }
             actual = currentRefreshRate(context)
         }
-        return ApplyResult(preferenceVerified, actual, actual != null && abs(actual - target) < 1.1f)
+        return actual
     }
 
     fun setSystemWideRefreshRate(context: Context, hz: Float): Boolean =
@@ -106,7 +169,7 @@ object DisplayController {
 
     private fun readSetting(context: Context, table: String, key: String): String? {
         if (table !in setOf("system", "global", "secure") ||
-            key !in setOf("peak_refresh_rate", "min_refresh_rate")) return null
+            key !in setOf("peak_refresh_rate", "min_refresh_rate", "miui_refresh_rate", "user_refresh_rate")) return null
         return run(context, "settings get $table $key")?.trim()
     }
 
