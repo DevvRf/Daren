@@ -14,6 +14,7 @@ import android.widget.TextView
 
 /** Read-only feature guide for Game Suite. */
 class LibraryAboutActivity : GameSuiteActivity() {
+    companion object { const val EXTRA_ONBOARDING = "library_onboarding" }
     private data class InfoItem(val title: String, val description: String)
     private data class GuideSection(val number: String, val title: String, val subtitle: String, val items: List<InfoItem>)
     private val density get() = resources.displayMetrics.density
@@ -22,6 +23,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
+        val onboarding = intent.getBooleanExtra(EXTRA_ONBOARDING, false)
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(10))
@@ -32,17 +34,24 @@ class LibraryAboutActivity : GameSuiteActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val back = Button(this).apply {
-            text = "‹  LIBRARY"
+            text = if (onboarding) "SKIP GUIDE" else "‹  LIBRARY"
             isAllCaps = false
             textSize = 9f
-            setOnClickListener { finish() }
+            setOnClickListener {
+                if (onboarding) completeOnboarding() else finish()
+            }
         }
         top.addView(back, LinearLayout.LayoutParams(dp(104), dp(38)))
-        top.addView(ImageView(this).apply {
-            setImageResource(R.drawable.gs_icon)
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            contentDescription = "Game Suite GS logo"
-        }, LinearLayout.LayoutParams(dp(37), dp(37)).apply { leftMargin = dp(12) })
+        top.addView(TextView(this).apply {
+            text = "GS"
+            textSize = 24f
+            typeface = Typeface.create("serif", Typeface.BOLD_ITALIC)
+            setTextColor(0xFFFF315F.toInt())
+            letterSpacing = -0.06f
+            setShadowLayer(dp(8).toFloat(), 0f, 0f, 0xAAFF1744.toInt())
+            gravity = Gravity.CENTER
+            contentDescription = "Game Suite GS neon monogram"
+        }, LinearLayout.LayoutParams(dp(42), dp(37)).apply { leftMargin = dp(12) })
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -56,7 +65,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
             letterSpacing = 0.08f
         })
         brand.addView(TextView(this).apply {
-            text = "SYSTEM FIELD GUIDE  ·  READ ONLY"
+            text = if (onboarding) "PLAYER CODEX  ·  CHOOSE YOUR CHAPTER" else "SYSTEM FIELD GUIDE  ·  READ ONLY"
             textSize = 7f
             setTextColor(0xFF8A929F.toInt())
             letterSpacing = 0.1f
@@ -70,14 +79,14 @@ class LibraryAboutActivity : GameSuiteActivity() {
             setPadding(dp(4), dp(9), dp(4), dp(8))
         }
         heading.addView(TextView(this).apply {
-            text = "TENTANG GAME SUITE"
+            text = if (onboarding) "WELCOME, PLAYER" else "TENTANG GAME SUITE"
             textSize = 18f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
             letterSpacing = 0.045f
         })
         heading.addView(TextView(this).apply {
-            text = "PANDUAN FITUR  /  CARA KERJA  /  BATASAN PERANGKAT"
+            text = if (onboarding) "PILIH BAB ATAU TOPIK YANG INGIN KAMU BACA" else "PANDUAN FITUR  /  CARA KERJA  /  BATASAN PERANGKAT"
             textSize = 8f
             setTextColor(0xFF919AA7.toInt())
             letterSpacing = 0.1f
@@ -114,6 +123,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 InfoItem("Refresh Rate", "Memilih mode refresh rate yang dilaporkan layar. Refresh rate adalah jumlah pembaruan layar per detik dan tidak sama dengan FPS yang benar-benar dirender game. Batas aktual tetap dikendalikan Android/OEM."),
                 InfoItem("Advanced Tweaks & Recovery", "Bagian lanjutan hanya menampilkan key Android yang terdokumentasi. Key tanpa nilai valid tidak dieksekusi. Pemeriksaan recovery membantu mendeteksi konfigurasi yang berubah atau ditimpa aplikasi lain dan mencoba memulihkan nilai yang tersimpan."),
                 InfoItem("Crosshair & Display Profile", "Pengaturan profil juga mencakup crosshair overlay, posisi/bentuk/warna crosshair, preset warna layar, serta downscale manual yang tersedia di halaman pengaturan game."),
+                InfoItem("Display Color Presets", "Vivid, Ocean, Warm, dan Grayscale mengubah matriks warna layar Android secara global, bukan hanya game yang dipilih. Berguna untuk preferensi visual atau aksesibilitas tertentu, tetapi tidak menambah FPS atau performa. Penerapan membutuhkan WRITE_SECURE_SETTINGS atau jalur Shizuku/root yang tersedia; dukungan tiap ROM berbeda. Gunakan OFF untuk mengembalikan matriks netral."),
                 InfoItem("Reset & Device Limits", "Tuner menyediakan reset downscale dan refresh rate. Downscale Game Mode memerlukan Android 12 atau lebih baru serta dukungan perangkat. Renderer HWUI, composition, dan refresh rate dapat berlaku global; ANGLE dipilih per package. Perubahan bisa ditolak sistem atau OEM.")
             )),
             GuideSection("03", "FLOATING PANEL", "Kontrol saat game berjalan", listOf(
@@ -175,51 +185,121 @@ class LibraryAboutActivity : GameSuiteActivity() {
         }
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(Button(this).apply {
+            text = if (onboarding) "ENTER GAME SUITE  ›" else "BACK TO LIBRARY"
+            isAllCaps = false
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            background = GameSuiteLineDrawable(GameSuiteTheme.color(this@LibraryAboutActivity), dp(12).toFloat(), Color.argb(238, 20, 25, 36), 0.95f)
+            setOnClickListener { if (onboarding) completeOnboarding() else finish() }
+        }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         setContentView(root)
     }
 
     private fun buildSection(number: String, title: String, subtitle: String, items: List<InfoItem>): LinearLayout {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GameSuiteLineDrawable(GameSuiteTheme.color(this@LibraryAboutActivity), dp(11).toFloat(), Color.argb(222, 12, 14, 19), 0.8f)
+            setPadding(dp(13), dp(11), dp(13), dp(11))
+            background = GameSuiteLineDrawable(GameSuiteTheme.color(this@LibraryAboutActivity), dp(13).toFloat(), Color.argb(224, 11, 15, 23), 0.78f)
         }
-        card.addView(TextView(this).apply {
+        val chapterHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            isFocusable = true
+        }
+        val chapterText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, -2, 1f) }
+        chapterText.addView(TextView(this).apply {
             text = "$number  /  $title"
-            textSize = 9f
+            textSize = 8.5f
             setTextColor(GameSuiteTheme.color(this@LibraryAboutActivity))
             typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.1f
+            letterSpacing = 0.11f
         })
-        card.addView(TextView(this).apply {
+        chapterText.addView(TextView(this).apply {
             text = subtitle
-            textSize = 15f
+            textSize = 14f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setPadding(0, dp(4), 0, dp(7))
+            setPadding(0, dp(3), 0, 0)
         })
+        chapterHeader.addView(chapterText)
+        val chapterArrow = TextView(this).apply {
+            text = "＋"
+            textSize = 20f
+            gravity = Gravity.CENTER
+            setTextColor(GameSuiteTheme.color(this@LibraryAboutActivity))
+        }
+        chapterHeader.addView(chapterArrow, LinearLayout.LayoutParams(dp(30), dp(38)))
+        card.addView(chapterHeader)
+
+        val itemsContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
         items.forEachIndexed { index, item ->
             val block = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(8), dp(7), dp(8), dp(7))
-                if (index > 0) setBackgroundColor(0x221C222C)
+                setPadding(dp(9), dp(8), dp(9), dp(8))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    setColor(if (index % 2 == 0) 0x221A2635 else 0x141A2635)
+                    cornerRadius = dp(8).toFloat()
+                }
             }
-            block.addView(TextView(this).apply {
+            val itemHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                isClickable = true
+                isFocusable = true
+            }
+            val itemTitle = TextView(this).apply {
                 text = item.title
                 textSize = 10f
-                setTextColor(0xFFE8EBF1.toInt())
+                setTextColor(0xFFF0F3F8.toInt())
                 typeface = Typeface.DEFAULT_BOLD
-            })
-            block.addView(TextView(this).apply {
+                layoutParams = LinearLayout.LayoutParams(0, -2, 1f)
+            }
+            val itemArrow = TextView(this).apply {
+                text = "＋"
+                textSize = 14f
+                setTextColor(0xFF9AA9BC.toInt())
+            }
+            itemHeader.addView(itemTitle)
+            itemHeader.addView(itemArrow)
+            val description = TextView(this).apply {
                 text = item.description
-                textSize = 9f
-                setTextColor(0xFFB6BFCA.toInt())
-                setLineSpacing(dp(2).toFloat(), 1f)
-                setPadding(0, dp(3), 0, 0)
+                textSize = 9.2f
+                setTextColor(0xFFB6C1D0.toInt())
+                setLineSpacing(dp(3).toFloat(), 1.04f)
+                setPadding(0, dp(6), 0, 0)
+                visibility = View.GONE
+            }
+            itemHeader.setOnClickListener {
+                val open = description.visibility != View.VISIBLE
+                description.visibility = if (open) View.VISIBLE else View.GONE
+                itemArrow.text = if (open) "−" else "＋"
+            }
+            block.addView(itemHeader)
+            block.addView(description)
+            itemsContainer.addView(block, LinearLayout.LayoutParams(-1, -2).apply {
+                topMargin = if (index == 0) dp(5) else dp(4)
             })
-            card.addView(block, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (index == 0) 0 else dp(3) })
+        }
+        card.addView(itemsContainer)
+        chapterHeader.setOnClickListener {
+            val open = itemsContainer.visibility != View.VISIBLE
+            itemsContainer.visibility = if (open) View.VISIBLE else View.GONE
+            chapterArrow.text = if (open) "−" else "＋"
         }
         return card
+    }
+
+    private fun completeOnboarding() {
+        getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
+            .edit().putBoolean("library_codex_complete", true).apply()
+        startActivity(Intent(this, GameListActivity::class.java))
+        overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
+        finish()
     }
 
     private fun line(): View = View(this).apply {
