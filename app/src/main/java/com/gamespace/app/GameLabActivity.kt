@@ -33,7 +33,7 @@ class GameLabActivity : GameSuiteActivity() {
         val index: String,
         val title: String,
         val detail: String,
-        val open: () -> Unit
+        val launch: () -> Unit
     )
 
     private val handler = android.os.Handler(android.os.Looper.getMainLooper())
@@ -383,7 +383,7 @@ class GameLabActivity : GameSuiteActivity() {
             setOnClickListener {
                 animate().scaleX(0.985f).scaleY(0.985f).setDuration(75L).withEndAction {
                     animate().scaleX(1f).scaleY(1f).setDuration(110L).start()
-                    tool.open()
+                    tool.launch()
                 }.start()
             }
         }
