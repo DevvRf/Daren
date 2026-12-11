@@ -39,6 +39,9 @@ class GameDeployTransitionView(context: Context, private val gameName: String) :
         color = 0xFF9CA8B9.toInt(); textAlign = Paint.Align.CENTER
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL); textSize = 7.5f * density
     }
+    // Reuse draw objects: allocating dozens of Paint instances per frame creates avoidable GC.
+    private val particlePaints = Array(32) { Paint(Paint.ANTI_ALIAS_FLAG) }
+    private val cornerPath = Path()
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
@@ -94,10 +97,9 @@ class GameDeployTransitionView(context: Context, private val gameName: String) :
             val angle = seed + Math.toRadians(rotation.toDouble()).toFloat()
             val px = cx + cos(angle) * orbit
             val py = cy + sin(angle) * orbit
-            val particle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = if (index % 3 == 0) 0xFF79C9FF.toInt() else accent
-                this.alpha = (alpha * (0.25f + (index % 5) * 0.12f)).toInt()
-            }
+            val particle = particlePaints[index]
+            particle.color = if (index % 3 == 0) 0xFF79C9FF.toInt() else accent
+            particle.alpha = (alpha * (0.25f + (index % 5) * 0.12f)).toInt()
             canvas.drawCircle(px, py, (1.1f + (index % 3) * 0.6f) * density, particle)
         }
 
@@ -136,13 +138,12 @@ class GameDeployTransitionView(context: Context, private val gameName: String) :
         line.strokeWidth = 2f * density
         val inset = 26f * density
         val corner = 19f * density
-        val path = Path().apply {
-            moveTo(inset, inset + corner); lineTo(inset, inset); lineTo(inset + corner, inset)
-            moveTo(w - inset - corner, inset); lineTo(w - inset, inset); lineTo(w - inset, inset + corner)
-            moveTo(inset, h - inset - corner); lineTo(inset, h - inset); lineTo(inset + corner, h - inset)
-            moveTo(w - inset - corner, h - inset); lineTo(w - inset, h - inset); lineTo(w - inset, h - inset - corner)
-        }
-        canvas.drawPath(path, line)
+        cornerPath.reset()
+        cornerPath.moveTo(inset, inset + corner); cornerPath.lineTo(inset, inset); cornerPath.lineTo(inset + corner, inset)
+        cornerPath.moveTo(w - inset - corner, inset); cornerPath.lineTo(w - inset, inset); cornerPath.lineTo(w - inset, inset + corner)
+        cornerPath.moveTo(inset, h - inset - corner); cornerPath.lineTo(inset, h - inset); cornerPath.lineTo(inset + corner, h - inset)
+        cornerPath.moveTo(w - inset - corner, h - inset); cornerPath.lineTo(w - inset, h - inset); cornerPath.lineTo(w - inset, h - inset - corner)
+        canvas.drawPath(cornerPath, line)
         if (isAttachedToWindow && p < 1f) postInvalidateOnAnimation()
     }
 }
