@@ -799,15 +799,21 @@ class FloatingControlBubble(
         return shell
     }
 
-    private fun headerButton(label: String, action: () -> Unit) = TextView(context).apply {
-        text = label
-        textSize = 19f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        gravity = Gravity.CENTER
-        setTextColor(Color.WHITE)
-        background = GameSuiteLineDrawable(NEON, dp(12).toFloat(), Color.argb(224, 15, 17, 23), 0.82f)
+    private fun headerButton(label: String, action: () -> Unit): View = FrameLayout(context).apply {
+        background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(10))
         isClickable = true
         isFocusable = true
+        contentDescription = when (label) {
+            "gear" -> "Open settings"
+            "minimize" -> "Minimize Floating Panel"
+            else -> "Close Floating Panel"
+        }
+        val kind = when (label) {
+            "gear" -> "gear"
+            "minimize" -> "minimize"
+            else -> "close"
+        }
+        addView(HudLineIconView(context, kind, HUD_TEXT), FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
         setOnClickListener { animateTapFeedback(this); action() }
     }
 
@@ -1383,7 +1389,7 @@ class FloatingControlBubble(
                 text = when (mode) {
                     GameModeProfileController.Mode.PERFORMANCE -> "SINGULARITY"
                     GameModeProfileController.Mode.BALANCED -> "BALANCED"
-                    GameModeProfileController.Mode.BATTERY_SAVER -> "BATTERY"
+                    GameModeProfileController.Mode.BATTERY_SAVER -> "SAVER"
                 }
                 textSize = 7.2f
                 letterSpacing = 0.015f
@@ -1448,7 +1454,7 @@ class FloatingControlBubble(
     private fun modeDisplayColor(mode: GameModeProfileController.Mode): Int = when (mode) {
         GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(235, 240, 248)
         GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
-        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(101, 229, 153)
+        GameModeProfileController.Mode.BATTERY_SAVER -> HUD_MUTED
     }
 
     private fun refreshModeChoiceButtons(active: GameModeProfileController.Mode) {
@@ -1469,6 +1475,21 @@ class FloatingControlBubble(
         }
     }
 
+    private fun refreshLeftModeButtons(active: GameModeProfileController.Mode) {
+        leftModeChoiceButtons.forEach { (mode, view) ->
+            val selected = mode == active
+            val color = if (mode == GameModeProfileController.Mode.PERFORMANCE) HUD_TEXT else HUD_CYAN
+            view.isEnabled = !modeApplyPending && !selected
+            view.alpha = if (modeApplyPending && !selected) 0.48f else 1f
+            view.background = HudCutCornerDrawable(
+                if (selected) HUD_CYAN else HUD_TILE,
+                if (selected) HUD_CYAN else HUD_BORDER,
+                dp(8)
+            )
+            view.setTextColor(if (selected) HUD_INK else color)
+        }
+    }
+
     private fun applyInlineGameMode(mode: GameModeProfileController.Mode) {
         if (modeApplyPending) return
         val previous = GameModeProfileController.currentMode(context)
@@ -1482,6 +1503,7 @@ class FloatingControlBubble(
         modeDetailText?.text = "Menerapkan profil ke Android dan memverifikasi perubahan melalui Shizuku…"
         modeHexagonView?.setMode(mode, animate = true)
         refreshModeChoiceButtons(previous)
+        refreshLeftModeButtons(previous)
         ioExecutor.execute {
             val result = try {
                 GameModeProfileController.apply(context.applicationContext, mode)
@@ -1513,6 +1535,7 @@ class FloatingControlBubble(
                     }
                 }
                 refreshModeChoiceButtons(shownMode)
+                refreshLeftModeButtons(shownMode)
                 if (trulyActive && mode == GameModeProfileController.Mode.PERFORMANCE) {
                     modeHexagonView?.playSingularityActivation()
                     SingularityActivationSfx.play(context.applicationContext)
@@ -3202,6 +3225,12 @@ class FloatingControlBubble(
     }
 
     private fun buildQuickToggles(content: LinearLayout) {
+        quickToggleGrid = GridLayout(context).apply {
+            columnCount = 2
+            useDefaultMargins = false
+            alignmentMode = GridLayout.ALIGN_BOUNDS
+        }
+        content.addView(quickToggleGrid, LinearLayout.LayoutParams(-1, -2))
         addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) { onToggleSensitivity() }
         addToggle(content, "Drag", { isDragOn() }, compact = true) { onToggleDrag() }
         addToggle(content, "Stable Aim", { isStableAimOn() }, compact = true) { onToggleStableAim() }
@@ -3246,74 +3275,92 @@ class FloatingControlBubble(
         compact: Boolean = false,
         action: () -> Unit
     ) {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
+        val tile = LinearLayout(context).apply {
+            orientation = if (compact) LinearLayout.VERTICAL else LinearLayout.HORIZONTAL
+            gravity = if (compact) Gravity.CENTER_VERTICAL or Gravity.START else Gravity.CENTER_VERTICAL
             setPadding(
-                dp(if (compact) 4 else 11), dp(if (compact) 4 else 10),
-                dp(if (compact) 4 else 9), dp(if (compact) 4 else 10)
+                dp(if (compact) 11 else 11), dp(if (compact) 9 else 10),
+                dp(if (compact) 9 else 9), dp(if (compact) 9 else 10)
             )
-            minimumHeight = dp(if (compact) 34 else 48)
-            background = GameSuiteLineDrawable(NEON, dp(if (compact) 9 else 13).toFloat(), Color.argb(224, 18, 19, 26), if (compact) 0.42f else 0.66f)
+            minimumHeight = dp(if (compact) 68 else 48)
+            background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
             isClickable = true
             isFocusable = true
         }
         val label = TextView(context).apply {
             text = title
-            textSize = if (compact) 8.1f else 13f
-            setTextColor(Color.WHITE)
+            textSize = 13f
+            typeface = interMedium
+            setTextColor(HUD_TEXT)
             maxLines = if (compact) 1 else 2
             ellipsize = android.text.TextUtils.TruncateAt.END
+            gravity = if (compact) Gravity.START else Gravity.CENTER_VERTICAL
         }
         val status = TextView(context).apply {
-            textSize = if (compact) 6.8f else 9f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            textSize = 7f
+            typeface = rajdhaniSemiBold
             gravity = Gravity.CENTER
-            setPadding(dp(if (compact) 3 else 10), dp(if (compact) 3 else 5), dp(if (compact) 3 else 10), dp(if (compact) 3 else 5))
-            minWidth = dp(if (compact) 24 else 48)
-            background = GameSuiteLineDrawable(NEON, dp(16).toFloat(), Color.argb(218, 18, 20, 26), 0.28f)
+            setPadding(dp(3), dp(2), dp(3), dp(2))
+            minWidth = dp(24)
+            visibility = if (compact) View.GONE else View.VISIBLE
         }
-        val glyph = when (title) {
-            "Sensitivity" -> "⊕"
-            "Drag" -> "⇧"
-            "Stable Aim" -> "◎"
-            "Nexus" -> "✧"
-            "Macro" -> "⚙"
-            "Crosshair" -> "◎"
-            "Monitor HUD" -> "▥"
-            "Do Not Disturb" -> "◉"
-            "Auto Brightness" -> "☼"
-            "Keep Screen On" -> "◉"
-            "Auto Rotate" -> "↻"
-            else -> "•"
+        val iconKind = when (title) {
+            "Sensitivity" -> "aim"
+            "Drag" -> "drag"
+            "Stable Aim" -> "stable"
+            "Nexus" -> "nexus"
+            "Macro" -> "macro"
+            "Crosshair" -> "aim"
+            "Monitor HUD" -> "monitor"
+            "Do Not Disturb" -> "info"
+            "Auto Brightness" -> "sun"
+            "Keep Screen On" -> "display"
+            "Auto Rotate" -> "rotate"
+            else -> "info"
         }
-        row.addView(TextView(context).apply {
-            text = glyph
-            textSize = if (compact) 14f else 21f
-            setTextColor(NEON)
-            setShadowLayer(dp(7).toFloat(), 0f, 0f, NEON)
-            gravity = Gravity.CENTER
-            tag = "gs-accent"
-        }, LinearLayout.LayoutParams(dp(if (compact) 20 else 35), dp(if (compact) 24 else 38)))
-        row.addView(label, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(status)
-        row.setOnClickListener {
-            animateTapFeedback(row)
+        val icon = HudLineIconView(context, iconKind, HUD_MUTED)
+        tile.addView(icon, LinearLayout.LayoutParams(dp(if (compact) 21 else 28), dp(if (compact) 21 else 28)).apply {
+            if (compact) bottomMargin = dp(7) else rightMargin = dp(8)
+        })
+        if (compact) {
+            tile.addView(label, LinearLayout.LayoutParams(-1, -2))
+        } else {
+            tile.addView(label, LinearLayout.LayoutParams(0, -2, 1f))
+            tile.addView(status)
+        }
+        if (compact) {
+            val grid = quickToggleGrid
+            if (grid != null) {
+                grid.addView(tile, GridLayout.LayoutParams(
+                    GridLayout.spec(GridLayout.UNDEFINED, 1f),
+                    GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                ).apply {
+                    width = 0
+                    height = dp(68)
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                })
+            }
+        } else {
+            content.addView(tile, LinearLayout.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(7) })
+        }
+        if (trackState) toggleLabels[title] = status
+        setToggleStatus(status, state())
+        tile.setOnClickListener {
+            animateTapFeedback(tile)
             action()
             setToggleStatus(status, state())
         }
-        setToggleStatus(status, state())
-        if (trackState) toggleLabels[title] = status
-        content.addView(row, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(if (compact) 4 else 7)
-        })
     }
 
     private fun applyMmorpgTypeface(view: View) {
         if (view is TextView) {
-            val style = view.typeface?.style ?: android.graphics.Typeface.NORMAL
-            view.typeface = android.graphics.Typeface.create("serif", style)
-            if (view.textSize <= 12f && view.letterSpacing == 0f) view.letterSpacing = 0.025f
+            view.typeface = when (view.tag) {
+                "hud-heading" -> rajdhaniBold
+                "hud-label" -> rajdhaniSemiBold
+                else -> interMedium
+            }
         }
         if (view is android.view.ViewGroup) {
             for (index in 0 until view.childCount) applyMmorpgTypeface(view.getChildAt(index))
@@ -3342,11 +3389,16 @@ class FloatingControlBubble(
 
     private fun setToggleStatus(view: TextView, enabled: Boolean) {
         view.text = if (enabled) "ON" else "OFF"
-        view.setTextColor(if (enabled) NEON else Color.rgb(150, 156, 166))
-        view.background = GameSuiteLineDrawable(
-            NEON, dp(16).toFloat(), Color.argb(224, 15, 17, 23), if (enabled) 0.92f else 0.20f
+        view.setTextColor(if (enabled) HUD_CYAN else HUD_MUTED)
+        val tile = view.parent as? LinearLayout
+        tile?.background = HudCutCornerDrawable(
+            if (enabled) Color.parseColor("#0C2A33") else HUD_TILE,
+            if (enabled) HUD_CYAN else HUD_BORDER,
+            dp(12)
         )
-        if (enabled) view.setShadowLayer(dp(2).toFloat(), 0f, 0f, NEON) else view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+        val title = (tile?.getChildAt(1) as? TextView)?.text?.toString() ?: "Quick toggle"
+        tile?.contentDescription = title + " · " + if (enabled) "ON" else "OFF"
+        tile?.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
     }
 
     private fun buildVolumeControl(): View {
@@ -3432,12 +3484,9 @@ class FloatingControlBubble(
     }
 
     private fun tintSeekBar(seek: SeekBar) {
-        val accent = GameSuiteTheme.color(context)
-        seek.progressTintList = android.content.res.ColorStateList.valueOf(accent)
-        seek.thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-        seek.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
-            Color.argb(92, Color.red(accent), Color.green(accent), Color.blue(accent))
-        )
+        seek.progressTintList = android.content.res.ColorStateList.valueOf(HUD_CYAN)
+        seek.thumbTintList = android.content.res.ColorStateList.valueOf(HUD_CYAN)
+        seek.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(HUD_BORDER)
     }
 
     private fun toolRow(icon: String, title: String, subtitle: String, action: () -> Unit): View {
@@ -4045,20 +4094,14 @@ class FloatingControlBubble(
         return card
     }
 
-    private fun panelBackground(radius: Int = 16): Drawable = GameSuiteLineDrawable(
-        accentColor = NEON,
-        cornerRadiusPx = dp(radius).toFloat(),
-        fillColor = Color.parseColor("#F2090B11"),
-        emphasis = 0.82f
-    )
+    private fun panelBackground(radius: Int = 14): Drawable =
+        HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
 
-    private fun cardBackground(): Drawable = GameSuiteLineDrawable(
-        NEON, dp(13).toFloat(), Color.parseColor("#E8191C24"), 0.34f
-    )
+    private fun cardBackground(): Drawable =
+        HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
 
-    private fun glassRowBackground(): Drawable = GameSuiteLineDrawable(
-        NEON, dp(13).toFloat(), Color.parseColor("#D91A1D25"), 0.25f
-    )
+    private fun glassRowBackground(): Drawable =
+        HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
 
     private fun rounded(color: Int, radius: Float) = GradientDrawable().apply {
         shape = GradientDrawable.RECTANGLE
