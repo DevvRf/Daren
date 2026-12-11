@@ -165,8 +165,10 @@ def write_audio(path,duration,notes,base_gain=0.24):
         chunk=bytearray()
         for i in range(frames):
             t=i/rate
-            a=min(1.0,t/0.32); a=a*a*(3-2*a)
-            z=min(1.0,(duration-t)/0.62); z=z*z*(3-2*z)
+            fade_in_duration=min(0.32,max(0.025,duration*0.12))
+            fade_out_duration=min(0.62,max(0.06,duration*0.35))
+            a=min(1.0,t/fade_in_duration); a=a*a*(3-2*a)
+            z=min(1.0,(duration-t)/fade_out_duration); z=z*z*(3-2*z)
             pad=0.0
             for start,end,freq,gain in notes:
                 if start<=t<end:
@@ -194,6 +196,11 @@ def write_singularity_audio():
         (.8,3.4,246.94,.035),(1.55,3.9,369.99,.035),(2.75,4,493.88,.025)]
     write_audio("singularity_activation.wav",4,notes,.58)
 
+def write_codex_touch_audio():
+    # A quiet, short two-note glass chime for chapter/topic selection.
+    notes=[(0.0,0.26,783.99,.12),(0.025,0.24,1174.66,.07),(0.05,0.21,1567.98,.025)]
+    write_audio("codex_touch.wav",0.28,notes,.42)
+
 
 def main():
     if not shutil.which("ffmpeg"): raise SystemExit("ffmpeg is required")
@@ -203,5 +210,6 @@ def main():
     encode("gamesuite_settings_transition.mp4","settings",2.35)
     write_splash_audio()
     write_singularity_audio()
+    write_codex_touch_audio()
 
 if __name__=="__main__": main()
