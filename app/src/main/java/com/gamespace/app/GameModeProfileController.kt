@@ -85,47 +85,111 @@ object GameModeProfileController {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(SNAPSHOT_READY, false)) return null
 
-        var drift = isPowerSaveMode(context) != (target == Mode.BATTERY_SAVER)
+        val expectedPowerSave = target == Mode.BATTERY_SAVER
+        var drift = isPowerSaveMode(context)?.let { it != expectedPowerSave } == true
         val gamePackage = prefs.getString(SNAPSHOT_GAME_PACKAGE, null)
+
+        listOf("window_animation_scale", "transition_animation_scale", "animator_duration_scale").forEach { key ->
+            val read = readSetting("global", key)
+            if (read.ok) {
+                val actual = read.output.trim().toFloatOrNull()
+                if (actual != null && abs(actual - 0.5f) >= 0.02f) drift = true
+            }
+        }
+        if (snapshotValue(prefs, "global", "heads_up_notifications_enabled") in listOf("0", "1")) {
+            val headsUp = readSetting("global", "heads_up_notifications_enabled")
+            if (headsUp.ok && headsUp.output.trim() != "0") drift = true
+        }
+        if (prefs.getBoolean(SNAPSHOT_DND_READY, false) &&
+            prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false) && DndController.isGranted(context)
+        ) {
+            if (DndController.currentInterruptionFilter(context) != android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
+                drift = true
+            }
+            val policy = DndController.currentNotificationPolicy(context)
+            if (policy != null) {
+                val media = android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
+                val calls = android.app.NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
+                val messages = android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES
+                if ((policy.priorityCategories and media) == 0 ||
+                    (policy.priorityCategories and calls) != 0 ||
+                    (policy.priorityCategories and messages) != 0
+                ) drift = true
+            }
+        }
+
+        val rates = runCatching { DisplayController.supportedRefreshRates(context) }
+            .getOrDefault(emptyList()).filter { it > 0f }
+        val targetRate = if (target == Mode.PERFORMANCE) rates.maxOrNull()
+            else rates.filter { it <= 60.5f }.maxOrNull() ?: rates.minOrNull()
+        if (targetRate != null) {
+            listOf("min_refresh_rate", "peak_refresh_rate", "max_refresh_rate", "user_refresh_rate").forEach { key ->
+                val read = readSetting("system", key)
+                val actual = read.output.trim().toFloatOrNull()
+                if (read.ok && actual != null && abs(actual - targetRate) > 1.1f) drift = true
+            }
+            val actualRate = runCatching { DisplayController.currentRefreshRate(context) }.getOrNull()
+            if (actualRate != null && abs(actualRate - targetRate) > 1.1f) drift = true
+        }
 
         if (target == Mode.PERFORMANCE) {
             val adaptiveBaseline = snapshotValue(prefs, "global", ADAPTIVE_BATTERY_KEY)
             if (adaptiveBaseline != null) {
                 val adaptive = readSetting("global", ADAPTIVE_BATTERY_KEY)
-                if (!adaptive.ok || adaptive.output.trim() != "0") drift = true
+                if (adaptive.ok && adaptive.output.trim() != "0") drift = true
             }
-            if (gamePackage != null) {
+        }
+
+        if (gamePackage != null) {
+            val expectedOverlayMode = if (target == Mode.PERFORMANCE) "2" else "3"
+            if (prefs.getBoolean(SNAPSHOT_GAME_OVERLAY_READY, false)) {
+                val overlay = ShizukuOnlyExecutor.execute("device_config get game_overlay " + gamePackage)
+                if (overlay.ok && !containsOverlayMode(overlay.output, expectedOverlayMode)) drift = true
+            }
+            if (target == Mode.PERFORMANCE) {
                 if (prefs.getBoolean(SNAPSHOT_DOZE_READY, false)) {
                     val list = ShizukuOnlyExecutor.execute("cmd deviceidle whitelist")
-                    if (!list.ok || !containsExactPackage(list.output, gamePackage)) drift = true
+                    if (list.ok && !containsExactPackage(list.output, gamePackage)) drift = true
                 }
                 if (prefs.getBoolean(SNAPSHOT_INACTIVE_READY, false)) {
                     val inactive = ShizukuOnlyExecutor.execute("am get-inactive " + gamePackage)
-                    if (!inactive.ok || parseInactiveFlag(inactive.output.trim()) != false) drift = true
+                    val actual = if (inactive.ok) parseInactiveFlag(inactive.output.trim()) else null
+                    if (actual != null && actual) drift = true
                 }
                 if (prefs.getBoolean(SNAPSHOT_STANDBY_READY, false)) {
                     val standby = ShizukuOnlyExecutor.execute("am get-standby-bucket " + gamePackage)
                     val actual = standby.output.trim().lineSequence().lastOrNull()?.trim()?.substringBefore(' ')?.lowercase()
-                    if (!standby.ok || normalizeStandbyBucket(actual) != "active") drift = true
+                    val bucket = if (standby.ok) normalizeStandbyBucket(actual) else null
+                    if (bucket != null && bucket != "active") drift = true
+                }
+                if (GameModePerformanceTweaks.hasActiveDrift(context)) drift = true
+            } else {
+                val baselineBrightness = snapshotValue(prefs, "system", "screen_brightness")?.toIntOrNull()
+                if (baselineBrightness != null && baselineBrightness > 100) {
+                    val mode = readSetting("system", "screen_brightness_mode")
+                    val brightness = readSetting("system", "screen_brightness")
+                    if (mode.ok && mode.output.trim() != "0") drift = true
+                    if (brightness.ok && brightness.output.trim().toIntOrNull()?.let { it != 100 } == true) drift = true
                 }
             }
-            if (GameModePerformanceTweaks.hasActiveDrift(context)) drift = true
-        } else {
-            val rates = runCatching { DisplayController.supportedRefreshRates(context) }
-                .getOrDefault(emptyList()).filter { it > 0f }
-            val targetRate = rates.filter { it <= 60.5f }.maxOrNull() ?: rates.minOrNull()
-            val actualRate = runCatching { DisplayController.currentRefreshRate(context) }.getOrNull()
-            if (targetRate != null && actualRate != null && abs(targetRate - actualRate) > 1.1f) drift = true
         }
 
         if (!drift) return null
         android.util.Log.w("GameSuiteCoreEngine", "Active " + target.title + " tweak drift detected; attempting verified recovery.")
-        return runCatching { apply(context, target) }.getOrElse {
+        return runCatching { apply(context, target, recoveryPass = true) }.getOrElse {
             ApplyResult(false, "Core Engine gagal memulihkan " + target.title + ": " + (it.message ?: it.javaClass.simpleName))
         }
     }
 
-    fun apply(context: Context, target: Mode): ApplyResult {
+    private fun containsOverlayMode(raw: String, expectedModeId: String): Boolean =
+        raw.trim().takeUnless { it.isBlank() || it == "null" }
+            ?.split(':')
+            ?.any { segment ->
+                Regex("""(?:^|,)\s*mode\s*=\s*""" + Regex.escape(expectedModeId) + """(?:,|$)""")
+                    .containsMatchIn(segment)
+            } == true
+
+    fun apply(context: Context, target: Mode, recoveryPass: Boolean = false): ApplyResult {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = currentMode(context)
         val gamePackage = detectCurrentGamePackage(context)
@@ -292,14 +356,17 @@ object GameModeProfileController {
                 // One conservative automatic pass whenever Singularity is activated.
                 // Only cached third-party apps are candidates; the active game, launcher,
                 // Game Suite and Android system packages are protected by RamCleaner.
-                val cleaned = runCatching { RamCleaner.cleanAllForGameMode(context, gamePackage) }.getOrNull()
-                when {
-                    cleaned == null -> warnings.add("Automatic RAM Cleanup gagal dijalankan; hasil tidak dapat diverifikasi.")
-                    cleaned.restrictedByAndroid -> warnings.add("Automatic RAM Cleanup dilewati: Android membatasi penghentian aplikasi latar atau Shizuku UID 2000 belum tersedia.")
-                    cleaned.attemptedApps <= 0 -> warnings.add("Automatic RAM Cleanup selesai memindai, tetapi tidak ada aplikasi cached pihak ketiga yang aman untuk dibersihkan.")
-                    else -> applied.add(
-                        "Automatic RAM Cleanup · ${cleaned.attemptedApps} permintaan pembersihan aplikasi cached · RAM tersedia bertambah ${cleaned.freedMb} MB"
-                    )
+                // RAM cleanup is a launch-time action, never repeated by the watchdog.
+                if (!recoveryPass) {
+                    val cleaned = runCatching { RamCleaner.cleanAllForGameMode(context, gamePackage) }.getOrNull()
+                    when {
+                        cleaned == null -> warnings.add("Automatic RAM Cleanup gagal dijalankan; hasil tidak dapat diverifikasi.")
+                        cleaned.restrictedByAndroid -> warnings.add("Automatic RAM Cleanup dilewati: Android membatasi penghentian aplikasi latar atau Shizuku UID 2000 belum tersedia.")
+                        cleaned.attemptedApps <= 0 -> warnings.add("Automatic RAM Cleanup selesai memindai, tetapi tidak ada aplikasi cached pihak ketiga yang aman untuk dibersihkan.")
+                        else -> applied.add(
+                            "Automatic RAM Cleanup · ${cleaned.attemptedApps} permintaan pembersihan aplikasi cached · RAM tersedia bertambah ${cleaned.freedMb} MB"
+                        )
+                    }
                 }
             } else {
                 warnings.add("Doze whitelist, Standby Active, dan Clean RAM dilewati karena package game tidak terdeteksi.")
@@ -309,7 +376,7 @@ object GameModeProfileController {
 
         // ART speed-profile is a one-time, package-scoped AOT optimization.
         // It is persistent by design; Balanced does not undo compiled artifacts.
-        if (target == Mode.PERFORMANCE && gamePackage != null && gameIntervention.success) {
+        if (!recoveryPass && target == Mode.PERFORMANCE && gamePackage != null && gameIntervention.success) {
             val artKey = "art_speed_profile_$gamePackage"
             if (!prefs.getBoolean(artKey, false)) {
                 val compile = ShizukuOnlyExecutor.execute("cmd package compile -m speed-profile -f $gamePackage")
