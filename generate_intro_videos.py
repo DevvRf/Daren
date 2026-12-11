@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Render the Game Suite spaceship and singularity intros as Android-safe MP4."""
-import math, random, shutil, subprocess, tempfile
+import math, random, shutil, subprocess, tempfile, wave, struct
 from pathlib import Path
 from PIL import Image, ImageDraw, ImageFilter
 
 ROOT=Path(__file__).resolve().parent
 OUT=ROOT/"app/src/main/res/raw"
-W,H,FPS=480,270,10
+W,H,FPS=480,270,20
+OUTPUT_W,OUTPUT_H=960,540
 
 def bg(top,bottom):
     im=Image.new("RGB",(W,H)); p=im.load()
@@ -106,6 +107,35 @@ def reactor(t,red=False,deploy=False):
     d.line((160,248,320,248),fill=col,width=2)
     return im
 
+def settings_scene(t):
+    im=bg((2,6,15),(3,7,17)); halo(im,240,122,138,(224,42,79),95); d=ImageDraw.Draw(im)
+    p=max(0.0,min(1.0,t/2.35)); ease=p*p*(3-2*p); shift=int(44*(1-ease)); col=(238,54,91)
+    for side in (0,1):
+        x0=(24-shift) if side==0 else (322+shift); x1=x0+132
+        d.rounded_rectangle((x0,55,x1,213),radius=10,fill=(8,16,29),outline=(76,93,115),width=2)
+        d.line((x0+12,75,x1-12,75),fill=col,width=2)
+        for k in range(5):
+            y=91+k*21
+            d.rounded_rectangle((x0+12,y,x1-12,y+10),radius=3,fill=(16,31,47),outline=(42,61,82))
+            d.line((x0+18,y+5,x0+42+((k*17)%43),y+5),fill=(92,142,169),width=2)
+    cx,cy=240,132; r=24+9*math.sin(t*2.1)
+    for k in range(3):
+        rr=r+20+k*13
+        d.arc((cx-rr*1.45,cy-rr*.75,cx+rr*1.45,cy+rr*.75),int(t*100+k*70)%360,int(t*100+k*70+225)%360,fill=col,width=2)
+    pts=[]
+    for k in range(6):
+        a=-math.pi/2+k*math.pi/3; pts.append((cx+math.cos(a)*68,cy+math.sin(a)*68))
+    d.line(pts+[pts[0]],fill=(203,225,240),width=3)
+    d.ellipse((cx-r,cy-r,cx+r,cy+r),fill=(7,13,24),outline=(241,246,252),width=2)
+    d.ellipse((cx-r*.48,cy-r*.48,cx+r*.48,cy+r*.48),fill=col)
+    for k in range(24):
+        a=t*1.5+k*math.tau/24; rr=90+8*math.sin(k+t); x,y=cx+math.cos(a)*rr,cy+math.sin(a)*rr*.48
+        d.ellipse((x-1.2,y-1.2,x+1.2,y+1.2),fill=(176,215,235))
+    d.line((0,245,480,245),fill=(40,60,81),width=2)
+    d.line((0,245,240+int(220*ease),245),fill=col,width=3)
+    return im
+
+
 def frames(kind,duration):
     for i in range(round(duration*FPS)):
         t=i/FPS
@@ -115,21 +145,63 @@ def frames(kind,duration):
             else: f=reactor(t-4.25)
             if 1.92<=t<=2.18: f=Image.blend(corridor(t),bridge(t-2.15),(t-1.92)/.26)
             if 4.02<=t<=4.28: f=Image.blend(bridge(t-2.15),reactor(t-4.25),(t-4.02)/.26)
+        elif kind=="settings": f=settings_scene(t)
         else: f=reactor(t,red=True,deploy=True)
         yield f
 
 def encode(filename,kind,duration):
     with tempfile.TemporaryDirectory(prefix="gamesuite-video-") as td:
         folder=Path(td)
-        for i,frame in enumerate(frames(kind,duration)): frame.save(folder/f"{i:05d}.png",optimize=True)
+        for i,frame in enumerate(frames(kind,duration)):
+            frame.resize((OUTPUT_W,OUTPUT_H),Image.Resampling.LANCZOS).save(folder/f"{i:05d}.png",optimize=True)
         target=OUT/filename
         subprocess.run(["ffmpeg","-y","-hide_banner","-loglevel","error","-framerate",str(FPS),"-i",str(folder/"%05d.png"),"-c:v","libx264","-preset","veryfast","-tune","stillimage","-profile:v","baseline","-level","3.0","-pix_fmt","yuv420p","-crf","24","-movflags","+faststart",str(target)],check=True)
         print(f"{target.relative_to(ROOT)}: {target.stat().st_size:,} bytes")
+
+def write_audio(path,duration,notes,base_gain=0.24):
+    rate=22050; frames=int(rate*duration)
+    with wave.open(str(OUT/path),"wb") as wav:
+        wav.setnchannels(2); wav.setsampwidth(2); wav.setframerate(rate)
+        chunk=bytearray()
+        for i in range(frames):
+            t=i/rate
+            a=min(1.0,t/0.32); a=a*a*(3-2*a)
+            z=min(1.0,(duration-t)/0.62); z=z*z*(3-2*z)
+            pad=0.0
+            for start,end,freq,gain in notes:
+                if start<=t<end:
+                    local=t-start; attack=min(1.0,local/0.22); release=min(1.0,(end-t)/0.38)
+                    e=attack*attack*(3-2*attack)*release
+                    pad+=gain*e*(math.sin(2*math.pi*freq*t)+0.24*math.sin(2*math.pi*freq*2.01*t))
+            shimmer=(math.sin(2*math.pi*1174*t)+0.45*math.sin(2*math.pi*1568*t))*0.018
+            pulse=math.sin(2*math.pi*(48+8*math.sin(2*math.pi*0.18*t))*t)*0.055
+            sample=max(-0.92,min(0.92,(pad+shimmer+pulse)*a*z*base_gain))
+            left=sample*(0.96+0.04*math.sin(2*math.pi*0.11*t))
+            right=sample*(0.96+0.04*math.cos(2*math.pi*0.11*t))
+            chunk.extend(struct.pack("<hh",int(left*32767),int(right*32767)))
+            if len(chunk)>=16384: wav.writeframesraw(chunk); chunk.clear()
+        if chunk: wav.writeframesraw(chunk)
+
+def write_splash_audio():
+    notes=[(0,6.3,110,.20),(0,6.3,164.81,.11),(0,6.3,220,.075),
+        (.55,2.2,329.63,.045),(1.65,3.5,392,.045),(2.7,4.8,440,.05),
+        (4,6.3,523.25,.045),(.65,1.55,659.25,.06),(2.35,3.25,783.99,.055),
+        (4.45,5.75,987.77,.06),(5.55,6.3,1318.51,.035)]
+    write_audio("gamesuite_sfx.wav",6.3,notes,.23)
+
+def write_singularity_audio():
+    notes=[(0,4,41.2,.22),(0,4,55,.14),(0,3.8,82.41,.08),(.25,3.7,164.81,.045),
+        (.8,3.4,246.94,.035),(1.55,3.9,369.99,.035),(2.75,4,493.88,.025)]
+    write_audio("singularity_activation.wav",4,notes,.31)
+
 
 def main():
     if not shutil.which("ffmpeg"): raise SystemExit("ffmpeg is required")
     OUT.mkdir(parents=True,exist_ok=True)
     encode("gamesuite_splash_ship.mp4","splash",6.3)
     encode("gamesuite_game_deploy.mp4","deploy",4.2)
+    encode("gamesuite_settings_transition.mp4","settings",2.35)
+    write_splash_audio()
+    write_singularity_audio()
 
 if __name__=="__main__": main()
