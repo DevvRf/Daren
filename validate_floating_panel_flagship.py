@@ -24,8 +24,10 @@ check("Center content remains a dedicated middle column and navigation is a hori
       'buildMainContentPanel()' in B and 'Triple("crosshair", "AIM", "aim")' in B and 'navigationButtons[key] = item' in B)
 check("Three-column geometry adapts to safe display bounds using HUD B proportions",
       all(x in B for x in ["safeDisplayBounds()","0.255f","0.455f","middleW","quickW","bodyH"]))
-check("Left navigation retains Crosshair, Network, Joystick, Tools and Information",
-      all(x in B for x in ['"crosshair", "⊕"','"network", "⌁"','"controller", "🎮"','"tools", "⚒"','"information", "ⓘ"']))
+check("Bottom navigation retains AIM, NET, MODE, TOOLS and INFO with outlined line icons",
+      all(x in B for x in ['Triple("crosshair", "AIM", "aim")','Triple("network", "NET", "net")','Triple("controller", "MODE", "mode")','Triple("tools", "TOOLS", "tools")','Triple("information", "INFO", "info")','HudLineIconView(context, iconKind, HUD_MUTED)']))
+check("Active bottom tab uses a two-dp cyan underline and preserves the 44-dp touch target",
+      'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B and 'minimumHeight = dp(44)' in B)
 check("Crosshair page uses a real-style preview and keeps Live Editor and Monitor entry points",
       all(x in B for x in ["CrosshairPreviewView(context)","hudShortcutCard(\"editor\"","Live Editor","Monitor","openCrosshairEditor()","renderMonitorPanel()"]))
 check("Right deck retains seven quick toggles",
