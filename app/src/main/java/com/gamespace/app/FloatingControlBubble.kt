@@ -492,7 +492,7 @@ class FloatingControlBubble(
         val width = (safe.width() / density).toInt().coerceAtLeast(180)
         val height = (safe.height() / density).toInt().coerceAtLeast(200)
         val landscape = isLandscape()
-        val headerH = 78
+        val headerH = 86
         val dockH = 48
         val panelX = left + 8
         val panelW = (width - 16).coerceAtLeast(1)
