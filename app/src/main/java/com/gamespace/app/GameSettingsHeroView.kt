@@ -6,6 +6,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.PI
@@ -14,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.sin
 
 /** Lightweight animated emblem used as the per-game settings hero illustration. */
-class GameSettingsHeroView(context: Context) : View(context) {
+class GameSettingsHeroView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private var phase = 0f
     private var animator: ValueAnimator? = null
