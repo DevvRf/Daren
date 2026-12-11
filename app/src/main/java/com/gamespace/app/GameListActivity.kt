@@ -100,18 +100,22 @@ class GameListActivity : GameSuiteActivity() {
         cardSoundPool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
             AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        ).build()
-        cardMoveSoundId = cardSoundPool?.load(this, R.raw.game_card_retro, 1) ?: 0
-        galaxySoundId = cardSoundPool?.load(this, R.raw.game_card_wrap_power, 1) ?: 0
-        cardSoundPool?.setOnLoadCompleteListener { _, sampleId, status ->
-            if (status == 0) {
-                if (sampleId == cardMoveSoundId) cardMoveSoundReady = true
-                if (sampleId == galaxySoundId) {
-                    galaxySoundReady = true
-                    playGalaxyTransitionSfxIfReady()
+        ).build().also { pool ->
+            // Register before load(): otherwise a very fast decoder could finish before the listener.
+            pool.setOnLoadCompleteListener { _, sampleId, status ->
+                if (status == 0) {
+                    if (sampleId == cardMoveSoundId) cardMoveSoundReady = true
+                    if (sampleId == galaxySoundId) {
+                        galaxySoundReady = true
+                        playGalaxyTransitionSfxIfReady()
+                    }
+                } else {
+                    android.util.Log.w("GameSuiteCardIntro", "SoundPool sample $sampleId failed to load ($status)")
                 }
             }
         }
+        cardMoveSoundId = cardSoundPool?.load(this, R.raw.game_card_retro, 1) ?: 0
+        galaxySoundId = cardSoundPool?.load(this, R.raw.game_card_wrap_power, 1) ?: 0
         findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
             tag = "gs-line-button"
             setOnClickListener { GameSuiteTheme.showPicker(this@GameListActivity) { applyLibraryAccent() } }
