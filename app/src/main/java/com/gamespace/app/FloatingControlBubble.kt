@@ -3786,7 +3786,7 @@ class FloatingControlBubble(
                 if (!expanded) return@post
                 cpuValueText?.text = snap.cpuUsagePercent?.let { String.format(Locale.US, "%.0f%%", it) } ?: "n/a"
                 val temp = when {
-                    snap.cpuTempC != null -> String.format(Locale.US, "CPU %.0f°C", snap.cpuTempC)
+                    snap.cpuTempC != null -> String.format(Locale.US, "DEV %.0f°C", snap.cpuTempC)
                     snap.batteryTempC != null -> String.format(Locale.US, "BAT %.0f°C", snap.batteryTempC)
                     else -> "N/A"
                 }
