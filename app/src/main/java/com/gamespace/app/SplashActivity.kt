@@ -30,7 +30,6 @@ class SplashActivity : GameSuiteActivity() {
             or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
         setContentView(R.layout.activity_splash)
-        NotificationPermissionHelper.requestOnce(this)
 
         val video = findViewById<VideoView>(R.id.splashVideo)
         splashVideo = video
@@ -38,6 +37,7 @@ class SplashActivity : GameSuiteActivity() {
         video.setOnPreparedListener { player: MediaPlayer ->
             player.isLooping = false
             player.setVolume(0f, 0f)
+            GameSuiteSfx.play(this)
             video.start()
         }
         video.setOnCompletionListener { continueToDestination() }
@@ -46,7 +46,6 @@ class SplashActivity : GameSuiteActivity() {
             true
         }
 
-        GameSuiteSfx.play(this)
         // Safety fallback in case a device decoder stalls or cannot open the bundled MP4.
         continueRunnable = Runnable { continueToDestination() }.also {
             handler.postDelayed(it, VIDEO_FALLBACK_MS)
@@ -60,12 +59,13 @@ class SplashActivity : GameSuiteActivity() {
         continueRunnable = null
         val setupPrefs = getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
         val setupAlreadyCompleted = setupPrefs.getBoolean("access_setup_complete", false)
+        val guideCompleted = setupPrefs.getBoolean("library_codex_complete", false)
         val accessReadyNow = hasAllFirstRunAccess()
         if (accessReadyNow && !setupAlreadyCompleted) {
             setupPrefs.edit().putBoolean("access_setup_complete", true).apply()
         }
-        val destination = if (accessReadyNow) GameListActivity::class.java
-            else PermissionGateActivity::class.java
+        val destination = if (accessReadyNow && setupAlreadyCompleted && guideCompleted)
+            GameListActivity::class.java else PermissionGateActivity::class.java
         startActivity(Intent(this, destination))
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
