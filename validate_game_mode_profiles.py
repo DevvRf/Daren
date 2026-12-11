@@ -41,7 +41,7 @@ checks = {
     "App Hibernation is toggled and restored": 'cmd app_hibernation set-state' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "Six radar axes have meaningful labels": 'arrayOf("FPS", "CPU", "GPU", "THERMAL", "NETWORK", "STABILITY")' in overlay,
     "Singularity animation is four seconds and persists in silver rotation": 'duration = 4_000L' in overlay and 'singularityLoop = true' in overlay and 'drawEnergyCore(canvas, cx, cy)' in overlay,
-    "Singularity SFX is four seconds with smooth fade-in/out": 'durationMs = 4_000' in sfx and 'fadeIn' in sfx and 'fadeOut' in sfx and 'fun play(context: Context)' in sfx,
+    "Singularity SFX is a packaged four-second generated audio cue": 'R.raw.singularity_activation' in sfx and 'MediaPlayer.create(' in sfx and 'write_audio("singularity_activation.wav",4' in (root / "generate_intro_videos.py").read_text(),
     "DND original filter is restored": 'restoreInterruptionFilter(context, filter)' in controller,
     "New performance applies keep Android thermal protection in control": 'clearOwnedThermalStatusOverride(prefs)' in controller and 'cmd thermalservice override-status 0' not in controller,
     "Thermal override resets on Balanced with read-back": 'cmd thermalservice reset' in controller and 'THERMAL_OVERRIDE_OWNED' in controller and 'reset.ok && state.ok && !stillOverridden' in controller,
