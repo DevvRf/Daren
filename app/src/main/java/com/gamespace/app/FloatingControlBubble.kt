@@ -1352,7 +1352,7 @@ class FloatingControlBubble(
 
     private fun renderCrosshairHome(content: LinearLayout) {
         val preview = FrameLayout(context).apply {
-            background = HudCutCornerDrawable(Color.parseColor("#0B1218"), Color.parseColor("#1F3A46"), dp(14))
+            background = HudCutCornerDrawable(Color.parseColor("#0B1218"), Color.parseColor("#1F3A46"), dp(14), dashed = true)
             contentDescription = "Preview crosshair saat ini"
         }
         preview.addView(CrosshairPreviewView(context) { currentCrosshairStyle() },
@@ -1477,6 +1477,7 @@ class FloatingControlBubble(
     }
 
     private fun refreshLeftModeButtons(active: GameModeProfileController.Mode) {
+        systemRadarView?.setSingularityActive(active == GameModeProfileController.Mode.PERFORMANCE)
         leftModeChoiceButtons.forEach { (mode, view) ->
             val selected = mode == active
             val color = if (mode == GameModeProfileController.Mode.PERFORMANCE) HUD_TEXT else HUD_CYAN

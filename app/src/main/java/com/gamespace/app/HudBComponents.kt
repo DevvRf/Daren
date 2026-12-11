@@ -21,7 +21,8 @@ class HudCutCornerDrawable(
     fillColor: Int,
     strokeColor: Int,
     private val cutPx: Int,
-    strokeWidthPx: Float = 1f
+    strokeWidthPx: Float = 1f,
+    dashed: Boolean = false
 ) : Drawable() {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = fillColor
@@ -33,6 +34,11 @@ class HudCutCornerDrawable(
         strokeWidth = strokeWidthPx
     }
     private val path = Path()
+    init {
+        if (dashed) strokePaint.pathEffect = DashPathEffect(
+            floatArrayOf((cutPx * 0.82f).coerceAtLeast(3f), (cutPx * 0.52f).coerceAtLeast(2f)), 0f
+        )
+    }
 
     override fun draw(canvas: Canvas) {
         val b = bounds
@@ -241,6 +247,53 @@ class HudSixAxisRadarView(context: Context, private val accent: Int) : View(cont
         textAlign = Paint.Align.CENTER
         typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
     }
+    private var singularityActive = false
+    private var orbPhase = 0f
+    private var orbAnimator: android.animation.ValueAnimator? = null
+    private val orbFill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val orbRing = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = 0.9f * density
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val orbParticle = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    fun setSingularityActive(active: Boolean) {
+        if (singularityActive == active) return
+        singularityActive = active
+        if (active && isAttachedToWindow) startOrbLoop() else if (!active) stopOrbLoop()
+        invalidate()
+    }
+
+    private fun startOrbLoop() {
+        if (!singularityActive || orbAnimator?.isRunning == true) return
+        orbAnimator = android.animation.ValueAnimator.ofFloat(0f, 360f).apply {
+            duration = 5_200L
+            repeatCount = android.animation.ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener {
+                orbPhase = it.animatedValue as Float
+                invalidate()
+            }
+            start()
+        }
+    }
+
+    private fun stopOrbLoop() {
+        orbAnimator?.cancel()
+        orbAnimator = null
+        orbPhase = 0f
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        if (singularityActive) startOrbLoop()
+    }
+
+    override fun onDetachedFromWindow() {
+        stopOrbLoop()
+        super.onDetachedFromWindow()
+    }
 
     fun setMetrics(
         cpu: Float?,
@@ -310,6 +363,42 @@ class HudSixAxisRadarView(context: Context, private val accent: Int) : View(cont
             val y = cy + sin(a).toFloat() * radius * (0.08f + 0.92f * v / 100f)
             canvas.drawCircle(x, y, 2.1f * density, dotPaint)
         }
+        if (singularityActive) drawSilverCore(canvas, cx, cy, radius * 0.19f)
+    }
+
+    private fun drawSilverCore(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        orbFill.shader = android.graphics.RadialGradient(
+            cx - r * 0.32f, cy - r * 0.40f, r * 1.7f,
+            intArrayOf(Color.WHITE, Color.parseColor("#E6EBF2"), Color.parseColor("#7C8799"), Color.BLACK),
+            floatArrayOf(0f, 0.28f, 0.68f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r, orbFill)
+        orbFill.shader = null
+        val angle = Math.toRadians(orbPhase.toDouble())
+        for (ring in 0..2) {
+            orbRing.color = Color.argb(150 - ring * 28, 235, 241, 250)
+            orbRing.strokeWidth = (0.75f + ring * 0.18f) * density
+            val rx = r * (1.55f + ring * 0.24f)
+            val ry = r * (0.56f + ring * 0.12f)
+            val oval = RectF(cx - rx, cy - ry, cx + rx, cy + ry)
+            canvas.save()
+            canvas.rotate(orbPhase * (ring + 1), cx, cy)
+            canvas.drawArc(oval, 26f + ring * 31f, 118f + ring * 17f, false, orbRing)
+            canvas.restore()
+        }
+        for (i in 0 until 12) {
+            val a = angle * (i % 3 + 1) + i * (PI / 6.0)
+            val rx = r * (1.8f + (i % 3) * 0.28f)
+            val ry = r * (0.64f + (i % 3) * 0.17f)
+            orbParticle.color = Color.argb(190 - (i % 4) * 25, 245, 249, 255)
+            canvas.drawCircle(
+                cx + cos(a).toFloat() * rx,
+                cy + sin(a).toFloat() * ry,
+                (0.75f + (i % 2) * 0.35f) * density,
+                orbParticle
+            )
+        }
     }
 
     private fun drawPolygon(canvas: Canvas, cx: Float, cy: Float, radius: Float, paint: Paint) {
@@ -330,6 +419,10 @@ class CrosshairPreviewView(
     context: Context,
     private val styleProvider: () -> CrosshairStyle
 ) : View(context) {
+    private val gridPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.parseColor("#0F1A22")
+        strokeWidth = 1f * resources.displayMetrics.density
+    }
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.SQUARE
@@ -338,7 +431,16 @@ class CrosshairPreviewView(
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val style = runCatching { styleProvider() }.getOrDefault(CrosshairStyle())
+        val step = 24f * resources.displayMetrics.density
+        var y = step
+        while (y < height) {
+            canvas.drawLine(0f, y, width.toFloat(), y, gridPaint)
+            y += step
+        }
+        val sourceStyle = runCatching { styleProvider() }.getOrDefault(CrosshairStyle())
+        val style = if (sourceStyle == CrosshairStyle()) {
+            sourceStyle.copy(colorHex = "#22D3EE", sizeDp = 72, thicknessDp = 2)
+        } else sourceStyle
         val color = runCatching { Color.parseColor(style.colorHex) }.getOrDefault(Color.parseColor("#22D3EE"))
         val alpha = (style.opacityPercent.coerceIn(0, 100) * 255 / 100).coerceIn(0, 255)
         val cx = width / 2f + style.offsetXDp * resources.displayMetrics.density

@@ -53,7 +53,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     private fun colorFor(value: GameModeProfileController.Mode): Int = when (value) {
         GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252)
         GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
-        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(102, 230, 153)
+        GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(124, 135, 153)
     }
 
     fun setMode(next: GameModeProfileController.Mode, animate: Boolean) {
@@ -211,7 +211,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         val orbColor = when (displayedMode) {
             GameModeProfileController.Mode.PERFORMANCE -> Color.WHITE
             GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
-            GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(102, 230, 153)
+            GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(124, 135, 153)
         }
 
         paint.style = Paint.Style.FILL
