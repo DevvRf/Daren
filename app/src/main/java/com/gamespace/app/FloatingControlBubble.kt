@@ -665,23 +665,7 @@ class FloatingControlBubble(
             tag = "hud-label"
         })
         identity.addView(live)
-        root.addView(identity, LinearLayout.LayoutParams(0, -1, 1f))
-
-        val actions = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        actions.addView(headerButton("gear") { renderThemePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-            rightMargin = dp(5)
-        })
-        actions.addView(headerButton("minimize") { collapsePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
-            rightMargin = dp(5)
-        })
-        actions.addView(headerButton("close") {
-            OverlayRecoveryStore.dismissForCurrentGame(context)
-            context.stopService(Intent(context, OverlayService::class.java))
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
-        root.addView(actions)
+        root.addView(identity, LinearLayout.LayoutParams(-1, -1))
         return root
     }
 
@@ -1137,7 +1121,11 @@ class FloatingControlBubble(
             setPadding(dp(12), dp(10), dp(12), dp(9))
             background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
-        deck.addView(TextView(context).apply {
+        val quickHeader = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        quickHeader.addView(TextView(context).apply {
             text = "QUICK TOGGLE"
             textSize = 11f
             letterSpacing = 0.20f
@@ -1145,7 +1133,18 @@ class FloatingControlBubble(
             setTextColor(HUD_CYAN)
             tag = "hud-label"
             gravity = Gravity.CENTER_VERTICAL
-        }, LinearLayout.LayoutParams(-1, dp(24)))
+        }, LinearLayout.LayoutParams(0, dp(28), 1f))
+        quickHeader.addView(headerButton("gear") { renderThemePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            rightMargin = dp(3)
+        })
+        quickHeader.addView(headerButton("minimize") { collapsePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            rightMargin = dp(3)
+        })
+        quickHeader.addView(headerButton("close") {
+            OverlayRecoveryStore.dismissForCurrentGame(context)
+            context.stopService(Intent(context, OverlayService::class.java))
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        deck.addView(quickHeader, LinearLayout.LayoutParams(-1, dp(44)))
         val scroll = ScrollView(context).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = false
@@ -3407,12 +3406,12 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(7), dp(8), dp(2))
         }
+        box.addView(HudLineIconView(context, "volume", HUD_MUTED), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+            rightMargin = dp(5)
+        })
         box.addView(TextView(context).apply {
-            text = "◖))"; textSize = 20f; setTextColor(Color.rgb(220, 220, 228)); gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(34), dp(36)))
-        box.addView(TextView(context).apply {
-            text = "Volume"; textSize = 10.5f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD
-        }, LinearLayout.LayoutParams(dp(58), dp(36)))
+            text = "VOLUME"; textSize = 10f; letterSpacing = 0.12f; setTextColor(HUD_MUTED); typeface = rajdhaniSemiBold
+        }, LinearLayout.LayoutParams(dp(54), dp(36)))
         volumeSeek = SeekBar(context).apply {
             max = VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
             progress = VolumeController.getCurrent(context, VolumeController.Stream.MEDIA).coerceIn(0, max)
@@ -3445,14 +3444,14 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(7), dp(8), dp(2))
         }
-        box.addView(TextView(context).apply {
-            text = "☼"; textSize = 21f; setTextColor(NEON); tag = "gs-accent"; gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(34), dp(36)))
+        box.addView(HudLineIconView(context, "sun", HUD_CYAN), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+            rightMargin = dp(5)
+        })
         brightnessLabel = TextView(context).apply {
-            text = "Brightness"; textSize = 10.5f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD
+            text = "CAHAYA"; textSize = 10f; letterSpacing = 0.12f; setTextColor(HUD_MUTED); typeface = rajdhaniSemiBold
             setOnClickListener { if (!BrightnessController.isGranted(context)) openWriteSettings() }
         }
-        box.addView(brightnessLabel, LinearLayout.LayoutParams(dp(72), dp(36)))
+        box.addView(brightnessLabel, LinearLayout.LayoutParams(dp(54), dp(36)))
         brightnessSeek = SeekBar(context).apply {
             max = 255
             progress = (BrightnessController.getCurrent(context) ?: 0).coerceIn(0, 255)
@@ -3487,6 +3486,7 @@ class FloatingControlBubble(
         seek.progressTintList = android.content.res.ColorStateList.valueOf(HUD_CYAN)
         seek.thumbTintList = android.content.res.ColorStateList.valueOf(HUD_CYAN)
         seek.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(HUD_BORDER)
+        seek.minimumHeight = dp(34)
     }
 
     private fun toolRow(icon: String, title: String, subtitle: String, action: () -> Unit): View {
