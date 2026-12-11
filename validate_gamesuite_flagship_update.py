@@ -36,7 +36,8 @@ check("Manual preview stop also marks panel dismissed", "OverlayRecoveryStore.di
 check("Game monitor runs a bounded recovery backoff", "overlayRecoveryBackoffMs" in monitor and "coerceAtMost(18_000L)" in monitor)
 check("Recovery waits while overlay permission is absent", "Settings.canDrawOverlays(this)" in monitor and "Recovery deferred" in monitor)
 check("Recovery restarts OverlayService as foreground service on Android O+", "startForegroundService(intent)" in monitor and "ACTION_RECOVERY_RESTORE" in monitor)
-check("Leaving a game clears persisted recovery session", "OverlayRecoveryStore.endGame(this)" in monitor and "OverlayRecoveryStore.endGame(this@GameMonitorService)" in monitor)
+check("Leaving a game reverts the game profile and clears persisted recovery state",
+      "GameSessionManager.revertAll(this)" in monitor and "OverlayRecoveryStore.endGame(this)" in monitor)
 check("User-dismissed panel remains dismissed after process recreation", "launchOverlay = panelAllowed" in monitor and "Panel restore suppressed" in monitor)
 check("Profile display color still applies when user dismissed panel", "if (!launchOverlay)" in game_session and "ColorFilterManager.apply(context, profile.colorPreset)" in game_session)
 check("Color preset resets even if overlay is no longer running", "ColorFilterManager.clear(context)" in game_session)
