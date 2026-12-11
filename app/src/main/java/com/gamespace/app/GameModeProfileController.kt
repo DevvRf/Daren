@@ -289,11 +289,12 @@ object GameModeProfileController {
             val rateKeys = listOf("min_refresh_rate", "peak_refresh_rate", "max_refresh_rate", "user_refresh_rate")
             var rateApplied = 0
             rateKeys.forEach { key ->
-                if (writeAndVerify("system", key, hz)) rateApplied++
-                else warnings.add("Refresh Rate: ${key} ditolak/tidak didukung ROM; mode daya tetap dipertahankan")
+                if (writeAndVerify("system", key, hz)) {
+                    rateApplied++
+                    applied.add("Refresh Rate ${key} · ${hz} Hz · read-back OK")
+                } else warnings.add("Refresh Rate: ${key} ditolak/tidak didukung ROM; mode daya tetap dipertahankan")
             }
-            if (rateApplied > 0) applied.add("Refresh Rate target ${hz} Hz (${rateApplied}/4 key)")
-            else warnings.add("Tidak ada key refresh rate yang dapat diubah; optimasi ini dilewati")
+            if (rateApplied == 0) warnings.add("Tidak ada key refresh rate yang dapat diubah; optimasi ini dilewati")
         } else {
             warnings.add("Refresh rate perangkat tidak berhasil dideteksi; nilai refresh tidak diubah")
         }
@@ -305,10 +306,11 @@ object GameModeProfileController {
         )
         var animationCount = 0
         animationKeys.forEach { key ->
-            if (writeAndVerify("global", key, "0.5")) animationCount++
-            else warnings.add("Animasi sistem: ${key} tidak dapat diverifikasi")
+            if (writeAndVerify("global", key, "0.5")) {
+                animationCount++
+                applied.add("System Animation ${key} · 0.5x · read-back OK")
+            } else warnings.add("Animasi sistem: ${key} tidak dapat diverifikasi")
         }
-        if (animationCount > 0) applied.add("Animasi sistem · 0.5x (${animationCount}/3)")
 
         if (prefs.getBoolean(SNAPSHOT_DND_READY, false) &&
             prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false) && DndController.isGranted(context)
@@ -557,22 +559,15 @@ object GameModeProfileController {
      * is not enough: some ROMs accept the write without switching the system Battery Saver.
      */
     private fun applyLowPowerMode(context: Context, value: String): Boolean {
-        // OEM power services differ: some react to the global key, others to the
-        // PowerManager shell command. Try both immediately and verify the real state.
-        val settingWrite = ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
+        // OEM power services differ. Issue both supported controls back-to-back so
+        // neither full verification timeout delays the other, then verify PowerManager.
+        ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
+        ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
         if (waitForPowerSaveMode(context, value)) return true
 
-        val serviceWrite = ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
-        if (waitForPowerSaveMode(context, value)) return true
-
-        // One bounded paired retry handles slower OEM power-service transitions.
-        if (!settingWrite.ok || !serviceWrite.ok) {
-            ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
-            ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
-        } else {
-            ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
-            ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
-        }
+        // Retry in reverse order for ROMs that only react to one control path.
+        ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
+        ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
         return waitForPowerSaveMode(context, value)
     }
 
@@ -610,17 +605,36 @@ object GameModeProfileController {
         val validUsagePackage = sanitizeGamePackage(usagePackage, context)
         if (validUsagePackage != null) return validUsagePackage
 
-        val dump = ShizukuOnlyExecutor.execute("dumpsys activity activities")
-        if (!dump.ok) return null
-        val activityLine = dump.output.lineSequence().firstOrNull {
-            it.contains("mResumedActivity") ||
-                it.contains("topResumedActivity") ||
-                it.contains("mCurrentFocus") ||
-                it.contains("mFocusedApp")
-        } ?: return null
-        val match = Regex("""(?:u\d+\s+)?([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/""")
-            .find(activityLine) ?: return null
-        return sanitizeGamePackage(match.groupValues.getOrNull(1), context)
+        // OEMs expose the resumed game in different dumpsys sections. Inspect all
+        // candidate lines instead of trusting the first activity-related line.
+        val commands = listOf(
+            "dumpsys activity activities",
+            "dumpsys window windows",
+            "dumpsys activity top"
+        )
+        val packagePattern = Regex("""(?:u\d+\s+)?([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z0-9_]+)+)/""")
+        for (command in commands) {
+            val dump = ShizukuOnlyExecutor.execute(command)
+            if (!dump.ok) continue
+            val candidates = dump.output.lineSequence()
+                .filter { line ->
+                    line.contains("mResumedActivity", true) ||
+                        line.contains("topResumedActivity", true) ||
+                        line.contains("mCurrentFocus", true) ||
+                        line.contains("mFocusedApp", true) ||
+                        line.trimStart().startsWith("ACTIVITY ", true)
+                }
+                .toList()
+            for (line in candidates) {
+                val match = packagePattern.find(line) ?: continue
+                val candidate = sanitizeGamePackage(match.groupValues.getOrNull(1), context) ?: continue
+                val launchable = runCatching {
+                    context.packageManager.getLaunchIntentForPackage(candidate) != null
+                }.getOrDefault(false)
+                if (launchable) return candidate
+            }
+        }
+        return null
     }
 
     private fun sanitizeGamePackage(candidate: String?, context: Context): String? {
