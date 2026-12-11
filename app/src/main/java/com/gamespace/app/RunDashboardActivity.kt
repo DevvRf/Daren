@@ -28,6 +28,10 @@ class RunDashboardActivity : GameSuiteActivity() {
     private var swipeSoundActive = false
     private var dashboardActive = false
     private var statsRefresh: Runnable? = null
+    private var settingsTransitionHost: android.widget.FrameLayout? = null
+    private var settingsTransitionVideo: android.widget.VideoView? = null
+    private var settingsTransitionFallback: Runnable? = null
+    private var settingsTransitionInProgress = false
 
     private lateinit var txtCpu: TextView
     private lateinit var txtTemp: TextView
@@ -59,10 +63,7 @@ class RunDashboardActivity : GameSuiteActivity() {
         findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
         findViewById<TextView>(R.id.btnBack).contentDescription = "Kembali ke Library"
         findViewById<android.widget.Button>(R.id.btnGameSuite).setOnClickListener {
-            val i = Intent(this, GameSettingsActivity::class.java)
-            i.putExtra(GameSettingsActivity.EXTRA_GAME_ID, profile.id)
-            startActivity(i)
-            overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
+            openSettingsWithCinematicTransition()
         }
 
         val launchAvailable = resolveLaunchIntent() != null
@@ -97,6 +98,78 @@ class RunDashboardActivity : GameSuiteActivity() {
         }
 
     }
+
+    private fun openSettingsWithCinematicTransition() {
+        if (settingsTransitionInProgress || isFinishing || isDestroyed) return
+        settingsTransitionInProgress = true
+        val root = findViewById<android.widget.FrameLayout>(android.R.id.content)
+        val host = android.widget.FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        val video = android.widget.VideoView(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        settingsTransitionHost = host
+        settingsTransitionVideo = video
+        host.addView(video, android.widget.FrameLayout.LayoutParams(-1, -1))
+
+        val brand = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.VERTICAL
+            gravity = android.view.Gravity.START
+        }
+        brand.addView(TextView(this).apply {
+            text = "GAME SUITE"
+            textSize = 13f
+            letterSpacing = 0.18f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            setTextColor(android.graphics.Color.WHITE)
+        })
+        brand.addView(TextView(this).apply {
+            text = "PLAYER LOADOUT  /  SYSTEM CONFIGURATION"
+            textSize = 7.5f
+            letterSpacing = 0.12f
+            setTextColor(android.graphics.Color.rgb(157, 174, 195))
+            setPadding(0, dp(3), 0, 0)
+        })
+        host.addView(brand, android.widget.FrameLayout.LayoutParams(-2, -2,
+            android.view.Gravity.TOP or android.view.Gravity.START).apply {
+            topMargin = dp(24)
+            marginStart = dp(28)
+        })
+        root.addView(host, android.widget.FrameLayout.LayoutParams(-1, -1))
+
+        video.setOnPreparedListener { player ->
+            if (settingsTransitionVideo !== video || isFinishing || isDestroyed) return@setOnPreparedListener
+            player.isLooping = false
+            player.setVolume(0f, 0f)
+            video.start()
+        }
+        video.setOnCompletionListener { finishSettingsTransition() }
+        video.setOnErrorListener { _, what, extra ->
+            android.util.Log.w("GameSuiteSettingsTransition", "Settings MP4 failed ($what/$extra)")
+            finishSettingsTransition()
+            true
+        }
+        video.setVideoURI(android.net.Uri.parse("android.resource://$packageName/${R.raw.gamesuite_settings_transition}"))
+        settingsTransitionFallback = Runnable { finishSettingsTransition() }.also {
+            handler.postDelayed(it, 3_200L)
+        }
+    }
+
+    private fun finishSettingsTransition() {
+        if (!settingsTransitionInProgress) return
+        settingsTransitionFallback?.let(handler::removeCallbacks)
+        settingsTransitionFallback = null
+        try { settingsTransitionVideo?.stopPlayback() } catch (_: Exception) { }
+        settingsTransitionVideo = null
+        settingsTransitionHost?.let { host -> (host.parent as? android.view.ViewGroup)?.removeView(host) }
+        settingsTransitionHost = null
+        settingsTransitionInProgress = false
+        if (isFinishing || isDestroyed) return
+        val intent = Intent(this, GameSettingsActivity::class.java).apply {
+            putExtra(GameSettingsActivity.EXTRA_GAME_ID, profile.id)
+            putExtra(GameSettingsActivity.EXTRA_REVEAL_FROM_DEPLOY, true)
+        }
+        startActivityWithoutDefaultTransition(intent)
+    }
+
+    private fun dp(value: Int): Int = (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun resolveGameIcon(): Drawable? {
         val pkg = profile.packageName ?: return null
@@ -186,6 +259,7 @@ class RunDashboardActivity : GameSuiteActivity() {
 
     override fun onPause() {
         dashboardActive = false
+        if (settingsTransitionInProgress) removeSettingsTransition()
         statsRefresh?.let { handler.removeCallbacks(it) }
         statsRefresh = null
         pingTracker.stop()
@@ -201,6 +275,16 @@ class RunDashboardActivity : GameSuiteActivity() {
             startStatsRefresh()
             findViewById<GsHologramView>(R.id.profileNeonX).start(LibraryAnimationSettings.get(this))
         }
+    }
+
+    private fun removeSettingsTransition() {
+        settingsTransitionFallback?.let(handler::removeCallbacks)
+        settingsTransitionFallback = null
+        runCatching { settingsTransitionVideo?.stopPlayback() }
+        settingsTransitionVideo = null
+        settingsTransitionHost?.let { host -> (host.parent as? android.view.ViewGroup)?.removeView(host) }
+        settingsTransitionHost = null
+        settingsTransitionInProgress = false
     }
 
     override fun onDestroy() {
