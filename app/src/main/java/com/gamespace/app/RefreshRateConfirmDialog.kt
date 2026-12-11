@@ -147,7 +147,14 @@ object RefreshRateConfirmDialog {
             setLayout((context.resources.displayMetrics.widthPixels * 0.78f).toInt().coerceAtMost(dp(720)),
                 WindowManager.LayoutParams.WRAP_CONTENT)
         }
-        keep.setOnClickListener { dialog.dismiss() }
+        fun dismissWithFade() {
+            root.animate().cancel()
+            root.animate().alpha(0f).scaleX(0.985f).scaleY(0.985f)
+                .setDuration(190L)
+                .withEndAction { if (dialog.isShowing) dialog.dismiss() }
+                .start()
+        }
+        keep.setOnClickListener { dismissWithFade() }
         apply.setOnClickListener {
             apply.isEnabled = false
             keep.isEnabled = false
@@ -173,10 +180,11 @@ object RefreshRateConfirmDialog {
                 finishHandler.postDelayed({
                     spinner.cancel()
                     tone?.release()
+                    apply.alpha = 1f
                     statusText.text = if (res.first) {
                         "PREFERENCE SAVED  ·  ${res.second?.let { "%.0f Hz".format(it) } ?: "MODE CHECK PENDING"}"
                     } else "REQUEST NOT CONFIRMED  ·  CURRENT MODE KEPT"
-                    Handler(Looper.getMainLooper()).postDelayed({ if (dialog.isShowing) dialog.dismiss() }, 650L)
+                    Handler(Looper.getMainLooper()).postDelayed({ if (dialog.isShowing) dismissWithFade() }, 650L)
                 }, remaining)
             }
             try {
@@ -194,5 +202,12 @@ object RefreshRateConfirmDialog {
         dialog.show()
         dialog.window?.setLayout((context.resources.displayMetrics.widthPixels * 0.78f).toInt().coerceAtMost(dp(720)),
             WindowManager.LayoutParams.WRAP_CONTENT)
+        root.alpha = 0f
+        root.scaleX = 0.965f
+        root.scaleY = 0.965f
+        root.animate().alpha(1f).scaleX(1f).scaleY(1f)
+            .setDuration(260L)
+            .setInterpolator(android.view.animation.DecelerateInterpolator(1.5f))
+            .start()
     }
 }
