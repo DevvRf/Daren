@@ -95,6 +95,14 @@
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
             android:theme="@style/Theme.GameSpace" />
 
+        <activity
+            android:name=".GameLabActivity"
+            android:exported="false"
+            android:screenOrientation="landscape"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:theme="@style/Theme.GameSpace" />
+
+
 
         <activity
             android:name=".AmbientSpaceActivity"

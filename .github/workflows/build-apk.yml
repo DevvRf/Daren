@@ -49,6 +49,7 @@ jobs:
           python3 validate_shizuku_integration.py
           python3 validate_gamesuite_flagship_update.py
           python3 validate_game_mode_profiles.py
+          python3 validate_game_lab.py
           python3 validate_offline_music.py
 
       - name: Build debug APK

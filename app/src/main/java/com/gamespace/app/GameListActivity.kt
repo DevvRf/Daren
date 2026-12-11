@@ -172,8 +172,9 @@ class GameListActivity : GameSuiteActivity() {
         recycler.adapter = adapter
         recycler.post { updateCenteredSelection() }
 
-        findViewById<Button>(R.id.btnGameLab).setOnClickListener {
-            startActivity(Intent(this, TouchTestActivity::class.java))
+        findViewById<Button>(R.id.btnGameLab).apply {
+            tag = "gs-line-button"
+            setOnClickListener { startActivity(Intent(this@GameListActivity, GameLabActivity::class.java)) }
         }
         findViewById<Button>(R.id.btnAddGame).setOnClickListener {
             startActivity(Intent(this, AddGameActivity::class.java))
