@@ -42,6 +42,19 @@ class RunDashboardActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_run_dashboard)
+        if (intent.getBooleanExtra(EXTRA_REVEAL_FROM_GALAXY, false) &&
+            android.animation.ValueAnimator.areAnimatorsEnabled()) {
+            val reveal = (findViewById<android.view.ViewGroup>(android.R.id.content)).getChildAt(0)
+            reveal.alpha = 0f
+            reveal.post {
+                reveal.animate().cancel()
+                reveal.animate()
+                    .alpha(1f)
+                    .setDuration(440L)
+                    .setInterpolator(android.view.animation.DecelerateInterpolator(1.25f))
+                    .start()
+            }
+        }
         store = GameProfileStore(this)
         val gameId = intent.getStringExtra(EXTRA_GAME_ID)
         profile = store.loadAll().firstOrNull { it.id == gameId } ?: run {
