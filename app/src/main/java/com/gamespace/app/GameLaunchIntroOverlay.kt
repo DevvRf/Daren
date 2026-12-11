@@ -28,6 +28,7 @@ object GameLaunchIntroOverlay {
     private const val KEY_LAST_DETECTED_PACKAGE = "last_detected_package"
     private const val KEY_LAST_DETECTED_AT = "last_detected_at"
     private const val MAX_AGE_MS = 25_000L
+    private const val DETECTION_DEDUP_MS = 7_500L
     private const val ARRIVAL_DURATION_MS = 6_000L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeView: IntroView? = null
@@ -78,7 +79,7 @@ object GameLaunchIntroOverlay {
         val now = System.currentTimeMillis()
         val previousPackage = prefs.getString(KEY_LAST_DETECTED_PACKAGE, null)
         val previousAt = prefs.getLong(KEY_LAST_DETECTED_AT, 0L)
-        if (previousPackage == packageName && now - previousAt in 0..MAX_AGE_MS) return
+        if (previousPackage == packageName && now - previousAt in 0..DETECTION_DEDUP_MS) return
         prefs.edit()
             .putString(KEY_LAST_DETECTED_PACKAGE, packageName)
             .putLong(KEY_LAST_DETECTED_AT, now)
