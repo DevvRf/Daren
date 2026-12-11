@@ -169,9 +169,18 @@ check("Per-game settings fade and rise smoothly after the MP4", "EXTRA_REVEAL_FR
 check("Per-game additional settings have a custom animated hero illustration", "GameSettingsHeroView" in game_customize_layout and "class GameSettingsHeroView" in read("app/src/main/java/com/gamespace/app/GameSettingsHeroView.kt"))
 check("Display color presets clearly disclose system-wide scope and no FPS gain", "SYSTEM-WIDE EFFECT" in game_customize_layout and "does not increase FPS" in game_customize_layout and "ColorFilterManager" in read("app/src/main/java/com/gamespace/app/ColorFilterManager.kt"))
 check("Codex explains display color preset limits and access requirements", "Display Color Presets" in library_about and "global" in library_about and "WRITE_SECURE_SETTINGS" in library_about)
-check("Floating Panel thermal readout prefers live battery temperature and falls back to CPU sensor", 'snap.batteryTempC != null -> "BAT "' in bubble and 'snap.cpuTempC != null -> "CPU "' in bubble and "temperatureValueText?.text = temp" in bubble)
-check("Floating Panel FPS request prioritizes the active game profile and feeds the live six-axis radar", "GameSessionManager.currentProfileId" in bubble and "lastReportedFps = fps?.toFloat()" in bubble and "fpsValueText?.text = fps?.toString()" in bubble and "refreshSystemRadar(it)" in bubble)
-check("Radar and device readouts fit the compact HUD B header and left statistics row", "val headerH = 46" in bubble and "temperatureValueText = temp.second" in bubble and "fpsValueText = fps.second" in bubble and "clockValueText = time.second" in bubble)
+check("Core Engine temperature prefers the live battery sensor and falls back to CPU temperature without a source prefix",
+      'snap.batteryTempC != null -> "%.0f°".format(Locale.US, snap.batteryTempC)' in bubble and
+      'snap.cpuTempC != null -> "%.0f°".format(Locale.US, snap.cpuTempC)' in bubble and
+      "temperatureValueText?.text = temp" in bubble and '"BAT " + ' not in bubble and '"CPU " + ' not in bubble)
+check("Core Engine FPS remains tied to the active game profile and the left stat tile",
+      "GameSessionManager.currentProfileId" in bubble and "lastReportedFps = fps?.toFloat()" in bubble and
+      "fpsValueText?.text = fps?.toString()" in bubble and "temperatureValueText?.text = temp" in bubble)
+check("Core Engine CPU gauge and device statistics fit the redesigned left deck",
+      "HudCpuGaugeView(context)" in bubble and "coreEngineGaugeView?.setUsage(snap.cpuUsagePercent)" in bubble and
+      "temperatureValueText = temp.second" in bubble and "fpsValueText = fps.second" in bubble and
+      "clockValueText = time.second" in bubble and "SYSTEM RADAR" not in bubble and
+      "HudSixAxisRadarView(context" not in bubble)
 
 # --- Smooth motion system ---
 base_activity = read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt")
