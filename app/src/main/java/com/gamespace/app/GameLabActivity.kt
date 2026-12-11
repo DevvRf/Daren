@@ -471,54 +471,58 @@ class GameLabActivity : GameSuiteActivity() {
             refreshRateStatus.text = "No supported refresh mode reported by Android."
             return
         }
+        val actual = DisplayController.currentRefreshRate(this)
         rates.forEach { rate ->
-            refreshRateContainer.addView(actionText(rate.toInt().toString() + " Hz", false) {
-                confirmApplyRefreshRate(rate)
-            }, LinearLayout.LayoutParams(dp(76), dp(32)).apply { marginEnd = dp(6) })
+            val isActive = actual != null && kotlin.math.abs(actual - rate) < 1.1f
+            refreshRateContainer.addView(actionText(
+                (if (isActive) "✓ " else "") + rate.toInt().toString() + " Hz", isActive
+            ) { confirmApplyRefreshRate(rate) }, LinearLayout.LayoutParams(dp(82), dp(32)).apply {
+                marginEnd = dp(6)
+            })
         }
         updateDisplayReadout()
     }
 
     private fun confirmApplyRefreshRate(rate: Float) {
-        if (!ShizukuManager.hasPermission()) {
+        if (!PrivilegedExec.isAvailable()) {
             AlertDialog.Builder(this)
-                .setTitle("SHIZUKU ACCESS REQUIRED")
-                .setMessage("Display mode changes are performed through Shizuku shell UID 2000. No root fallback is used in Game Lab.")
-                .setNegativeButton("CLOSE", null)
+                .setTitle("SYSTEM ACCESS REQUIRED")
+                .setMessage("Izinkan Game Suite melalui Shizuku atau Root untuk mengubah preferensi refresh rate sistem.")
+                .setNegativeButton("TUTUP", null)
                 .setPositiveButton("ACCESS MANAGER") { _, _ ->
                     startActivity(Intent(this, AccessManagerActivity::class.java))
                 }
                 .show()
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("APPLY " + rate.toInt() + " HZ?")
-            .setMessage("This changes the device's system-wide preferred refresh rate. It does not force the game to render at that FPS.")
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("APPLY") { _, _ -> applyRefreshRate(rate) }
-            .show()
+        val current = DisplayController.currentRefreshRate(this) ?: rate
+        RefreshRateConfirmDialog.show(this, current, rate) { complete ->
+            commandExecutor.execute {
+                val result = DisplayController.applySystemWideRefreshRate(this, rate)
+                handler.post {
+                    if (isFinishing || isDestroyed) return@post
+                    complete(result.preferenceVerified, result.actualRefreshRate)
+                    val actual = result.actualRefreshRate
+                    refreshRateStatus.text = when {
+                        !result.preferenceVerified -> "Request not saved  ·  system preference was not verified"
+                        result.actualMatchesRequest -> "Active display verified  ·  %.0f Hz".format(Locale.US, actual)
+                        else -> "Preference saved  ·  Android currently displays %.0f Hz".format(Locale.US, actual ?: 0f)
+                    }
+                    updateDisplayReadout()
+                    renderRefreshRates()
+                }
+            }
+        }
     }
 
     private fun applyRefreshRate(rate: Float) {
-        refreshRateStatus.text = "Applying " + rate.toInt() + " Hz and checking Android…"
-        setDisplayControlsEnabled(false)
-        commandExecutor.execute {
-            val applied = runCatching { DisplayController.setSystemWideRefreshRate(this, rate) }.getOrDefault(false)
-            val actual = runCatching { DisplayController.currentRefreshRate(this) }.getOrNull()
-            handler.post {
-                if (isFinishing || isDestroyed) return@post
-                setDisplayControlsEnabled(true)
-                refreshRateStatus.text = if (applied) {
-                    "Command verified  ·  current display " +
-                        (actual?.let { "%.1f Hz".format(Locale.US, it) } ?: "unknown")
-                } else {
-                    "Not applied  ·  Android did not confirm the requested mode"
-                }
-                updateDisplayReadout()
-                Toast.makeText(this, if (applied) "Display mode updated" else "Display mode was not changed",
-                    Toast.LENGTH_SHORT).show()
-            }
-        }
+        val result = DisplayController.applySystemWideRefreshRate(this, rate)
+        refreshRateStatus.text = if (result.preferenceVerified) {
+            "Preference saved  ·  active display " +
+                (result.actualRefreshRate?.let { "%.0f Hz".format(Locale.US, it) } ?: "unknown")
+        } else "Android did not confirm the requested display preference"
+        updateDisplayReadout()
+        renderRefreshRates()
     }
 
     private fun confirmResetRefreshRate() {
@@ -697,7 +701,9 @@ class GameLabActivity : GameSuiteActivity() {
         if (!::displayValue.isInitialized) return
         val hz = runCatching { DisplayController.currentRefreshRate(this) }.getOrNull()
         displayValue.text = hz?.let { "%.0f Hz".format(Locale.US, it) } ?: "--"
-        displayDetail.text = "Android display mode"
+        val requested = DisplayController.storedPreference(this)
+        displayDetail.text = requested?.let { "REQUESTED %.0f Hz  ·  ACTIVE MODE".format(Locale.US, it) }
+            ?: "Android active display mode"
     }
 
     private fun updateThermalStatus() {

@@ -386,9 +386,15 @@ class FloatingControlBubble(
                 view.scaleX = if (key == "crosshair_editor") 1f else 0.982f
                 view.scaleY = if (key == "crosshair_editor") 1f else 0.982f
                 view.translationY = when (key) {
-                    "header" -> -dp(7).toFloat()
+                    "header" -> -dp(18).toFloat()
+                    "bottom" -> dp(18).toFloat()
                     "crosshair_editor" -> 0f
-                    else -> dp(9).toFloat()
+                    else -> 0f
+                }
+                view.translationX = when (key) {
+                    "left" -> -dp(24).toFloat()
+                    "quick" -> dp(24).toFloat()
+                    else -> 0f
                 }
             }
             applyMmorpgTypeface(view)
@@ -530,12 +536,13 @@ class FloatingControlBubble(
             showEdgeIndicator()
             return
         }
-        listOf("header", "left", "quick", "bottom").forEachIndexed { i, key ->
+        listOf("header", "left", "quick", "bottom").forEach { key ->
             windows[key]?.first?.let { view ->
                 view.animate().cancel()
-                view.animate().alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                    .setStartDelay(i * 20L).setDuration(300L)
-                    .setInterpolator(DecelerateInterpolator(1.55f)).start()
+                view.animate().alpha(1f).scaleX(1f).scaleY(1f)
+                    .translationX(0f).translationY(0f)
+                    .setStartDelay(0L).setDuration(430L)
+                    .setInterpolator(DecelerateInterpolator(1.65f)).start()
             }
         }
         refreshAll()
@@ -559,10 +566,20 @@ class FloatingControlBubble(
         var remaining = panelEntries.size
         panelEntries.forEach { (key, entry) ->
             entry.first.animate().cancel()
+            val exitX = when (key) {
+                "left" -> -dp(24).toFloat()
+                "quick" -> dp(24).toFloat()
+                else -> 0f
+            }
+            val exitY = when (key) {
+                "header" -> -dp(18).toFloat()
+                "bottom" -> dp(18).toFloat()
+                else -> 0f
+            }
             entry.first.animate()
-                .alpha(0f).scaleX(0.986f).scaleY(0.986f)
-                .translationY(dp(5).toFloat())
-                .setDuration(285L)
+                .alpha(0f).scaleX(0.988f).scaleY(0.988f)
+                .translationX(exitX).translationY(exitY)
+                .setDuration(300L)
                 .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator())
                 .withEndAction {
                     removeWindow(key)
@@ -790,19 +807,23 @@ class FloatingControlBubble(
             setTextColor(Color.WHITE)
             setShadowLayer(dp(6).toFloat(), 0f, 0f, if (brightness) NEON else Color.TRANSPARENT)
         }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)))
-        val slider = NeonVerticalSliderView(context, NEON, current, maximum) { value ->
+        val slider = NeonVerticalSliderView(context, GameSuiteTheme.color(context), current, maximum) { value ->
             if (brightness) {
                 if (!BrightnessController.isGranted(context)) {
                     showMessage("Izinkan WRITE_SETTINGS untuk mengubah brightness")
                     openWriteSettings()
-                } else if (!BrightnessController.setCurrent(context, value)) showMessage("Brightness gagal diubah")
-                brightnessSeek?.progress = value
-                brightnessPercentText?.text = "${(value * 100f / 255f).toInt()}%"
+                } else {
+                    if (BrightnessController.setCurrent(context, value)) {
+                        brightnessSeek?.progress = value
+                        brightnessPercentText?.text = "${(value * 100f / 255f).toInt()}%"
+                    } else showMessage("Android menolak perubahan brightness. Periksa izin Modify system settings.")
+                }
             } else {
-                if (!VolumeController.setVolume(context, VolumeController.Stream.MEDIA, value)) showMessage("Volume gagal diubah")
-                volumeSeek?.progress = value
-                val maxVolume = VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
-                volumePercentText?.text = "${(value * 100f / maxVolume).toInt()}%"
+                if (VolumeController.setVolume(context, VolumeController.Stream.MEDIA, value)) {
+                    volumeSeek?.progress = value
+                    val maxVolume = VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
+                    volumePercentText?.text = "${(value * 100f / maxVolume).toInt()}%"
+                } else showMessage("Volume gagal diubah")
             }
         }.apply {
             isEnabled = !brightness || BrightnessController.isGranted(context)
@@ -2845,43 +2866,62 @@ class FloatingControlBubble(
     }
 
     private fun renderRefreshRatePanel() = prepareAdvancedSubpanel("REFRESH RATE") { content ->
-        val current = smallLabel("Refresh rate saat ini: ${DisplayController.currentRefreshRate(context)} Hz")
+        val actual = DisplayController.currentRefreshRate(context)
+        val preferred = DisplayController.storedPreference(context)
+        val current = smallLabel(
+            "ACTIVE DISPLAY  ·  ${actual?.let { "%.0f Hz".format(Locale.US, it) } ?: "N/A"}" +
+                (preferred?.let { "    REQUESTED  ·  %.0f Hz".format(Locale.US, it) } ?: "")
+        )
         refreshRateStatusText = current
         content.addView(current)
-        content.addView(sectionLabel("DISPLAY MODES YANG DIDUKUNG"))
+        content.addView(sectionLabel("SUPPORTED DISPLAY MODES"))
         val rates = DisplayController.supportedRefreshRates(context)
         if (rates.isEmpty()) {
-            content.addView(smallLabel("Sistem tidak melaporkan mode refresh rate yang dapat dipilih."))
+            content.addView(smallLabel("Android tidak melaporkan mode refresh rate yang dapat dipilih."))
         } else {
             rates.forEach { hz ->
-                content.addView(smallActionButton("APPLY  ${hz} Hz") {
-                    if (!ShizukuManager.hasPermission() && !RootUtils.isRootAvailable()) {
-                        showMessage("Shizuku belum siap untuk mengubah refresh rate")
-                    } else {
-                        showMessage("Menerapkan ${hz} Hz…")
+                val active = actual != null && kotlin.math.abs(actual - hz) < 1.1f
+                val button = smallActionButton(
+                    (if (active) "✓  ACTIVE   " else "APPLY   ") + "${hz.toInt()} Hz"
+                ) {
+                    val now = DisplayController.currentRefreshRate(context) ?: hz
+                    RefreshRateConfirmDialog.show(context, now, hz) { complete ->
                         ioExecutor.execute {
-                            val ok = DisplayController.setSystemWideRefreshRate(context, hz)
-                            val now = DisplayController.currentRefreshRate(context)
+                            val result = DisplayController.applySystemWideRefreshRate(context, hz)
+                            handler.post { complete(result.preferenceVerified, result.actualRefreshRate) }
                             handler.post {
-                                refreshRateStatusText?.text = "Refresh rate saat ini: $now Hz"
-                                showMessage(if (ok) "Refresh rate ${hz} Hz berhasil diterapkan" else "Gagal menerapkan refresh rate")
+                                val status = if (!result.preferenceVerified) {
+                                    "Request tidak tersimpan. Periksa izin Shizuku/Root."
+                                } else if (result.actualMatchesRequest) {
+                                    "Active display sekarang %.0f Hz".format(Locale.US, result.actualRefreshRate)
+                                } else {
+                                    "Preferensi tersimpan, tetapi Android masih menjalankan %.0f Hz. Kebijakan daya/OEM dapat membatasi mode."
+                                        .format(Locale.US, result.actualRefreshRate ?: 0f)
+                                }
+                                refreshRateStatusText?.text = status
+                                showMessage(status)
+                                renderRefreshRatePanel()
                             }
                         }
                     }
-                }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(6) })
+                }
+                content.addView(button, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply {
+                    bottomMargin = dp(6)
+                })
             }
         }
-        content.addView(smallActionButton("RESET KE DEFAULT SISTEM") {
+        content.addView(smallActionButton("RESET TO ANDROID DEFAULT") {
             ioExecutor.execute {
                 val ok = DisplayController.resetSystemWideRefreshRate(context)
                 val now = DisplayController.currentRefreshRate(context)
                 handler.post {
-                    refreshRateStatusText?.text = "Refresh rate saat ini: $now Hz"
-                    showMessage(if (ok) "Pengaturan refresh rate direset" else "Reset refresh rate gagal")
+                    refreshRateStatusText?.text = "ACTIVE DISPLAY  ·  ${now?.let { "%.0f Hz".format(Locale.US, it) } ?: "N/A"}"
+                    showMessage(if (ok) "Display preference dikembalikan ke kebijakan Android" else "Reset tidak terkonfirmasi")
+                    renderRefreshRatePanel()
                 }
             }
         }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) })
-        content.addView(smallLabel("Pengaturan ini bersifat system-wide. Refresh rate bukan FPS game."))
+        content.addView(smallLabel("Refresh rate layar tidak sama dengan FPS game. Mode aktif tetap dipilih Android dan kebijakan perangkat."))
     }
 
 
@@ -3265,10 +3305,12 @@ class FloatingControlBubble(
     }
 
     private fun tintSeekBar(seek: SeekBar) {
-        val tint = android.content.res.ColorStateList.valueOf(NEON)
-        seek.progressTintList = tint
+        val accent = GameSuiteTheme.color(context)
+        seek.progressTintList = android.content.res.ColorStateList.valueOf(accent)
         seek.thumbTintList = android.content.res.ColorStateList.valueOf(Color.WHITE)
-        seek.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(Color.DKGRAY)
+        seek.progressBackgroundTintList = android.content.res.ColorStateList.valueOf(
+            Color.argb(92, Color.red(accent), Color.green(accent), Color.blue(accent))
+        )
     }
 
     private fun toolRow(icon: String, title: String, subtitle: String, action: () -> Unit): View {
@@ -3785,9 +3827,10 @@ class FloatingControlBubble(
                 metricsReadInProgress = false
                 if (!expanded) return@post
                 cpuValueText?.text = snap.cpuUsagePercent?.let { String.format(Locale.US, "%.0f%%", it) } ?: "n/a"
+                // Match the Library HUD: show battery temperature first, CPU only as a fallback.
                 val temp = when {
-                    snap.cpuTempC != null -> String.format(Locale.US, "DEV %.0f°C", snap.cpuTempC)
                     snap.batteryTempC != null -> String.format(Locale.US, "BAT %.0f°C", snap.batteryTempC)
+                    snap.cpuTempC != null -> String.format(Locale.US, "CPU %.0f°C", snap.cpuTempC)
                     else -> "N/A"
                 }
                 temperatureValueText?.text = temp
