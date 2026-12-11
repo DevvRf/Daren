@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
@@ -333,6 +334,24 @@ private class GameModeRadarView(
         typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
         color = 0xFFB9C4D4.toInt()
     }
+    private val singularityFramePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeJoin = Paint.Join.ROUND
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val energyCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val plasmaTrailPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val plasmaParticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val burstPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val coreOrbitRect = RectF()
+    private val plasmaOrbitRects = Array(3) { RectF() }
 
     private var mode = initialMode
     private var displayedValues = valuesFor(initialMode)
@@ -478,8 +497,34 @@ private class GameModeRadarView(
         val cy = height / 2f - dp(2f)
         val radius = min(width * 0.285f, height * 0.335f).coerceAtLeast(dp(42f))
 
+        val singularity = mode == GameModeProfileController.Mode.PERFORMANCE
         for (level in 1..4) {
+            gridPaint.strokeWidth = dp(if (singularity) 1.05f else 1f)
+            gridPaint.color = if (singularity) 0xFF8E9BAF.toInt() else 0xFF68758A.toInt()
+            gridPaint.alpha = if (singularity) 78 else 66
             drawPolygon(canvas, cx, cy, radius * level / 4f, gridPaint)
+        }
+        if (singularity) {
+            // The Singularity-only chassis has a bright outer rail and a slow,
+            // counter-rotating inner rail. Other profiles keep the quiet radar frame.
+            singularityFramePaint.color = Color.argb(205, 239, 245, 255)
+            singularityFramePaint.strokeWidth = dp(2.15f)
+            drawPolygon(canvas, cx, cy, radius * 1.015f, singularityFramePaint)
+            singularityFramePaint.color = Color.argb(76, 188, 202, 222)
+            singularityFramePaint.strokeWidth = dp(1f)
+            canvas.save()
+            canvas.rotate(-singularitySpin * 0.18f, cx, cy)
+            drawPolygon(canvas, cx, cy, radius * 0.82f, singularityFramePaint)
+            canvas.restore()
+            for (index in 0 until 6) {
+                val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
+                val x = cx + radius * cos(angle)
+                val y = cy + radius * sin(angle)
+                nodeGlowPaint.color = Color.argb(72, 245, 249, 255)
+                canvas.drawCircle(x, y, dp(4.8f), nodeGlowPaint)
+                nodePaint.color = Color.rgb(246, 249, 255)
+                canvas.drawCircle(x, y, dp(1.8f), nodePaint)
+            }
         }
 
         val names = arrayOf("FPS", "CPU", "GPU", "THERMAL", "NETWORK", "STABILITY")
@@ -523,62 +568,45 @@ private class GameModeRadarView(
     }
 
     private fun drawEnergyCore(canvas: Canvas, cx: Float, cy: Float) {
-        val r = dp(8.8f)
-        val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            shader = android.graphics.RadialGradient(
-                cx - r * 0.25f, cy - r * 0.3f, r * 1.4f,
-                intArrayOf(Color.WHITE, 0xFFD9DEE6.toInt(), 0xFF697382.toInt(), Color.BLACK),
-                floatArrayOf(0f, 0.24f, 0.67f, 1f),
-                android.graphics.Shader.TileMode.CLAMP
-            )
-        }
-        canvas.drawCircle(cx, cy, r, corePaint)
-        corePaint.shader = null
-        if (mode != GameModeProfileController.Mode.PERFORMANCE || (singularityProgress <= 0f && !singularityLoop)) {
-            val ring = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dp(0.85f)
-                color = 0xFFC5CEDA.toInt()
-                alpha = 100
-            }
-            canvas.drawCircle(cx, cy, r * 1.34f, ring)
+        val singularity = mode == GameModeProfileController.Mode.PERFORMANCE
+        val r = dp(if (singularity) 14.5f else 8.8f)
+        val highlightX = cx - r * 0.25f
+        val highlightY = cy - r * 0.3f
+        energyCorePaint.shader = android.graphics.RadialGradient(
+            highlightX, highlightY, r * 1.48f,
+            intArrayOf(Color.WHITE, 0xFFE5EAF2.toInt(), 0xFF7A8494.toInt(), 0xFF202631.toInt(), Color.BLACK),
+            floatArrayOf(0f, 0.20f, 0.48f, 0.76f, 1f),
+            android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r, energyCorePaint)
+        energyCorePaint.shader = null
+
+        if (!singularity || (singularityProgress <= 0f && !singularityLoop)) {
+            orbitPaint.strokeWidth = dp(0.85f)
+            orbitPaint.color = if (singularity) 0xFFC5CEDA.toInt() else displayedColor
+            orbitPaint.alpha = 100
+            canvas.drawCircle(cx, cy, r * 1.34f, orbitPaint)
             return
         }
-        val orbitPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeWidth = dp(1.15f)
-            color = Color.WHITE
-            alpha = 190
-        }
-        val orbit = android.graphics.RectF(cx - r * 2.2f, cy - r * 1.15f, cx + r * 2.2f, cy + r * 1.15f)
+
+        // Two plasma ribbons cross at different inclinations around the black/white core.
+        coreOrbitRect.set(cx - r * 2.2f, cy - r * 1.15f, cx + r * 2.2f, cy + r * 1.15f)
+        orbitPaint.strokeWidth = dp(1.2f)
+        orbitPaint.color = Color.WHITE
+        orbitPaint.alpha = 190
         canvas.save()
         canvas.rotate(singularitySpin, cx, cy)
-        canvas.drawArc(orbit, 12f, 118f, false, orbitPaint)
-        orbitPaint.alpha = 125
-        canvas.drawArc(orbit, 194f, 104f, false, orbitPaint)
+        canvas.drawArc(coreOrbitRect, 12f, 118f, false, orbitPaint)
+        orbitPaint.alpha = 105
+        canvas.drawArc(coreOrbitRect, 194f, 104f, false, orbitPaint)
         canvas.restore()
-        val particle = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.FILL
-            color = 0xFFE8EDF5.toInt()
-        }
-        for (index in 0 until 8) {
-            val angle = Math.toRadians((singularitySpin * 0.72f + index * 45f).toDouble())
-            val orbitRadius = r * (1.72f + 0.12f * kotlin.math.sin((singularitySpin * 0.025f + index).toDouble()).toFloat())
-            canvas.drawCircle(
-                cx + kotlin.math.cos(angle).toFloat() * orbitRadius,
-                cy + kotlin.math.sin(angle).toFloat() * orbitRadius,
-                dp(1.25f), particle
-            )
-        }
+
+        drawPlasmaOrbit(canvas, cx, cy, r)
+
         if (!singularityLoop && singularityProgress >= 0.68f) {
             val burst = ((singularityProgress - 0.68f) / 0.32f).coerceIn(0f, 1f)
-            val burstPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                style = Paint.Style.STROKE
-                strokeWidth = dp(1.5f + burst)
-                color = Color.WHITE
-                alpha = ((1f - burst) * 220).toInt()
-            }
+            burstPaint.strokeWidth = dp(1.5f + burst)
+            burstPaint.color = Color.argb(((1f - burst) * 220).toInt(), 247, 250, 255)
             canvas.drawCircle(cx, cy, r * (1.7f + burst * 5.2f), burstPaint)
             for (index in 0 until 18) {
                 val angle = Math.toRadians((index * 20.0 + singularitySpin).toDouble())
@@ -592,6 +620,52 @@ private class GameModeRadarView(
                     burstPaint
                 )
             }
+        }
+    }
+
+    private fun drawPlasmaOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val phaseRadians = Math.toRadians(singularitySpin.toDouble())
+        for (ringIndex in 0..2) {
+            val count = when (ringIndex) { 0 -> 8; 1 -> 7; else -> 9 }
+            val baseRadius = when (ringIndex) { 0 -> 1.72f; 1 -> 2.28f; else -> 2.82f }
+            val speed = ringIndex + 1
+            for (index in 0 until count) {
+                val angle = phaseRadians * speed + index * (Math.PI * 2.0 / count) + ringIndex * 0.31
+                val pulse = 1f + 0.045f * sin(phaseRadians * speed + index * 1.37).toFloat()
+                val orbitX = r * baseRadius * pulse
+                val orbitY = r * baseRadius * (0.43f + ringIndex * 0.055f) * pulse
+                val x = cx + cos(angle).toFloat() * orbitX
+                val y = cy + sin(angle).toFloat() * orbitY
+                val particleRadius = dp(0.85f + (index % 3) * 0.22f)
+                val alpha = 120 + ((index * 17 + ringIndex * 29) % 110)
+                plasmaTrailPaint.color = Color.argb((alpha * 0.34f).toInt(), 226, 238, 255)
+                plasmaTrailPaint.strokeWidth = particleRadius * 3.4f
+                val tail = angle - 0.13
+                canvas.drawLine(
+                    x - cos(tail).toFloat() * particleRadius * (2.2f + ringIndex),
+                    y - sin(tail).toFloat() * particleRadius * (2.2f + ringIndex),
+                    x, y, plasmaTrailPaint
+                )
+                plasmaParticlePaint.color = Color.argb(alpha.coerceIn(0, 255), 240, 246, 255)
+                canvas.drawCircle(x, y, particleRadius, plasmaParticlePaint)
+                plasmaParticlePaint.color = Color.argb((alpha * 0.32f).toInt(), 255, 255, 255)
+                canvas.drawCircle(x, y, particleRadius * 2.25f, plasmaParticlePaint)
+            }
+        }
+        // Integer angular multipliers mean every particle returns to the same
+        // pose at the 360° boundary: continuous motion, no visible restart snap.
+        for (index in 0..2) {
+            val horizontal = r * (2.0f + index * 0.34f)
+            val vertical = r * (0.68f + index * 0.10f)
+            val orbit = plasmaOrbitRects[index].apply {
+                set(cx - horizontal, cy - vertical, cx + horizontal, cy + vertical)
+            }
+            plasmaTrailPaint.color = Color.argb(42 + index * 12, 223, 233, 248)
+            plasmaTrailPaint.strokeWidth = dp(0.85f)
+            canvas.save()
+            canvas.rotate(singularitySpin * (index + 1), cx, cy)
+            canvas.drawArc(orbit, 28f + index * 37f, 78f + index * 19f, false, plasmaTrailPaint)
+            canvas.restore()
         }
     }
 
