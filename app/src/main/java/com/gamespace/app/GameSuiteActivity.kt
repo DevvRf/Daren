@@ -60,7 +60,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     }
 
     /** Keep every Game Suite Activity immersive; bars are transiently revealed by swipe. */
-    private fun applyImmersiveFullscreen() {
+    protected fun applyImmersiveFullscreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.TRANSPARENT
