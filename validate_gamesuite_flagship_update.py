@@ -98,15 +98,18 @@ check("Swipe to Deploy appears immediately after the single MP4 transition", 'fi
 check("The destination layout visibly identifies Swipe to Deploy", 'SWIPE TO DEPLOY' in read("app/src/main/res/layout/activity_run_dashboard.xml"))
 check("Black-hole transition targets 60 FPS with lightweight 80 percent SurfaceView", 'GLSurfaceView.Renderer' in transition and 'setEGLContextClientVersion(2)' in transition and 'SURFACE_SCALE = 0.80f' in transition and 'FRAME_INTERVAL_MS = 16L' in transition and 'setFrameRate(60f' in transition)
 check("Procedural shader contains a rotating accretion disk, lens ring and inward approach", 'ringRadius' in read("app/src/main/res/raw/blackhole_transition.frag") and 'float zoom = 1.0 + approach * 2.25' in read("app/src/main/res/raw/blackhole_transition.frag") and 'fadeOut' in read("app/src/main/res/raw/blackhole_transition.frag"))
-check("The MP4 transition displays the requested upper-right brand lockup", 'text = "GAME SUITE"' in game_list and 'text = "win more games"' in game_list and 'android.view.Gravity.TOP or android.view.Gravity.END' in game_list)
+check("The MP4 transition displays the requested left-aligned brand lockup", 'text = "GAME SUITE"' in game_list and 'text = "win more games"' in game_list and 'android.view.Gravity.TOP or android.view.Gravity.START' in game_list and 'marginStart = (28 * resources.displayMetrics.density).toInt()' in game_list)
 splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 splash_layout = read("app/src/main/res/layout/activity_splash.xml")
 splash_mp4 = ROOT / "app/src/main/res/raw/gamesuite_splash_ship.mp4"
 deploy_mp4 = ROOT / "app/src/main/res/raw/gamesuite_game_deploy.mp4"
-check("Splash starts an MP4 VideoView, independent of Android animator scale", "VideoView" in splash_activity and "R.raw.gamesuite_splash_ship" in splash_activity and "setOnCompletionListener" in splash_activity and "GalaxySplashView" not in splash_activity)
+settings_mp4 = ROOT / "app/src/main/res/raw/gamesuite_settings_transition.mp4"
+check("Splash starts a full-screen MP4 and syncs its cue on the prepared frame", "VideoView" in splash_activity and "R.raw.gamesuite_splash_ship" in splash_activity and "setOnCompletionListener" in splash_activity and "GameSuiteSfx.play(this)" in splash_activity and "NotificationPermissionHelper" not in splash_activity)
+check("Splash and audio both last 6.3 seconds and use an edge-aligned brand lockup", 'android:layout_gravity="bottom|start"' in splash_layout and 'android:layout_marginStart="28dp"' in splash_layout and 'write_audio("gamesuite_sfx.wav",6.3' in read("generate_intro_videos.py"))
 check("Splash branding uses only the two requested lines", 'android:text="GAME SUITE"' in splash_layout and 'android:text="win more games"' in splash_layout and splash_layout.count("<TextView") == 2)
-check("Both cinematic MP4 assets are generated as non-empty H.264 resources", splash_mp4.exists() and deploy_mp4.exists() and splash_mp4.stat().st_size > 10_000 and deploy_mp4.stat().st_size > 10_000 and splash_mp4.read_bytes()[4:8] == b"ftyp" and deploy_mp4.read_bytes()[4:8] == b"ftyp")
-check("Intro video generator renders three distinct spaceship spaces and deploy sequence", "def corridor(" in read("generate_intro_videos.py") and "def bridge(" in read("generate_intro_videos.py") and "def reactor(" in read("generate_intro_videos.py") and 'encode("gamesuite_splash_ship.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_game_deploy.mp4"' in read("generate_intro_videos.py"))
+check("All cinematic MP4 assets are generated as non-empty H.264 resources", all(p.exists() and p.stat().st_size > 10_000 and p.read_bytes()[4:8] == b"ftyp" for p in [splash_mp4, deploy_mp4, settings_mp4]))
+check("MP4 generator renders the new settings deployment transition at 960x540", "def settings_scene(" in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4","settings",2.35)' in read("generate_intro_videos.py") and "OUTPUT_W,OUTPUT_H=960,540" in read("generate_intro_videos.py"))
+check("Intro video generator renders splash, deploy and settings scenes", "def corridor(" in read("generate_intro_videos.py") and "def bridge(" in read("generate_intro_videos.py") and "def reactor(" in read("generate_intro_videos.py") and 'encode("gamesuite_splash_ship.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_game_deploy.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4"' in read("generate_intro_videos.py"))
 
 check("Sensitivity, Drag and Stable Aim editors reveal after WindowManager attach", '(sensitivityOverlayActive || touchFeatureOverlayActive) && windows[key]?.first === view' in floating and '.alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)' in floating)
 check("System Status Thermal and Network captions use compact non-clipping labels", 'ANDROID · UNKNOWN' in game_list_layout and 'WAITING FOR DATA' in game_list_layout and 'TEST UNAVAILABLE' in game_list)
@@ -137,6 +140,33 @@ check("Add Game picker lists launchable apps and excludes Game Suite", "queryInt
 check("Add Game prevents duplicate package insertion", "sudah ada di Library" in add_activity and "store.loadAll().any { it.packageName == app.packageName }" in add_activity)
 check("Add Game selection filters clear hidden selection safely", "filtered.none { it.packageName == selected?.packageName }" in add_activity)
 check("Premium app hangar screen and custom spacecraft hero exist", "AddGameHeroView" in read("app/src/main/res/layout/activity_add_game.xml") and "class AddGameHeroView" in read("app/src/main/java/com/gamespace/app/AddGameHeroView.kt"))
+
+
+# --- First-run Player Codex, audio feedback, and per-game deployment ---
+permission_gate = read("app/src/main/java/com/gamespace/app/PermissionGateActivity.kt")
+library_about = read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
+game_customize_layout = read("app/src/main/res/layout/activity_game_customize.xml")
+game_customize_activity = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
+run_dashboard = read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt")
+game_settings = read("app/src/main/java/com/gamespace/app/GameSettingsActivity.kt")
+mode_overlay = read("app/src/main/java/com/gamespace/app/GameModeOverlay.kt")
+singularity_sfx = read("app/src/main/java/com/gamespace/app/SingularityActivationSfx.kt")
+check("First launch always routes through permissions until the feature codex is completed", 'guideCompleted = setupPrefs.getBoolean("library_codex_complete", false)' in splash_activity and 'else PermissionGateActivity::class.java' in splash_activity)
+check("Notification permission is requested after splash on the permission gate", "NotificationPermissionHelper.requestOnce(this)" in permission_gate and "NotificationPermissionHelper" not in splash_activity)
+check("Completed permissions open the first-run Library codex before Library", "LibraryAboutActivity::class.java" in permission_gate and "EXTRA_ONBOARDING" in permission_gate)
+check("Player Codex lets users expand chapters and individual topics", "itemsContainer.visibility = View.GONE" in library_about and "itemHeader.setOnClickListener" in library_about and "chapterHeader.setOnClickListener" in library_about)
+check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER GAME SUITE" in library_about)
+check("Library and codex use a clean GS neon monogram without the old image outline", 'android:text="GS"' in game_list_layout and '@drawable/gs_icon' not in game_list_layout and 'text = "GS"' in library_about and "R.drawable.gs_icon" not in library_about)
+check("Game card click explicitly plays its selection SFX", "onCardTap = { playCardTapSfx() }" in game_list and "onCardTap()" in game_adapter and "R.raw.game_card_retro" in game_list)
+check("Singularity cue is played on selection and uses a packaged four-second sound", "SingularityActivationSfx.play(context.applicationContext)" in mode_overlay and "R.raw.singularity_activation" in singularity_sfx and 'write_audio("singularity_activation.wav",4' in read("generate_intro_videos.py"))
+check("Swipe to Deploy opens per-game settings through a dedicated full-screen MP4", "R.raw.gamesuite_settings_transition" in run_dashboard and "finishSettingsTransition()" in run_dashboard and "GameSettingsActivity.EXTRA_REVEAL_FROM_DEPLOY" in run_dashboard)
+check("Per-game settings fade and rise smoothly after the MP4", "EXTRA_REVEAL_FROM_DEPLOY" in game_settings and ".translationY(0f)" in game_settings and ".setDuration(560L)" in game_settings)
+check("Per-game additional settings have a custom animated hero illustration", "GameSettingsHeroView" in game_customize_layout and "class GameSettingsHeroView" in read("app/src/main/java/com/gamespace/app/GameSettingsHeroView.kt"))
+check("Display color presets clearly disclose system-wide scope and no FPS gain", "SYSTEM-WIDE EFFECT" in game_customize_layout and "does not increase FPS" in game_customize_layout and "ColorFilterManager" in read("app/src/main/java/com/gamespace/app/ColorFilterManager.kt"))
+check("Codex explains display color preset limits and access requirements", "Display Color Presets" in library_about and "global" in library_about and "WRITE_SECURE_SETTINGS" in library_about)
+check("Floating Panel thermal value identifies CPU or battery sensor source", 'String.format(Locale.US, "CPU %.0f°C"' in bubble and 'String.format(Locale.US, "BAT %.0f°C"' in bubble)
+check("Floating Panel FPS request prioritizes the active game profile and labels valid readings", "GameSessionManager.currentProfileId" in bubble and '"$it FPS"' in bubble and '?: "N/A"' in bubble)
+check("Thermal and frame-rate header cards have adequate vertical clearance", "val headerH = 94" in bubble and 'telemetrySegment("♨", "THERMAL"' in bubble and 'telemetrySegment("▮", "FRAME RATE"' in bubble)
 
 # --- Smooth motion system ---
 base_activity = read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt")
