@@ -15,7 +15,10 @@ import android.widget.Button
 import android.view.ViewGroup
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.VideoView
 import android.media.SoundPool
+import android.media.MediaPlayer
+import android.net.Uri
 import android.media.AudioAttributes
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
@@ -34,9 +37,11 @@ class GameListActivity : GameSuiteActivity() {
     private var galaxySoundId: Int = 0
     private var galaxySoundReady = false
     private var galaxySoundStreamId = 0
-    private var galaxyTransition: GalaxyTransitionView? = null
+    private var galaxyTransitionVideo: VideoView? = null
     private var galaxyTransitionHost: FrameLayout? = null
     private var transitionBrand: android.widget.LinearLayout? = null
+    private var transitionFallback: Runnable? = null
+    private var transitionSoundPending = false
     private var transitionInProgress = false
     private var lastCenteredPosition = RecyclerView.NO_POSITION
 
@@ -101,7 +106,10 @@ class GameListActivity : GameSuiteActivity() {
         cardSoundPool?.setOnLoadCompleteListener { _, sampleId, status ->
             if (status == 0) {
                 if (sampleId == cardMoveSoundId) cardMoveSoundReady = true
-                if (sampleId == galaxySoundId) galaxySoundReady = true
+                if (sampleId == galaxySoundId) {
+                    galaxySoundReady = true
+                    playGalaxyTransitionSfxIfReady()
+                }
             }
         }
         findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
@@ -242,21 +250,25 @@ class GameListActivity : GameSuiteActivity() {
     private fun launchWithGalaxyTransition(profile: GameProfile) {
         if (transitionInProgress || isFinishing || isDestroyed) return
         transitionInProgress = true
+        transitionSoundPending = true
+
         val root = findViewById<FrameLayout>(android.R.id.content)
         val host = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
-        val transition = GalaxyTransitionView(this, profile.displayName)
-        galaxyTransition = transition
-        galaxyTransitionHost = host
-        host.addView(transition, FrameLayout.LayoutParams(
+        val video = VideoView(this).apply {
+            setBackgroundColor(android.graphics.Color.BLACK)
+            isFocusable = false
+            isFocusableInTouchMode = false
+        }
+        galaxyTransitionVideo = video
+        host.addView(video, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
 
-        // One quiet typographic brand mark; no extra logo or second intro clip.
+        // Only the two requested brand lines sit above the MP4 scene.
         val brand = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
             gravity = android.view.Gravity.END
-            alpha = 0f
         }
         brand.addView(TextView(this).apply {
             text = "GAME SUITE"
@@ -267,7 +279,7 @@ class GameListActivity : GameSuiteActivity() {
             gravity = android.view.Gravity.END
         })
         brand.addView(TextView(this).apply {
-            text = "win more game"
+            text = "win more games"
             textSize = 8.5f
             letterSpacing = 0.18f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
@@ -288,37 +300,54 @@ class GameListActivity : GameSuiteActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
-        brand.animate().alpha(1f).setDuration(460L)
-            .setInterpolator(android.view.animation.DecelerateInterpolator(1.4f)).start()
-        brand.postDelayed({
-            if (transitionBrand === brand) {
-                brand.animate().alpha(0f).setDuration(380L)
-                    .setInterpolator(android.view.animation.AccelerateDecelerateInterpolator()).start()
-            }
-        }, 3_300L)
+        galaxyTransitionHost = host
 
-        if (galaxySoundReady && galaxySoundId != 0) {
-            galaxySoundStreamId = cardSoundPool?.play(galaxySoundId, 0.14f, 0.14f, 2, 0, 1f) ?: 0
+        video.setOnPreparedListener { player: MediaPlayer ->
+            if (galaxyTransitionVideo !== video || isFinishing || isDestroyed) return@setOnPreparedListener
+            player.isLooping = false
+            player.setVolume(0f, 0f)
+            video.start()
+            playGalaxyTransitionSfxIfReady()
         }
-        transition.start {
-            if (galaxySoundStreamId != 0) {
-                cardSoundPool?.stop(galaxySoundStreamId)
-                galaxySoundStreamId = 0
-            }
-            if (!isFinishing && !isDestroyed) {
-                // One four-second black-hole sequence hands straight to Swipe to Deploy.
-                val intent = Intent(this, RunDashboardActivity::class.java).apply {
-                    putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
-                    putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
-                }
-                startActivityWithoutDefaultTransition(intent)
-            }
+        video.setOnCompletionListener { finishGameCardTransition(profile) }
+        video.setOnErrorListener { _, what, extra ->
+            android.util.Log.w("GameSuiteCardIntro", "MP4 playback failed ($what/$extra); opening game profile.")
+            finishGameCardTransition(profile)
+            true
+        }
+
+        video.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.gamesuite_game_deploy}"))
+        transitionFallback = Runnable { finishGameCardTransition(profile) }.also {
+            // A decoder failure must never trap the user on the transition overlay.
+            uiHandler.postDelayed(it, 5_600L)
         }
     }
 
+    private fun playGalaxyTransitionSfxIfReady() {
+        if (!transitionInProgress || !transitionSoundPending || !galaxySoundReady || galaxySoundId == 0) return
+        galaxySoundStreamId = cardSoundPool?.play(galaxySoundId, 0.18f, 0.18f, 2, 0, 1f) ?: 0
+        transitionSoundPending = false
+    }
+
+    private fun finishGameCardTransition(profile: GameProfile) {
+        if (!transitionInProgress) return
+        val canOpen = !isFinishing && !isDestroyed
+        removeGalaxyTransition()
+        if (!canOpen) return
+        val intent = Intent(this, RunDashboardActivity::class.java).apply {
+            putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
+            putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
+        }
+        // The destination exposes Swipe to Deploy immediately after the MP4 completes.
+        startActivityWithoutDefaultTransition(intent)
+    }
+
     private fun removeGalaxyTransition() {
-        val transition = galaxyTransition
-        transition?.stop()
+        transitionFallback?.let(uiHandler::removeCallbacks)
+        transitionFallback = null
+        try { galaxyTransitionVideo?.stopPlayback() } catch (_: Exception) { }
+        galaxyTransitionVideo = null
+        transitionSoundPending = false
         if (galaxySoundStreamId != 0) {
             cardSoundPool?.stop(galaxySoundStreamId)
             galaxySoundStreamId = 0
@@ -326,10 +355,7 @@ class GameListActivity : GameSuiteActivity() {
         val host = galaxyTransitionHost
         if (host != null) {
             (host.parent as? ViewGroup)?.removeView(host)
-        } else {
-            (transition?.parent as? ViewGroup)?.removeView(transition)
         }
-        galaxyTransition = null
         galaxyTransitionHost = null
         transitionBrand = null
         transitionInProgress = false
