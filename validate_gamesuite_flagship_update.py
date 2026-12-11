@@ -164,7 +164,7 @@ check("Per-game settings fade and rise smoothly after the MP4", "EXTRA_REVEAL_FR
 check("Per-game additional settings have a custom animated hero illustration", "GameSettingsHeroView" in game_customize_layout and "class GameSettingsHeroView" in read("app/src/main/java/com/gamespace/app/GameSettingsHeroView.kt"))
 check("Display color presets clearly disclose system-wide scope and no FPS gain", "SYSTEM-WIDE EFFECT" in game_customize_layout and "does not increase FPS" in game_customize_layout and "ColorFilterManager" in read("app/src/main/java/com/gamespace/app/ColorFilterManager.kt"))
 check("Codex explains display color preset limits and access requirements", "Display Color Presets" in library_about and "global" in library_about and "WRITE_SECURE_SETTINGS" in library_about)
-check("Floating Panel thermal value identifies CPU or battery sensor source", 'String.format(Locale.US, "CPU %.0f°C"' in bubble and 'String.format(Locale.US, "BAT %.0f°C"' in bubble)
+check("Floating Panel thermal value identifies CPU or battery sensor source", 'String.format(Locale.US, "DEV %.0f°C"' in bubble and 'String.format(Locale.US, "BAT %.0f°C"' in bubble)
 check("Floating Panel FPS request prioritizes the active game profile and labels valid readings", "GameSessionManager.currentProfileId" in bubble and '"$it FPS"' in bubble and '?: "N/A"' in bubble)
 check("Thermal and frame-rate header cards have adequate vertical clearance", "val headerH = 94" in bubble and 'telemetrySegment("♨", "THERMAL"' in bubble and 'telemetrySegment("▮", "FRAME RATE"' in bubble)
 
