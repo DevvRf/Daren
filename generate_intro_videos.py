@@ -155,7 +155,7 @@ def encode(filename,kind,duration):
         for i,frame in enumerate(frames(kind,duration)):
             frame.resize((OUTPUT_W,OUTPUT_H),Image.Resampling.LANCZOS).save(folder/f"{i:05d}.png",optimize=True)
         target=OUT/filename
-        subprocess.run(["ffmpeg","-y","-hide_banner","-loglevel","error","-framerate",str(FPS),"-i",str(folder/"%05d.png"),"-c:v","libx264","-preset","veryfast","-tune","stillimage","-profile:v","baseline","-level","3.0","-pix_fmt","yuv420p","-crf","24","-movflags","+faststart",str(target)],check=True)
+        subprocess.run(["ffmpeg","-y","-hide_banner","-loglevel","error","-framerate",str(FPS),"-i",str(folder/"%05d.png"),"-c:v","libx264","-preset","veryfast","-tune","stillimage","-profile:v","baseline","-level","3.1","-pix_fmt","yuv420p","-crf","24","-movflags","+faststart",str(target)],check=True)
         print(f"{target.relative_to(ROOT)}: {target.stat().st_size:,} bytes")
 
 def write_audio(path,duration,notes,base_gain=0.24):
