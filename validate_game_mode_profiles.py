@@ -22,7 +22,7 @@ checks = {
     "Game Tuner-owned downscale is retained": 'performance_tuner_${gamePackage}' in controller and 'preserveTunerDownscale' in controller,
     "Adaptive Battery is disabled only in Performance": 'ADAPTIVE_BATTERY_KEY' in controller and 'writeAndVerify("global", ADAPTIVE_BATTERY_KEY, "0")' in controller,
     "Balanced restores Adaptive Battery from snapshot": 'globalKeys.filterNot { it == "low_power" }' in controller and 'ADAPTIVE_BATTERY_KEY' in controller,
-    "Animation scales are 0.5x": 'writeAndVerify("global", key, "0.5")' in controller and 'Animasi sistem · 0.5x' in controller,
+    "Animation scales are 0.5x and each verified key is counted": 'writeAndVerify("global", key, "0.5")' in controller and 'System Animation ${key} · 0.5x · read-back OK' in controller,
     "Maximum supported refresh rate is chosen": 'supportedRates.maxOrNull()' in controller and '"max_refresh_rate"' in controller,
     "Doze whitelist is applied and restored": 'cmd deviceidle whitelist +' in controller and 'restoreGameStandbyPolicies' in controller,
     "App standby active bucket is applied": 'am set-standby-bucket ${gamePackage} active' in controller,
