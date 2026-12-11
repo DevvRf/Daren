@@ -10,7 +10,7 @@ object GameLaunchSfx {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activePlayer: MediaPlayer? = null
 
-    fun play(context: Context) {
+    fun play(context: Context, durationMs: Long = 6_000L) {
         mainHandler.post {
             releaseCurrent()
             try {
@@ -18,6 +18,7 @@ object GameLaunchSfx {
                     ?: return@post
                 activePlayer = player
                 player.setVolume(0.18f, 0.18f)
+                player.isLooping = true
                 player.setOnCompletionListener { completed ->
                     if (activePlayer === completed) activePlayer = null
                     try { completed.release() } catch (_: Exception) { }
@@ -28,6 +29,9 @@ object GameLaunchSfx {
                     true
                 }
                 player.start()
+                mainHandler.postDelayed({
+                    if (activePlayer === player) releaseCurrent()
+                }, durationMs.coerceIn(1_000L, 12_000L))
             } catch (_: Exception) {
                 releaseCurrent()
             }

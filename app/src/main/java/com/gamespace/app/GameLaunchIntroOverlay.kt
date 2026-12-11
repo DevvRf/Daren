@@ -91,7 +91,7 @@ object GameLaunchIntroOverlay {
         activeView = view
         GameLaunchSfx.play(context)
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 4000L
+            duration = 6000L
             addUpdateListener {
                 view.progress = it.animatedValue as Float
                 view.invalidate()
@@ -173,7 +173,7 @@ object GameLaunchIntroOverlay {
             val overall = fadeOut * fadeIn
             val alpha = (255 * overall).toInt()
             val panelW = min(width - 36f * density, 430f * density)
-            val panelH = 138f * density
+            val panelH = 164f * density
             val cx = width / 2f
             val cy = height / 2f
             val scale = 0.965f + 0.035f * fadeIn
@@ -197,8 +197,8 @@ object GameLaunchIntroOverlay {
             canvas.drawLine(scanX, rect.top + 10f * density, scanX, rect.bottom - 10f * density, linePaint)
             linePaint.clearShadowLayer()
             val y1 = cy - 15f * density
-            canvas.drawText("GAME SUITE", cx, y1, titlePaint)
-            canvas.drawText("SESSION INITIALIZED", cx, y1 + 24f * density, subPaint)
+            canvas.drawText("GAME SESSION", cx, y1, titlePaint)
+            canvas.drawText("SYNCING GAME SESSION", cx, y1 + 24f * density, subPaint)
             canvas.drawText(gameName.take(42), cx, y1 + 49f * density, gamePaint)
             val corner = 16f * density
             canvas.drawLine(rect.left, rect.top + corner, rect.left, rect.top, borderPaint)

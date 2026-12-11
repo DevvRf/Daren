@@ -29,7 +29,11 @@ class SplashActivity : GameSuiteActivity() {
             or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
             or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
             or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        window.statusBarColor = android.graphics.Color.BLACK
+        window.navigationBarColor = android.graphics.Color.BLACK
         setContentView(R.layout.activity_splash)
+        applyFullscreenLayout()
 
         val video = findViewById<VideoView>(R.id.splashVideo)
         splashVideo = video
@@ -37,6 +41,18 @@ class SplashActivity : GameSuiteActivity() {
         video.setOnPreparedListener { player: MediaPlayer ->
             player.isLooping = false
             player.setVolume(0f, 0f)
+            video.post {
+                val videoAspect = if (player.videoHeight > 0) player.videoWidth.toFloat() / player.videoHeight else 16f / 9f
+                val viewAspect = if (video.height > 0) video.width.toFloat() / video.height else videoAspect
+                // Centre-crop the source into the whole immersive display instead of letterboxing it.
+                if (videoAspect > viewAspect) {
+                    video.scaleX = videoAspect / viewAspect
+                    video.scaleY = 1f
+                } else {
+                    video.scaleX = 1f
+                    video.scaleY = viewAspect / videoAspect
+                }
+            }
             GameSuiteSfx.play(this)
             video.start()
         }
@@ -50,6 +66,22 @@ class SplashActivity : GameSuiteActivity() {
         continueRunnable = Runnable { continueToDestination() }.also {
             handler.postDelayed(it, VIDEO_FALLBACK_MS)
         }
+    }
+
+    private fun applyFullscreenLayout() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) window.decorView.post { applyFullscreenLayout() }
     }
 
     private fun continueToDestination() {
