@@ -198,8 +198,8 @@ check("All four smooth transition resources exist", all((RES / "anim" / f"gs_smo
 check("Dashboard MP4 handoff and permission gate use intentional transitions", "startActivityWithoutDefaultTransition(intent)" in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and "R.anim.gs_smooth_enter" in read("app/src/main/java/com/gamespace/app/PermissionGateActivity.kt"))
 check("Splash shares the immersive edge-to-edge policy with other Game Suite screens",
       "applyImmersiveFullscreen()" in splash_activity
-      and "protected fun applyImmersiveFullscreen()" in base_activity
-      and "WindowInsetsControllerCompat" in base_activity)
+      and "protected fun applyImmersiveFullscreen()" in read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt")
+      and "WindowInsetsControllerCompat" in read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt"))
 check("Registered games opened outside the Library show the arrival sequence and panel",
       "showDetectedOnce(this@GameMonitorService" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
       and "startPanelForProfile" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")

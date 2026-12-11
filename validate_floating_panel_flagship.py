@@ -94,8 +94,9 @@ check("Mode colors are fixed and independent from Theme Studio",
 check("Balanced and Saver use distinct looping plasma treatments while Singularity retains its multi-layer plasma",
       all(x in HEX for x in ['drawBalancedPlasma(canvas, cx, cy, r)', 'drawSaverPlasma(canvas, cx, cy, r)',
                              'drawPlasmaOrbit(canvas, cx, cy, r)', 'repeatCount = ValueAnimator.INFINITE']))
-check("Library and panel use crimson as the default Game Suite accent",
-      '#FF1744' in THEME and '#22D3EE' not in THEME)
+check("Theme Studio uses crimson when no user accent has been selected",
+      'prefs.edit().putString(KEY, "#FF1744").apply()' in THEME
+      and 'Color.rgb(255, 23, 68)' in THEME)
 check("Network page continues to use live connection telemetry and TCP measurement",
       all(x in B for x in ['networkMonitor.latest()', 'PingMonitor.measure()', 'r.jitterMs',
                             'r.packetLossPercent', 'NET_CAPABILITY_VALIDATED'])
