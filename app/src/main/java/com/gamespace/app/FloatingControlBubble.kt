@@ -1392,9 +1392,9 @@ class FloatingControlBubble(
                     GameModeProfileController.Mode.BALANCED -> "BALANCED"
                     GameModeProfileController.Mode.BATTERY_SAVER -> "SAVER"
                 }
-                textSize = 7.2f
-                letterSpacing = 0.015f
-                typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+                textSize = 11f
+                letterSpacing = 0.05f
+                typeface = rajdhaniBold
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setPadding(dp(2), dp(9), dp(2), dp(9))
@@ -1432,8 +1432,9 @@ class FloatingControlBubble(
                 GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh Game Suite dipulihkan ke baseline."
                 GameModeProfileController.Mode.BATTERY_SAVER -> "Profil hemat daya untuk sesi lebih ringan. Hasil bergantung pada Android dan dukungan ROM."
             }
-            textSize = 8.2f
-            setTextColor(Color.rgb(166, 176, 193))
+            textSize = 11f
+            typeface = interMedium
+            setTextColor(HUD_MUTED)
             gravity = Gravity.CENTER
             maxLines = 3
             setPadding(dp(3), dp(1), dp(3), dp(4))
@@ -1464,15 +1465,14 @@ class FloatingControlBubble(
             val color = modeDisplayColor(mode)
             view.isEnabled = !modeApplyPending && !selected
             view.alpha = if (modeApplyPending && !selected) 0.45f else 1f
-            view.background = GameSuiteLineDrawable(
-                color, dp(9).toFloat(),
-                if (selected) Color.argb(42, Color.red(color), Color.green(color), Color.blue(color))
-                else Color.argb(12, 255, 255, 255),
-                if (selected) 1.05f else 0.24f
+            view.background = HudCutCornerDrawable(
+                if (selected) HUD_CYAN else HUD_TILE,
+                if (selected) HUD_CYAN else HUD_BORDER,
+                dp(8)
             )
-            view.setTextColor(if (selected) color else Color.rgb(158, 168, 185))
-            if (selected) view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(130, Color.red(color), Color.green(color), Color.blue(color)))
-            else view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
+            view.setTextColor(if (selected) HUD_INK else HUD_MUTED)
+            view.typeface = rajdhaniSemiBold
+            view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
     }
 
@@ -3371,12 +3371,12 @@ class FloatingControlBubble(
 
     private fun sectionLabel(value: String) = TextView(context).apply {
         text = value
-        textSize = 9f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        setTextColor(NEON)
-        tag = "gs-accent"
-        setShadowLayer(dp(7).toFloat(), 0f, 0f, NEON)
-        setPadding(dp(4), dp(8), dp(4), dp(4))
+        textSize = 10f
+        letterSpacing = 0.16f
+        typeface = rajdhaniSemiBold
+        setTextColor(HUD_CYAN)
+        tag = "hud-label"
+        setPadding(dp(4), dp(7), dp(4), dp(4))
     }
 
     private fun addMetricToggle(
@@ -3493,48 +3493,43 @@ class FloatingControlBubble(
     }
 
     private fun toolRow(icon: String, title: String, subtitle: String, action: () -> Unit): View {
-        val row = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(10), dp(8), dp(10))
-            background = GameSuiteLineDrawable(NEON, dp(13).toFloat(), Color.argb(222, 19, 20, 27), 0.72f)
-            isClickable = true
-            isFocusable = true
-            setOnClickListener { animateTapFeedback(this); action() }
+        val kind = when {
+            title.contains("Network", true) -> "net"
+            title.contains("Refresh", true) || title.contains("Display", true) -> "display"
+            title.contains("Thermal", true) -> "sun"
+            title.contains("Timer", true) -> "info"
+            title.contains("Music", true) -> "volume"
+            title.contains("Crosshair", true) -> "aim"
+            title.contains("Monitor", true) -> "monitor"
+            else -> "tools"
         }
-        row.addView(TextView(context).apply {
-            text = icon
-            textSize = 23f
-            setTextColor(NEON)
-            tag = "gs-accent"
-            setShadowLayer(dp(8).toFloat(), 0f, 0f, NEON)
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(34), dp(42)))
-        val textBox = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        textBox.addView(TextView(context).apply {
-            text = title; textSize = 13f; setTextColor(Color.WHITE); typeface = android.graphics.Typeface.DEFAULT_BOLD; maxLines = 1
-        })
-        textBox.addView(TextView(context).apply {
-            text = subtitle; textSize = 10f; setTextColor(Color.rgb(166, 166, 178)); maxLines = 2
-        })
-        row.addView(textBox, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
-        row.addView(TextView(context).apply { text = "›"; textSize = 22f; setTextColor(Color.LTGRAY) })
-        return row.apply {
-            layoutParams = LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
-            }
+        return hudShortcutCard(kind, title, subtitle, action).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                dp(60)
+            ).apply { bottomMargin = dp(7) }
         }
     }
 
     private fun smallLabel(value: String) = TextView(context).apply {
-        text = value; textSize = 10f; setTextColor(Color.LTGRAY); setPadding(dp(4), dp(5), dp(4), dp(5))
+        text = value
+        textSize = 10f
+        typeface = interMedium
+        setTextColor(HUD_MUTED)
+        setPadding(dp(4), dp(5), dp(4), dp(5))
     }
 
     private fun smallActionButton(label: String, action: () -> Unit) = TextView(context).apply {
-        text = label; gravity = Gravity.CENTER; textSize = 10f; setTextColor(Color.WHITE)
-        setPadding(dp(5), dp(6), dp(5), dp(6)); background = GameSuiteLineDrawable(NEON, dp(9).toFloat(), Color.argb(224, 16, 18, 24), 0.76f)
+        text = label
+        gravity = Gravity.CENTER
+        textSize = 11f
+        typeface = rajdhaniSemiBold
+        setTextColor(HUD_TEXT)
+        setPadding(dp(5), dp(6), dp(5), dp(6))
+        background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
         isClickable = true
         isFocusable = true
+        minHeight = dp(44)
         setOnClickListener { animateTapFeedback(this); action() }
     }
 

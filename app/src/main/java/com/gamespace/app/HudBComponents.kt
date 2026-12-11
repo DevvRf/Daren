@@ -151,6 +151,18 @@ class HudLineIconView(
                 path.moveTo(6f, 6f); path.lineTo(18f, 18f)
                 path.moveTo(18f, 6f); path.lineTo(6f, 18f)
             }
+            "minimize" -> {
+                path.moveTo(5f, 12f); path.lineTo(19f, 12f)
+            }
+            "gear" -> {
+                canvas.drawCircle(12f, 12f, 5.1f, paint)
+                canvas.drawCircle(12f, 12f, 1.7f, paint)
+                for (i in 0 until 8) {
+                    val a = i * PI / 4.0
+                    path.moveTo(12f + cos(a).toFloat() * 7.2f, 12f + sin(a).toFloat() * 7.2f)
+                    path.lineTo(12f + cos(a).toFloat() * 10.2f, 12f + sin(a).toFloat() * 10.2f)
+                }
+            }
             "editor" -> {
                 canvas.drawCircle(12f, 12f, 8f, paint)
                 path.moveTo(12f, 8f); path.lineTo(12f, 16f)
