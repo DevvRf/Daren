@@ -71,7 +71,7 @@ check("Actual crosshair overlay is draggable and reports movement to the service
 check("Quick Toggle retains Sensitivity, Nexus, Macro, Crosshair and Monitor HUD",
       all(x in B for x in ['addToggle(content, "Sensitivity"', 'addToggle(content, "Nexus"',
                             'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"',
-                            'addToggle(content, "Monitor HUD"']))
+                            'addToggle(content, "Monitor HUD"'])
       and all(x not in B for x in ['addToggle(content, "Drag"', 'addToggle(content, "Stable Aim"']))
 check("Volume and brightness controls remain in the right deck",
       'buildVolumeControl()' in B and 'buildBrightnessControl()' in B)
