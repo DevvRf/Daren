@@ -2865,7 +2865,7 @@ class FloatingControlBubble(
         applyMmorpgTypeface(content)
     }
 
-    private fun renderRefreshRatePanel() = prepareAdvancedSubpanel("REFRESH RATE") { content ->
+    private fun renderRefreshRatePanel(): Unit = prepareAdvancedSubpanel("REFRESH RATE") { content ->
         val actual = DisplayController.currentRefreshRate(context)
         val preferred = DisplayController.storedPreference(context)
         val current = smallLabel(
