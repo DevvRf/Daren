@@ -29,8 +29,8 @@ check("Sensitivity remains available from Quick Toggles",
       'addToggle(content, "Sensitivity"' in ui and "toggleSensitivityFromBubble" in service)
 check("Sensitivity opens its dedicated editor",
       "SensitivityAdvancedOverlay(" in ui and "openSensitivityAdvanced(initial)" in ui)
-check("Editor retains its responsive columns and live area preview",
-      all(x in advanced for x in ["buildLeftColumn()", "buildMiddleColumn()", "buildRightColumn()", "FocusPreviewView"]))
+check("Two-panel Sensitivity workspace retains profile controls and a live preview",
+      all(x in advanced for x in ["previewDeck", "tuningDeck", "buildLeftColumn()", "buildMiddleColumn()", "buildRightColumn()", "FocusPreviewView", "SENSITIVITY LAB", "statusBadge"]))
 check("X/Y scales remain adjustable from 0.50x through 5.00x",
       "max = 450" in advanced and "0.5f + progress / 100f" in advanced)
 check("Acceleration and smoothing controls remain connected",

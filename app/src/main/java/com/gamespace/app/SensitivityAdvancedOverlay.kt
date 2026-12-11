@@ -13,6 +13,7 @@ import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -31,7 +32,7 @@ private fun mixSensitivityColors(base: Int, overlay: Int, amount: Float): Int {
     )
 }
 
-/** Full-width, three-column Sensitivity design based on the approved reference layout. */
+/** Full-screen Sensitivity workspace with a live preview and dedicated response controls. */
 class SensitivityAdvancedOverlay(
     context: Context,
     initial: SensitivitySettings,
@@ -42,6 +43,7 @@ class SensitivityAdvancedOverlay(
     private val density = resources.displayMetrics.density
     private var draft = initial.normalized()
     private var touchPreviewView: FocusPreviewView? = null
+    private var statusBadge: TextView? = null
     private val landscape = resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels
 
     // Sensitivity follows the active Game Suite accent.
@@ -115,39 +117,65 @@ class SensitivityAdvancedOverlay(
         }
         addView(cardRoot, params)
 
-        val header = FrameLayout(context).apply {
-            layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42))
+        statusBadge = null
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(3), 0, dp(2), 0)
         }
-        val title = label("SENSITIVITY  /  TOUCH RESPONSE", 15f, cyan, true).apply {
-            gravity = Gravity.CENTER
-            letterSpacing = 0.12f
+        header.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_logo_z)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Sensitivity"
+        }, LinearLayout.LayoutParams(dp(32), dp(34)).apply { rightMargin = dp(10) })
+        val heading = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(title, FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
-        val close = label("×", 26f, cyan, true).apply {
+        heading.addView(label("SENSITIVITY LAB", 15f, white, true).apply {
+            letterSpacing = 0.09f
+        })
+        heading.addView(label("TOUCH RESPONSE  /  PROFILE SETTINGS", 8f, muted, true).apply {
+            letterSpacing = 0.09f
+            setPadding(0, dp(2), 0, 0)
+        })
+        header.addView(heading, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
+        statusBadge = label(if (draft.enabled) "ACTIVE" else "OFF", 8f, if (draft.enabled) cyan else muted, true).apply {
             gravity = Gravity.CENTER
-            background = rounded(withAlpha(cyan, 34), withAlpha(cyan, 190), 30)
+            letterSpacing = 0.10f
+            setPadding(dp(10), dp(6), dp(10), dp(6))
+            background = rounded(withAlpha(cyan, 28), withAlpha(cyan, 150), 18)
+        }
+        header.addView(statusBadge, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply {
+            rightMargin = dp(8)
+        })
+        val close = label("×", 25f, white, true).apply {
+            gravity = Gravity.CENTER
+            background = rounded(withAlpha(cyan, 26), withAlpha(cyan, 170), 11)
             isClickable = true
+            isFocusable = true
+            contentDescription = "Tutup Sensitivity"
             setOnClickListener { onDismiss() }
         }
-        header.addView(close, FrameLayout.LayoutParams(dp(38), dp(34), Gravity.END or Gravity.TOP))
-        cardRoot.addView(header)
+        header.addView(close, LinearLayout.LayoutParams(dp(38), dp(36)))
+        cardRoot.addView(header, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(48)))
 
         val body: View = if (landscape) {
             LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                val left = buildLeftColumn()
-                val middle = buildMiddleColumn()
-                val right = buildRightColumn()
-                addView(left, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.05f).apply {
-                    rightMargin = dp(7)
+                val previewDeck = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(buildLeftColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                        bottomMargin = dp(8)
+                    })
+                    addView(buildMiddleColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+                }
+                val tuningDeck = buildRightColumn()
+                addView(previewDeck, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.02f).apply {
+                    rightMargin = dp(8)
                 })
-                addView(middle, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 0.94f).apply {
-                    leftMargin = dp(3); rightMargin = dp(7)
-                })
-                addView(right, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.12f).apply {
-                    leftMargin = dp(3)
-                })
+                addView(tuningDeck, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.08f))
             }
         } else {
             ScrollView(context).apply {
@@ -188,7 +216,11 @@ class SensitivityAdvancedOverlay(
             "Aktifkan Sensitivitas",
             "Aktifkan pengaturan saat bermain",
             draft.enabled
-        ) { draft = draft.copy(enabled = it) })
+        ) {
+            draft = draft.copy(enabled = it)
+            statusBadge?.text = if (it) "ACTIVE" else "OFF"
+            statusBadge?.setTextColor(if (it) cyan else muted)
+        })
         box.addView(toggleCard(
             "Akselerasi Sentuhan",
             "Sesuaikan respons berdasarkan kecepatan gerakan",
@@ -278,8 +310,8 @@ class SensitivityAdvancedOverlay(
             setOnClickListener { onEditFocus(draft.normalized()) }
         }
         val focusTexts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        focusTexts.addView(label("Area Fokus", 12f, white, true))
-        focusTexts.addView(label("Ubah posisi dan radius area", 9f, muted))
+        focusTexts.addView(label("Focus Area", 12f, white, true))
+        focusTexts.addView(label("Atur titik dan radius sentuhan", 9f, muted))
         focusRow.addView(focusTexts, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         focusRow.addView(label("›", 25f, cyan, true).apply { gravity = Gravity.CENTER })
         content.addView(focusRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
