@@ -44,7 +44,7 @@ class SensitivityAdvancedOverlay(
     private var touchPreviewView: FocusPreviewView? = null
     private val landscape = resources.displayMetrics.widthPixels >= resources.displayMetrics.heightPixels
 
-    // Theme Studio accent is the single source of truth for all Sensitivity controls.
+    // Sensitivity follows the active Game Suite accent.
     private val cyan = GameSuiteTheme.color(context)
     private val onAccent = if ((Color.red(cyan) * 299 + Color.green(cyan) * 587 + Color.blue(cyan) * 114) / 1000 > 150) Color.rgb(12, 14, 18) else Color.WHITE
     private val white = Color.rgb(245, 247, 252)
@@ -103,10 +103,10 @@ class SensitivityAdvancedOverlay(
             setPadding(dp(12), dp(8), dp(12), dp(10))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(mix(card, cyan, 0.13f), panel)
+                intArrayOf(Color.rgb(22, 13, 20), Color.rgb(7, 8, 13))
             ).apply {
                 cornerRadius = dp(20).toFloat()
-                setStroke(dp(2), cyan)
+                setStroke(dp(1), withAlpha(cyan, 220))
             }
             elevation = dp(24).toFloat()
         }
@@ -118,7 +118,7 @@ class SensitivityAdvancedOverlay(
         val header = FrameLayout(context).apply {
             layoutParams = LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, dp(42))
         }
-        val title = label("✦   S E N S I T I V I T A S   ✦", 15f, cyan, true).apply {
+        val title = label("SENSITIVITY  /  TOUCH RESPONSE", 15f, cyan, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.12f
         }
@@ -176,22 +176,22 @@ class SensitivityAdvancedOverlay(
 
     private fun buildLeftColumn(): View {
         val box = column()
-        box.addView(label("⬡   FITUR", 10f, cyan, true))
-        box.addView(label("Pengaturan Sensitivitas", 17f, white, true).apply {
+        box.addView(label("TOUCH PROFILE", 10f, cyan, true))
+        box.addView(label("Kontrol respons sentuhan", 17f, white, true).apply {
             setPadding(0, dp(5), 0, dp(4))
         })
         box.addView(label(
-            "Atur sensitivitas X & Y untuk mengubah respons sentuhan. Nilai lebih tinggi membuat gerakan jari terasa lebih jauh.",
+            "Atur skala X/Y, akselerasi, dan smoothing untuk menyesuaikan respons sentuhan.",
             10f, muted
         ).apply { setPadding(0, 0, 0, dp(12)) })
         box.addView(toggleCard(
             "Aktifkan Sensitivitas",
-            "Terapkan pengaturan ke sentuhan game",
+            "Aktifkan pengaturan saat bermain",
             draft.enabled
         ) { draft = draft.copy(enabled = it) })
         box.addView(toggleCard(
             "Akselerasi Sentuhan",
-            "Geser cepat = gerak lebih jauh",
+            "Sesuaikan respons berdasarkan kecepatan gerakan",
             draft.acceleration
         ) { draft = draft.copy(acceleration = it) }, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(8)
@@ -223,7 +223,7 @@ class SensitivityAdvancedOverlay(
 
     private fun buildMiddleColumn(): View {
         val box = column()
-        box.addView(label("PRATINJAU AREA", 10f, cyan, true))
+        box.addView(label("AREA PREVIEW", 10f, cyan, true))
         val preview = FocusPreviewView(context, draft, cyan).apply {
             background = rounded(panel, withAlpha(cyan, 150), 12)
         }
@@ -265,7 +265,7 @@ class SensitivityAdvancedOverlay(
 
     private fun buildRightColumn(): View {
         val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        content.addView(label("PENGATURAN SKALA", 10f, cyan, true).apply { setPadding(0, 0, 0, dp(6)) })
+        content.addView(label("SCALE CONTROL", 10f, cyan, true).apply { setPadding(0, 0, 0, dp(6)) })
         addScaleControl(content, "Y", "Sensitivity Y", draft.sy) { draft = draft.copy(sy = it) }
         addScaleControl(content, "X", "Sensitivity X", draft.sx) { draft = draft.copy(sx = it) }
         addSmoothingControl(content)
@@ -279,13 +279,13 @@ class SensitivityAdvancedOverlay(
         }
         val focusTexts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         focusTexts.addView(label("Area Fokus", 12f, white, true))
-        focusTexts.addView(label("Atur posisi & ukuran lingkaran", 9f, muted))
+        focusTexts.addView(label("Ubah posisi dan radius area", 9f, muted))
         focusRow.addView(focusTexts, LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f))
         focusRow.addView(label("›", 25f, cyan, true).apply { gravity = Gravity.CENTER })
         content.addView(focusRow, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(2)
         })
-        content.addView(label("Skala: 0.50× – 5.00×  ·  Smoothing: 0 – 100%", 9f, muted).apply { setPadding(dp(2), dp(7), 0, 0) })
+        content.addView(label("Rentang skala 0,50×–5,00×  ·  smoothing 0–100%", 9f, muted).apply { setPadding(dp(2), dp(7), 0, 0) })
 
         if (!landscape) {
             return column().apply { addView(content) }
@@ -315,7 +315,7 @@ class SensitivityAdvancedOverlay(
         val value = label(text(draft.smoothing), 18f, white, true).apply { gravity = Gravity.END }
         header.addView(value)
         section.addView(header)
-        section.addView(label("Haluskan gerakan jari. Efek hanya aktif di area sensitivitas.", 9f, muted))
+        section.addView(label("Mengurangi perubahan posisi yang terlalu mendadak.", 9f, muted))
         val seek = SeekBar(context).apply {
             max = 100
             progress = draft.smoothing.coerceIn(0, 100)
