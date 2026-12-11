@@ -616,6 +616,11 @@ class FloatingControlBubble(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        identity.addView(ImageView(context).apply {
+            setImageResource(R.drawable.ic_logo_z)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Game Suite bolt mark"
+        }, LinearLayout.LayoutParams(dp(25), dp(25)).apply { rightMargin = dp(8) })
         identity.addView(TextView(context).apply {
             text = "GAME SUITE"
             textSize = 16f

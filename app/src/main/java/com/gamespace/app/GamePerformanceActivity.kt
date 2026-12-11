@@ -141,7 +141,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
             }
         })
 
-        addSection("RENDERING", "Pilihan renderer yang tersedia bergantung pada versi Android, GPU, dan dukungan perangkat.")
+        addSection("RENDERING", "Renderer yang tersedia ditentukan oleh versi Android dan dukungan GPU perangkat.")
         addFeatureHeader("HWUI Renderer", "Mengatur debug.hwui.renderer (skiagl, skiavk, vulkan, opengles). Ini memengaruhi jalur rendering HWUI sistem, bukan otomatis engine grafis internal game. Sifatnya global pada perangkat.")
         content.addView(optionGrid(listOf("Default" to "", "SkiaGL" to "skiagl", "SkiaVK" to "skiavk", "Vulkan" to "vulkan", "OpenGLES" to "opengles"), prefs.getString("hwui_renderer", "") ?: "") { value -> applyHwuiRenderer(value) })
         addFeatureHeader("ANGLE Driver", "Memilih ANGLE untuk package game melalui angle_gl_driver_selection_pkgs/values dan game_driver_opt_in_apps. Ini adalah konfigurasi driver per-package; dukungan dan efektivitas bergantung perangkat.")
@@ -388,7 +388,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
             if (!readBack.ok || actual != expected) {
                 return@runWithLoading ShizukuOnlyExecutor.Result(false,
                     "Nilai sebelum: ${original}\nNilai setelah: ${actual}",
-                    "FPS Cap belum dapat diverifikasi. Konfigurasi downscale tidak ditandai berhasil.")
+                    "FPS Cap belum dapat diverifikasi. Tidak ada status aktif yang disimpan.")
             }
             if (value == "default") prefs.edit().remove("game_fps_cap").apply()
             else prefs.edit().putString("game_fps_cap", value).apply()

@@ -81,50 +81,47 @@ class GameMonitorService : Service() {
 
             when {
                 game != null -> {
-                    // One of the user's games is in front.
                     gameSeen = true
                     missCount = 0
-                    if (game.autoApply) {
-                        if (currentAppliedProfileId != game.id) {
-                            OverlayRecoveryStore.beginGame(this@GameMonitorService, game.id)
-                            currentAppliedProfileId = game.id
-                            lastOverlayRecoveryAttemptAt = SystemClock.elapsedRealtime()
-                            overlayRecoveryBackoffMs = 3_000L
-                            val panelAllowed = OverlayRecoveryStore.shouldRecover(this@GameMonitorService, game.id)
-                            // A registered game always gets its panel. autoApply only controls profile tweaks.
-                            if (armedIntroName == null) {
-                                GameLaunchIntroOverlay.showDetectedOnce(
-                                    this@GameMonitorService,
-                                    pkg ?: game.packageName.orEmpty(),
-                                    game.displayName
-                                )
-                            }
-                            if (game.autoApply) {
-                                GameSessionManager.applyProfile(
-                                    this@GameMonitorService,
-                                    game,
-                                    launchOverlay = panelAllowed,
-                                )
-                            } else {
-                                GameSessionManager.startPanelForProfile(
-                                    this@GameMonitorService,
-                                    game,
-                                    launchOverlay = panelAllowed,
-                                )
-                            }
-                            if (!panelAllowed) {
-                                Log.i("GameSuiteOverlayRecovery", "Panel restore suppressed because the user closed it for profile=${game.id}")
-                            }
-                        } else {
-                            recoverOverlayIfNeeded(game)
-                        }
-                    } else {
+                    if (currentAppliedProfileId != game.id) {
+                        // Close the previous session before assigning a new game.
                         if (currentAppliedProfileId != null) {
                             GameSessionManager.revertAll(this@GameMonitorService)
-                            currentAppliedProfileId = null
-                            stopService(Intent(this@GameMonitorService, OverlayService::class.java))
                         }
-                        OverlayRecoveryStore.endGame(this@GameMonitorService)
+                        OverlayRecoveryStore.beginGame(this@GameMonitorService, game.id)
+                        currentAppliedProfileId = game.id
+                        lastOverlayRecoveryAttemptAt = SystemClock.elapsedRealtime()
+                        overlayRecoveryBackoffMs = 3_000L
+                        val panelAllowed = OverlayRecoveryStore.shouldRecover(this@GameMonitorService, game.id)
+
+                        if (armedIntroName == null) {
+                            GameLaunchIntroOverlay.showDetectedOnce(
+                                this@GameMonitorService,
+                                pkg ?: game.packageName.orEmpty(),
+                                game.displayName
+                            )
+                        }
+
+                        // The panel belongs to every registered game. autoApply controls
+                        // the saved crosshair/colour profile, not whether the panel appears.
+                        if (game.autoApply) {
+                            GameSessionManager.applyProfile(
+                                this@GameMonitorService,
+                                game,
+                                launchOverlay = panelAllowed
+                            )
+                        } else {
+                            GameSessionManager.startPanelForProfile(
+                                this@GameMonitorService,
+                                game,
+                                launchOverlay = panelAllowed
+                            )
+                        }
+                        if (!panelAllowed) {
+                            Log.i("GameSuiteOverlayRecovery", "Panel restore suppressed for profile=${game.id}")
+                        }
+                    } else {
+                        recoverOverlayIfNeeded(game)
                     }
                 }
                 pkg == null ||

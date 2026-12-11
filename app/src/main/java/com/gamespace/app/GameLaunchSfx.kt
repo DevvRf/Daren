@@ -8,6 +8,7 @@ import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
 import kotlin.math.sin
+import kotlin.math.tanh
 
 /** Procedurally synthesised Game Suite arrival cue; no external recordings or sample packs. */
 object GameLaunchSfx {
@@ -98,7 +99,8 @@ object GameLaunchSfx {
                         val shimmer = 0.022 * ((t - 3.4) / 0.4).coerceIn(0.0, 1.0) *
                             ((durationMs / 1000.0 - t) / 0.42).coerceIn(0.0, 1.0) *
                             sin(2.0 * PI * (2200.0 * t + 65.0 * sin(2.0 * PI * 3.1 * t)))
-                        val mono = sin(sub1 + sub2 + swell + ping + tail + shimmer) * fadeIn * fadeOut
+                        val signal = sub1 + sub2 + swell + ping + tail + shimmer
+                        val mono = tanh(signal * 1.18) * fadeIn * fadeOut
                         val limited = (max(-0.95, minOf(0.95, mono)) * 32767.0).toInt().toShort()
                         pcm[i * 2] = limited
                         pcm[i * 2 + 1] = (limited.toInt() * 0.985).toInt().toShort()
@@ -114,6 +116,7 @@ object GameLaunchSfx {
             } finally {
                 synchronized(lock) {
                     if (activeTrack === track) activeTrack = null
+                    if (playbackThread === Thread.currentThread()) playbackThread = null
                 }
                 runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
                 runCatching { track.release() }
