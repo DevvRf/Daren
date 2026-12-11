@@ -1510,7 +1510,7 @@ class FloatingControlBubble(
         content.addView(TextView(context).apply {
             text = "Latency memakai estimasi waktu koneksi TCP ke 8.8.8.8:53, bukan ICMP ping murni. Packet loss dihitung dari sampel koneksi yang gagal. Downlink dan uplink adalah estimasi bandwidth dari Android, bukan hasil speed test aktual."
             textSize = 7.1f
-            lineSpacing = dp(2).toFloat()
+            setLineSpacing(dp(2).toFloat(), 1f)
             setTextColor(Color.rgb(126, 139, 158))
             setPadding(dp(2), dp(1), dp(2), dp(4))
         })
