@@ -490,7 +490,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
             actions.addView(actionButton("REMOVE", false) {
                 AlertDialog.Builder(this@MusicLibraryActivity)
                     .setTitle("REMOVE MIX?")
-                    .setMessage("' ${playlist.name}' akan dihapus dari daftar playlist. File audio tetap tersimpan di Library.")
+                    .setMessage("'${playlist.name}' akan dihapus dari daftar playlist. File audio tetap tersimpan di Library.")
                     .setNegativeButton("KEEP", null)
                     .setPositiveButton("REMOVE") { _, _ ->
                         MusicLibraryStore.deletePlaylist(this@MusicLibraryActivity, playlist.id)
