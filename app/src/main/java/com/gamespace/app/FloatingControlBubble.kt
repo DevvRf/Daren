@@ -627,137 +627,61 @@ class FloatingControlBubble(
     }
 
     private fun buildHeader(): View {
-        // Two-tier command deck: identity/actions above, live device telemetry below.
-        // The old single-row strip compressed every control into a narrow 54dp rail.
         val root = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(6), dp(8), dp(6))
-            background = panelBackground(20)
-            elevation = dp(20).toFloat()
-        }
-
-        val topRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(15), dp(1), dp(12), dp(1))
+            background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         val identity = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val logoFrame = FrameLayout(context).apply {
-            background = GameSuiteLineDrawable(
-                NEON, dp(11).toFloat(), Color.argb(224, 18, 21, 31), 0.82f
-            )
-            elevation = dp(5).toFloat()
-        }
-        val logo = TextView(context).apply {
-            text = android.text.SpannableString("GS").apply {
-                setSpan(android.text.style.ForegroundColorSpan(Color.rgb(249, 251, 255)), 0, 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-                setSpan(android.text.style.ForegroundColorSpan(Color.rgb(154, 176, 207)), 1, 2, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            }
-            textSize = 18f
-            letterSpacing = -0.035f
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD_ITALIC)
-            gravity = Gravity.CENTER
-            setShadowLayer(dp(6).toFloat(), 0f, dp(1).toFloat(), Color.argb(145, 210, 224, 255))
-            contentDescription = "Game Suite monogram"
-        }
-        logoFrame.addView(logo, FrameLayout.LayoutParams(-1, -1))
-        identity.addView(logoFrame, LinearLayout.LayoutParams(dp(37), dp(35)))
-
-        val brand = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), 0, dp(4), 0)
-        }
-        brand.addView(TextView(context).apply {
+        identity.addView(TextView(context).apply {
             text = "GAME SUITE"
-            textSize = 10.2f
-            letterSpacing = 0.105f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
-            setTextColor(Color.rgb(249, 251, 255))
-            maxLines = 1
-        })
-        brand.addView(TextView(context).apply {
-            text = "TACTICAL CONTROL DECK"
-            textSize = 6.1f
-            letterSpacing = 0.13f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
-            setTextColor(Color.rgb(129, 145, 169))
-            maxLines = 1
-        })
-        identity.addView(brand, LinearLayout.LayoutParams(-2, dp(35)))
-        topRow.addView(identity, LinearLayout.LayoutParams(0, dp(38), 1f))
-
-        val session = LinearLayout(context).apply {
+            textSize = 16f
+            letterSpacing = 0.14f
+            typeface = rajdhaniBold
+            setTextColor(HUD_TEXT)
+            tag = "hud-heading"
+            contentDescription = "Game Suite"
+        }, LinearLayout.LayoutParams(-2, dp(36)))
+        val live = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(7), dp(5), dp(8), dp(5))
-            background = GameSuiteLineDrawable(
-                NEON, dp(12).toFloat(), Color.argb(190, 19, 22, 31), 0.42f
-            )
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, dp(5), 0)
         }
-        val liveDot = View(context).apply {
-            background = rounded(NEON, dp(4).toFloat())
-            elevation = dp(2).toFloat()
+        val dot = View(context).apply {
+            background = rounded(HUD_CYAN, dp(4).toFloat())
+            contentDescription = "Live status"
         }
-        session.addView(liveDot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { rightMargin = dp(5) })
-        session.addView(TextView(context).apply {
+        live.addView(dot, LinearLayout.LayoutParams(dp(6), dp(6)).apply { rightMargin = dp(5) })
+        live.addView(TextView(context).apply {
             text = "LIVE"
-            textSize = 7f
-            letterSpacing = 0.13f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(Color.rgb(242, 246, 255))
-            maxLines = 1
+            textSize = 11f
+            letterSpacing = 0.20f
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_CYAN)
+            tag = "hud-label"
         })
-        topRow.addView(session, LinearLayout.LayoutParams(-2, dp(25)).apply {
-            rightMargin = dp(8)
-        })
+        identity.addView(live)
+        root.addView(identity, LinearLayout.LayoutParams(0, -1, 1f))
 
         val actions = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-        }
-        actions.addView(headerButton("⚙") { renderThemePanel() }, LinearLayout.LayoutParams(dp(29), dp(32)).apply {
-            rightMargin = dp(4)
-        })
-        actions.addView(headerButton("—") { collapsePanel() }, LinearLayout.LayoutParams(dp(29), dp(32)).apply {
-            rightMargin = dp(4)
-        })
-        actions.addView(headerButton("×") {
-            OverlayRecoveryStore.dismissForCurrentGame(context)
-            context.stopService(Intent(context, OverlayService::class.java))
-        }, LinearLayout.LayoutParams(dp(29), dp(32)))
-        topRow.addView(actions, LinearLayout.LayoutParams(dp(95), dp(35)))
-        root.addView(topRow, LinearLayout.LayoutParams(-1, dp(38)))
-
-        val separator = View(context).apply {
-            setBackgroundColor(Color.argb(38, 192, 207, 228))
-        }
-        root.addView(separator, LinearLayout.LayoutParams(-1, dp(1)).apply {
-            topMargin = dp(4)
-            bottomMargin = dp(4)
-        })
-
-        val metrics = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val metricGap = dp(5)
-        val cpu = telemetrySegment("▦", "CPU LOAD", "n/a", Color.rgb(204, 218, 239))
-        cpuValueText = cpu.second
-        metrics.addView(cpu.first, LinearLayout.LayoutParams(0, dp(29), 1f).apply { rightMargin = metricGap })
-        val temp = telemetrySegment("♨", "THERMAL", "n/a", Color.rgb(255, 92, 114))
-        temperatureValueText = temp.second
-        metrics.addView(temp.first, LinearLayout.LayoutParams(0, dp(29), 1f).apply { rightMargin = metricGap })
-        val fps = telemetrySegment("▮", "FRAME RATE", "n/a", Color.rgb(204, 218, 239))
-        fpsValueText = fps.second
-        metrics.addView(fps.first, LinearLayout.LayoutParams(0, dp(29), 1f).apply { rightMargin = metricGap })
-        val time = telemetrySegment("◷", "SESSION TIME", "--:--", Color.rgb(204, 218, 239))
-        clockValueText = time.second
-        metrics.addView(time.first, LinearLayout.LayoutParams(0, dp(29), 1f))
-        root.addView(metrics, LinearLayout.LayoutParams(-1, dp(29)))
+        actions.addView(headerButton("gear") { renderThemePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            rightMargin = dp(5)
+        })
+        actions.addView(headerButton("minimize") { collapsePanel() }, LinearLayout.LayoutParams(dp(44), dp(44)).apply {
+            rightMargin = dp(5)
+        })
+        actions.addView(headerButton("close") {
+            OverlayRecoveryStore.dismissForCurrentGame(context)
+            context.stopService(Intent(context, OverlayService::class.java))
+        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        root.addView(actions)
         return root
     }
 
@@ -1077,12 +1001,126 @@ class FloatingControlBubble(
 
     private fun buildLeftDeck(): LinearLayout {
         val deck = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(9))
+            background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
+        }
+        val top = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val navWidth = if ((safeDisplayBounds().width() / context.resources.displayMetrics.density) < 360f) 34 else 39
-        deck.addView(buildNavigationRail(), LinearLayout.LayoutParams(dp(navWidth), WindowManager.LayoutParams.MATCH_PARENT))
-        deck.addView(buildMainContentPanel(), LinearLayout.LayoutParams(0, WindowManager.LayoutParams.MATCH_PARENT, 1f))
+        top.addView(TextView(context).apply {
+            text = "SYSTEM RADAR"
+            textSize = 11f
+            letterSpacing = 0.16f
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_MUTED)
+            tag = "hud-label"
+        }, LinearLayout.LayoutParams(0, dp(22), 1f))
+        cpuValueText = TextView(context).apply {
+            text = "CPU  N/A"
+            textSize = 10f
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_CYAN)
+            tag = "hud-label"
+        }
+        top.addView(cpuValueText)
+        deck.addView(top)
+
+        systemRadarView = HudSixAxisRadarView(context, HUD_CYAN).apply {
+            contentDescription = "Radar enam sumbu CPU, RAM, baterai, suhu, FPS, refresh rate"
+        }
+        deck.addView(systemRadarView, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            topMargin = dp(2)
+            bottomMargin = dp(2)
+        })
+
+        val stats = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun stat(label: String, initial: String, accent: Int): Pair<View, TextView> {
+            val box = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(2), dp(3), dp(2), dp(3))
+                background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(8))
+            }
+            val value = TextView(context).apply {
+                text = initial
+                textSize = 15f
+                typeface = rajdhaniBold
+                setTextColor(accent)
+                gravity = Gravity.CENTER
+                maxLines = 1
+            }
+            box.addView(value)
+            box.addView(TextView(context).apply {
+                text = label
+                textSize = 8f
+                letterSpacing = 0.15f
+                typeface = rajdhaniSemiBold
+                setTextColor(HUD_MUTED)
+                gravity = Gravity.CENTER
+            })
+            return box to value
+        }
+        val temp = stat("SUHU", "N/A", HUD_TEMP)
+        temperatureValueText = temp.second
+        stats.addView(temp.first, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        val fps = stat("FPS", "—", HUD_TEXT)
+        fpsValueText = fps.second
+        stats.addView(fps.first, LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(4) })
+        val time = stat("SESI", "--:--", HUD_TEXT)
+        clockValueText = time.second
+        stats.addView(time.first, LinearLayout.LayoutParams(0, dp(42), 1f))
+        deck.addView(stats, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(4) })
+
+        deck.addView(TextView(context).apply {
+            text = "PERFORMANCE PROFILE"
+            textSize = 9f
+            letterSpacing = 0.15f
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_MUTED)
+            tag = "hud-label"
+            setPadding(0, dp(5), 0, dp(3))
+        })
+        val modes = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        leftModeChoiceButtons.clear()
+        val orderedModes = listOf(
+            GameModeProfileController.Mode.PERFORMANCE,
+            GameModeProfileController.Mode.BATTERY_SAVER,
+            GameModeProfileController.Mode.BALANCED
+        )
+        orderedModes.forEach { mode ->
+            val label = when (mode) {
+                GameModeProfileController.Mode.PERFORMANCE -> "SINGULARITY"
+                GameModeProfileController.Mode.BATTERY_SAVER -> "SAVER"
+                GameModeProfileController.Mode.BALANCED -> "BALANCED"
+            }
+            val chip = TextView(context).apply {
+                text = label
+                textSize = 10f
+                letterSpacing = 0.035f
+                typeface = rajdhaniBold
+                gravity = Gravity.CENTER
+                minHeight = dp(44)
+                setPadding(dp(2), 0, dp(2), 0)
+                isClickable = true
+                isFocusable = true
+                contentDescription = label + " performance profile"
+                setOnClickListener { applyInlineGameMode(mode) }
+            }
+            leftModeChoiceButtons[mode] = chip
+            modes.addView(chip, LinearLayout.LayoutParams(0, dp(36), 1f).apply {
+                if (mode != orderedModes.last()) rightMargin = dp(4)
+            })
+        }
+        deck.addView(modes, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(4) })
+        refreshLeftModeButtons(GameModeProfileController.currentMode(context))
         return deck
     }
 
@@ -1090,20 +1128,18 @@ class FloatingControlBubble(
         toggleLabels.clear()
         val deck = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(6), dp(7), dp(6), dp(5))
-            background = panelBackground(18)
-            elevation = dp(16).toFloat()
+            setPadding(dp(12), dp(10), dp(12), dp(9))
+            background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         deck.addView(TextView(context).apply {
-            text = "QUICK"
-            textSize = 8.5f
-            letterSpacing = 0.12f
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
-            setTextColor(NEON)
-            tag = "gs-accent"
+            text = "QUICK TOGGLE"
+            textSize = 11f
+            letterSpacing = 0.20f
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_CYAN)
+            tag = "hud-label"
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(2), 0, 0, dp(5))
-        }, LinearLayout.LayoutParams(-1, dp(22)))
+        }, LinearLayout.LayoutParams(-1, dp(24)))
         val scroll = ScrollView(context).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = false
@@ -1113,7 +1149,9 @@ class FloatingControlBubble(
         quickTogglesContent = switches
         buildQuickToggles(switches)
         scroll.addView(switches)
-        deck.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        deck.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4) })
+        deck.addView(buildVolumeControl(), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
+        deck.addView(buildBrightnessControl(), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(2) })
         return deck
     }
 
@@ -1168,69 +1206,111 @@ class FloatingControlBubble(
     private fun buildMainContentPanel(): LinearLayout {
         val shell = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(10),dp(8),dp(9),dp(8))
-            background = panelBackground(20)
-            elevation = dp(16).toFloat()
+            setPadding(dp(14), dp(10), dp(14), dp(9))
+            background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
+        }
+        val heading = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
         }
         advancedTitle = TextView(context).apply {
-            textSize = 12f
-            typeface = android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
-            setTextColor(NEON)
-            tag = "gs-accent"
-            setShadowLayer(dp(10).toFloat(),0f,0f,NEON)
+            textSize = 22f
+            letterSpacing = 0.12f
+            typeface = rajdhaniBold
+            setTextColor(HUD_TEXT)
+            tag = "hud-heading"
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(3),0,dp(3),dp(7))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
         }
-        shell.addView(advancedTitle,LinearLayout.LayoutParams(-1,dp(34)))
+        heading.addView(advancedTitle, LinearLayout.LayoutParams(0, dp(32), 1f))
+        heading.addView(TextView(context).apply {
+            text = "OVERLAY"
+            textSize = 10f
+            letterSpacing = 0.20f
+            typeface = rajdhaniSemiBold
+            setTextColor(HUD_MUTED)
+            tag = "hud-label"
+        })
+        shell.addView(heading, LinearLayout.LayoutParams(-1, dp(34)))
         val scroll = ScrollView(context).apply {
-            isFillViewport=false
-            isVerticalScrollBarEnabled=true
-            isScrollbarFadingEnabled=false
-            scrollBarFadeDuration=0
-            scrollBarSize=dp(3)
-            scrollBarStyle=View.SCROLLBARS_INSIDE_INSET
-            setPadding(0,dp(2),dp(3),dp(5))
-            if (Build.VERSION.SDK_INT>=29) {
-                setVerticalScrollbarThumbDrawable(rounded(NEON,dp(3).toFloat()))
-                setVerticalScrollbarTrackDrawable(rounded(Color.TRANSPARENT,dp(3).toFloat()))
-            }
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setPadding(0, dp(2), 0, dp(3))
         }
         val content = LinearLayout(context).apply {
-            orientation=LinearLayout.VERTICAL
-            setPadding(0,dp(2),0,dp(5))
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(2), 0, dp(5))
         }
-        advancedContent=content
-        scroll.addView(content)
-        shell.addView(scroll,LinearLayout.LayoutParams(-1,0,1f))
-        showNavigationPage(activeNavPage,playSound=false)
+        advancedContent = content
+        scroll.addView(content, ScrollView.LayoutParams(-1, -1))
+        shell.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        showNavigationPage(activeNavPage, playSound = false)
         return shell
     }
 
     private fun buildBottomControls(): LinearLayout {
-        val dock=LinearLayout(context).apply {
-            orientation=LinearLayout.HORIZONTAL
-            gravity=Gravity.CENTER_VERTICAL
-            setPadding(dp(7),dp(4),dp(7),dp(4))
-            background=panelBackground(18)
-            elevation=dp(17).toFloat()
+        val dock = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(7), dp(2), dp(7), dp(2))
+            background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
-        dock.addView(buildVolumeControl(),LinearLayout.LayoutParams(0,-1,1f))
-        dock.addView(View(context).apply {
-            setBackgroundColor(Color.argb(62,255,255,255))
-        },LinearLayout.LayoutParams(dp(1),dp(30)).apply { leftMargin=dp(5);rightMargin=dp(5) })
-        dock.addView(buildBrightnessControl(),LinearLayout.LayoutParams(0,-1,1f))
+        navigationButtons.clear()
+        val tabs = listOf(
+            Triple("crosshair", "AIM", "aim"),
+            Triple("network", "NET", "net"),
+            Triple("controller", "MODE", "mode"),
+            Triple("tools", "TOOLS", "tools"),
+            Triple("information", "INFO", "info")
+        )
+        tabs.forEach { (key, label, iconKind) ->
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                minHeight = dp(44)
+                setPadding(dp(9), 0, dp(9), 0)
+                isClickable = true
+                isFocusable = true
+                contentDescription = label
+                setOnClickListener { showNavigationPage(key, playSound = key == "information") }
+            }
+            item.addView(HudLineIconView(context, iconKind, HUD_MUTED), LinearLayout.LayoutParams(dp(19), dp(19)).apply {
+                rightMargin = dp(6)
+            })
+            item.addView(TextView(context).apply {
+                text = label
+                textSize = 13f
+                letterSpacing = 0.13f
+                typeface = rajdhaniBold
+                setTextColor(HUD_MUTED)
+                gravity = Gravity.CENTER_VERTICAL
+            })
+            navigationButtons[key] = item
+            dock.addView(item, LinearLayout.LayoutParams(0, dp(44), 1f))
+        }
+        refreshNavigationSelection()
         return dock
     }
 
     private fun refreshNavigationSelection() {
-        navigationButtons.forEach { (key,view) ->
-            val selected=key==activeNavPage
-            view.background=GameSuiteLineDrawable(
-                NEON,dp(13).toFloat(),
-                Color.argb(if(selected) 58 else 14,Color.red(NEON),Color.green(NEON),Color.blue(NEON)),
-                if(selected) 1.08f else 0.24f
+        navigationButtons.forEach { (key, view) ->
+            val selected = key == activeNavPage
+            view.background = HudCutCornerDrawable(
+                if (selected) Color.parseColor("#0C2A33") else HUD_TILE,
+                if (selected) HUD_CYAN else HUD_BORDER,
+                dp(10)
             )
-            view.alpha=if(selected) 1f else 0.78f
+            view.alpha = if (selected) 1f else 0.78f
+            if (view is LinearLayout) {
+                for (i in 0 until view.childCount) {
+                    when (val child = view.getChildAt(i)) {
+                        is TextView -> child.setTextColor(if (selected) HUD_CYAN else HUD_MUTED)
+                        is HudLineIconView -> child.setTint(if (selected) HUD_CYAN else HUD_MUTED)
+                    }
+                }
+            }
         }
     }
 
@@ -1243,12 +1323,12 @@ class FloatingControlBubble(
         finishNotesEditing()
         val content=advancedContent ?: return
         content.removeAllViews()
-        advancedTitle?.text=when(page) {
-            "crosshair" -> "⊕  CROSSHAIR SYSTEM"
-            "network" -> "⌁  NETWORK INTELLIGENCE"
-            "controller" -> "♜  CORE MODES"
-            "tools" -> "⚒  ADVANCED TOOLS"
-            else -> "ⓘ  GAME SUITE CODEX"
+        advancedTitle?.text = when (page) {
+            "crosshair" -> "CROSSHAIR SYSTEM"
+            "network" -> "NETWORK INTELLIGENCE"
+            "controller" -> "CORE MODES"
+            "tools" -> "ADVANCED TOOLS"
+            else -> "GAME SUITE CODEX"
         }
         when(page) {
             "crosshair" -> renderCrosshairHome(content)
@@ -1258,17 +1338,31 @@ class FloatingControlBubble(
             else -> renderInformationIndex(content)
         }
         applyMmorpgTypeface(content)
-        content.alpha=0f
-        content.translationY=dp(6).toFloat()
-        content.animate().alpha(1f).translationY(0f).setDuration(220L)
-            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+        content.alpha = 0f
+        content.animate().alpha(1f).setDuration(150L)
+            .setInterpolator(DecelerateInterpolator(1.35f)).start()
     }
 
     private fun renderCrosshairHome(content: LinearLayout) {
-        content.addView(sectionLabel("ADVANCED SETTINGS"))
-        content.addView(smallLabel("Pengaturan lanjutan untuk tampilan bidik dan informasi sesi. Status ON/OFF tidak ditaruh di halaman ini; kendali overlay tetap tersedia melalui pengaturan masing-masing."))
-        content.addView(toolRow("◎","Crosshair Live Editor","Atur posisi, ukuran, warna, dan gaya crosshair") { openCrosshairEditor() })
-        content.addView(toolRow("▥","Monitor Settings","Pilih metrik CPU, GPU, RAM, temperatur, baterai, dan jam") { renderMonitorPanel() })
+        val preview = FrameLayout(context).apply {
+            background = HudCutCornerDrawable(Color.parseColor("#0B1218"), Color.parseColor("#1F3A46"), dp(14))
+            contentDescription = "Preview crosshair saat ini"
+        }
+        preview.addView(CrosshairPreviewView(context) { currentCrosshairStyle() },
+            FrameLayout.LayoutParams(-1, -1))
+        content.addView(preview, LinearLayout.LayoutParams(-1, 0, 1f).apply {
+            bottomMargin = dp(9)
+        })
+        val cards = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+        }
+        cards.addView(hudShortcutCard("editor", "Live Editor", "Posisi, ukuran, warna") {
+            openCrosshairEditor()
+        }, LinearLayout.LayoutParams(0, dp(76), 1f).apply { rightMargin = dp(5) })
+        cards.addView(hudShortcutCard("monitor", "Monitor", "CPU, GPU, RAM, baterai") {
+            renderMonitorPanel()
+        }, LinearLayout.LayoutParams(0, dp(76), 1f).apply { leftMargin = dp(5) })
+        content.addView(cards, LinearLayout.LayoutParams(-1, dp(76)))
     }
 
     private fun renderSingularityHome(content: LinearLayout) {
@@ -3910,6 +4004,45 @@ class FloatingControlBubble(
         toggleLabels["Crosshair"]?.let { setToggleStatus(it, isCrosshairOn()) }
         toggleLabels["Monitor HUD"]?.let { setToggleStatus(it, isStatsOn()) }
         // Android system switches refresh inside Advanced Tools → Quick System.
+    }
+
+    private fun hudShortcutCard(
+        icon: String,
+        title: String,
+        subtitle: String,
+        action: () -> Unit
+    ): View {
+        val card = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(8), dp(8))
+            background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
+            isClickable = true
+            isFocusable = true
+            minHeight = dp(44)
+            setOnClickListener { animateTapFeedback(this); action() }
+        }
+        card.addView(HudLineIconView(context, icon, HUD_CYAN), LinearLayout.LayoutParams(dp(23), dp(23)).apply {
+            rightMargin = dp(9)
+        })
+        val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        text.addView(TextView(context).apply {
+            this.text = title
+            textSize = 14f
+            typeface = interMedium
+            setTextColor(HUD_TEXT)
+            maxLines = 1
+        })
+        text.addView(TextView(context).apply {
+            this.text = subtitle
+            textSize = 11f
+            typeface = interMedium
+            setTextColor(HUD_MUTED)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        })
+        card.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+        return card
     }
 
     private fun panelBackground(radius: Int = 16): Drawable = GameSuiteLineDrawable(
