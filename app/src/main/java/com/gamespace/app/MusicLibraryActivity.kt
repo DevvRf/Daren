@@ -13,6 +13,7 @@ import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
 import android.widget.EditText
+import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -415,6 +416,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        lateinit var dialog: AlertDialog
         playlists.forEachIndexed { index, playlist ->
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -512,7 +514,6 @@ class MusicLibraryActivity : GameSuiteActivity() {
             letterSpacing = 0.08f
             setTextColor(0xFF8491A3.toInt())
         }, LinearLayout.LayoutParams(0, dp(40), 1f))
-        lateinit var dialog: AlertDialog
         footer.addView(actionButton("DONE", true) { dialog.dismiss() },
             LinearLayout.LayoutParams(dp(88), dp(38)))
         root.addView(footer, LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(8) })
