@@ -171,7 +171,7 @@ class GameModeOverlay(
             setTextColor(Color.WHITE)
         })
         radarCard.addView(TextView(context).apply {
-            text = "Relative profile priority · not live device telemetry"
+            text = "Gambaran prioritas tiap mode, bukan data sensor langsung."
             textSize = 9f
             setTextColor(0xFF8792A6.toInt())
             setPadding(0, dp(3), 0, 0)

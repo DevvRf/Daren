@@ -133,7 +133,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
         addSection("COMPILER", "Kompilasi Android Runtime untuk package game yang dipilih.")
         addFeatureHeader("Runtime Compiler", "Menjalankan cmd package compile. Speed mengoptimalkan kompilasi AOT dengan penggunaan penyimpanan lebih besar; Speed Profile memakai profil penggunaan; Verify memverifikasi bytecode. Hasil bergantung versi Android dan ART.")
         content.addView(optionGrid(listOf("Verify" to "verify", "Speed Profile" to "speed-profile", "Speed" to "speed", "Everything" to "everything"), prefs.getString("compiler", "") ?: "") { mode -> applyCompiler(mode) })
-        addFeatureHeader("Trim Caches", "Menjalankan cmd package trim-caches 999999999999 sesuai referensi. Android akan menghapus cache paket sesuai kebijakan sistem; ini bukan tombol peningkat FPS instan.")
+        addFeatureHeader("Trim Caches", "Meminta Android membersihkan cache aplikasi yang dipilih. Hasil dan jumlah cache yang dibersihkan ditentukan oleh sistem.")
         content.addView(actionButton("TRIM PACKAGE CACHES", false) {
             runWithLoading("Trimming Caches", "Android sedang membersihkan cache paket…") {
                 val result = ShizukuOnlyExecutor.execute("cmd package trim-caches 999999999999")
@@ -155,9 +155,9 @@ class GamePerformanceActivity : GameSuiteActivity() {
         if (rates.isEmpty()) content.addView(info("Refresh rate perangkat tidak dapat dibaca."))
         else content.addView(optionGrid(listOf("Default" to "default") + rates.map { "${it} Hz" to it.toString() }, prefs.getString("refresh_rate", "default") ?: "default") { value -> if (value == "default") resetRefreshRate() else applyRefreshRate(value.toInt()) })
 
-        addSection("ADVANCED", "Hanya key dan nilai yang disebut dalam referensi yang ditampilkan. Properti tanpa nilai eksplisit tidak akan ditebak.")
-        addFeatureHeader("Advanced Tweaks", "Properti debug. Sebagian tidak tersedia pada semua perangkat dan mungkin ditolak SELinux. Tuner tidak mengarang nilai untuk debug.egl.force_msaa, debug.egl.swapinterval, debug.hwui.fps_divisor, debug.sf.latch_unsignaled, atau debug.performance.tuning.")
-        content.addView(info("Key tanpa nilai yang ditentukan di referensi hanya dijelaskan, tidak dieksekusi. Tidak ada tweak tersembunyi yang dijalankan."))
+        addSection("ADVANCED", "Pengaturan lanjutan untuk properti Android. Dukungan berbeda menurut versi sistem dan ROM.")
+        addFeatureHeader("Advanced Tweaks", "Properti debug tingkat lanjut. ROM dapat menolak atau mengabaikan sebagian pengaturan; hasilnya selalu diperiksa setelah diterapkan.")
+        content.addView(info("Pengaturan yang tidak memiliki nilai yang bisa diterapkan hanya ditampilkan sebagai informasi."))
         content.addView(actionButton("RESET KONFIGURASI GAME MODE", false) { resetDownscale() }, margin(top = 8))
         content.addView(label("Eksekusi selalu melalui Shizuku UID shell (2000). Tidak ada fallback root/libsu.", textMuted, 10f), margin(top = 16))
     }
@@ -408,7 +408,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
         val set = ShizukuOnlyExecutor.execute("cmd game set --downscale $factor $pkg")
         val normalized = normalizeDownscaleFactor(factor)
         // The source reference also uses the game_overlay DeviceConfig key. Use it
-        // when the cmd game setter is unavailable or its read-back is not updated.
+        // Use the Game Overlay value when the command-line setter is unavailable.
         var read = ShizukuOnlyExecutor.execute("device_config get game_overlay $pkg")
         var overlayWriteOk = false
         if (!set.ok || !read.output.contains("downscaleFactor=$normalized")) {

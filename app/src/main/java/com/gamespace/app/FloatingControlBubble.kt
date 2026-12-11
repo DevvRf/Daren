@@ -1865,7 +1865,7 @@ class FloatingControlBubble(
         CodexEntry("Sensitivity","TOUCH RESPONSE","Atur skala X/Y, akselerasi, smoothing, dan area fokus. Efeknya bergantung pada dukungan input serta karakteristik game yang sedang berjalan."),
         CodexEntry("Macro Trigger","SEQUENCE TOOL · USER CONFIGURED","Macro mengelola trigger dan urutan tindakan yang dikonfigurasi pengguna. Editor digunakan untuk membuat atau mengubah pemetaan. Saat Macro dimatikan, trigger yang dikelola runtime akan dihentikan melalui mekanisme layanan yang sudah ada."),
         CodexEntry("Nexus","SEQUENTIAL TRIGGER · TARGET","Nexus menyediakan template urutan Trigger → Target yang dikelola secara terpisah. Pilih dan terapkan template untuk game aktif sebelum mengaktifkannya. Runtime tetap mengikuti pemeriksaan izin Shizuku serta urutan dan pembatalan yang sudah diterapkan."),
-        CodexEntry("Monitor HUD","LIVE TELEMETRY · OVERLAY","Monitor HUD menampilkan metrik perangkat yang tersedia, seperti FPS, CPU, GPU, RAM, temperatur, baterai, dan jam. Ketersediaan setiap metrik bergantung pada perangkat dan akses sistem. Nilai yang tidak tersedia tetap ditandai n/a, bukan dibuat-buat."),
+        CodexEntry("Monitor HUD","DEVICE STATUS · LIVE","Menampilkan FPS, CPU, GPU, RAM, suhu, baterai, dan waktu yang dapat dibaca dari perangkat. Metrik yang tidak tersedia ditandai —."),
         CodexEntry("Tools & Theme Studio","TOOLS & APPEARANCE","Bagian ini berisi pengaturan sistem, monitor, refresh rate, informasi perangkat, audio, musik, catatan, dan pilihan warna aksen panel.")
     )
 

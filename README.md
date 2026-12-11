@@ -125,25 +125,17 @@ and illuminated vertical brightness and media-volume controls at the left and
 right edges. The bottom of each deck also retains its horizontal slider and live
 percentage. Dark translucent glass, thin crimson borders and visible red edge
 glow are used throughout; the game/app backdrop remains sharp (no per-window blur-behind).
-Unavailable monitoring values display `n/a`. Quick Switches contain only
-Sensitivity and Macro; other system switches and app shortcuts remain under
-Quick System / Monitor Settings. The quick edge handle still reopens the HUD.
+Unavailable monitoring values show as —. Quick Toggles provide direct access to
+Sensitivity, Nexus, Macro, Crosshair, and Monitor HUD. System controls and other
+utilities remain under Quick System and Advanced Tools.
 
-**GS-Core Touch Engine:** open **Advanced Tools → GS-Core Touch** to configure
-three independent profiles. Sensitivity controls X/Y scaling (0.50×–5.00×),
-speed acceleration, smoothing, and Left / All / Right / Focus areas. GS Drag
-has its own touch zone, vertical delta gain, circle size, opacity, and start
-delay. GS Stable Aim has a separate zone and start delay and uses temporal
-smoothing rather than Drag gain. The editor shows both zones and allows their
-strength, size, opacity, delay, and X/Y position to be configured independently.
-Each profile only transforms coordinates from the user's own finger contacts;
-the engine does not inspect game frames or generate synthetic touches. Legacy
-Sensitivity values are migrated once into the GS-Core preference namespace.
-The runtime uses a dedicated Shizuku process and the Game Suite-owned
-`libgscore_touch.so` library; it requires direct touchscreen access and uinput.
-Some Android kernels deny these permissions, in which case the engine reports
-that it cannot start. Virtual input may be detected by anti-cheat; test in
-offline games/apps first.
+**Sensitivity:** open **Advanced Tools → Sensitivity** to adjust X/Y scaling
+(0.50×–5.00×), acceleration, smoothing, and the active touch area (Left, All,
+Right, or Focus). The settings are stored separately and applied through the
+Sensitivity native engine when a game session is active. The feature requires
+Shizuku, direct touchscreen access, and uinput support from the Android kernel.
+Some devices restrict these permissions; when access is unavailable, the app
+reports the reason and leaves the saved settings unchanged.
 
 ## First-run setup, in the app
 

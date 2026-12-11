@@ -27,8 +27,8 @@ object GameSuiteTheme {
     fun color(context: Context): Int {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val stored = prefs.getString(KEY, null)
-        // Older installs used cyan as the implicit default. Move that fallback to crimson.
-        val hex = if (stored.isNullOrBlank() || stored.equals("#22D3EE", ignoreCase = true)) {
+        // New installs use crimson unless the player has already chosen an accent.
+        val hex = if (stored.isNullOrBlank()) {
             prefs.edit().putString(KEY, "#FF1744").apply()
             "#FF1744"
         } else stored
