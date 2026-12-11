@@ -187,12 +187,12 @@ def write_splash_audio():
         (.55,2.2,329.63,.045),(1.65,3.5,392,.045),(2.7,4.8,440,.05),
         (4,6.3,523.25,.045),(.65,1.55,659.25,.06),(2.35,3.25,783.99,.055),
         (4.45,5.75,987.77,.06),(5.55,6.3,1318.51,.035)]
-    write_audio("gamesuite_sfx.wav",6.3,notes,.23)
+    write_audio("gamesuite_sfx.wav",6.3,notes,.62)
 
 def write_singularity_audio():
     notes=[(0,4,41.2,.22),(0,4,55,.14),(0,3.8,82.41,.08),(.25,3.7,164.81,.045),
         (.8,3.4,246.94,.035),(1.55,3.9,369.99,.035),(2.75,4,493.88,.025)]
-    write_audio("singularity_activation.wav",4,notes,.31)
+    write_audio("singularity_activation.wav",4,notes,.58)
 
 
 def main():
