@@ -72,14 +72,14 @@ class MusicLibraryActivity : GameSuiteActivity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "GS  /  SOUND ARCHIVE"
+            text = "SOUND ROOM  /  LIBRARY"
             textSize = 17f
             letterSpacing = 0.13f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Color.WHITE)
         })
         brand.addView(TextView(this).apply {
-            text = "OFFLINE MUSIC  ·  YOUR LOCAL COLLECTION"
+            text = "YOUR MUSIC  ·  LOCAL PLAYBACK"
             textSize = 8f
             letterSpacing = 0.16f
             setTextColor(0xFF9BA5B4.toInt())
@@ -103,7 +103,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GameSuiteLineDrawable(accent, dp(18).toFloat(), 0xE80D111A.toInt(), 0.86f)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xFF47203B.toInt(), 0xFF20243C.toInt(), 0xFF111827.toInt())).apply { cornerRadius = dp(18).toFloat(); setStroke(dp(1), 0x775A647F) }
         }
         hero.addView(TextView(this).apply {
             text = "NOW PLAYING"
@@ -138,7 +138,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
         hero.addView(nowArtist, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
         tone = MusicToneView(this).apply {
             setAccentColor(accent)
-            setFrameInterval(150L)
+            setFrameInterval(16L)
         }
         hero.addView(tone, LinearLayout.LayoutParams(dp(132), dp(22)))
         playbackStatus = TextView(this).apply {
@@ -184,14 +184,14 @@ class MusicLibraryActivity : GameSuiteActivity() {
         val library = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(13), dp(10), dp(13), dp(9))
-            background = GameSuiteLineDrawable(accent, dp(18).toFloat(), 0xD90D1119.toInt(), 0.48f)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(0xEF171D2C.toInt(), 0xEE20182B.toInt(), 0xED101824.toInt())).apply { cornerRadius = dp(18).toFloat(); setStroke(dp(1), 0x554B5367) }
         }
         val libraryHeader = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
         libraryHeader.addView(TextView(this).apply {
-            text = "YOUR COLLECTION"
+            text = "LIBRARY  /  ALL TRACKS"
             textSize = 10f
             typeface = Typeface.DEFAULT_BOLD
             letterSpacing = 0.13f
@@ -222,7 +222,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         playlistHeader.addView(TextView(this).apply {
-            text = "PLAYLISTS"
+            text = "CURATED MIXES"
             textSize = 9f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(accent)
@@ -230,7 +230,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
         }, LinearLayout.LayoutParams(0, dp(28), 1f))
         playlistHeader.addView(actionButton("＋ NEW", false) { createPlaylistDialog() },
             LinearLayout.LayoutParams(dp(83), dp(30)))
-        playlistHeader.addView(actionButton("MANAGE", false) { managePlaylistsDialog() },
+        playlistHeader.addView(actionButton("STUDIO", false) { managePlaylistsDialog() },
             LinearLayout.LayoutParams(dp(91), dp(30)).apply { marginStart = dp(5) })
         library.addView(playlistHeader, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(34)))
         val playlistScroll = HorizontalScrollView(this).apply {
@@ -326,14 +326,15 @@ class MusicLibraryActivity : GameSuiteActivity() {
             setTextColor(Color.WHITE)
             setHintTextColor(0xFF8D96A4.toInt())
         }
+        nameInput.hint = "Nama mix, mis. Night Drive"
         AlertDialog.Builder(this)
-            .setTitle("CREATE PLAYLIST")
-            .setMessage("Beri nama playlist. Setelah itu pilih lagu yang ingin dimasukkan.")
+            .setTitle("NEW MIX")
+            .setMessage("Buat nama yang mudah dikenali. Lagu dapat dipilih pada langkah berikutnya.")
             .setView(nameInput)
             .setNegativeButton("CANCEL", null)
-            .setPositiveButton("NEXT") { _, _ ->
+            .setPositiveButton("CONTINUE") { _, _ ->
                 val name = nameInput.text?.toString().orEmpty().trim()
-                if (name.isBlank()) showToast("Nama playlist belum diisi")
+                if (name.isBlank()) showToast("Masukkan nama mix terlebih dahulu")
                 else choosePlaylistTracks(name, tracks)
             }
             .show()
@@ -361,30 +362,176 @@ class MusicLibraryActivity : GameSuiteActivity() {
     private fun managePlaylistsDialog() {
         val playlists = MusicLibraryStore.playlists(this)
         if (playlists.isEmpty()) {
-            showToast("Belum ada playlist")
+            showToast("Belum ada mix. Buat satu dari tombol NEW.")
             return
         }
-        AlertDialog.Builder(this)
-            .setTitle("MANAGE PLAYLISTS")
-            .setItems(playlists.map { "${it.name}  ·  ${it.trackIds.size} tracks" }.toTypedArray()) { _, index ->
-                val selected = playlists[index]
-                AlertDialog.Builder(this)
-                    .setTitle(selected.name)
-                    .setItems(arrayOf("PLAY PLAYLIST", "DELETE PLAYLIST")) { _, action ->
-                        if (action == 0) {
-                            if (!GameSuiteMusicPlayer.playPlaylist(this, selected.id, GameSuiteMusicPlayer.OWNER_LIBRARY)) {
-                                showToast("Playlist kosong atau file tidak tersedia")
-                            }
-                            updatePlaybackUi()
-                        } else {
-                            MusicLibraryStore.deletePlaylist(this, selected.id)
-                            renderLibrary()
-                        }
-                    }
-                    .setNegativeButton("CANCEL", null)
-                    .show()
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(13), dp(8), dp(13), dp(8))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF171D2C.toInt(), 0xFF1D1729.toInt())
+            ).apply { cornerRadius = dp(16).toFloat() }
+        }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        playlists.forEachIndexed { index, playlist ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(9), dp(11), dp(9))
+                background = GameSuiteLineDrawable(
+                    playlist.accentColor, dp(13).toFloat(),
+                    if (index % 2 == 0) 0xE8212636.toInt() else 0xE51B2230.toInt(), 0.52f
+                )
             }
-            .setNegativeButton("CLOSE", null)
+            val heading = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val details = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            details.addView(TextView(this).apply {
+                text = playlist.name
+                textSize = 12f
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setTextColor(Color.WHITE)
+            })
+            details.addView(TextView(this).apply {
+                text = "${playlist.profile}  ·  ${playlist.trackIds.size} tracks"
+                textSize = 8f
+                letterSpacing = 0.06f
+                setTextColor(playlist.accentColor)
+                setPadding(0, dp(3), 0, 0)
+            })
+            heading.addView(details, LinearLayout.LayoutParams(0, -2, 1f))
+            heading.addView(TextView(this).apply {
+                text = "MIX ${(index + 1).toString().padStart(2, '0')}"
+                textSize = 7f
+                letterSpacing = 0.12f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(0xFF9CA8B9.toInt())
+            })
+            row.addView(heading)
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            actions.addView(actionButton("PLAY", true) {
+                if (!GameSuiteMusicPlayer.playPlaylist(this@MusicLibraryActivity, playlist.id, GameSuiteMusicPlayer.OWNER_LIBRARY)) {
+                    showToast("Playlist kosong atau file tidak tersedia")
+                }
+                updatePlaybackUi()
+            }, LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(5); topMargin = dp(8) })
+            actions.addView(actionButton("EDIT PROFILE", false) {
+                editPlaylistProfileDialog(playlist)
+            }, LinearLayout.LayoutParams(0, dp(32), 1.2f).apply { marginEnd = dp(5); topMargin = dp(8) })
+            actions.addView(actionButton("DELETE", false) {
+                AlertDialog.Builder(this@MusicLibraryActivity)
+                    .setTitle("REMOVE MIX?")
+                    .setMessage("'${playlist.name}' akan dihapus dari daftar playlist. File audio tetap tersimpan di Library.")
+                    .setNegativeButton("KEEP", null)
+                    .setPositiveButton("REMOVE") { _, _ ->
+                        MusicLibraryStore.deletePlaylist(this@MusicLibraryActivity, playlist.id)
+                        renderLibrary()
+                        managePlaylistsDialog()
+                    }.show()
+            }, LinearLayout.LayoutParams(0, dp(32), 0.9f).apply { topMargin = dp(8) })
+            row.addView(actions)
+            list.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        }
+        scroll.addView(list)
+        content.addView(scroll, LinearLayout.LayoutParams(-1, dp(300)))
+        AlertDialog.Builder(this)
+            .setTitle("PLAYLIST STUDIO")
+            .setView(content)
+            .setPositiveButton("DONE", null)
+            .show()
+    }
+
+    private fun editPlaylistProfileDialog(playlist: LocalMusicPlaylist) {
+        val wrap = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(4))
+        }
+        val name = EditText(this).apply {
+            setSingleLine(true)
+            setText(playlist.name)
+            hint = "Mix name"
+            textSize = 12f
+            setTextColor(Color.WHITE)
+            setHintTextColor(0xFF8995A8.toInt())
+            background = GameSuiteLineDrawable(playlist.accentColor, dp(10).toFloat(), 0xFF171D29.toInt(), 0.4f)
+            setPadding(dp(11), dp(7), dp(11), dp(7))
+        }
+        wrap.addView(TextView(this).apply {
+            text = "MIX TITLE"
+            textSize = 8f
+            letterSpacing = 0.12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF9CA8B9.toInt())
+        })
+        wrap.addView(name, LinearLayout.LayoutParams(-1, dp(43)).apply { topMargin = dp(5) })
+        wrap.addView(TextView(this).apply {
+            text = "VISUAL PROFILE"
+            textSize = 8f
+            letterSpacing = 0.12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(0xFF9CA8B9.toInt())
+            setPadding(0, dp(13), 0, dp(7))
+        })
+        val profiles = listOf(
+            Triple("NIGHT DRIVE", "After dark", 0xFFFF5677.toInt()),
+            Triple("FOCUS MODE", "Low distraction", 0xFF8B78FF.toInt()),
+            Triple("WAVE ROOM", "Cool and calm", 0xFF37D6C4.toInt()),
+            Triple("BOSS RUN", "High energy", 0xFFFFB454.toInt())
+        )
+        var selectedProfile = profiles.firstOrNull { it.first == playlist.profile } ?: profiles.first()
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        profiles.forEach { profile ->
+            val chip = TextView(this).apply {
+                text = profile.first
+                textSize = 7f
+                gravity = Gravity.CENTER
+                maxLines = 1
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                background = GameSuiteLineDrawable(profile.third, dp(9).toFloat(), 0xFF151A26.toInt(),
+                    if (selectedProfile == profile) 0.9f else 0.22f)
+                setPadding(dp(5), dp(10), dp(5), dp(10))
+                isClickable = true
+                setOnClickListener {
+                    selectedProfile = profile
+                    for (i in 0 until row.childCount) {
+                        val child = row.getChildAt(i) as TextView
+                        val active = profiles[i] == selectedProfile
+                        child.background = GameSuiteLineDrawable(profiles[i].third, dp(9).toFloat(),
+                            0xFF151A26.toInt(), if (active) 0.95f else 0.20f)
+                        child.alpha = if (active) 1f else 0.62f
+                    }
+                }
+                alpha = if (selectedProfile == profile) 1f else 0.62f
+            }
+            row.addView(chip, LinearLayout.LayoutParams(0, dp(42), 1f).apply {
+                if (profile != profiles.last()) marginEnd = dp(5)
+            })
+        }
+        wrap.addView(row)
+        AlertDialog.Builder(this)
+            .setTitle("EDIT PLAYLIST PROFILE")
+            .setMessage("Ubah nama dan warna identitas mix ini.")
+            .setView(wrap)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("SAVE PROFILE") { _, _ ->
+                val ok = MusicLibraryStore.updatePlaylistProfile(
+                    this, playlist.id, name.text?.toString().orEmpty(),
+                    selectedProfile.first, selectedProfile.third
+                )
+                if (ok) {
+                    renderLibrary()
+                    showToast("Profil playlist diperbarui")
+                } else showToast("Nama mix tidak boleh kosong")
+            }
             .show()
     }
 
@@ -448,20 +595,54 @@ class MusicLibraryActivity : GameSuiteActivity() {
         val playlists = MusicLibraryStore.playlists(this)
         if (playlists.isEmpty()) {
             playlistContainer.addView(TextView(this).apply {
-                text = "No playlists yet"
-                textSize = 8f
+                text = "No mixes yet  ·  create your first playlist"
+                textSize = 8.5f
                 setTextColor(0xFF8993A1.toInt())
                 gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(4), 0, 0, 0)
             })
         } else {
-            playlists.forEach { playlist ->
-                playlistContainer.addView(actionButton("▶  ${playlist.name}", false) {
+            playlists.forEachIndexed { index, playlist ->
+                val mix = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(9), dp(6), dp(9), dp(5))
+                    background = GameSuiteLineDrawable(
+                        playlist.accentColor, dp(11).toFloat(),
+                        if (index % 2 == 0) 0xE51A2030.toInt() else 0xE4181D2B.toInt(), 0.58f
+                    )
+                }
+                mix.addView(TextView(this).apply {
+                    text = playlist.profile
+                    textSize = 6.5f
+                    letterSpacing = 0.10f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(playlist.accentColor)
+                })
+                mix.addView(TextView(this).apply {
+                    text = playlist.name
+                    textSize = 9f
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE)
+                    setPadding(0, dp(3), 0, 0)
+                })
+                mix.addView(TextView(this).apply {
+                    text = "${playlist.trackIds.size} TRACKS  ·  PLAY  ▶     EDIT"
+                    textSize = 6.5f
+                    setTextColor(0xFFB7C0CE.toInt())
+                    setPadding(0, dp(4), 0, 0)
+                    isClickable = true
+                    setOnClickListener { editPlaylistProfileDialog(playlist) }
+                })
+                mix.setOnClickListener {
                     if (!GameSuiteMusicPlayer.playPlaylist(this, playlist.id, GameSuiteMusicPlayer.OWNER_LIBRARY)) {
                         showToast("Playlist kosong atau file tidak tersedia")
                     }
                     updatePlaybackUi()
-                }, LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(32)).apply {
-                    marginEnd = dp(6)
+                }
+                playlistContainer.addView(mix, LinearLayout.LayoutParams(dp(145), dp(64)).apply {
+                    marginEnd = dp(7)
                 })
             }
         }

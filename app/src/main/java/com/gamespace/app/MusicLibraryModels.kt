@@ -24,7 +24,9 @@ data class LocalMusicTrack(
 data class LocalMusicPlaylist(
     val id: String,
     val name: String,
-    val trackIds: List<String>
+    val trackIds: List<String>,
+    val profile: String = "CURATED MIX",
+    val accentColor: Int = 0xFFFF526F.toInt()
 )
 
 object MusicLibraryStore {
@@ -71,7 +73,13 @@ object MusicLibraryStore {
                             ids.optString(trackIndex).let { id -> if (id.isNotBlank()) add(id) }
                         }
                     }
-                    add(LocalMusicPlaylist(item.optString("id"), item.optString("name"), trackIds))
+                    add(LocalMusicPlaylist(
+                        item.optString("id"),
+                        item.optString("name"),
+                        trackIds,
+                        item.optString("profile", "CURATED MIX"),
+                        item.optInt("accentColor", 0xFFFF526F.toInt())
+                    ))
                 }
             }.filter { it.id.isNotBlank() && it.name.isNotBlank() }
         }.getOrDefault(emptyList())
@@ -165,12 +173,20 @@ object MusicLibraryStore {
     }
 
     @Synchronized
-    fun createPlaylist(context: Context, name: String, trackIds: List<String>): LocalMusicPlaylist? {
+    fun createPlaylist(
+        context: Context,
+        name: String,
+        trackIds: List<String>,
+        profile: String = "CURATED MIX",
+        accentColor: Int = 0xFFFF526F.toInt()
+    ): LocalMusicPlaylist? {
         val cleanName = name.trim().take(40)
         val available = tracks(context).mapTo(hashSetOf()) { it.id }
         val validIds = trackIds.distinct().filter { it in available }
         if (cleanName.isBlank() || validIds.isEmpty()) return null
-        val playlist = LocalMusicPlaylist(UUID.randomUUID().toString(), cleanName, validIds)
+        val playlist = LocalMusicPlaylist(
+            UUID.randomUUID().toString(), cleanName, validIds, profile.take(24), accentColor
+        )
         savePlaylists(context, playlists(context) + playlist)
         return playlist
     }
@@ -187,6 +203,25 @@ object MusicLibraryStore {
         savePlaylists(context, playlists(context).map {
             if (it.id == id) it.copy(name = name) else it
         })
+    }
+
+    @Synchronized
+    fun updatePlaylistProfile(
+        context: Context,
+        id: String,
+        name: String,
+        profile: String,
+        accentColor: Int
+    ): Boolean {
+        val cleanName = name.trim().take(40)
+        if (cleanName.isBlank()) return false
+        val current = playlists(context)
+        if (current.none { it.id == id }) return false
+        savePlaylists(context, current.map {
+            if (it.id == id) it.copy(name = cleanName, profile = profile.take(24), accentColor = accentColor)
+            else it
+        })
+        return true
     }
 
     fun durationLabel(durationMs: Long): String {
@@ -218,6 +253,8 @@ object MusicLibraryStore {
                 put("id", playlist.id)
                 put("name", playlist.name)
                 put("trackIds", JSONArray(playlist.trackIds))
+                put("profile", playlist.profile)
+                put("accentColor", playlist.accentColor)
             })
         }
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
