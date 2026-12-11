@@ -40,6 +40,7 @@ import android.view.animation.DecelerateInterpolator
 import android.view.animation.LinearInterpolator
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -102,6 +103,26 @@ class FloatingControlBubble(
     private var expanded = false
     private var updateRunnable: Runnable? = null
     private var cpuValueText: TextView? = null
+    private var systemRadarView: HudSixAxisRadarView? = null
+    private var lastReportedFps: Float? = null
+    private var quickToggleGrid: GridLayout? = null
+    private val leftModeChoiceButtons = linkedMapOf<GameModeProfileController.Mode, TextView>()
+    private val rajdhaniMedium: android.graphics.Typeface by lazy {
+        runCatching { android.graphics.Typeface.createFromAsset(context.assets, "fonts/Rajdhani-Medium.ttf") }
+            .getOrElse { android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.NORMAL) }
+    }
+    private val rajdhaniSemiBold: android.graphics.Typeface by lazy {
+        runCatching { android.graphics.Typeface.createFromAsset(context.assets, "fonts/Rajdhani-SemiBold.ttf") }
+            .getOrElse { android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD) }
+    }
+    private val rajdhaniBold: android.graphics.Typeface by lazy {
+        runCatching { android.graphics.Typeface.createFromAsset(context.assets, "fonts/Rajdhani-Bold.ttf") }
+            .getOrElse { android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD) }
+    }
+    private val interMedium: android.graphics.Typeface by lazy {
+        runCatching { android.graphics.Typeface.createFromAsset(context.assets, "fonts/Inter-Variable.ttf") }
+            .getOrElse { android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL) }
+    }
     private var temperatureValueText: TextView? = null
     private var fpsValueText: TextView? = null
     private var clockValueText: TextView? = null
@@ -190,12 +211,16 @@ class FloatingControlBubble(
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "gamesuite-floating-tools").apply { isDaemon = true }
     }
-    private val NEON: Int
-        get() = try {
-            Color.parseColor(prefs.getString("theme_accent", "#FF1744") ?: "#FF1744")
-        } catch (_: Exception) {
-            Color.rgb(255, 23, 68)
-        }
+    private val NEON: Int = Color.parseColor("#22D3EE")
+    private val HUD_BG: Int = Color.parseColor("#080B10")
+    private val HUD_PANEL: Int = Color.parseColor("#0F141B")
+    private val HUD_TILE: Int = Color.parseColor("#111821")
+    private val HUD_BORDER: Int = Color.parseColor("#1C2633")
+    private val HUD_TEXT: Int = Color.parseColor("#E6EBF2")
+    private val HUD_MUTED: Int = Color.parseColor("#7C8799")
+    private val HUD_CYAN: Int = Color.parseColor("#22D3EE")
+    private val HUD_INK: Int = Color.parseColor("#04141A")
+    private val HUD_TEMP: Int = Color.parseColor("#FBBF24")
 
     private fun dp(value: Int): Int = (value * context.resources.displayMetrics.density + 0.5f).toInt()
     private fun isLandscape(): Boolean = context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
@@ -343,6 +368,10 @@ class FloatingControlBubble(
         modeStatusText = null
         modeDetailText = null
         modeChoiceButtons.clear()
+        leftModeChoiceButtons.clear()
+        systemRadarView = null
+        quickToggleGrid = null
+        lastReportedFps = null
         modeApplyPending = false
         networkPingValue = null
         networkJitterValue = null
@@ -386,7 +415,7 @@ class FloatingControlBubble(
                 view.scaleX = if (key == "crosshair_editor") 1f else 0.982f
                 view.scaleY = if (key == "crosshair_editor") 1f else 0.982f
                 view.translationY = when (key) {
-                    "header" -> -dp(18).toFloat()
+                    "header", "middle" -> -dp(18).toFloat()
                     "bottom" -> dp(18).toFloat()
                     "crosshair_editor" -> 0f
                     else -> 0f
@@ -498,19 +527,20 @@ class FloatingControlBubble(
         val width = (safe.width() / density).toInt().coerceAtLeast(180)
         val height = (safe.height() / density).toInt().coerceAtLeast(200)
         val landscape = isLandscape()
-        val headerH = 94
+        val headerH = 46
         val dockH = 48
         val panelX = left + 8
         val panelW = (width - 16).coerceAtLeast(1)
         val headerY = top + 5
         val bodyY = top + headerH + 7
         val available = (height - headerH - 7 - dockH - 7 - 12).coerceAtLeast(1)
-        val bodyH = min(if (landscape) 274 else 474, available).coerceAtLeast(1)
-        val deckGap = 6
-        val leftRatio = if (width < 360) 0.60f else 0.635f
-        val leftDeckW = ((panelW - deckGap) * leftRatio).toInt().coerceAtLeast(1)
-        val quickDeckW = (panelW - deckGap - leftDeckW).coerceAtLeast(1)
-        val quickX = panelX + leftDeckW + deckGap
+        val bodyH = min(if (landscape) 372 else 474, available).coerceAtLeast(1)
+        val deckGap = 7
+        val leftW = ((panelW - deckGap * 2) * 0.255f).toInt().coerceAtLeast(1)
+        val middleW = ((panelW - deckGap * 2) * 0.455f).toInt().coerceAtLeast(1)
+        val quickW = (panelW - deckGap * 2 - leftW - middleW).coerceAtLeast(1)
+        val middleX = panelX + leftW + deckGap
+        val quickX = middleX + middleW + deckGap
         val dockY = bodyY + bodyH + 7
 
         if (!addWindow("header", buildHeader(), overlayParams(
@@ -521,22 +551,25 @@ class FloatingControlBubble(
             return
         }
         val leftDeck = buildLeftDeck()
+        val middleDeck = buildMainContentPanel()
         val quickDeck = buildQuickTogglesDeck()
         val dock = buildBottomControls()
-        val leftLp = overlayParams(dp(leftDeckW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(panelX), y = dp(bodyY))
-        val quickLp = overlayParams(dp(quickDeckW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(quickX), y = dp(bodyY))
+        val leftLp = overlayParams(dp(leftW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(panelX), y = dp(bodyY))
+        val middleLp = overlayParams(dp(middleW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(middleX), y = dp(bodyY))
+        val quickLp = overlayParams(dp(quickW), dp(bodyH), Gravity.TOP or Gravity.START, x = dp(quickX), y = dp(bodyY))
         val dockLp = overlayParams(dp(panelW), dp(dockH), Gravity.TOP or Gravity.START, x = dp(panelX), y = dp(dockY))
         val leftOk = addWindow("left", leftDeck, leftLp)
+        val middleOk = addWindow("middle", middleDeck, middleLp)
         val quickOk = addWindow("quick", quickDeck, quickLp)
         val dockOk = addWindow("bottom", dock, dockLp)
-        if (!leftOk || !quickOk || !dockOk) {
+        if (!leftOk || !middleOk || !quickOk || !dockOk) {
             removeAllWindows()
             expanded = false
             clearPanelReferences()
             showEdgeIndicator()
             return
         }
-        listOf("header", "left", "quick", "bottom").forEach { key ->
+        listOf("header", "left", "middle", "quick", "bottom").forEach { key ->
             windows[key]?.first?.let { view ->
                 view.animate().cancel()
                 view.animate().alpha(1f).scaleX(1f).scaleY(1f)
@@ -572,7 +605,7 @@ class FloatingControlBubble(
                 else -> 0f
             }
             val exitY = when (key) {
-                "header" -> -dp(18).toFloat()
+                "header", "middle" -> -dp(18).toFloat()
                 "bottom" -> dp(18).toFloat()
                 else -> 0f
             }
