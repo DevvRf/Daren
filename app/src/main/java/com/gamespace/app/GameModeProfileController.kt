@@ -239,11 +239,17 @@ object GameModeProfileController {
         if (target == Mode.PERFORMANCE) {
             if (gamePackage != null) {
                 applyGameStandbyPolicies(prefs, gamePackage, applied, warnings)
+                // One conservative automatic pass whenever Singularity is activated.
+                // Only cached third-party apps are candidates; the active game, launcher,
+                // Game Suite and Android system packages are protected by RamCleaner.
                 val cleaned = runCatching { RamCleaner.cleanAllForGameMode(context, gamePackage) }.getOrNull()
                 when {
-                    cleaned == null -> warnings.add("Clean RAM gagal dijalankan; hasil tidak dapat diverifikasi.")
-                    cleaned.restrictedByAndroid -> warnings.add("Clean RAM dibatasi Android atau Shizuku shell tidak tersedia.")
-                    else -> applied.add("Clean RAM Background · ${cleaned.attemptedApps} aplikasi dihentikan · ${cleaned.freedMb} MB RAM tersedia bersih")
+                    cleaned == null -> warnings.add("Automatic RAM Cleanup gagal dijalankan; hasil tidak dapat diverifikasi.")
+                    cleaned.restrictedByAndroid -> warnings.add("Automatic RAM Cleanup dilewati: Android membatasi penghentian aplikasi latar atau Shizuku UID 2000 belum tersedia.")
+                    cleaned.attemptedApps <= 0 -> warnings.add("Automatic RAM Cleanup selesai memindai, tetapi tidak ada aplikasi cached pihak ketiga yang aman untuk dibersihkan.")
+                    else -> applied.add(
+                        "Automatic RAM Cleanup · ${cleaned.attemptedApps} permintaan pembersihan aplikasi cached · RAM tersedia bertambah ${cleaned.freedMb} MB"
+                    )
                 }
             } else {
                 warnings.add("Doze whitelist, Standby Active, dan Clean RAM dilewati karena package game tidak terdeteksi.")
