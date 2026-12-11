@@ -14,16 +14,13 @@ import android.provider.Settings
 import android.util.Log
 
 /**
- * Polls the foreground app every 3 seconds (via ForegroundAppDetector —
- * usage-stats first, privileged shell as fallback) and auto-applies a
- * GameProfile's settings when that profile has autoApply=true and its
- * package comes to the foreground, reverting when it leaves. This is
- * what makes Game Suite behave like a real game suite instead of something
- * you have to remember to turn on/off by hand.
+ * Checks the foreground app through UsageStats, with a privileged-shell
+ * fallback when available. Registered games receive the Floating Panel;
+ * autoApply controls whether their saved profile tweaks are applied.
  *
- * 3-second polling is a deliberate trade-off: fast enough to feel
- * responsive, slow enough not to meaningfully drain battery or spam
- * UsageStatsManager/dumpsys calls.
+ * The monitor checks every 1.5 seconds and waits for several missed checks
+ * before ending a session, reducing flicker when Android briefly switches
+ * to system UI.
  */
 class GameMonitorService : Service() {
 
@@ -32,7 +29,7 @@ class GameMonitorService : Service() {
         const val NOTIF_ID = 3001
         private const val POLL_INTERVAL_MS = 1_500L
 
-        /** Polls in a row the game must be absent before we tear the overlay down (6 s). */
+        /** Consecutive missed checks before the game session is closed (about 4.5 s). */
         private const val LEAVE_POLLS = 3
 
         /** Apps that come to the foreground briefly while the user is still "in" the game. */
