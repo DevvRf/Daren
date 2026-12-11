@@ -140,13 +140,14 @@ class SensitivityAdvancedOverlay(
             setPadding(0, dp(2), 0, 0)
         })
         header.addView(heading, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1f))
-        statusBadge = label(if (draft.enabled) "ACTIVE" else "OFF", 8f, if (draft.enabled) cyan else muted, true).apply {
+        val badge = label(if (draft.enabled) "ACTIVE" else "OFF", 8f, if (draft.enabled) cyan else muted, true).apply {
             gravity = Gravity.CENTER
             letterSpacing = 0.10f
             setPadding(dp(10), dp(6), dp(10), dp(6))
             background = rounded(withAlpha(cyan, 28), withAlpha(cyan, 150), 18)
         }
-        header.addView(statusBadge, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply {
+        statusBadge = badge
+        header.addView(badge, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, dp(30)).apply {
             rightMargin = dp(8)
         })
         val close = label("×", 25f, white, true).apply {
