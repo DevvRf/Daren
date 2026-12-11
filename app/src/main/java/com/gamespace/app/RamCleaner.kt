@@ -83,8 +83,8 @@ object RamCleaner {
         context.packageManager.queryIntentActivities(homeIntent, 0)
             .mapNotNullTo(protected) { it.activityInfo?.packageName }
 
-        // If privileged foreground detection is available, protect that app too.
-        PrivilegedExec.foregroundPackage()?.let(protected::add)
+        // The running foreground task is excluded by IMPORTANCE_CACHED filtering.
+        // Game Mode additionally protects its exact active game package via extraProtected.
         return protected
     }
 
@@ -186,7 +186,12 @@ object RamCleaner {
         return CleanResult(attempted, before, after)
     }
 
-    /** Reuses the safe measured cleaner while protecting the foreground game and using Shizuku only. */
+    /**
+     * One automatic cleanup pass when Singularity is activated. Only cached third-party
+     * applications are considered; the active game is explicitly protected. Android 14+
+     * uses Shizuku UID 2000, never a root fallback. Repeated periodic force-stops are
+     * intentionally avoided because Android should manage newly cached apps afterwards.
+     */
     fun cleanAllForGameMode(context: Context, activeGamePackage: String): CleanResult {
         val before = availableMb(context)
         val safeGame = ShellSafety.sanitizedPackageNameOrNull(activeGamePackage)
