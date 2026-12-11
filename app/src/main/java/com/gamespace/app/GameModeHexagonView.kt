@@ -20,6 +20,12 @@ import kotlin.math.sin
 class GameModeHexagonView(context: Context, initialMode: GameModeProfileController.Mode) : View(context) {
     private val density = resources.displayMetrics.density
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val plasmaGlowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private val plasmaCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val plasmaOrbitRects = Array(3) { RectF() }
     private var phase = 0f
     private var displayedMode = initialMode
     private var activationProgress = 0f
@@ -332,58 +338,46 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
     private fun drawPlasmaOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val radians = Math.toRadians(phase.toDouble())
-        val glow = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeCap = Paint.Cap.ROUND
-        }
-        val core = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-        val rings = listOf(
-            Triple(8, 1.72f, 1),
-            Triple(7, 2.28f, 2),
-            Triple(9, 2.82f, 3)
-        )
-        rings.forEachIndexed { ringIndex, ring ->
-            val count = ring.first
-            val baseRadius = ring.second
-            val speed = ring.third
+        for (ringIndex in 0..2) {
+            val count = when (ringIndex) { 0 -> 8; 1 -> 7; else -> 9 }
+            val baseRadius = when (ringIndex) { 0 -> 1.72f; 1 -> 2.28f; else -> 2.82f }
+            val speed = ringIndex + 1
             for (index in 0 until count) {
-                val angle = radians * speed + index * (Math.PI * 2.0 / count) +
-                    ringIndex * 0.31
+                val angle = radians * speed + index * (Math.PI * 2.0 / count) + ringIndex * 0.31
                 val pulse = 1f + 0.045f * sin(radians * speed + index * 1.37).toFloat()
                 val orbitX = r * baseRadius * pulse
                 val orbitY = r * (baseRadius * (0.43f + ringIndex * 0.055f)) * pulse
                 val x = cx + cos(angle).toFloat() * orbitX
                 val y = cy + sin(angle).toFloat() * orbitY
-                val radius = (0.85f + (index % 3) * 0.28f) * density
+                val particleRadius = (0.85f + (index % 3) * 0.28f) * density
                 val alpha = 120 + ((index * 17 + ringIndex * 29) % 110)
-                glow.color = Color.argb((alpha * 0.34f).toInt(), 226, 238, 255)
-                glow.strokeWidth = radius * 3.4f
+                plasmaGlowPaint.color = Color.argb((alpha * 0.34f).toInt(), 226, 238, 255)
+                plasmaGlowPaint.strokeWidth = particleRadius * 3.4f
                 val tail = angle - 0.13
                 canvas.drawLine(
-                    x - cos(tail).toFloat() * radius * (2.2f + ringIndex),
-                    y - sin(tail).toFloat() * radius * (2.2f + ringIndex),
-                    x, y, glow
+                    x - cos(tail).toFloat() * particleRadius * (2.2f + ringIndex),
+                    y - sin(tail).toFloat() * particleRadius * (2.2f + ringIndex),
+                    x, y, plasmaGlowPaint
                 )
-                core.color = Color.argb(alpha.coerceIn(0, 255), 240, 246, 255)
-                canvas.drawCircle(x, y, radius, core)
-                core.color = Color.argb((alpha * 0.32f).toInt(), 255, 255, 255)
-                canvas.drawCircle(x, y, radius * 2.25f, core)
+                plasmaCorePaint.color = Color.argb(alpha.coerceIn(0, 255), 240, 246, 255)
+                canvas.drawCircle(x, y, particleRadius, plasmaCorePaint)
+                plasmaCorePaint.color = Color.argb((alpha * 0.32f).toInt(), 255, 255, 255)
+                canvas.drawCircle(x, y, particleRadius * 2.25f, plasmaCorePaint)
             }
         }
-        // A few long, faint plasma ribbons add depth without a visible loop seam.
-        glow.style = Paint.Style.STROKE
-        glow.strokeWidth = 0.85f * density
-        for (index in 0 until 3) {
-            glow.color = Color.argb(42 + index * 12, 223, 233, 248)
-            val orbit = RectF(
-                cx - r * (2.0f + index * 0.34f),
-                cy - r * (0.68f + index * 0.10f),
-                cx + r * (2.0f + index * 0.34f),
-                cy + r * (0.68f + index * 0.10f)
-            )
+        // Reused orbit bounds and integer angular speeds keep the phase wrap seamless
+        // without allocating Paint/RectF/list objects on every frame.
+        for (index in 0..2) {
+            plasmaGlowPaint.color = Color.argb(42 + index * 12, 223, 233, 248)
+            plasmaGlowPaint.strokeWidth = 0.85f * density
+            val horizontal = r * (2.0f + index * 0.34f)
+            val vertical = r * (0.68f + index * 0.10f)
+            val orbit = plasmaOrbitRects[index].apply {
+                set(cx - horizontal, cy - vertical, cx + horizontal, cy + vertical)
+            }
             canvas.save()
             canvas.rotate(phase * (index + 1), cx, cy)
-            canvas.drawArc(orbit, 28f + index * 37f, 78f + index * 19f, false, glow)
+            canvas.drawArc(orbit, 28f + index * 37f, 78f + index * 19f, false, plasmaGlowPaint)
             canvas.restore()
         }
     }
