@@ -1,13 +1,10 @@
 package com.gamespace.app
 
 import android.content.Intent
-import android.animation.ValueAnimator
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.ViewGroup
-import android.view.animation.DecelerateInterpolator
 import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
@@ -41,20 +38,6 @@ class RunDashboardActivity : GameSuiteActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_run_dashboard)
-        if (intent.getBooleanExtra(EXTRA_REVEAL_FROM_GALAXY, false) && ValueAnimator.areAnimatorsEnabled()) {
-            val page = findViewById<ViewGroup>(android.R.id.content).getChildAt(0)
-            page?.apply {
-                alpha = 0f
-                post {
-                    animate().cancel()
-                    animate().alpha(1f)
-                        .setDuration(300L)
-                        .setInterpolator(DecelerateInterpolator(1.35f))
-                        .start()
-                }
-            }
-        }
-
         store = GameProfileStore(this)
         val gameId = intent.getStringExtra(EXTRA_GAME_ID)
         profile = store.loadAll().firstOrNull { it.id == gameId } ?: run {
