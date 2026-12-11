@@ -176,7 +176,7 @@ check("Shared Activity shell binds press feedback to clickable views", "SmoothMo
 check("Press feedback is subtle, non-consuming, and avoids switches/sliders", "PRESS_SCALE = 0.982f" in smooth and "PRESS_IN_MS = 95L" in smooth and "PRESS_OUT_MS = 210L" in smooth and "false" in smooth and "CompoundButton" in smooth and "SeekBar" in smooth)
 check("Shared navigation and back transitions use smooth resources", "gs_smooth_enter" in base_activity and "gs_smooth_back_exit" in base_activity)
 check("All four smooth transition resources exist", all((RES / "anim" / f"gs_smooth_{n}.xml").exists() for n in ["enter", "exit", "back_enter", "back_exit"]))
-check("Legacy explicit transitions on Dashboard/Gate align with smooth transitions", "R.anim.gs_smooth_enter" in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and "R.anim.gs_smooth_enter" in read("app/src/main/java/com/gamespace/app/PermissionGateActivity.kt"))
+check("Dashboard MP4 handoff and permission gate use intentional transitions", "startActivityWithoutDefaultTransition(intent)" in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and "R.anim.gs_smooth_enter" in read("app/src/main/java/com/gamespace/app/PermissionGateActivity.kt"))
 check("Smooth motion view-tag resource exists", 'name="gs_smooth_motion_bound"' in read("app/src/main/res/values/ids.xml"))
 
 # --- Protected subsystems and resource integrity ---
