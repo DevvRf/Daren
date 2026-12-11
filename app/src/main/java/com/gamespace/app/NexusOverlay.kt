@@ -57,8 +57,12 @@ class NexusOverlay(
     private var targetAppSpinner: Spinner? = null
     private var triggerOpacityLabel: TextView? = null
     private var triggerOpacitySeek: SeekBar? = null
+    private var triggerSizeLabel: TextView? = null
+    private var triggerSizeSeek: SeekBar? = null
+    private var appChoicesCache: List<AppChoice>? = null
     private var editing = false
     private var settingsExpanded = false
+    private var compactSettings = false
     private var dismissed = false
     private var closeCallbackSent = false
     private var selectedTargetId: String? = draft.targets.firstOrNull()?.id
@@ -117,6 +121,11 @@ class NexusOverlay(
             buildEditor()
             renderEditBubbles()
         }, LinearLayout.LayoutParams(dp(48), dp(38)).apply { rightMargin = dp(4) })
+        header.addView(editorButton(if (compactSettings) "FULL" else "SMALL", Color.rgb(37, 49, 68)) {
+            compactSettings = !compactSettings
+            buildEditor()
+            renderEditBubbles()
+        }, LinearLayout.LayoutParams(dp(54), dp(38)).apply { rightMargin = dp(4) })
         header.addView(editorButton("+", Color.rgb(26, 70, 91)) { addTarget() }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
             rightMargin = dp(4)
         })
@@ -182,7 +191,10 @@ class NexusOverlay(
             bottomMargin = dp(8)
         })
 
-        val apps = loadAppChoices()
+        val apps = appChoicesCache ?: listOf(
+            AppChoice(draft.triggerPackage, "${draft.triggerAppName}  ·  ${draft.triggerPackage}"),
+            AppChoice(draft.targetPackage, "${draft.targetAppName}  ·  ${draft.targetPackage}")
+        ).filter { it.packageName.isNotBlank() }.distinctBy { it.packageName }
         body.addView(section("TRIGGER SOFTWARE"))
         triggerAppSpinner = appSpinner(apps, draft.triggerPackage)
         body.addView(triggerAppSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
@@ -208,6 +220,13 @@ class NexusOverlay(
         triggerOpacitySeek = triggerOpacity.second
         body.addView(triggerOpacity.first)
         body.addView(triggerOpacity.second)
+        val triggerSize = seekLine("Ukuran Trigger", draft.triggerSizeDp, 76, " dp") { value ->
+            draft = draft.copy(triggerSizeDp = value.coerceAtLeast(32))
+        }
+        triggerSizeLabel = triggerSize.first
+        triggerSizeSeek = triggerSize.second
+        body.addView(triggerSize.first)
+        body.addView(triggerSize.second)
 
         val targetHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -222,7 +241,8 @@ class NexusOverlay(
         body.addView(targetRows)
         renderTargetRows()
 
-        val settingsHeight = (screen.y - dp(112)).coerceAtLeast(dp(150)).coerceAtMost(dp(410))
+        val settingsHeight = (screen.y - dp(112)).coerceAtLeast(dp(150))
+            .coerceAtMost(dp(if (compactSettings) 230 else 410))
         root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, if (settingsExpanded) settingsHeight else 0))
         root.addView(TextView(context).apply {
             text = if (settingsExpanded) "TUTUP SETTING UNTUK MELIHAT AREA GAME" else "GESER BUBBLE · SET UNTUK PENGATURAN"
@@ -250,6 +270,7 @@ class NexusOverlay(
             wm.addView(root, params)
             editorView = root
             editorParams = params
+            loadAppChoicesAsync()
         } catch (error: Throwable) {
             Toast.makeText(context, "Nexus Editor gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
             closeEditor(false)
@@ -425,7 +446,29 @@ class NexusOverlay(
         return spinner
     }
 
+    private fun loadAppChoicesAsync() {
+        if (appChoicesCache != null) return
+        Thread({
+            val choices = loadAppChoices()
+            main.post {
+                if (dismissed || !editing || editorView == null) return@post
+                appChoicesCache = choices
+                triggerAppSpinner?.let { setSpinnerChoices(it, choices, draft.triggerPackage) }
+                targetAppSpinner?.let { setSpinnerChoices(it, choices, draft.targetPackage) }
+            }
+        }, "Nexus-AppChoices").start()
+    }
+
+    private fun setSpinnerChoices(spinner: Spinner, choices: List<AppChoice>, selectedPackage: String) {
+        val adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, choices)
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        spinner.adapter = adapter
+        val index = choices.indexOfFirst { it.packageName == selectedPackage }
+        spinner.setSelection(index.coerceAtLeast(0))
+    }
+
     private fun loadAppChoices(): List<AppChoice> {
+        appChoicesCache?.let { return it }
         val pm = context.packageManager
         val choices = runCatching {
             pm.getInstalledApplications(0)
