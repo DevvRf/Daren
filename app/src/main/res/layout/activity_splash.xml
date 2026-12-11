@@ -12,19 +12,21 @@
     <LinearLayout
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_gravity="center"
+        android:layout_gravity="bottom|start"
         android:orientation="vertical"
-        android:gravity="center"
-        android:padding="16dp">
+        android:gravity="start"
+        android:padding="16dp"
+        android:layout_marginStart="28dp"
+        android:layout_marginBottom="24dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="GAME SUITE"
             android:textColor="#F4F7FC"
-            android:textSize="27sp"
+            android:textSize="22sp"
             android:textStyle="bold"
-            android:letterSpacing="0.22"
+            android:letterSpacing="0.16"
             android:shadowColor="#9A26BCE0"
             android:shadowRadius="16" />
 
@@ -34,7 +36,7 @@
             android:layout_marginTop="7dp"
             android:text="win more games"
             android:textColor="#AFC5D8"
-            android:textSize="10sp"
-            android:letterSpacing="0.24" />
+            android:textSize="9sp"
+            android:letterSpacing="0.19" />
     </LinearLayout>
 </FrameLayout>
