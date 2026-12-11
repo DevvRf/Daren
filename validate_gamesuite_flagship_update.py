@@ -91,14 +91,14 @@ check("Game card fills the available Library viewport instead of being clipped",
 transition = read("app/src/main/java/com/gamespace/app/GalaxyTransitionView.kt")
 customize = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
 floating = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
-check("Game Card black-hole transition runs for four real elapsed seconds", 'TRANSITION_DURATION_MS = 4_000L' in transition and 'SystemClock.elapsedRealtime()' in transition and 'elapsed >= TRANSITION_DURATION_MS' in transition)
+check("Game Card intro uses a bounded MP4 rather than a Canvas/GL-only transition", 'R.raw.gamesuite_game_deploy' in game_list and 'VideoView(this)' in game_list and 'setOnCompletionListener' in game_list and '5_600L' in game_list)
 check("Game Card selection and wrapping use separate retro and full-power SFX", 'R.raw.game_card_retro' in game_list and 'R.raw.game_card_wrap_power' in game_list)
 check("Game Card click opens the selected game's Swipe to Deploy page", 'Intent(this, RunDashboardActivity::class.java)' in game_list and 'RunDashboardActivity.EXTRA_GAME_ID, profile.id' in game_list and 'RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY' in game_list)
-check("Swipe to Deploy dashboard fades in after the single wrapping transition", 'EXTRA_REVEAL_FROM_GALAXY' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and '.setDuration(300L)' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and 'alpha(1f)' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
+check("Swipe to Deploy appears immediately after the single MP4 transition", 'finishGameCardTransition(profile)' in game_list and 'startActivityWithoutDefaultTransition(intent)' in game_list and '.setDuration(300L)' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
 check("The destination layout visibly identifies Swipe to Deploy", 'SWIPE TO DEPLOY' in read("app/src/main/res/layout/activity_run_dashboard.xml"))
 check("Black-hole transition targets 60 FPS with lightweight 80 percent SurfaceView", 'GLSurfaceView.Renderer' in transition and 'setEGLContextClientVersion(2)' in transition and 'SURFACE_SCALE = 0.80f' in transition and 'FRAME_INTERVAL_MS = 16L' in transition and 'setFrameRate(60f' in transition)
 check("Procedural shader contains a rotating accretion disk, lens ring and inward approach", 'ringRadius' in read("app/src/main/res/raw/blackhole_transition.frag") and 'float zoom = 1.0 + approach * 2.25' in read("app/src/main/res/raw/blackhole_transition.frag") and 'fadeOut' in read("app/src/main/res/raw/blackhole_transition.frag"))
-check("The transition displays one quiet upper-right Game Suite brand lockup", 'text = "GAME SUITE"' in game_list and 'text = "win more game"' in game_list and 'android.view.Gravity.TOP or android.view.Gravity.END' in game_list)
+check("The MP4 transition displays the requested upper-right brand lockup", 'text = "GAME SUITE"' in game_list and 'text = "win more games"' in game_list and 'android.view.Gravity.TOP or android.view.Gravity.END' in game_list)
 check("Sensitivity, Drag and Stable Aim editors reveal after WindowManager attach", '(sensitivityOverlayActive || touchFeatureOverlayActive) && windows[key]?.first === view' in floating and '.alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)' in floating)
 check("System Status Thermal and Network captions use compact non-clipping labels", 'ANDROID · UNKNOWN' in game_list_layout and 'WAITING FOR DATA' in game_list_layout and 'TEST UNAVAILABLE' in game_list)
 def wav_duration(path):
@@ -114,7 +114,7 @@ check("Game card selection is locked while carousel is moving", "RecyclerView.SC
 check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO SELECT" in game_adapter)
 check("Game cards use graphite selector surfaces with restrained active/idle accents", "holder.itemView.background = GameSuiteLineDrawable(" in game_adapter and "emphasis = if (selected) 0.92f else 0.20f" in game_adapter and "val targetAlpha = if (selected) 1f else 0.74f" in game_adapter and "val targetScale = if (selected) 1f else 0.94f" in game_adapter)
 check("Game card selection uses a single smooth animator without RecyclerView cross-fade conflicts", "holder.itemView.animate().cancel()" in game_adapter and ".setDuration(230L)" in game_adapter and "recycler.itemAnimator = null" in game_list)
-check("Run dashboard fade-in uses a ViewGroup content root", 'findViewById<ViewGroup>(android.R.id.content).getChildAt(0)' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
+check("Run dashboard does not add a second fade after the MP4", 'ValueAnimator.areAnimatorsEnabled()' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and '.setDuration(300L)' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
 check("Library telemetry cards and device chips use Theme Studio graphite line surfaces", all(t in game_list for t in [
     'surface(R.id.cardLibraryTelemetry', 'surface(R.id.cardThermal', 'surface(R.id.cardNetwork',
     'setAccentColor(accent)']) and all(t in game_list_layout for t in [
