@@ -26,6 +26,12 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     }
     private val plasmaCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val plasmaOrbitRects = Array(3) { RectF() }
+    private val fourDPath = Path()
+    private val fourDPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
     private var phase = 0f
     private var displayedMode = initialMode
     private var activationProgress = 0f
@@ -365,6 +371,8 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
                 canvas.drawCircle(x, y, particleRadius * 2.25f, plasmaCorePaint)
             }
         }
+        drawFourDimensionalPlasma(canvas, cx, cy, r)
+
         // Reused orbit bounds and integer angular speeds keep the phase wrap seamless
         // without allocating Paint/RectF/list objects on every frame.
         for (index in 0..2) {
@@ -379,6 +387,49 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             canvas.rotate(phase * (index + 1), cx, cy)
             canvas.drawArc(orbit, 28f + index * 37f, 78f + index * 19f, false, plasmaGlowPaint)
             canvas.restore()
+        }
+    }
+
+    /**
+     * Four projected 4D torus filaments around the silver energy core.
+     * Every angular rate is an integer multiple of the master phase, so 360° -> 0°
+     * returns to the same frame without a visible reset or a reverse-direction bounce.
+     */
+    private fun drawFourDimensionalPlasma(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val master = Math.toRadians(phase.toDouble())
+        for (strand in 0 until 4) {
+            fourDPath.reset()
+            val steps = 112
+            for (step in 0..steps) {
+                val t = step * (Math.PI * 2.0 / steps)
+                val u = t + master * (strand + 1)
+                val v = t * 2.0 + master * (strand + 2) + strand * 0.42
+                val x = kotlin.math.cos(u) * kotlin.math.cos(v)
+                val y = kotlin.math.sin(u) * kotlin.math.cos(v)
+                val z = kotlin.math.sin(v)
+                val w = kotlin.math.sin(t * 3.0 + master * (strand + 3) + strand * 0.61)
+
+                // Rotate in X-W and Y-Z planes before perspective-projecting the 4D point.
+                val xwAngle = master * (strand + 1)
+                val yzAngle = master * (strand + 2)
+                val projectedX = x * kotlin.math.cos(xwAngle) - w * kotlin.math.sin(xwAngle)
+                val projectedW = x * kotlin.math.sin(xwAngle) + w * kotlin.math.cos(xwAngle)
+                val projectedY = y * kotlin.math.cos(yzAngle) - z * kotlin.math.sin(yzAngle)
+                val projectedZ = y * kotlin.math.sin(yzAngle) + z * kotlin.math.cos(yzAngle)
+                val perspective = 2.85 / (2.85 - projectedW * 0.62)
+                val px = cx + (projectedX * 0.82 + projectedZ * 0.20) * r * perspective
+                val py = cy + (projectedY * 0.73 - projectedZ * 0.18) * r * perspective
+                if (step == 0) fourDPath.moveTo(px.toFloat(), py.toFloat())
+                else fourDPath.lineTo(px.toFloat(), py.toFloat())
+            }
+            fourDPath.close()
+            fourDPaint.color = if (strand % 2 == 0) {
+                Color.argb(105 + strand * 20, 244, 248, 255)
+            } else {
+                Color.argb(82 + strand * 18, 183, 197, 218)
+            }
+            fourDPaint.strokeWidth = (0.8f + strand * 0.18f) * density
+            canvas.drawPath(fourDPath, fourDPaint)
         }
     }
 
