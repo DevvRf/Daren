@@ -126,7 +126,8 @@ check("Game card selection is locked while carousel is moving", "RecyclerView.SC
 check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO SELECT" in game_adapter)
 check("Game cards use graphite selector surfaces with restrained active/idle accents", "holder.itemView.background = GameSuiteLineDrawable(" in game_adapter and "emphasis = if (selected) 0.92f else 0.20f" in game_adapter and "val targetAlpha = if (selected) 1f else 0.74f" in game_adapter and "val targetScale = if (selected) 1f else 0.94f" in game_adapter)
 check("Game card selection uses a single smooth animator without RecyclerView cross-fade conflicts", "holder.itemView.animate().cancel()" in game_adapter and ".setDuration(230L)" in game_adapter and "recycler.itemAnimator = null" in game_list)
-check("Run dashboard does not add a second fade after the MP4", 'ValueAnimator.areAnimatorsEnabled()' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and '.setDuration(300L)' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
+check("Swipe to Deploy fades in smoothly after the cinematic MP4", 'ValueAnimator.areAnimatorsEnabled()' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and '.setDuration(440L)' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
+check("Splash and deployment MP4s fade to black before the next screen reveal", 'fade=max(0.0,min(1.0,(t-(duration-0.30))/0.30))' in read("generate_intro_videos.py"))
 check("Library telemetry cards and device chips use Theme Studio graphite line surfaces", all(t in game_list for t in [
     'surface(R.id.cardLibraryTelemetry', 'surface(R.id.cardThermal', 'surface(R.id.cardNetwork',
     'setAccentColor(accent)']) and all(t in game_list_layout for t in [
