@@ -53,17 +53,11 @@ check("Six-axis radar has animated profile interpolation",
       all(x in HEX for x in ['floatArrayOf(.94f','.72f','.48f','ValueAnimator.ofFloat(0f, 1f)','drawHex']))
 check("Energy core uses a monochrome black/white gradient and rotating arcs",
       all(x in HEX for x in ['RadialGradient(','Color.WHITE','Color.BLACK','canvas.drawArc','rotationAnimator']))
-check("Singularity activation SFX runs four seconds with smooth fades",
-      all(x in SFX for x in [
-          'durationMs = 4_000',
-          'frames = rate * durationMs / 1_000',
-          'fadeIn = smooth(',
-          'fadeOut = smooth(',
-          'Thread.sleep(durationMs.toLong() + 180L)',
-          'AudioTrack.Builder()'
-      ]))
-check("Dark SFX only plays after mode has actually been persisted and verified",
-      'trulyActive && mode == GameModeProfileController.Mode.PERFORMANCE' in B and 'SingularityActivationSfx.play' in B)
+check("Singularity activation SFX uses the generated four-second PCM clip",
+      'R.raw.singularity_activation' in SFX and 'MediaPlayer.create(' in SFX and 'write_audio("singularity_activation.wav",4' in (ROOT/"generate_intro_videos.py").read_text())
+MODE_OVERLAY=(JAVA/"GameModeOverlay.kt").read_text()
+check("Singularity activation cue starts immediately on explicit Performance selection",
+      'SingularityActivationSfx.play(context.applicationContext)' in MODE_OVERLAY and 'mode == GameModeProfileController.Mode.PERFORMANCE' in MODE_OVERLAY)
 check("New performance apply does not force a fake cool thermal status",
       'clearOwnedThermalStatusOverride(prefs)' in MODE and 'cmd thermalservice override-status 0' not in MODE)
 check("Game Mode retains non-root Shizuku shell identity check",
