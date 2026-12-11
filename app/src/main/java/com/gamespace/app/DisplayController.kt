@@ -106,7 +106,18 @@ object DisplayController {
         }
         val actual = awaitPhysicalMode(context, target)
         val matches = actual != null && abs(actual - target) < 1.1f
-        if (!matches) restoreSetting(context, key, previous)
+        if (!matches) {
+            restoreSetting(context, key, previous)
+        } else {
+            // Keep the exact pre-Game Suite vendor value so Reset Default is reversible.
+            val snapshot = context.getSharedPreferences("gs_refresh_rate_snapshot", Context.MODE_PRIVATE)
+            if (!snapshot.contains("vendor_key")) {
+                snapshot.edit()
+                    .putString("vendor_key", key)
+                    .putString("vendor_previous", previous ?: "__NULL__")
+                    .apply()
+            }
+        }
         return ApplyResult(matches, actual, matches)
     }
 
@@ -151,6 +162,18 @@ object DisplayController {
         val a = run(context, "settings delete system peak_refresh_rate") ?: return false
         val b = run(context, "settings delete system min_refresh_rate") ?: return false
         if (a.contains("ERROR:", true) || b.contains("ERROR:", true)) return false
+        val snapshot = context.getSharedPreferences("gs_refresh_rate_snapshot", Context.MODE_PRIVATE)
+        val vendorKey = snapshot.getString("vendor_key", null)
+        if (vendorKey != null && vendorKey in setOf("user_refresh_rate", "miui_refresh_rate")) {
+            val previous = snapshot.getString("vendor_previous", "__NULL__")
+            restoreSetting(context, vendorKey, previous?.takeUnless { it == "__NULL__" })
+            val restored = readSetting(context, "secure", vendorKey)
+            val expected = previous?.takeUnless { it == "__NULL__" }
+            val vendorRestored = if (expected == null) restored.isNullOrBlank() || restored == "null"
+                else restored == expected
+            if (!vendorRestored) return false
+            snapshot.edit().clear().apply()
+        }
         val peak = readSetting(context, "system", "peak_refresh_rate")
         val min = readSetting(context, "system", "min_refresh_rate")
         return (peak == null || peak == "null" || peak.isEmpty()) &&
