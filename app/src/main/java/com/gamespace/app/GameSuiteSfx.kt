@@ -5,7 +5,7 @@ import android.media.MediaPlayer
 import android.os.Handler
 import android.os.Looper
 
-/** Six-second dark gravitational drone synchronized with the galaxy splash sequence. */
+/** Original 6.3-second fantasy-game arrival cue synchronized with the splash sequence. */
 object GameSuiteSfx {
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activePlayer: MediaPlayer? = null
@@ -16,7 +16,7 @@ object GameSuiteSfx {
             try {
                 val player = MediaPlayer.create(context.applicationContext, R.raw.gamesuite_sfx) ?: return@post
                 activePlayer = player
-                player.setVolume(0.92f, 0.92f)
+                player.setVolume(0.72f, 0.72f)
                 player.setOnCompletionListener { completed ->
                     if (activePlayer === completed) activePlayer = null
                     try { completed.release() } catch (_: Exception) { }
