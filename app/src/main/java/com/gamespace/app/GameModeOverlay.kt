@@ -234,6 +234,9 @@ class GameModeOverlay(
                 alpha = if (pendingMode != null && !pending) 0.55f else 1f
                 setOnClickListener {
                     if (pendingMode == null && !selected) {
+                        if (mode == GameModeProfileController.Mode.PERFORMANCE) {
+                            SingularityActivationSfx.play(context.applicationContext)
+                        }
                         setApplying(mode)
                         onModeSelected(mode)
                     }
