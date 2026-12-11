@@ -34,6 +34,7 @@ class GameListActivity : GameSuiteActivity() {
     private var cardSoundPool: SoundPool? = null
     private var cardMoveSoundId: Int = 0
     private var cardMoveSoundReady = false
+    private var pendingCardTapSound = false
     private var galaxySoundId: Int = 0
     private var galaxySoundReady = false
     private var galaxySoundStreamId = 0
@@ -104,7 +105,10 @@ class GameListActivity : GameSuiteActivity() {
             // Register before load(): otherwise a very fast decoder could finish before the listener.
             pool.setOnLoadCompleteListener { _, sampleId, status ->
                 if (status == 0) {
-                    if (sampleId == cardMoveSoundId) cardMoveSoundReady = true
+                    if (sampleId == cardMoveSoundId) {
+                        cardMoveSoundReady = true
+                        if (pendingCardTapSound) playCardTapSfx()
+                    }
                     if (sampleId == galaxySoundId) {
                         galaxySoundReady = true
                         playGalaxyTransitionSfxIfReady()
@@ -136,7 +140,7 @@ class GameListActivity : GameSuiteActivity() {
             if (position == RecyclerView.NO_POSITION) return
             if (lastCenteredPosition != RecyclerView.NO_POSITION && lastCenteredPosition != position &&
                 cardMoveSoundReady && cardMoveSoundId != 0) {
-                cardSoundPool?.play(cardMoveSoundId, 0.10f, 0.10f, 1, 0, 1.0f)
+                cardSoundPool?.play(cardMoveSoundId, 0.18f, 0.18f, 1, 0, 1.0f)
             }
             lastCenteredPosition = position
         }
@@ -158,7 +162,11 @@ class GameListActivity : GameSuiteActivity() {
                 else adapter.setSelectedPosition(RecyclerView.NO_POSITION)
             }
         })
-        adapter = GameListAdapter(store.loadAll(), packageManager) { profile ->
+        adapter = GameListAdapter(
+            store.loadAll(),
+            packageManager,
+            onCardTap = { playCardTapSfx() }
+        ) { profile ->
             launchWithGalaxyTransition(profile)
         }
         recycler.adapter = adapter
@@ -272,7 +280,8 @@ class GameListActivity : GameSuiteActivity() {
         // Only the two requested brand lines sit above the MP4 scene.
         val brand = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.VERTICAL
-            gravity = android.view.Gravity.END
+            gravity = android.view.Gravity.START
+            setBackgroundColor(android.graphics.Color.TRANSPARENT)
         }
         brand.addView(TextView(this).apply {
             text = "GAME SUITE"
@@ -280,7 +289,7 @@ class GameListActivity : GameSuiteActivity() {
             letterSpacing = 0.22f
             typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
             setTextColor(android.graphics.Color.WHITE)
-            gravity = android.view.Gravity.END
+            gravity = android.view.Gravity.START
         })
         brand.addView(TextView(this).apply {
             text = "win more games"
@@ -288,17 +297,17 @@ class GameListActivity : GameSuiteActivity() {
             letterSpacing = 0.18f
             typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
             setTextColor(android.graphics.Color.rgb(145, 166, 190))
-            gravity = android.view.Gravity.END
+            gravity = android.view.Gravity.START
             setPadding(0, (3 * resources.displayMetrics.density).toInt(), 0, 0)
         })
         transitionBrand = brand
         host.addView(brand, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.WRAP_CONTENT,
             ViewGroup.LayoutParams.WRAP_CONTENT,
-            android.view.Gravity.TOP or android.view.Gravity.END
+            android.view.Gravity.TOP or android.view.Gravity.START
         ).apply {
-            topMargin = (22 * resources.displayMetrics.density).toInt()
-            marginEnd = (28 * resources.displayMetrics.density).toInt()
+            topMargin = (24 * resources.displayMetrics.density).toInt()
+            marginStart = (28 * resources.displayMetrics.density).toInt()
         })
         root.addView(host, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -325,6 +334,15 @@ class GameListActivity : GameSuiteActivity() {
             // A decoder failure must never trap the user on the transition overlay.
             uiHandler.postDelayed(it, 5_600L)
         }
+    }
+
+    private fun playCardTapSfx() {
+        if (!cardMoveSoundReady || cardMoveSoundId == 0) {
+            pendingCardTapSound = true
+            return
+        }
+        pendingCardTapSound = false
+        cardSoundPool?.play(cardMoveSoundId, 0.30f, 0.30f, 3, 0, 1.06f)
     }
 
     private fun playGalaxyTransitionSfxIfReady() {
