@@ -29,6 +29,8 @@ checks = {
     "App inactive state handles AOSP Idle output": 'parseInactiveFlag(read.output.trim()) == false' in controller and r'Idle\s*=' in controller,
     "RAM cleaner protects the live game package": 'cleanAllForGameMode(context, gamePackage)' in controller and 'protected.addAll(extraProtected)' in ram,
     "Game Mode RAM cleaner is Shizuku-only": 'fun cleanAllForGameMode' in ram and 'ShizukuOnlyExecutor.execute' in ram,
+    "Singularity automatically runs one safe RAM cleanup pass": 'RamCleaner.cleanAllForGameMode(context, gamePackage)' in controller and 'Automatic RAM Cleanup' in controller and 'if (target == Mode.PERFORMANCE)' in controller,
+    "RAM cleanup is not counted as active when no app was cleaned": 'cleaned.attemptedApps <= 0' in controller and 'no hay' not in controller,
     "Game DND preserves media audio with Priority policy": 'INTERRUPTION_FILTER_PRIORITY' in dnd and 'PRIORITY_CATEGORY_MEDIA' in dnd and 'INTERRUPTION_FILTER_NONE' not in dnd and 'setGameDndOn(context, true)' in controller,
     "Game DND snapshots and restores original policy": 'SNAPSHOT_DND_POLICY_READY' in controller and 'DndController.restoreNotificationPolicy(' in controller,
     "Six reversible Performance-only tweaks are wired": 'GameModePerformanceTweaks.apply(context, gamePackage, applied, warnings)' in controller and 'GameModePerformanceTweaks.restore(context, warnings)' in controller,
