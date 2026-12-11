@@ -147,6 +147,10 @@ def frames(kind,duration):
             if 4.02<=t<=4.28: f=Image.blend(bridge(t-2.15),reactor(t-4.25),(t-4.02)/.26)
         elif kind=="settings": f=settings_scene(t)
         else: f=reactor(t,red=True,deploy=True)
+        # Smooth cinematic fade-out on every intro/deployment clip.
+        fade=max(0.0,min(1.0,(t-(duration-0.30))/0.30))
+        if fade > 0:
+            f=Image.blend(f,Image.new("RGB",(W,H),(0,0,0)),fade)
         yield f
 
 def encode(filename,kind,duration):
