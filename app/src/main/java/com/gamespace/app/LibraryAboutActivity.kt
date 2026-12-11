@@ -243,8 +243,8 @@ class LibraryAboutActivity : GameSuiteActivity() {
 
         val itemsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            visibility = View.GONE
         }
+        itemsContainer.visibility = View.GONE
         items.forEachIndexed { index, item ->
             val block = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
