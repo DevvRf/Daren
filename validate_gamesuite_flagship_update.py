@@ -211,7 +211,15 @@ run_dashboard = read("app/src/main/java/com/gamespace/app/RunDashboardActivity.k
 game_settings = read("app/src/main/java/com/gamespace/app/GameSettingsActivity.kt")
 mode_overlay = read("app/src/main/java/com/gamespace/app/GameModeOverlay.kt")
 singularity_sfx = read("app/src/main/java/com/gamespace/app/SingularityActivationSfx.kt")
-check("First launch always routes through permissions until the feature codex is completed", 'guideCompleted = setupPrefs.getBoolean("library_codex_complete", false)' in splash_activity and 'else PermissionGateActivity::class.java' in splash_activity)
+check("Portrait Home is the launcher and app entry no longer blocks on first-run permissions",
+      'android:name=".HomeActivity"' in manifest and 'android:screenOrientation="portrait"' in manifest
+      and 'startActivity(Intent(this, HomeActivity::class.java))' in splash_activity
+      and 'else PermissionGateActivity::class.java' not in splash_activity)
+check("Game session handoff retains the original plasma splash before Session Control",
+      "EXTRA_SESSION_HANDOFF" in splash_activity
+      and "GameListActivity.EXTRA_PRESELECTED_GAME_ID" in splash_activity)
+check("Do Not Disturb policy access is declared for Android settings visibility",
+      "android.permission.ACCESS_NOTIFICATION_POLICY" in manifest)
 check("Notification permission is requested after splash on the permission gate", "NotificationPermissionHelper.requestOnce(this)" in permission_gate and "NotificationPermissionHelper" not in splash_activity)
 check("Completed permissions open the first-run Library codex before Library", "LibraryAboutActivity::class.java" in permission_gate and "EXTRA_ONBOARDING" in permission_gate)
 check("Player Codex lets users expand chapters and individual topics", "itemsContainer.visibility = View.GONE" in library_about and "itemHeader.setOnClickListener" in library_about and "chapterHeader.setOnClickListener" in library_about)
