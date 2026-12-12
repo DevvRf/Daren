@@ -1,8 +1,6 @@
 package com.gamespace.app
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
@@ -11,7 +9,6 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 import android.widget.VideoView
-import androidx.core.app.ActivityCompat
 
 /** Video-based six-second spaceship arrival. Video playback is independent of animator scale. */
 class SplashActivity : GameSuiteActivity() {
@@ -72,7 +69,7 @@ class SplashActivity : GameSuiteActivity() {
     }
 
     private fun applyFullscreenLayout() {
-        // Use the same edge-to-edge policy as the other Game Suite screens.
+        // Use the same edge-to-edge policy as the other ARKCUBE screens.
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         applyImmersiveFullscreen()
@@ -105,11 +102,9 @@ class SplashActivity : GameSuiteActivity() {
     private fun hasAllFirstRunAccess(): Boolean {
         ShizukuManager.refreshStatus(this, autoBind = true)
         val shizukuOk = ShizukuManager.areRuntimeProcessesReady()
-        val micOk = ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
-            PackageManager.PERMISSION_GRANTED
         return android.provider.Settings.canDrawOverlays(this) &&
             shizukuOk && ForegroundAppDetector.hasUsageAccess(this) &&
-            DndController.isGranted(this) && BrightnessController.isGranted(this) && micOk
+            DndController.isGranted(this) && BrightnessController.isGranted(this)
     }
 
     override fun onDestroy() {

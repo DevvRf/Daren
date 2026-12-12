@@ -1,15 +1,12 @@
 package com.gamespace.app
 
-import android.Manifest
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Button
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
-import androidx.core.app.ActivityCompat
 
 class PermissionGateActivity : GameSuiteActivity() {
 
@@ -37,7 +34,7 @@ class PermissionGateActivity : GameSuiteActivity() {
                     val launched = ShizukuManager.openShizukuApp(this)
                     android.widget.Toast.makeText(
                         this,
-                        if (launched) "Mulai layanan Shizuku, lalu kembali ke Game Suite."
+                        if (launched) "Mulai layanan Shizuku, lalu kembali ke ARKCUBE."
                         else "Jalankan Shizuku melalui Wireless debugging atau root.",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
@@ -63,7 +60,7 @@ class PermissionGateActivity : GameSuiteActivity() {
                 ShizukuManager.ConnectionState.ERROR -> {
                     if (ShizukuManager.hasPermission() && !ShizukuManager.areRuntimeProcessesReady()) {
                         ShizukuManager.retryRuntimePrewarm(this)
-                        android.widget.Toast.makeText(this, "Mengulang persiapan proses Shizuku Game Suite…", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(this, "Mengulang persiapan proses Shizuku ARKCUBE…", android.widget.Toast.LENGTH_SHORT).show()
                     } else {
                         val message = ShizukuManager.lastError() ?: "Koneksi Shizuku perlu diperiksa."
                         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
@@ -80,26 +77,15 @@ class PermissionGateActivity : GameSuiteActivity() {
         findViewById<Button>(R.id.btnWriteSettings).setOnClickListener {
             startActivity(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:$packageName")))
         }
-        findViewById<Button>(R.id.btnMic).setOnClickListener {
-            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.RECORD_AUDIO), 77)
-        }
         findViewById<Button>(R.id.btnContinue).setOnClickListener {
             openCodexOrLibrary()
         }
-    }
-
-    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        refreshAll()
     }
 
     override fun onResume() {
         super.onResume()
         refreshAll()
     }
-
-    private fun micGranted(): Boolean =
-        ActivityCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
 
     private fun refreshAll() {
         val overlayOk = Settings.canDrawOverlays(this)
@@ -108,7 +94,6 @@ class PermissionGateActivity : GameSuiteActivity() {
         val usageOk = ForegroundAppDetector.hasUsageAccess(this)
         val dndOk = DndController.isGranted(this)
         val writeSettingsOk = BrightnessController.isGranted(this)
-        val micOk = micGranted()
         setStatus(R.id.txtOverlayStatus, "Overlay", overlayOk)
         findViewById<TextView>(R.id.txtShizukuStatus).apply {
             text = "Shizuku / NewProcess Reflection - ${shizukuStatus.message}"
@@ -120,8 +105,7 @@ class PermissionGateActivity : GameSuiteActivity() {
         setStatus(R.id.txtUsageStatus, "Usage Access", usageOk)
         setStatus(R.id.txtDndStatus, "DND", dndOk)
         setStatus(R.id.txtWriteSettingsStatus, "Brightness", writeSettingsOk)
-        setStatus(R.id.txtMicStatus, "Mikrofon", micOk)
-        val allOk = overlayOk && shizukuOk && usageOk && dndOk && writeSettingsOk && micOk
+        val allOk = overlayOk && shizukuOk && usageOk && dndOk && writeSettingsOk
         findViewById<Button>(R.id.btnContinue).isEnabled = allOk
 
         if (allOk && !navigatedToLibrary) {

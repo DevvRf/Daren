@@ -51,11 +51,6 @@
             <Button android:id="@+id/btnWriteSettings" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Izinkan WRITE_SETTINGS" />
         </LinearLayout>
 
-        <LinearLayout android:id="@+id/itemMic" android:orientation="vertical" android:layout_width="match_parent" android:layout_height="wrap_content" android:background="@color/surface" android:padding="14dp" android:layout_marginTop="10dp">
-            <TextView android:id="@+id/txtMicStatus" android:layout_width="match_parent" android:layout_height="wrap_content" android:textColor="@color/text_primary" android:text="Mikrofon - belum" />
-            <Button android:id="@+id/btnMic" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="6dp" android:text="Izinkan Mikrofon" />
-        </LinearLayout>
-
         <Button
             android:id="@+id/btnContinue"
             android:layout_width="match_parent"

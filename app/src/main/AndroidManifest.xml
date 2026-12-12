@@ -40,8 +40,6 @@
     <uses-permission android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
-    <!-- Voice Changer's in-app record+preview -->
-    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
@@ -192,12 +190,6 @@
             android:name=".CrosshairEditorActivity"
             android:exported="false"
             android:theme="@style/Theme.GameSpace" />
-
-        <activity
-            android:name=".VoiceChangerActivity"
-            android:exported="false"
-            android:theme="@style/Theme.GameSpace" />
-
 
         <service
             android:name=".GameMonitorService"
