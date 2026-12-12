@@ -390,6 +390,13 @@ class HudLineIconView(
                 path.lineTo(12f, 21f); path.lineTo(5f, 15f); path.lineTo(4f, 6f); path.close()
                 path.moveTo(8f, 12f); path.lineTo(11f, 15f); path.lineTo(16f, 9f)
             }
+            "stopwatch" -> {
+                canvas.drawCircle(12f, 13f, 7.5f, paint)
+                path.moveTo(12f, 5.5f); path.lineTo(12f, 13f); path.lineTo(16f, 10f)
+                path.moveTo(9f, 2f); path.lineTo(15f, 2f)
+                path.moveTo(12f, 2f); path.lineTo(12f, 4.5f)
+                path.moveTo(18f, 6f); path.lineTo(20f, 4f)
+            }
             else -> canvas.drawCircle(12f, 12f, 7f, paint)
         }
         glowPaint.color = Color.argb(84, red, green, blue)
