@@ -16,7 +16,7 @@ import android.view.animation.DecelerateInterpolator
 import kotlin.math.max
 import kotlin.math.min
 
-/** Premium swipe-to-launch control. Completion is emitted once per successful gesture. */
+/** Swipe-to-launch control. Completion is emitted once per successful gesture. */
 class SwipeLaunchView @JvmOverloads constructor(
     context: Context,
     attrs: AttributeSet? = null,
