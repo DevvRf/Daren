@@ -617,7 +617,7 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
         }
         identity.addView(ImageView(context).apply {
-            setImageResource(R.drawable.gs_profile_logo)
+            setImageResource(R.drawable.ic_logo_z)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "ArkCube bolt mark"
         }, LinearLayout.LayoutParams(dp(25), dp(25)).apply { rightMargin = dp(8) })

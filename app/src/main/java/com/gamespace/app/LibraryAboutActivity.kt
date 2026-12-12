@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 
-/** Read-only feature guide for ARKCUBE. */
+/** Read-only feature guide for ArkCube. */
 class LibraryAboutActivity : GameSuiteActivity() {
     companion object { const val EXTRA_ONBOARDING = "library_onboarding" }
     private data class InfoItem(val title: String, val description: String)
@@ -52,9 +52,9 @@ class LibraryAboutActivity : GameSuiteActivity() {
         }
         top.addView(back, LinearLayout.LayoutParams(dp(104), dp(38)))
         top.addView(ImageView(this).apply {
-            setImageResource(R.drawable.ic_logo_z)
+            setImageResource(R.drawable.gs_profile_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Logo ARKCUBE"
+            contentDescription = "Logo ArkCube"
         }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(12) })
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -62,7 +62,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
             setPadding(dp(9), 0, 0, 0)
         }
         brand.addView(TextView(this).apply {
-            text = "ARKCUBE"
+            text = "ArkCube"
             textSize = 15f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
@@ -83,7 +83,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
             setPadding(dp(4), dp(9), dp(4), dp(8))
         }
         heading.addView(TextView(this).apply {
-            text = if (onboarding) "WELCOME, PLAYER" else "TENTANG ARKCUBE"
+            text = if (onboarding) "WELCOME, PLAYER" else "TENTANG ArkCube"
             textSize = 18f
             setTextColor(Color.WHITE)
             typeface = Typeface.create("sans-serif-black", Typeface.BOLD)
@@ -110,16 +110,16 @@ class LibraryAboutActivity : GameSuiteActivity() {
         scroll.addView(content)
 
         val sectionData = listOf(
-            GuideSection("01", "OVERVIEW", "Apa itu ARKCUBE?", listOf(
-                InfoItem("Gaming Control Center", "ARKCUBE adalah pusat pengelolaan sesi game Android. Library menyimpan profil tiap game, membuka halaman deploy, lalu menerapkan pengaturan yang dipilih ketika sesi dimulai."),
+            GuideSection("01", "OVERVIEW", "Apa itu ArkCube?", listOf(
+                InfoItem("Gaming Control Center", "ArkCube adalah pusat pengelolaan sesi game Android. Library menyimpan profil tiap game, membuka halaman deploy, lalu menerapkan pengaturan yang dipilih ketika sesi dimulai."),
                 InfoItem("Per-game profile", "Setiap game dapat memiliki nama, package, downscale, preset warna, renderer, crosshair, dan aturan auto-apply sendiri. Pengaturan tersimpan di perangkat."),
-                InfoItem("App Protection", "ARKCUBE menyediakan Battery Optimization Exemption melalui konfirmasi Android, Auto-Start on Boot, Restart on Task Removed, dan Self Protection via Shizuku. Self Protection mengelola Doze Whitelist, Standby ACTIVE, serta Background Execution untuk package ARKCUBE sendiri; ROM Whitelist Guide menjelaskan Lock Recent Apps dan Autostart secara manual."),
+                InfoItem("App Protection", "ArkCube menyediakan Battery Optimization Exemption melalui konfirmasi Android, Auto-Start on Boot, Restart on Task Removed, dan Self Protection via Shizuku. Self Protection mengelola Doze Whitelist, Standby ACTIVE, serta Background Execution untuk package ArkCube sendiri; ROM Whitelist Guide menjelaskan Lock Recent Apps dan Autostart secara manual."),
                 InfoItem("Cara membaca informasi", "CPU, RAM, temperatur, jaringan, dan FPS hanya ditampilkan saat sumber Android atau perangkat menyediakan datanya. Nilai yang tidak dapat dibaca ditandai N/A, bukan diisi angka perkiraan."),
-                InfoItem("Batas klaim performa", "ARKCUBE bukan pengganti kemampuan chipset atau pendinginan. Hasil tuning bergantung versi Android, vendor, game, izin, dan dukungan perangkat. Tidak ada jaminan kenaikan FPS untuk semua game.")
+                InfoItem("Batas klaim performa", "ArkCube bukan pengganti kemampuan chipset atau pendinginan. Hasil tuning bergantung versi Android, vendor, game, izin, dan dukungan perangkat. Tidak ada jaminan kenaikan FPS untuk semua game.")
             )),
             GuideSection("02", "GAME TUNER", "Pengaturan game dan rendering", listOf(
                 InfoItem("Game Profile & Auto-apply", "Memilih profil per game dan menerapkannya saat sesi game yang sesuai terdeteksi. Auto-apply membutuhkan package name yang benar; pengaturan yang memerlukan akses khusus tetap bergantung izin dan dukungan sistem."),
-                InfoItem("Singularity / Balanced / Saver", "Singularity adalah mode gaming dengan target performa paling tinggi dan respons paling agresif di ARKCUBE. Balanced mempertahankan pendekatan seimbang, sedangkan Saver mengutamakan efisiensi daya. Core Engine Active Tweak Protection memantau tweak pada Singularity dan Saver; ketika status penting berubah nonaktif, engine mencoba menerapkannya kembali dan memverifikasi hasil. Pemulihan bergantung akses Shizuku, Android, dan dukungan ROM; proteksi thermal Android tidak dimatikan."),
+                InfoItem("Singularity / Balanced / Saver", "Singularity adalah mode gaming dengan target performa paling tinggi dan respons paling agresif di ArkCube. Balanced mempertahankan pendekatan seimbang, sedangkan Saver mengutamakan efisiensi daya. Core Engine Active Tweak Protection memantau tweak pada Singularity dan Saver; ketika status penting berubah nonaktif, engine mencoba menerapkannya kembali dan memverifikasi hasil. Pemulihan bergantung akses Shizuku, Android, dan dukungan ROM; proteksi thermal Android tidak dimatikan."),
                 InfoItem("Downscale Factor", "Mengubah skala rendering melalui Android Game Mode intervention pada perangkat yang mendukung. Faktor 0.8x berarti skala render 80%, bukan resolusi fisik layar. Faktor lebih rendah dapat membuat gambar kurang tajam atau UI game kurang nyaman."),
                 InfoItem("Runtime Compiler", "Pilihan Verify, Speed Profile, Speed, dan Everything menjalankan mode kompilasi Android Runtime untuk package game. Speed dapat memakai penyimpanan lebih besar; Speed Profile memakai profil penggunaan. Dampaknya berkaitan dengan kompilasi aplikasi dan waktu persiapan, bukan peningkat FPS instan."),
                 InfoItem("Trim Caches", "Meminta Android menjalankan trim-caches untuk paket. Sistem menentukan cache yang aman dihapus; fitur ini bukan pembersih RAM dan tidak menjamin FPS meningkat."),
@@ -133,7 +133,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 InfoItem("Reset & Device Limits", "Tuner menyediakan reset downscale dan refresh rate. Downscale Game Mode memerlukan Android 12 atau lebih baru serta dukungan perangkat. Renderer HWUI, composition, dan refresh rate dapat berlaku global; ANGLE dipilih per package. Perubahan bisa ditolak sistem atau OEM.")
             )),
             GuideSection("03", "FLOATING PANEL", "Kontrol saat game berjalan", listOf(
-                InfoItem("Live Session Header", "Header menampilkan identitas GS / ARKCUBE, CPU, temperatur, FPS, dan waktu lokal. Metrik yang tidak tersedia ditampilkan sebagai N/A. Panel dapat diciutkan atau ditutup dari tombol header."),
+                InfoItem("Live Session Header", "Header menampilkan identitas GS / ArkCube, CPU, temperatur, FPS, dan waktu lokal. Metrik yang tidak tersedia ditampilkan sebagai N/A. Panel dapat diciutkan atau ditutup dari tombol header."),
                 InfoItem("Control Deck", "Pusat akses ke Quick System, Monitor Settings, Refresh Rate, Crosshair Live Editor, Macro Trigger, Sensitivity, Device Info, Theme Studio."),
                 InfoItem("Quick Switches", "Panel cepat berisi toggle Sensitivity dan Macro. Indikator ON/OFF menunjukkan status fitur yang dibaca dari engine atau penyimpanan konfigurasi."),
                 InfoItem("Brightness & Volume", "Kontrol vertikal di sisi panel mengatur kecerahan layar Android dan volume media. Kecerahan membutuhkan izin WRITE_SETTINGS; volume mengikuti kontrol stream media perangkat."),
@@ -148,9 +148,9 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 InfoItem("Macro Trigger", "Membuat maksimal dua trigger untuk pemetaan sentuhan ke target yang ditentukan pengguna. Engine membutuhkan Shizuku shell dan dukungan input perangkat. Fitur ini tidak merekam gerakan jari secara otomatis."),
                 InfoItem("Sensitivity", "Mengatur skala sentuhan horizontal/vertikal, akselerasi berbasis kecepatan, serta area Left, All, atau Focus. Ketersediaan bergantung izin Shizuku, dukungan touchscreen, dan uinput pada kernel."),
                 InfoItem("Device Info", "Menampilkan informasi aktual perangkat, versi Android, jumlah core CPU, total RAM, resolusi dan density layar, refresh rate, versi OpenGL ES, serta ABI."),
-                InfoItem("Offline Music", "Mengimpor file audio lokal melalui Library → Music Library. File disalin ke penyimpanan internal ARKCUBE sehingga dapat diputar tanpa streaming atau koneksi internet. Floating Panel hanya memilih lagu dan playlist yang sudah diimpor; tidak menyediakan import file dan tidak menambahkan tombol musik ke Quick Switches."),
+                InfoItem("Offline Music", "Mengimpor file audio lokal melalui Library → Music Library. File disalin ke penyimpanan internal ArkCube sehingga dapat diputar tanpa streaming atau koneksi internet. Floating Panel hanya memilih lagu dan playlist yang sudah diimpor; tidak menyediakan import file dan tidak menambahkan tombol musik ke Quick Switches."),
                 InfoItem("Music Playback & Vinyl Visual", "Library dapat memutar lagu langsung dengan animasi piringan hitam dan tone visual. Saat sesi game aktif, Advanced Tools menyediakan pemilihan track/playlist, play/pause, next/previous, repeat satu lagu, serta repeat playlist. Audio sesi dihentikan ketika Floating Panel/Overlay Service berakhir; animasi kecil panel hanya berjalan saat pemutaran aktif."),
-                InfoItem("Theme Studio", "Mengubah warna aksen visual ARKCUBE, termasuk garis neon, ikon, slider, dan indikator yang memakai tema bersama.")
+                InfoItem("Theme Studio", "Mengubah warna aksen visual ArkCube, termasuk garis neon, ikon, slider, dan indikator yang memakai tema bersama.")
             )),
             GuideSection("05", "SESSION & PERFORMANCE", "Tools sesi dan optimasi aplikasi", listOf(
                 InfoItem("Stopwatch, Play Time & Game Notes", "Stopwatch untuk pencatatan waktu, Play Time untuk durasi sesi, dan Game Notes untuk menyimpan catatan singkat selama bermain."),
@@ -158,7 +158,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 InfoItem("Sumber metrik", "CPU dan RAM berasal dari pembacaan sistem. Temperatur bergantung sensor yang bisa diakses. FPS game pihak ketiga tidak selalu tersedia melalui API publik; ketika estimasi privileged tidak didukung, panel menampilkan N/A."),
                 InfoItem("Core Engine Active Tweak Protection", "Ketika Singularity atau Saver sedang aktif dalam sesi game, Game Monitor memeriksa status inti secara berkala. Jika satu atau beberapa tweak yang diwajibkan mode tersebut terdeteksi mati, Core Engine menjalankan pemulihan profil dan membaca ulang hasilnya. Jika Android atau ROM menolak perintah, status kegagalan dicatat; tidak ada klaim bahwa tweak berhasil aktif tanpa verifikasi."),
                 InfoItem("Optimasi UI & Background Work", "Animasi galaksi Library berjalan satu kali ketika game dipilih, memakai Canvas tanpa video latar atau blur berat, lalu berhenti setelah perpindahan halaman. Animasi dekoratif, pembacaan ping, dan refresh statistik halaman deploy dihentikan saat Activity tidak aktif, termasuk ketika game dibuka."),
-                InfoItem("Penggunaan resource", "Floating Panel mengutamakan pembaruan metrik seperlunya, tampilan gelap, dan garis neon selektif. Efek visual tidak dapat menambah FPS game; tujuannya menjaga overhead ARKCUBE tetap rendah.")
+                InfoItem("Penggunaan resource", "Floating Panel mengutamakan pembaruan metrik seperlunya, tampilan gelap, dan garis neon selektif. Efek visual tidak dapat menambah FPS game; tujuannya menjaga overhead ArkCube tetap rendah.")
             ))
         )
 
@@ -192,7 +192,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         root.addView(Button(this).apply {
-            text = if (onboarding) "ENTER ARKCUBE  ›" else "BACK TO LIBRARY"
+            text = if (onboarding) "ENTER ArkCube  ›" else "BACK TO LIBRARY"
             isAllCaps = false
             textSize = 10f
             setTextColor(Color.WHITE)
