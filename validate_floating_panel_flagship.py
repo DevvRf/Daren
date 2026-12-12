@@ -96,7 +96,7 @@ check("Volume and brightness controls remain in the right deck",
       'buildVolumeControl()' in B and 'buildBrightnessControl()' in B)
 check("Bottom dock uses four reference destinations and removes the standalone MODE destination",
       all(x in B for x in ['Triple("crosshair", "AIM", "aim")', 'Triple("network", "NET", "net")',
-                            'Triple("tools", "TOOLS", "tools")', 'Triple("information", "INFO", "info")'])
+                            'Triple("tools", "TOOLS", "wrench")', 'Triple("information", "INFO", "info")'])
       and 'Triple("controller", "MODE", "mode")' not in B)
 check("Dock active state retains the underline and outline icon treatment",
       'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B

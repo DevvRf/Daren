@@ -256,7 +256,7 @@ class OverlayService : Service() {
         }
         if (!ShizukuManager.hasPermission()) {
             ShizukuManager.requestPermission()
-            Toast.makeText(this, "Berikan izin Shizuku ke Game Suite terlebih dahulu", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Berikan izin Shizuku ke ARKCUBE terlebih dahulu", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -803,7 +803,7 @@ class OverlayService : Service() {
             val style = lastCrosshairStyle ?: currentProfileCrosshairStyle()
             crosshairOn = crosshairOverlay.show(style, editable = false)
             lastCrosshairStyle = style
-            if (!crosshairOn) android.widget.Toast.makeText(this, "Izin overlay Game Suite tidak tersedia", android.widget.Toast.LENGTH_SHORT).show()
+            if (!crosshairOn) android.widget.Toast.makeText(this, "Izin overlay ARKCUBE tidak tersedia", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
