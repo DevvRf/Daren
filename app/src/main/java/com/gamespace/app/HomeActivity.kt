@@ -423,27 +423,6 @@ class HomeActivity : GameSuiteActivity() {
             height = dp(83)
             setMargins(dp(3), dp(3), dp(3), dp(3))
         })
-    }    private fun permissionRow(parent: LinearLayout, key: String, title: String, hint: String, open: () -> Unit) {
-        val row = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), dp(7), dp(8), dp(7))
-            background = rounded(CARD, BORDER, 0.65f, 11)
-        }
-        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        text.addView(label(title, 8f, Color.rgb(232, 236, 243), true))
-        text.addView(label(hint, 6.7f, MUTED).apply { setPadding(0, dp(3), 0, dp(3)) })
-        val status = label("CHECKING", 6.8f, Color.rgb(255, 175, 111), true)
-        permissionViews[key] = status
-        text.addView(status)
-        row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(label("OPEN", 7f, Color.WHITE, true).apply {
-            gravity = Gravity.CENTER
-            setPadding(dp(10), dp(8), dp(10), dp(8))
-            background = stroke(GameSuiteTheme.color(this@HomeActivity), 8, 0.22f)
-            setOnClickListener { open() }
-        })
-        parent.addView(row, LinearLayout.LayoutParams(-1, dp(66)).apply { bottomMargin = dp(6) })
     }
 
     private fun navigation(): View = LinearLayout(this).apply {
