@@ -699,10 +699,14 @@ class OverlayService : Service() {
         if (settings.engineRequired &&
             (!ShizukuManager.hasBinder() || !ShizukuManager.hasPermission() || !ShizukuManager.areRuntimeProcessesReady())
         ) {
-            if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
+            // A game session must remain playable. Do not pop a permission dialog during
+            // automatic profile restore; explicit feature taps open the centered Shizuku gate.
             controlBubble.refreshAll()
-            ShizukuFeatureGate.requireReady(this, changedFeature)
-            Toast.makeText(this, "Gate Shizuku belum READY. $changedFeature tidak dijalankan.", Toast.LENGTH_LONG).show()
+            if (showSuccess) Toast.makeText(
+                this,
+                "$changedFeature ditunda sampai Shizuku READY.",
+                Toast.LENGTH_SHORT
+            ).show()
             return
         }
         if (!settings.engineRequired && !touchRuntimeActive) {

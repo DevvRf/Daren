@@ -2991,6 +2991,7 @@ class FloatingControlBubble(
         addToggle(content, "Monitor HUD", { isStatsOn() }) { onToggleStats() }
 
         addMetricToggle(content, "FPS", { monitorMetricsProvider().fps }, trackState = false) { m ->
+            if (!m.fps && !ShizukuFeatureGate.requireReady(context, "FPS Monitor")) return@addMetricToggle
             onMonitorMetricsChanged(m.copy(fps = !m.fps))
         }
         addMetricToggle(content, "CPU USAGE", { monitorMetricsProvider().cpu }, trackState = false) { m ->
