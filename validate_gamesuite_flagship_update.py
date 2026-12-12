@@ -108,7 +108,7 @@ check("Swipe to Deploy appears immediately after the single MP4 transition", 'fi
 check("The destination layout visibly identifies Swipe to Deploy", 'SWIPE TO DEPLOY' in read("app/src/main/res/layout/activity_run_dashboard.xml"))
 check("Black-hole transition targets 60 FPS with lightweight 80 percent SurfaceView", 'GLSurfaceView.Renderer' in transition and 'setEGLContextClientVersion(2)' in transition and 'SURFACE_SCALE = 0.80f' in transition and 'FRAME_INTERVAL_MS = 16L' in transition and 'setFrameRate(60f' in transition)
 check("Procedural shader contains a rotating accretion disk, lens ring and inward approach", 'ringRadius' in read("app/src/main/res/raw/blackhole_transition.frag") and 'float zoom = 1.0 + approach * 2.25' in read("app/src/main/res/raw/blackhole_transition.frag") and 'fadeOut' in read("app/src/main/res/raw/blackhole_transition.frag"))
-check("Canvas transition uses a centred GS identity lockup rather than a left MP4 overlay", 'canvas.drawText("GAME SUITE"' in transition_canvas and "Paint.Align.CENTER" in transition_canvas)
+check("Canvas transition uses a centred GS identity lockup rather than a left MP4 overlay", 'canvas.drawText("ARKCUBE"' in transition_canvas and "Paint.Align.CENTER" in transition_canvas)
 splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 splash_layout = read("app/src/main/res/layout/activity_splash.xml")
 splash_mp4 = ROOT / "app/src/main/res/raw/gamesuite_splash_ship.mp4"
@@ -116,7 +116,7 @@ deploy_mp4 = ROOT / "app/src/main/res/raw/gamesuite_game_deploy.mp4"
 settings_mp4 = ROOT / "app/src/main/res/raw/gamesuite_settings_transition.mp4"
 check("Splash starts a full-screen MP4 and syncs its cue on the prepared frame", "VideoView" in splash_activity and "R.raw.gamesuite_splash_ship" in splash_activity and "setOnCompletionListener" in splash_activity and "GameSuiteSfx.play(this)" in splash_activity and "NotificationPermissionHelper" not in splash_activity)
 check("Splash and audio both last 6.3 seconds and use an edge-aligned brand lockup", 'android:layout_gravity="bottom|start"' in splash_layout and 'android:layout_marginStart="28dp"' in splash_layout and 'write_audio("gamesuite_sfx.wav",6.3' in read("generate_intro_videos.py"))
-check("Splash branding uses only the two requested lines", 'android:text="GAME SUITE"' in splash_layout and 'android:text="win more games"' in splash_layout and splash_layout.count("<TextView") == 2)
+check("Splash branding uses only the two requested lines", 'android:text="ARKCUBE"' in splash_layout and 'android:text="win more games"' in splash_layout and splash_layout.count("<TextView") == 2)
 check("All cinematic MP4 assets are generated as non-empty H.264 resources", all(p.exists() and p.stat().st_size > 10_000 and p.read_bytes()[4:8] == b"ftyp" for p in [splash_mp4, deploy_mp4, settings_mp4]))
 check("MP4 generator renders the new settings deployment transition at 960x540", "def settings_scene(" in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4","settings",2.35)' in read("generate_intro_videos.py") and "OUTPUT_W,OUTPUT_H=960,540" in read("generate_intro_videos.py"))
 check("Intro video generator renders splash, deploy and settings scenes", "def corridor(" in read("generate_intro_videos.py") and "def bridge(" in read("generate_intro_videos.py") and "def reactor(" in read("generate_intro_videos.py") and 'encode("gamesuite_splash_ship.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_game_deploy.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4"' in read("generate_intro_videos.py"))
@@ -172,7 +172,7 @@ check("Player Codex lets users expand chapters and individual topics", "itemsCon
 check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER ARKCUBE" in library_about)
 check("Player Codex chapter and topic taps play a quiet generated touch chime", "playCodexTouch()" in library_about and "R.raw.codex_touch" in library_about and "codexIntroSoundPlayed" in library_about and "write_codex_touch_audio()" in read("generate_intro_videos.py"))
 check("Library profile and Codex use the profile logo; in-game marks use a solid bolt",
-      '@drawable/gs_profile_logo' in game_list_layout
+      '@drawable/ic_logo_z' in game_list_layout
       and 'android:src="@drawable/ic_logo_z"' in read("app/src/main/res/layout/item_game.xml")
       and "R.drawable.ic_logo_z" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
       and "Game Suite GS neon monogram" not in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")

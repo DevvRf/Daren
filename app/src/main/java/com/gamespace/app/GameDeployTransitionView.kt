@@ -114,7 +114,7 @@ class GameDeployTransitionView(context: Context, private val gameName: String) :
         game.alpha = alpha
         tiny.alpha = (alpha * 0.75f).toInt()
         val textY = cy + side * 0.24f
-        canvas.drawText("GAME SUITE", cx, textY - 23f * density, title)
+        canvas.drawText("ARKCUBE", cx, textY - 23f * density, title)
         val phase = when {
             p < 0.18f -> "ESTABLISHING SESSION LINK"
             p < 0.43f -> "LOADING GAME PROFILE"

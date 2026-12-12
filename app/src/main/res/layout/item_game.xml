@@ -34,7 +34,7 @@
                 android:layout_height="18dp"
                 android:src="@drawable/ic_logo_z"
                 android:scaleType="fitCenter"
-                android:contentDescription="Game Suite bolt mark" />
+                android:contentDescription="ARKCUBE cube mark" />
         </LinearLayout>
 
         <FrameLayout
