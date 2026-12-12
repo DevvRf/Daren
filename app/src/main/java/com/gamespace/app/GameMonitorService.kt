@@ -151,7 +151,8 @@ class GameMonitorService : Service() {
             if (repaired.isNotEmpty()) Log.i("GameSuiteProtection", "Restored app protections: " + repaired.joinToString())
         }
         if (activeGamePackage != null &&
-            GameModeProfileController.currentMode(this) != GameModeProfileController.Mode.BALANCED
+            (GameModeProfileController.pendingMode(this) != null ||
+                GameModeProfileController.currentMode(this) != GameModeProfileController.Mode.BALANCED)
         ) {
             GameModeProfileController.verifyAndRepairActiveMode(this)?.let { result ->
                 if (result.success) Log.i("GameSuiteCoreEngine", result.message)
