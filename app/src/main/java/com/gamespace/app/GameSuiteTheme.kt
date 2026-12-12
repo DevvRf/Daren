@@ -19,7 +19,6 @@ import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
-import android.widget.TextView
 import java.util.WeakHashMap
 
 /** Shared graphite-first visual system for Library, settings and game controls. */
