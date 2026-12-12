@@ -776,7 +776,7 @@ internal class SpaceshipBackgroundView @JvmOverloads constructor(
             canvas.drawLine(x, h * 0.979f, x + w * 0.018f, h * 0.979f, paint)
         }
 
-        // Fine hairline wear on the metal only: subtle enough to retain the premium finish.
+        // Fine hairline wear on the metal only: subtle enough to retain the refined metal finish.
         paint.strokeCap = Paint.Cap.ROUND
         paint.strokeWidth = 0.48f * density
         paint.color = Color.argb(43, 205, 216, 229)
