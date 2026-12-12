@@ -96,7 +96,7 @@ class GameSettingsActivity : GameSuiteActivity() {
             typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD_ITALIC)
             setTextColor(0xFFFF315F.toInt())
             setPadding(0, dp(10), 0, dp(16))
-            contentDescription = "Game Suite GS"
+            contentDescription = "ARKCUBE cube mark"
         }, LinearLayout.LayoutParams(-1, dp(64)))
         listOf(
             Triple("▥", "GRAFIS", Page.GRAPHICS),
@@ -129,7 +129,7 @@ class GameSettingsActivity : GameSuiteActivity() {
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         header.addView(TextView(this).apply {
-            text = "GAME SUITE  /  ${profile.displayName.uppercase(Locale.getDefault())}"
+            text = "ARKCUBE  /  ${profile.displayName.uppercase(Locale.getDefault())}"
             textSize = 16f
             setTextColor(0xFFFF1744.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -239,7 +239,7 @@ class GameSettingsActivity : GameSuiteActivity() {
             } })
             body.addView(line)
         }
-        body.addView(info("Catatan RAM", "Daftar dan hasil berasal dari proses serta pembacaan memori Android. Android dapat membatasi penghentian aplikasi; Game Suite tidak menjanjikan RAM kosong atau peningkatan FPS."))
+        body.addView(info("Catatan RAM", "Daftar dan hasil berasal dari proses serta pembacaan memori Android. Android dapat membatasi penghentian aplikasi; ARKCUBE tidak menjanjikan RAM kosong atau peningkatan FPS."))
     }
 
     private fun renderBattery() {

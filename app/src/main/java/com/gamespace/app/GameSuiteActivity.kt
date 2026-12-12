@@ -13,7 +13,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Shared Activity shell: every non-splash Game Suite screen receives a lifecycle-paused spaceship background. */
+/** Shared Activity shell: every non-splash ARKCUBE screen receives a lifecycle-paused spaceship background. */
 abstract class GameSuiteActivity : AppCompatActivity() {
     /** Set false only for the original splash/intro scene, which must remain untouched. */
     protected open val repeatAmbientBackground: Boolean = true
@@ -65,7 +65,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
         }
     }
 
-    /** Keep every Game Suite Activity immersive; bars are transiently revealed by swipe. */
+    /** Keep every ARKCUBE Activity immersive; bars are transiently revealed by swipe. */
     protected fun applyImmersiveFullscreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT

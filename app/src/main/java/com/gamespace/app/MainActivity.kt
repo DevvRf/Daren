@@ -82,14 +82,14 @@ class MainActivity : GameSuiteActivity() {
                     val launched = ShizukuManager.openShizukuApp(this)
                     Toast.makeText(
                         this,
-                        if (launched) "Mulai layanan Shizuku, lalu kembali ke Game Suite."
+                        if (launched) "Mulai layanan Shizuku, lalu kembali ke ARKCUBE."
                         else "Buka Shizuku dan mulai layanan melalui Wireless debugging atau root.",
                         Toast.LENGTH_LONG
                     ).show()
                 }
                 ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> ShizukuManager.requestPermission()
                 ShizukuManager.ConnectionState.CONNECTING -> Toast.makeText(
-                    this, "Game Suite sedang menghubungkan Shizuku…", Toast.LENGTH_SHORT
+                    this, "ARKCUBE sedang menghubungkan Shizuku…", Toast.LENGTH_SHORT
                 ).show()
                 ShizukuManager.ConnectionState.READY -> Toast.makeText(
                     this, "Shizuku aktif dan izin sudah diberikan.", Toast.LENGTH_SHORT

@@ -43,7 +43,7 @@ class RamCleanerActivity : GameSuiteActivity() {
                 val result = RamCleaner.cleanAllDetailed(this)
                 runOnUiThread {
                     val message = when {
-                        result.restrictedByAndroid -> "Android 14+ membatasi API pembersihan aplikasi lain. Game Suite tidak akan memalsukan hasil atau memaksa menghentikan aplikasi."
+                        result.restrictedByAndroid -> "Android 14+ membatasi API pembersihan aplikasi lain. ARKCUBE tidak akan memalsukan hasil atau memaksa menghentikan aplikasi."
                         result.attemptedApps == 0 -> "Tidak ada aplikasi cached yang aman untuk dihentikan"
                         else ->
                         "${result.attemptedApps} aplikasi diproses · perubahan RAM tersedia terukur: ${result.freedMb} MB"

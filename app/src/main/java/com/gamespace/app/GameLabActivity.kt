@@ -116,7 +116,7 @@ class GameLabActivity : GameSuiteActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, 0, 0)
         }
-        brand.addView(text("GAME SUITE", 12f, Color.WHITE, true, 0.10f))
+        brand.addView(text("ARKCUBE", 12f, Color.WHITE, true, 0.10f))
         brand.addView(text("GAME LAB  /  PERFORMANCE & DEVICE TOOLS", 8f, accent, true, 0.10f))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(text("LIVE DEVICE READOUTS", 8f, 0xFF9AA6B7.toInt(), true, 0.08f))

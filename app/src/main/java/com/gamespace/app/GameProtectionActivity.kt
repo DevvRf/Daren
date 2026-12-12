@@ -75,7 +75,7 @@ class GameProtectionActivity : GameSuiteActivity() {
 
         body.addView(infoCard(
             "DEVICE RELIABILITY",
-            "Pengaturan ini membantu Game Suite bertahan dari pembatasan baterai dan task manager OEM. Android tetap dapat menghentikan proses karena kebijakan sistem, force-stop, memori, atau pembatasan vendor."
+            "Pengaturan ini membantu ARKCUBE bertahan dari pembatasan baterai dan task manager OEM. Android tetap dapat menghentikan proses karena kebijakan sistem, force-stop, memori, atau pembatasan vendor."
         ), margin(bottom = 9))
 
         val batteryCard = card()
@@ -85,7 +85,7 @@ class GameProtectionActivity : GameSuiteActivity() {
         }
         batteryCard.addView(batteryStatus)
         batteryCard.addView(label(
-            "Permintaan pengecualian membuka konfirmasi sistem Android. Game Suite tidak dapat memberi dirinya izin ini secara diam-diam.",
+            "Permintaan pengecualian membuka konfirmasi sistem Android. ARKCUBE tidak dapat memberi dirinya izin ini secara diam-diam.",
             muted, 10f
         ))
         batteryCard.addView(actionButton("REQUEST EXEMPTION") { requestBatteryExemption() }, margin(top = 10))
@@ -104,7 +104,7 @@ class GameProtectionActivity : GameSuiteActivity() {
         addDivider(startupCard)
         taskSwitch = addSwitchRow(
             startupCard, "Restart on Task Removed",
-            "Meminta Game Monitor tetap dimulai ulang ketika task Game Suite disapu dari Recent Apps, selama Android mengizinkan.",
+            "Meminta Game Monitor tetap dimulai ulang ketika task ARKCUBE disapu dari Recent Apps, selama Android mengizinkan.",
             GameProtectionController.isRestartOnTaskRemovedEnabled(this)
         ) { enabled ->
             GameProtectionController.setRestartOnTaskRemovedEnabled(this, enabled)
@@ -115,7 +115,7 @@ class GameProtectionActivity : GameSuiteActivity() {
         val selfCard = card()
         selfCard.addView(label("SELF PROTECTION VIA SHIZUKU", accent, 11f, true))
         selfCard.addView(label(
-            "Kebijakan diterapkan untuk package Game Suite sendiri, bukan package game. Setiap perubahan menyimpan nilai awal dan diverifikasi sebelum ditandai aktif.",
+            "Kebijakan diterapkan untuk package ARKCUBE sendiri, bukan package game. Setiap perubahan menyimpan nilai awal dan diverifikasi sebelum ditandai aktif.",
             muted, 10f
         ), margin(top = 5, bottom = 7))
         masterSwitch = addSwitchRow(
@@ -149,10 +149,10 @@ class GameProtectionActivity : GameSuiteActivity() {
             "Nama menu berbeda pada setiap merek dan versi Android. Cari opsi yang setara; tidak semua ROM menyediakan semuanya.",
             muted, 10f
         ), margin(top = 5, bottom = 8))
-        guide.addView(guideStep("01", "APP BATTERY", "Settings → Apps → Game Suite → Battery / App battery usage → pilih Unrestricted atau Allow background activity jika tersedia."))
-        guide.addView(guideStep("02", "LOCK RECENT APPS", "Buka Recent Apps. Pada ROM yang mendukung, tekan-tahan kartu Game Suite atau gunakan ikon gembok / swipe-down untuk mengunci aplikasi agar tidak ikut dibersihkan oleh tombol Clear All."))
-        guide.addView(guideStep("03", "AUTOSTART", "Cari Settings → Apps → Special app access / Auto-start / Startup manager, lalu izinkan Game Suite. Nama dan lokasi menu mengikuti ROM."))
-        guide.addView(guideStep("04", "BACKGROUND LIMITS", "Periksa Battery Saver, Sleeping apps, Deep sleeping apps, atau Background restrictions. Keluarkan Game Suite dari daftar pembatasan bila memang tersedia."))
+        guide.addView(guideStep("01", "APP BATTERY", "Settings → Apps → ARKCUBE → Battery / App battery usage → pilih Unrestricted atau Allow background activity jika tersedia."))
+        guide.addView(guideStep("02", "LOCK RECENT APPS", "Buka Recent Apps. Pada ROM yang mendukung, tekan-tahan kartu ARKCUBE atau gunakan ikon gembok / swipe-down untuk mengunci aplikasi agar tidak ikut dibersihkan oleh tombol Clear All."))
+        guide.addView(guideStep("03", "AUTOSTART", "Cari Settings → Apps → Special app access / Auto-start / Startup manager, lalu izinkan ARKCUBE. Nama dan lokasi menu mengikuti ROM."))
+        guide.addView(guideStep("04", "BACKGROUND LIMITS", "Periksa Battery Saver, Sleeping apps, Deep sleeping apps, atau Background restrictions. Keluarkan ARKCUBE dari daftar pembatasan bila memang tersedia."))
         guide.addView(label(
             "Panduan ini manual dan bukan jaminan. Lock Recent Apps dan Autostart hanya tersedia pada sebagian ROM; Android tetap memiliki kendali akhir atas proses.",
             muted, 10f
@@ -213,7 +213,7 @@ class GameProtectionActivity : GameSuiteActivity() {
     private fun refreshBatteryStatus() {
         val power = getSystemService(POWER_SERVICE) as PowerManager
         batteryStatus.text = if (power.isIgnoringBatteryOptimizations(packageName)) {
-            "EXEMPT · Android tidak mengoptimalkan baterai Game Suite"
+            "EXEMPT · Android tidak mengoptimalkan baterai ARKCUBE"
         } else "NOT EXEMPT · optimasi baterai masih berlaku"
     }
 
@@ -254,7 +254,7 @@ class GameProtectionActivity : GameSuiteActivity() {
 
     private fun featureCopy(feature: GameProtectionController.Feature): Pair<String, String> = when (feature) {
         GameProtectionController.Feature.DOZE_WHITELIST ->
-            "Doze Whitelist" to "Meminta Android mengecualikan Game Suite dari idle Doze."
+            "Doze Whitelist" to "Meminta Android mengecualikan ARKCUBE dari idle Doze."
         GameProtectionController.Feature.STANDBY_ACTIVE ->
             "Standby ACTIVE" to "Menjaga app inactive=false dan standby bucket ACTIVE."
         GameProtectionController.Feature.BACKGROUND_EXECUTION ->

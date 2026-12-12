@@ -247,7 +247,7 @@ class GameMonitorService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         }
         return Notification.Builder(this, CHANNEL_ID)
-            .setContentTitle("Game Suite — mendeteksi game otomatis")
+            .setContentTitle("ARKCUBE — mendeteksi game otomatis")
             .setSmallIcon(android.R.drawable.ic_menu_compass)
             .setOngoing(true)
             .build()

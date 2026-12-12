@@ -134,9 +134,9 @@ class RuntimeCompilerActivity : GameSuiteActivity() {
                 ShizukuManager.ConnectionState.NOT_INSTALLED ->
                     "Shizuku is not installed. Install and start Shizuku first."
                 ShizukuManager.ConnectionState.NOT_RUNNING ->
-                    "Shizuku is installed but not running. Start its service, then return to Game Suite."
+                    "Shizuku is installed but not running. Start its service, then return to ARKCUBE."
                 ShizukuManager.ConnectionState.PERMISSION_REQUIRED ->
-                    "Shizuku is running, but Game Suite has not been granted permission."
+                    "Shizuku is running, but ARKCUBE has not been granted permission."
                 ShizukuManager.ConnectionState.CONNECTING ->
                     "Shizuku shell access is still connecting. Try again after the connection check completes."
                 ShizukuManager.ConnectionState.ERROR ->
