@@ -625,49 +625,7 @@ private class GameModeRadarView(
     }
 
     private fun drawEnergyCore(canvas: Canvas, cx: Float, cy: Float) {
-        val singularity = mode == GameModeProfileController.Mode.PERFORMANCE
-        val r = dp(if (singularity) 14.5f else 8.8f)
-        // The dormant reactor remains a dark, still metal sphere throughout APPLYING.
-        energyCorePaint.style = Paint.Style.FILL
-        energyCorePaint.shader = android.graphics.RadialGradient(
-            cx - r * 0.22f, cy - r * 0.30f, r * 1.5f,
-            intArrayOf(0xFF343A44.toInt(), 0xFF191E27.toInt(), Color.BLACK),
-            floatArrayOf(0f, 0.48f, 1f), android.graphics.Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, r, energyCorePaint)
-        energyCorePaint.shader = null
-        if (applying || revealProgress <= 0.001f) return
-
-        // Stage 1: the core illuminates first.
-        val coreAlpha = ((revealProgress / 0.38f).coerceIn(0f, 1f) * 255f).toInt()
-        val layerBounds = RectF(cx - r * 5.4f, cy - r * 5.4f, cx + r * 5.4f, cy + r * 5.4f)
-        val layer = canvas.saveLayerAlpha(layerBounds, coreAlpha)
-        drawEnergyCoreActive(canvas, cx, cy)
-        canvas.restoreToCount(layer)
-
-        // Stage 2: the mode-colored orbit rings fade in after the core body.
-        val ringProgress = ((revealProgress - 0.24f) / 0.34f).coerceIn(0f, 1f)
-        if (ringProgress > 0f) {
-            orbitPaint.style = Paint.Style.STROKE
-            orbitPaint.strokeWidth = dp(0.9f + ringProgress * 0.55f)
-            orbitPaint.color = alphaColor(displayedColor, (210f * ringProgress).toInt())
-            val orbit = RectF(cx - r * 2.2f, cy - r * 1.05f, cx + r * 2.2f, cy + r * 1.05f)
-            canvas.save()
-            canvas.rotate(singularitySpin * 0.55f, cx, cy)
-            canvas.drawArc(orbit, 16f, 138f, false, orbitPaint)
-            canvas.restore()
-        }
-
-        // Stage 3: plasma filaments and particles appear last and then loop.
-        val plasmaProgress = ((revealProgress - 0.56f) / 0.44f).coerceIn(0f, 1f)
-        if (plasmaProgress > 0f && !singularity) {
-            val alphaLayer = canvas.saveLayerAlpha(layerBounds, (255f * plasmaProgress).toInt())
-            drawPlasmaOrbit(canvas, cx, cy, r)
-            canvas.restoreToCount(alphaLayer)
-        }
-    }
-
-
+    private fun drawEnergyCoreActive(canvas: Canvas, cx: Float, cy: Float) {
         val singularity = mode == GameModeProfileController.Mode.PERFORMANCE
         val r = dp(if (singularity) 14.5f else 8.8f)
         val highlightX = cx - r * 0.25f
@@ -701,7 +659,6 @@ private class GameModeRadarView(
         canvas.drawArc(coreOrbitRect, 194f, 104f, false, orbitPaint)
         canvas.restore()
 
-        drawPlasmaOrbit(canvas, cx, cy, r)
 
         if (!singularityLoop && singularityProgress >= 0.68f) {
             val burst = ((singularityProgress - 0.68f) / 0.32f).coerceIn(0f, 1f)
@@ -722,6 +679,7 @@ private class GameModeRadarView(
             }
         }
     }
+
 
     private fun drawPlasmaOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val phaseRadians = Math.toRadians(singularitySpin.toDouble())
