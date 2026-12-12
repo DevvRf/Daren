@@ -78,6 +78,10 @@ class PingRadarView @JvmOverloads constructor(context: Context, attrs: Attribute
 /** Transparent GS monogram rendered as vector paths with a restrained holographic scan loop. */
 class GsHologramView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val top = Path()
+    private val left = Path()
+    private val right = Path()
+    private val core = Path()
     private var phase = 0f
     private var animator: ValueAnimator? = null
 
@@ -109,49 +113,71 @@ class GsHologramView @JvmOverloads constructor(context: Context, attrs: Attribut
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val w = width.toFloat(); val h = height.toFloat()
+        val w = width.toFloat()
+        val h = height.toFloat()
         if (w <= 0f || h <= 0f) return
         val save = canvas.save()
         val scale = min(w / 112f, h / 76f)
         canvas.translate((w - 112f * scale) / 2f, (h - 76f * scale) / 2f)
         canvas.scale(scale, scale)
 
-        val g = Path().apply {
-            moveTo(48f, 12f); lineTo(20f, 12f); lineTo(9f, 23f); lineTo(9f, 52f)
-            lineTo(20f, 64f); lineTo(48f, 64f); lineTo(59f, 53f); lineTo(59f, 39f)
-            lineTo(39f, 39f); lineTo(39f, 49f); lineTo(24f, 49f); lineTo(21f, 46f)
-            lineTo(21f, 29f); lineTo(25f, 25f); lineTo(48f, 25f)
-        }
-        val s = Path().apply {
-            moveTo(102f, 12f); lineTo(75f, 12f); lineTo(64f, 23f); lineTo(64f, 34f)
-            lineTo(75f, 44f); lineTo(94f, 44f); lineTo(98f, 48f); lineTo(98f, 52f)
-            lineTo(94f, 56f); lineTo(66f, 56f)
-        }
         val pulse = 0.72f + 0.28f * kotlin.math.sin(phase * Math.PI * 2.0).toFloat().let { kotlin.math.abs(it) }
-        fun stroke(path: Path, color: Int, width: Float, glow: Float) {
+        val red = Color.rgb(255, 52, 72)
+        val amber = Color.rgb(246, 193, 74)
+
+        top.reset()
+        top.moveTo(56f, 9f); top.lineTo(91f, 29f); top.lineTo(56f, 49f); top.lineTo(21f, 29f); top.close()
+        left.reset()
+        left.moveTo(21f, 29f); left.lineTo(56f, 49f); left.lineTo(56f, 69f); left.lineTo(21f, 49f); left.close()
+        right.reset()
+        right.moveTo(91f, 29f); right.lineTo(56f, 49f); right.lineTo(56f, 69f); right.lineTo(91f, 49f); right.close()
+        core.reset()
+        core.moveTo(56f, 33f); core.lineTo(72f, 42f); core.lineTo(56f, 51f); core.lineTo(40f, 42f); core.close()
+
+        fun drawPath(path: Path, color: Int, stroke: Float, glow: Float, alpha: Int) {
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = width
+            paint.strokeWidth = stroke
             paint.strokeCap = Paint.Cap.SQUARE
             paint.strokeJoin = Paint.Join.BEVEL
             paint.color = color
+            paint.alpha = alpha.coerceIn(0, 255)
             paint.setShadowLayer(glow, 0f, 0f, color)
             canvas.drawPath(path, paint)
             paint.clearShadowLayer()
         }
-        stroke(g, Color.argb(70, 255, 23, 68), 8f, 7f)
-        stroke(s, Color.argb(70, 65, 220, 255), 8f, 7f)
-        stroke(g, Color.argb((220 * pulse).toInt(), 255, 35, 82), 3.2f, 3f)
-        stroke(s, Color.argb((205 * pulse).toInt(), 100, 225, 255), 3.2f, 3f)
 
-        // A fine holographic scanline crosses the transparent monogram once per loop.
-        val scanY = 8f + phase * 62f
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.2f
-        paint.color = Color.argb(100, 210, 245, 255)
-        canvas.drawLine(5f, scanY, 107f, scanY, paint)
+        // Three red glass faces preserve the reference cube silhouette.
         paint.style = Paint.Style.FILL
-        paint.color = Color.argb(18, 255, 55, 95)
-        canvas.drawCircle(56f, 38f, 31f, paint)
+        paint.color = Color.argb(24, 255, 54, 75)
+        canvas.drawPath(top, paint)
+        paint.color = Color.argb(18, 255, 45, 70)
+        canvas.drawPath(left, paint)
+        paint.color = Color.argb(30, 188, 13, 38)
+        canvas.drawPath(right, paint)
+
+        drawPath(top, red, 7.5f, 6f, 70)
+        drawPath(left, red, 7.5f, 6f, 70)
+        drawPath(right, red, 7.5f, 6f, 70)
+        drawPath(top, red, 2.5f, 3f, (220 * pulse).toInt())
+        drawPath(left, red, 2.5f, 3f, (220 * pulse).toInt())
+        drawPath(right, red, 2.5f, 3f, (220 * pulse).toInt())
+        drawPath(core, Color.rgb(255, 75, 83), 1.8f, 3f, (190 * pulse).toInt())
+
+        // Amber anchor points and restrained orbit ticks echo the ARKCUBE app mark.
+        paint.style = Paint.Style.FILL
+        paint.color = amber
+        canvas.drawCircle(56f, 9f, 2.8f, paint)
+        canvas.drawCircle(56f, 69f, 2.8f, paint)
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = 1.6f
+        paint.color = Color.argb((145 * pulse).toInt(), amber.red(), amber.green(), amber.blue())
+        val sweep = 12f + phase * 360f
+        canvas.drawArc(RectF(4f, 1f, 108f, 75f), sweep, 28f, false, paint)
+        canvas.drawArc(RectF(4f, 1f, 108f, 75f), sweep + 180f, 18f, false, paint)
+
+        val scanY = 8f + phase * 60f
+        paint.color = Color.argb((70 * pulse).toInt(), 255, 210, 115)
+        canvas.drawLine(13f, scanY, 99f, scanY, paint)
         canvas.restoreToCount(save)
     }
 }

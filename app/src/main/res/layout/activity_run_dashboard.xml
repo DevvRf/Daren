@@ -5,17 +5,15 @@
     android:layout_height="match_parent"
     android:background="@drawable/bg_library_pattern">
 
-    <TextView
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
+    <ImageView
+        android:layout_width="290dp"
+        android:layout_height="290dp"
         android:layout_gravity="right|center_vertical"
-        android:layout_marginEnd="26dp"
-        android:alpha="0.10"
-        android:rotation="-8"
-        android:text="X"
-        android:textColor="@color/accent"
-        android:textSize="230sp"
-        android:textStyle="bold|italic" />
+        android:layout_marginEnd="18dp"
+        android:alpha="0.075"
+        android:contentDescription="ARKCUBE cube watermark"
+        android:scaleType="fitCenter"
+        android:src="@drawable/ic_logo_z" />
 
     <View
         android:layout_width="match_parent"
