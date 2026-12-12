@@ -3449,14 +3449,20 @@ class FloatingControlBubble(
 
     private fun toolRow(icon: String, title: String, subtitle: String, action: () -> Unit): View {
         val kind = when {
-            title.contains("Network", true) -> "net"
-            title.contains("Refresh", true) || title.contains("Display", true) -> "display"
-            title.contains("Thermal", true) -> "sun"
-            title.contains("Timer", true) -> "info"
-            title.contains("Music", true) -> "volume"
-            title.contains("Crosshair", true) -> "aim"
+            title.contains("Quick System", true) -> "gear"
             title.contains("Monitor", true) -> "monitor"
-            else -> "tools"
+            title.contains("Refresh", true) -> "refresh"
+            title.contains("Nexus", true) -> "nexus"
+            title.contains("Macro", true) -> "macro"
+            title.contains("Sensitivity", true) -> "touch"
+            title.contains("Device", true) -> "device"
+            title.contains("Music", true) -> "music"
+            title.contains("Theme", true) -> "palette"
+            title.contains("Network", true) -> "net"
+            title.contains("Crosshair", true) || title.contains("Aim", true) -> "aim"
+            title.contains("Thermal", true) -> "thermal"
+            title.contains("Timer", true) -> "stopwatch"
+            else -> "wrench"
         }
         return hudShortcutCard(kind, title, subtitle, action).apply {
             layoutParams = LinearLayout.LayoutParams(
