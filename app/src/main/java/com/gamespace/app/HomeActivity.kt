@@ -294,25 +294,7 @@ class HomeActivity : GameSuiteActivity() {
         addView(LinearLayout(this@HomeActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(2), dp(10), dp(2), dp(14))
-            addView(heading("CORE & SUPPORT", "PREMIUM  /  SHIZUKU  /  PERMISSIONS"))
-            val prime = LinearLayout(this@HomeActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(10), dp(10), dp(10), dp(10))
-                background = rounded(Color.argb(226, 17, 18, 26), Color.argb(180, 221, 71, 99), 1.1f, 16)
-                addView(ImageView(this@HomeActivity).apply {
-                    setImageResource(R.drawable.cube_reactor_profile)
-                    scaleType = ImageView.ScaleType.FIT_CENTER
-                }, LinearLayout.LayoutParams(dp(58), dp(58)))
-                addView(LinearLayout(this@HomeActivity).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(dp(9), 0, 0, 0)
-                    addView(label("CUBEREACTOR PRIME", 11f, Color.WHITE, true, 0.04f))
-                    addView(label("PREMIUM GAMING ENVIRONMENT", 7f, ACCENT_LIGHT, true).apply { setPadding(0, dp(4), 0, dp(4)) })
-                    addView(label("Built for control, clarity and performance.", 7f, MUTED))
-                }, LinearLayout.LayoutParams(0, -2, 1f))
-            }
-            addView(prime, LinearLayout.LayoutParams(-1, dp(82)).apply { topMargin = dp(9) })
+            addView(heading("CORE & SUPPORT", "SHIZUKU  /  PERMISSIONS"))
             addView(action("SUPPORT THE DEVELOPER  ↗", false).apply {
                 setOnClickListener { safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
             }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(7) })
