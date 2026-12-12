@@ -164,7 +164,7 @@ class HomeActivity : GameSuiteActivity() {
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10); bottomMargin = dp(9) })
         val scroll = ScrollView(this@HomeActivity).apply { overScrollMode = View.OVER_SCROLL_NEVER }
         gameList = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(gameList, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(gameList, ViewGroup.LayoutParams(-1, -2))
         addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         startButton = action("START GAME SESSION  ›", true).apply {
             isEnabled = false
@@ -299,19 +299,19 @@ class HomeActivity : GameSuiteActivity() {
             addView(label("APP PERMISSIONS", 9f, Color.WHITE, true, 0.09f).apply {
                 setPadding(dp(3), dp(16), 0, dp(7))
             })
-            permissionRow(this@HomeActivity, "overlay", "DISPLAY OVER OTHER APPS", "Floating Panel and in-game controls") {
+            permissionRow(this, "overlay", "DISPLAY OVER OTHER APPS", "Floating Panel and in-game controls") {
                 safeOpen(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
             }
-            permissionRow(this@HomeActivity, "usage", "USAGE ACCESS", "Detect the active game and session") {
+            permissionRow(this, "usage", "USAGE ACCESS", "Detect the active game and session") {
                 safeOpen(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
             }
-            permissionRow(this@HomeActivity, "dnd", "DO NOT DISTURB ACCESS", "In-game DND control") {
+            permissionRow(this, "dnd", "DO NOT DISTURB ACCESS", "In-game DND control") {
                 safeOpen(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
             }
-            permissionRow(this@HomeActivity, "write", "MODIFY SYSTEM SETTINGS", "Brightness and supported controls") {
+            permissionRow(this, "write", "MODIFY SYSTEM SETTINGS", "Brightness and supported controls") {
                 safeOpen(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$packageName")))
             }
-            permissionRow(this@HomeActivity, "notifications", "NOTIFICATIONS", "Service status and alerts") {
+            permissionRow(this, "notifications", "NOTIFICATIONS", "Service status and alerts") {
                 if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@HomeActivity,
                         Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(this@HomeActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
