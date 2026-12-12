@@ -43,7 +43,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="ArkCube  /  GAME PROFILE"
+                android:text="CubeReactor  /  GAME PROFILE"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -203,9 +203,9 @@
                     android:id="@+id/profileCubeEmblem"
                     android:layout_width="218dp"
                     android:layout_height="218dp"
-                    android:contentDescription="ArkCube cube profile artwork"
+                    android:contentDescription="CubeReactor cube profile artwork"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/ic_logo_z" />
+                    android:src="@drawable/cube_reactor_profile" />
 
                 <TextView
                     android:layout_width="wrap_content"
