@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural checks for the ArcCube industrial background and intro redesign."""
+"""Structural checks for the CubeReactor stationary plasma identity and activation."""
 from pathlib import Path
 import sys
 
@@ -17,7 +17,7 @@ plasma = read("app/src/main/java/com/gamespace/app/ArkCubePlasmaOverlayView.kt")
 ambient = read("app/src/main/java/com/gamespace/app/AmbientSpaceActivity.kt")
 splash = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 splash_xml = read("app/src/main/res/layout/activity_splash.xml")
-sfx = read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt")
+sfx = read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt")
 card = read("app/src/main/java/com/gamespace/app/GameListActivity.kt")
 deploy = read("app/src/main/java/com/gamespace/app/GameDeployTransitionView.kt")
 launch_intro = read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
@@ -37,33 +37,39 @@ checks = {
         "override val useArkCubeBackground: Boolean = false" in ambient,
     "industrial renderer draws irregular travelling channels":
         "buildRoutes" in renderer and "PathMeasure" in renderer and "edgeEase" in renderer,
-    "reactor rotates a projected six-face 3D cube with a recessed core and no orbiting plasma":
+    "reactor is a stationary projected 3D plasma cube with a recessed energy core":
         "cubeVertices" in renderer and "cubeProjected" in renderer and "cubeFaces" in renderer and
         "canvas.clipPath(cubeFrontPath)" in renderer and "drawCorePlasma" not in renderer and
-        "PathMeasure" in renderer,
+        "val yaw = 0.28f" in renderer and "val yaw = phase" not in renderer,
     "first-run splash is full-screen and no longer uses the old video":
         "ArkCubeBootSequence.reset()" in splash and "VideoView" not in splash and
         "ArkCubePlasmaOverlayView" in splash_xml,
-    "splash starts with a synchronized 7.8-second reactor ignition":
-        "GameLaunchSfx.play(this, INTRO_DURATION_MS)" in splash and
-        "INTRO_DURATION_MS = 7_800L" in splash,
-    "automatic game detection uses a synchronized 4.5-second reactor ignition":
-        "ARRIVAL_DURATION_MS = 4_500L" in launch_intro and
-        "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in launch_intro and
+    "splash starts with a synchronized four-second engine-to-energy ignition":
+        "CubeReactorSfx.playStartup(this)" in splash and
+        "INTRO_DURATION_MS = 4_000L" in splash and
+        "DURATION_MS = 4_000L" in plasma and "DURATION_MS = 4_000L" in sfx,
+    "automatic game detection uses the synchronized four-second AI scan cue":
+        "ARRIVAL_DURATION_MS = 4_000L" in launch_intro and
+        "CubeReactorSfx.playScan(context)" in launch_intro and
+        "CubeReactorScanView(context, gameName" in launch_intro and
         "duration = ARRIVAL_DURATION_MS" in launch_intro,
-    "game-card selection restores the earlier four-second black-hole transition":
-        "GalaxyTransitionView(this, profile.displayName)" in card and
-        "scene.start { finishGameCardTransition(profile) }" in card and
-        "TRANSITION_DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/GalaxyTransitionView.kt"),
-    "game deployment and detected-game intro use the industrial renderer":
-        "ArkCubeReactorRenderer" in deploy and "ArkCubeReactorRenderer" in launch_intro,
+    "game-card selection uses the four-second CubeReactor AI scanning transition":
+        "CubeReactorScanView(this, profile.displayName" in card and
+        "CubeReactorSfx.playScan(this)" in card and
+        "duration = CubeReactorScanView.DURATION_MS" in card and
+        "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorScanView.kt")
+        and "GalaxyTransitionView(this, profile.displayName)" not in card,
+    "deployment keeps the shared reactor renderer while automatic game-launch uses the AI scan renderer":
+        "ArkCubeReactorRenderer" in deploy and "CubeReactorScanView(context, gameName" in launch_intro,
     "legacy splash sound/video generation is removed":
         "write_splash_audio" not in generator and "gamesuite_sfx.wav" not in generator and
         "gamesuite_splash_ship.mp4" not in generator,
     "old game-card deployment sample is no longer referenced":
         "game_card_wrap_power" not in card,
-    "legacy audio player file is removed":
-        not (ROOT / "app/src/main/java/com/gamespace/app/GameSuiteSfx.kt").exists(),
+    "legacy ArkCube launch audio implementation and retro-card sample are removed":
+        not (ROOT / "app/src/main/java/com/gamespace/app/GameSuiteSfx.kt").exists() and
+        not (ROOT / "app/src/main/java/com/gamespace/app/GameLaunchSfx.kt").exists() and
+        not (ROOT / "app/src/main/res/raw/game_card_retro.wav").exists(),
     "old intro sound resource is removed":
         not (ROOT / "app/src/main/res/raw/gamesuite_sfx.wav").exists() and
         not (ROOT / "app/src/main/res/raw/game_card_wrap_power.wav").exists(),

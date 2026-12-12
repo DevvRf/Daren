@@ -99,21 +99,24 @@ transition = read("app/src/main/java/com/gamespace/app/GalaxyTransitionView.kt")
 customize = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
 floating = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
 transition_canvas = read("app/src/main/java/com/gamespace/app/GameDeployTransitionView.kt")
-check("Game-card handoff restores the earlier four-second GLSurfaceView black-hole transition",
-      "GalaxyTransitionView(this, profile.displayName)" in game_list
-      and "scene.start { finishGameCardTransition(profile) }" in game_list
-      and "TRANSITION_DURATION_MS = 4_000L" in transition
-      and "SURFACE_SCALE = 0.80f" in transition
-      and "GameDeployTransitionView(this, profile.displayName)" not in game_list)
-check("Card movement and tap SFX remain separate from the game-deployment intro",
-      "R.raw.game_card_retro" in game_list
-      and "onCardTap = { playCardTapSfx() }" in game_list
-      and "SoundPool" in game_list
-      and "GameLaunchSfx.play(this, 6_000L)" not in game_list)
-check("Automatic game-launch overlay is a four-and-a-half-second synchronized core ignition",
-      "ARRIVAL_DURATION_MS = 4_500L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
-      and "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
-      and "duration = ARRIVAL_DURATION_MS" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt"))
+check("Game-card handoff uses a four-second full-screen CubeReactor AI scan",
+      'CubeReactorScanView(this, profile.displayName, "GAME PROFILE ACTIVATION")' in game_list
+      and "CubeReactorSfx.playScan(this)" in game_list
+      and "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorScanView.kt")
+      and "GalaxyTransitionView(this, profile.displayName)" not in game_list
+      and "R.raw.blackhole_transition" not in game_list)
+check("Game-card activation plays the new four-second AI scan cue and no longer references the retired retro sample",
+      "CubeReactorSfx.playScan(this)" in game_list
+      and "onCardTap = { }" in game_list
+      and "R.raw.game_card_retro" not in game_list
+      and not (RES / "raw/game_card_retro.wav").exists()
+      and "AudioTrack" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
+check("Automatic game-launch overlay is a synchronized four-second AI scan with matching SFX",
+      "ARRIVAL_DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "CubeReactorSfx.playScan(context)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "CubeReactorScanView(context, gameName" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "duration = ARRIVAL_DURATION_MS" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
 check("Game Card click opens the selected game's Swipe to Deploy page", 'Intent(this, RunDashboardActivity::class.java)' in game_list and 'RunDashboardActivity.EXTRA_GAME_ID, profile.id' in game_list and 'RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY' in game_list)
 check("Swipe to Deploy appears immediately after the single MP4 transition", 'finishGameCardTransition(profile)' in game_list and 'startActivityWithoutDefaultTransition(intent)' in game_list and '.setDuration(300L)' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
 check("The destination layout visibly identifies Swipe to Deploy", 'SWIPE TO DEPLOY' in read("app/src/main/res/layout/activity_run_dashboard.xml"))
@@ -127,16 +130,18 @@ splash_layout = read("app/src/main/res/layout/activity_splash.xml")
 splash_mp4 = ROOT / "app/src/main/res/raw/gamesuite_splash_ship.mp4"
 deploy_mp4 = ROOT / "app/src/main/res/raw/gamesuite_game_deploy.mp4"
 settings_mp4 = ROOT / "app/src/main/res/raw/gamesuite_settings_transition.mp4"
-check("Splash is a full-screen live ArcCube renderer with the shared procedural reactor cue",
-      "ArkCubeBootSequence.reset()" in splash_activity and "GameLaunchSfx.play(this, INTRO_DURATION_MS)" in splash_activity
+check("Splash is a full-screen CubeReactor plasma activation with its new procedural engine-start cue",
+      "ArkCubeBootSequence.reset()" in splash_activity and "CubeReactorSfx.playStartup(this)" in splash_activity
       and "ArkCubePlasmaOverlayView" in splash_layout and "VideoView" not in splash_activity
       and "GameSuiteSfx" not in splash_activity and "NotificationPermissionHelper" not in splash_activity)
-check("Splash is a dedicated full-screen charge sequence with a synchronized 7.8-second cue",
+check("Splash is a dedicated full-screen dormant-to-peak charge sequence lasting four seconds",
       'android:layout_width="match_parent"' in splash_layout and 'android:layout_height="match_parent"' in splash_layout
-      and "INTRO_DURATION_MS = 7_800L" in splash_activity and "REACTOR INITIALIZATION" in splash_layout)
-check("Splash branding identifies ArcCube and its industrial energy system",
-      'android:text="ARKCUBE"' in splash_layout and 'INDUSTRIAL ENERGY SYSTEM' in splash_layout
-      and 'CHARGING CORE  /  SYNCHRONIZING ENERGY GRID' in splash_layout)
+      and "INTRO_DURATION_MS = 4_000L" in splash_activity
+      and "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/ArkCubePlasmaOverlayView.kt")
+      and "CubeReactorSfx.playStartup(this)" in splash_activity)
+check("Splash branding identifies CubeReactor and the engine/energy/peak sequence",
+      'android:text="CUBEREACTOR"' in splash_layout and 'PLASMA ENERGY SYSTEM' in splash_layout
+      and 'ENGINE STARTUP  /  ENERGY CHARGE  /  PEAK OUTPUT' in splash_layout)
 check("Only the settings MP4 remains generated; old splash/deploy video assets are removed",
       settings_mp4.exists() and settings_mp4.stat().st_size > 10_000 and settings_mp4.read_bytes()[4:8] == b"ftyp"
       and not splash_mp4.exists() and not deploy_mp4.exists()
@@ -159,21 +164,29 @@ def wav_duration(path):
             return audio.getnframes() / audio.getframerate()
     except Exception:
         return -1.0
-check("Legacy full-power card WAV is removed and reactor cue is synthesized at runtime",
-      not (RES / "raw/game_card_wrap_power.wav").exists()
-      and "AudioTrack" in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt")
-      and "ignitionAt" in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt"))
-check("Game card selector has a short retro-pixel PCM sound", 0.08 <= wav_duration("app/src/main/res/raw/game_card_retro.wav") <= 0.25)
+check("New CubeReactor startup and scan cues are synthesized at runtime without legacy launch SFX",
+      not (JAVA / "GameLaunchSfx.kt").exists()
+      and not (RES / "raw/game_card_retro.wav").exists()
+      and "AudioTrack" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt")
+      and "startupSample" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt")
+      and "scanSample" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt")
+      and "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
+check("Retired retro game-card PCM sample is removed and Codex keeps its own generated chime",
+      not (RES / "raw/game_card_retro.wav").exists()
+      and "R.raw.game_card_retro" not in bubble
+      and "R.raw.codex_touch" in bubble
+      and "write_codex_touch_audio()" in read("generate_intro_videos.py"))
 check("Only centered game card is interactive", "holder.itemView.isClickable = selected" in game_adapter and "holder.itemView.setOnClickListener(if (selected)" in game_adapter)
 check("Game card selection is locked while carousel is moving", "RecyclerView.SCROLL_STATE_IDLE" in game_list and "adapter.setSelectedPosition(RecyclerView.NO_POSITION)" in game_list)
 check("Card swipe selector and center arrows are present", "txtSelectorLeft" in game_adapter and "txtSelectorRight" in game_adapter and "SWIPE TO SELECT" in game_adapter)
 check("Game cards use graphite selector surfaces with restrained active/idle accents", "holder.itemView.background = GameSuiteLineDrawable(" in game_adapter and "emphasis = if (selected) 0.92f else 0.20f" in game_adapter and "val targetAlpha = if (selected) 1f else 0.74f" in game_adapter and "val targetScale = if (selected) 1f else 0.94f" in game_adapter)
 check("Game card selection uses a single smooth animator without RecyclerView cross-fade conflicts", "holder.itemView.animate().cancel()" in game_adapter and ".setDuration(230L)" in game_adapter and "recycler.itemAnimator = null" in game_list)
 check("Swipe to Deploy fades in smoothly after the cinematic MP4", 'ValueAnimator.areAnimatorsEnabled()' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and '.setDuration(440L)' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
-check("Full-screen intro and deployment use a one-shot reactor charge renderer",
-      "ArkCubeReactorRenderer" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
-      and "ArkCubeReactorRenderer" in transition_canvas
-      and "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt"))
+check("Game-card and detected-game intros use the dedicated CubeReactor AI scan renderer",
+      "CubeReactorScanView(context, gameName" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "CubeReactorScanView(this, profile.displayName" in game_list
+      and "CubeReactorSfx.playScan(context)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "CubeReactorSfx.playScan(this)" in game_list)
 check("Library telemetry cards and device chips use Theme Studio graphite line surfaces", all(t in game_list for t in [
     'surface(R.id.cardLibraryTelemetry', 'surface(R.id.cardThermal', 'surface(R.id.cardNetwork',
     'setAccentColor(accent)']) and all(t in game_list_layout for t in [
@@ -202,14 +215,14 @@ check("First launch always routes through permissions until the feature codex is
 check("Notification permission is requested after splash on the permission gate", "NotificationPermissionHelper.requestOnce(this)" in permission_gate and "NotificationPermissionHelper" not in splash_activity)
 check("Completed permissions open the first-run Library codex before Library", "LibraryAboutActivity::class.java" in permission_gate and "EXTRA_ONBOARDING" in permission_gate)
 check("Player Codex lets users expand chapters and individual topics", "itemsContainer.visibility = View.GONE" in library_about and "itemHeader.setOnClickListener" in library_about and "chapterHeader.setOnClickListener" in library_about)
-check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER ArkCube" in library_about)
+check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER CubeReactor" in library_about)
 check("Player Codex chapter and topic taps play a quiet generated touch chime", "playCodexTouch()" in library_about and "R.raw.codex_touch" in library_about and "codexIntroSoundPlayed" in library_about and "write_codex_touch_audio()" in read("generate_intro_videos.py"))
-check("Library, game cards and Codex use the new titanium-and-crimson cube identity",
-      '@drawable/ic_logo_z' in game_list_layout
-      and 'android:src="@drawable/ic_logo_z"' in read("app/src/main/res/layout/item_game.xml")
-      and "R.drawable.ic_logo_z" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
+check("Library, game cards, Floating Panel and Codex share the supplied CubeReactor emblem",
+      '@drawable/cube_reactor_profile' in game_list_layout
+      and '@drawable/cube_reactor_profile' in read("app/src/main/res/layout/item_game.xml")
+      and "R.drawable.cube_reactor_profile" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
       and 'android:text="GS"' not in game_list_layout
-      and "setImageResource(R.drawable.ic_logo_z)" in bubble
+      and "setImageResource(R.drawable.cube_reactor_profile)" in bubble
       and "gs_profile_logo" not in game_list_layout
       and "gs_profile_logo" not in read("app/src/main/res/layout/item_game.xml")
       and "gs_profile_logo" not in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt"))
@@ -224,7 +237,7 @@ check("Nexus Tap Points and Slide Tracks use distinct editable shapes and condit
       and "if (target.actionType == NexusTarget.ACTION_SLIDE)" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
       and "SINGLE PRESS" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt"))
 check("Sensitivity Touch Core presents the focus workspace before tuning controls",
-      "ARKCUBE  /  TOUCH CORE" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt"))
+      "CUBEREACTOR  /  TOUCH CORE" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt"))
 check("Library Monitor uses lifecycle-bound live TCP, jitter, loss, history and thermal metrics",
       all(x in read("app/src/main/java/com/gamespace/app/LibraryDetailsActivity.kt") for x in [
           "NetworkMonitor()", "LATENCY HISTORY", "reading.jitterMs", "reading.packetLossPercent",
@@ -242,7 +255,11 @@ check("Static reactor architecture is cached and redraw is throttled to 30 fps",
 check("Standard screens retain the energized shared reactor after the startup ignition",
       "ArkCubeBootSequence.finish()" in splash_activity
       and "ArkCubePlasmaOverlayView(this)" in read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt"))
-check("Game card click explicitly plays its selection SFX", "onCardTap = { playCardTapSfx() }" in game_list and "onCardTap()" in game_adapter and "R.raw.game_card_retro" in game_list)
+check("Game card click starts the new four-second AI scan and matching runtime SFX",
+      "CubeReactorSfx.playScan(this)" in game_list
+      and "duration = CubeReactorScanView.DURATION_MS" in game_list
+      and "CubeReactorScanView(this, profile.displayName" in game_list
+      and "CubeReactorSfx" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
 check("Singularity cue is played on selection and uses a packaged four-second sound", "SingularityActivationSfx.play(context.applicationContext)" in mode_overlay and "R.raw.singularity_activation" in singularity_sfx and 'write_audio("singularity_activation.wav",4' in read("generate_intro_videos.py"))
 check("Per-game additional settings open directly without a cinematic animation", "Intent(this, GameSettingsActivity::class.java)" in run_dashboard and "startActivityWithoutDefaultTransition(intent)" in run_dashboard and "gamesuite_settings_transition" not in run_dashboard and "finishSettingsTransition()" not in run_dashboard)
 check("Per-game settings fade and rise smoothly after the MP4", "EXTRA_REVEAL_FROM_DEPLOY" in game_settings and ".translationY(0f)" in game_settings and ".setDuration(560L)" in game_settings)
@@ -279,13 +296,14 @@ check("Registered games opened outside the Library show the arrival sequence and
       and "this@GameMonitorService" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
       and "startPanelForProfile" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
       and "ACTION_START_GAME_PANEL" in read("app/src/main/java/com/gamespace/app/OverlayService.kt"))
-check("The post-launch arrival cue is synthesised and follows the four-and-a-half-second intro",
-      "AudioTrack" in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt")
-      and "ARRIVAL_DURATION_MS = 4_500L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
-      and "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt"))
+check("The post-launch arrival cue is synthesized and follows the four-second scan intro",
+      "AudioTrack" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt")
+      and "ARRIVAL_DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "CubeReactorSfx.playScan(context)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
 check("Arrival cue does not use the swipe gesture sound",
       "SwipeLaunchSfx" not in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
-      and "R.raw.swipe_launch" not in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt"))
+      and "R.raw.swipe_launch" not in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
 
 check("Smooth motion view-tag resource exists", 'name="gs_smooth_motion_bound"' in read("app/src/main/res/values/ids.xml"))
 
