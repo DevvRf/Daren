@@ -232,7 +232,7 @@ object GameModeProfileController {
 
         if (target == Mode.BALANCED) {
             if (!prefs.getBoolean(SNAPSHOT_READY, false)) {
-                prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
+                prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).remove(PENDING_MODE).apply()
                 return ApplyResult(true, "Balanced aktif sebagai mode default. Belum ada tweak profil yang perlu dipulihkan.")
             }
 
