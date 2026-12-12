@@ -20,6 +20,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     protected open val usePermissionGateBackdrop: Boolean = false
     private var wrappedContent = false
     private var ambientBackground: SpaceshipBackgroundView? = null
+    private var arkCubeReactorBackground: ArkCubePlasmaOverlayView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,10 +40,12 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         ambientBackground?.resumeAnimation()
+        arkCubeReactorBackground?.resumeAnimation()
     }
 
     override fun onPause() {
         ambientBackground?.pauseAnimation()
+        arkCubeReactorBackground?.pauseAnimation()
         super.onPause()
     }
 
@@ -107,7 +110,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
             )
         }
         val backgroundView: View = when {
-            useArkCubeBackground -> ArkCubePlasmaOverlayView(this)
+            useArkCubeBackground -> ArkCubePlasmaOverlayView(this).also { arkCubeReactorBackground = it }
             usePermissionGateBackdrop -> PermissionGateBackgroundView(this)
             else -> SpaceshipBackgroundView(this).also { ambientBackground = it }
         }

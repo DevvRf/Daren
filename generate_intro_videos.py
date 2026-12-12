@@ -188,13 +188,6 @@ def write_audio(path,duration,notes,base_gain=0.24):
             if len(chunk)>=16384: wav.writeframesraw(chunk); chunk.clear()
         if chunk: wav.writeframesraw(chunk)
 
-def write_splash_audio():
-    notes=[(0,6.3,110,.20),(0,6.3,164.81,.11),(0,6.3,220,.075),
-        (.55,2.2,329.63,.045),(1.65,3.5,392,.045),(2.7,4.8,440,.05),
-        (4,6.3,523.25,.045),(.65,1.55,659.25,.06),(2.35,3.25,783.99,.055),
-        (4.45,5.75,987.77,.06),(5.55,6.3,1318.51,.035)]
-    write_audio("gamesuite_sfx.wav",6.3,notes,.62)
-
 def write_singularity_audio():
     notes=[(0,4,41.2,.22),(0,4,55,.14),(0,3.8,82.41,.08),(.25,3.7,164.81,.045),
         (.8,3.4,246.94,.035),(1.55,3.9,369.99,.035),(2.75,4,493.88,.025)]
@@ -209,10 +202,7 @@ def write_codex_touch_audio():
 def main():
     if not shutil.which("ffmpeg"): raise SystemExit("ffmpeg is required")
     OUT.mkdir(parents=True,exist_ok=True)
-    encode("gamesuite_splash_ship.mp4","splash",6.3)
-    encode("gamesuite_game_deploy.mp4","deploy",4.2)
     encode("gamesuite_settings_transition.mp4","settings",2.35)
-    write_splash_audio()
     write_singularity_audio()
     write_codex_touch_audio()
 
