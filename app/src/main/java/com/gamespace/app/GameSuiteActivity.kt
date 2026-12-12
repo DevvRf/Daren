@@ -18,8 +18,10 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     /** Set false only for the original splash/intro scene, which must remain untouched. */
     protected open val repeatAmbientBackground: Boolean = true
     protected open val useArkCubeBackground: Boolean = true
+    protected open val showArkCubePlasmaOverlay: Boolean = false
     private var wrappedContent = false
     private var ambientBackground: SpaceshipBackgroundView? = null
+    private var arkCubePlasmaOverlay: ArkCubePlasmaOverlayView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -39,10 +41,12 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         ambientBackground?.resumeAnimation()
+        arkCubePlasmaOverlay?.resumeAnimation()
     }
 
     override fun onPause() {
         ambientBackground?.pauseAnimation()
+        arkCubePlasmaOverlay?.pauseAnimation()
         super.onPause()
     }
 
@@ -123,6 +127,14 @@ abstract class GameSuiteActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
+        if (showArkCubePlasmaOverlay) {
+            val plasma = ArkCubePlasmaOverlayView(this)
+            arkCubePlasmaOverlay = plasma
+            shell.addView(plasma, FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            ))
+        }
         shell.addView(
             original,
             FrameLayout.LayoutParams(

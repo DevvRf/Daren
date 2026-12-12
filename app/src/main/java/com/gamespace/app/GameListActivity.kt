@@ -23,6 +23,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 class GameListActivity : GameSuiteActivity() {
+    override val showArkCubePlasmaOverlay: Boolean = true
 
     private lateinit var store: GameProfileStore
     private lateinit var adapter: GameListAdapter
