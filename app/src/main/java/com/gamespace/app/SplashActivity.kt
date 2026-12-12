@@ -6,7 +6,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.View
 
-/** Full-screen ArcCube reactor ignition before the app's first interactive screen. */
+/** Full-screen CubeReactor plasma ignition before the app's first interactive screen. */
 class SplashActivity : GameSuiteActivity() {
     override val repeatAmbientBackground: Boolean = false
 

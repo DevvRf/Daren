@@ -309,7 +309,7 @@ class GameListActivity : GameSuiteActivity() {
     private fun finishGameCardTransition(profile: GameProfile) {
         if (!transitionInProgress) return
         val canOpen = !isFinishing && !isDestroyed
-        removeGalaxyTransition()
+        removeGalaxyTransition(stopAudio = false)
         if (!canOpen) return
         val intent = Intent(this, RunDashboardActivity::class.java).apply {
             putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
@@ -319,12 +319,12 @@ class GameListActivity : GameSuiteActivity() {
         startActivityWithoutDefaultTransition(intent)
     }
 
-    private fun removeGalaxyTransition() {
+    private fun removeGalaxyTransition(stopAudio: Boolean = true) {
         cardActivationAnimator?.removeAllUpdateListeners()
         cardActivationAnimator?.cancel()
         cardActivationAnimator = null
         cardActivationView = null
-        CubeReactorSfx.stop()
+        if (stopAudio) CubeReactorSfx.stop()
         val host = galaxyTransitionHost
         if (host != null) {
             (host.parent as? ViewGroup)?.removeView(host)

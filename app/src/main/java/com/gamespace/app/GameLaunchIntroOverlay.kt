@@ -29,7 +29,7 @@ object GameLaunchIntroOverlay {
     private const val DETECTION_DEDUP_MS = 7_500L
     private const val ARRIVAL_DURATION_MS = 4_000L
     private val mainHandler = Handler(Looper.getMainLooper())
-    private var activeView: IntroView? = null
+    private var activeView: CubeReactorScanView? = null
     private var activeAnimator: ValueAnimator? = null
     private var activeWm: WindowManager? = null
 
