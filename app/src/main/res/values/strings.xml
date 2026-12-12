@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">ArkCube</string>
+    <string name="app_name">CubeReactor</string>
     <string name="btn_grant_overlay">Allow overlay</string>
     <string name="btn_grant_settings">Allow color presets (adb/root)</string>
     <string name="btn_grant_shizuku">Enable Shizuku (no root needed)</string>
@@ -13,8 +13,8 @@
     <string name="color_preset_ocean">Ocean</string>
     <string name="color_preset_warm">Hangat</string>
     <string name="color_preset_grayscale">Skala abu-abu</string>
-    <string name="notif_channel_name">ArkCube overlay</string>
-    <string name="notif_running">ArkCube overlay is active</string>
+    <string name="notif_channel_name">CubeReactor overlay</string>
+    <string name="notif_running">CubeReactor overlay is active</string>
     <string name="label_pick_game">Pilih game</string>
     <string name="btn_add_game">+ Tambah game</string>
     <string name="btn_permissions">Izin</string>
