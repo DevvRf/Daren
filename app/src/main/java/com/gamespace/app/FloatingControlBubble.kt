@@ -3043,16 +3043,129 @@ class FloatingControlBubble(
     }
 
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
-        content.addView(smallLabel("Pilih aksen untuk Floating Panel. Permukaan graphite tetap gelap; garis, meter, indikator, dan kontrol mengikuti pilihan tema."))
-        GameSuiteTheme.accents.forEach { accent ->
-            content.addView(smallActionButton("●  ${accent.name}") {
-                prefs.edit().putString("theme_accent", accent.hex).apply()
-                windows.values.forEach { (view, _) -> applyThemeToTree(view) }
-                coreEngineGaugeView?.setAccent(NEON)
-                refreshToggleStates()
-                showMessage("Tema ${accent.name} diterapkan")
-            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(6) })
+        val currentHex = prefs.getString("theme_accent", "#FF1744") ?: "#FF1744"
+        val selected = GameSuiteTheme.accents.firstOrNull { it.hex.equals(currentHex, true) }
+            ?: GameSuiteTheme.accents.first()
+        val selectedColor = runCatching { Color.parseColor(selected.hex) }.getOrDefault(NEON)
+
+        content.addView(sectionLabel("ARKCUBE SPECTRUM  /  COLOR ARCHITECTURE"))
+        content.addView(smallLabel("A curated accent system. Setiap pilihan mengubah garis, indikator, meter, ikon, dan kontrol Floating Panel."))
+
+        val preview = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(11), dp(12), dp(11))
+            background = HudCutCornerDrawable(Color.rgb(12, 17, 25), selectedColor, dp(15))
+            elevation = dp(5).toFloat()
         }
+        preview.addView(TextView(context).apply {
+            text = "ACTIVE COLOR PROFILE"
+            textSize = 8f
+            letterSpacing = 0.15f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(HUD_MUTED)
+        })
+        preview.addView(TextView(context).apply {
+            text = selected.name
+            textSize = 19f
+            letterSpacing = 0.08f
+            typeface = rajdhaniBold
+            setTextColor(Color.WHITE)
+            setShadowLayer(dp(8).toFloat(), 0f, 0f, Color.argb(130,
+                Color.red(selectedColor), Color.green(selectedColor), Color.blue(selectedColor)))
+            setPadding(0, dp(2), 0, dp(5))
+        })
+        val spectrum = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val previewColors = listOf("#FF1744", "#F2C85C", "#39FF6A", "#31C8FF", "#B56CFF", "#FF4FD8")
+        previewColors.forEach { hex ->
+            spectrum.addView(View(context).apply {
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(3).toFloat()
+                    setColor(Color.parseColor(hex))
+                }
+            }, LinearLayout.LayoutParams(0, dp(5), 1f).apply { rightMargin = dp(3) })
+        }
+        preview.addView(spectrum)
+        content.addView(preview, LinearLayout.LayoutParams(-1, dp(88)).apply {
+            topMargin = dp(6)
+            bottomMargin = dp(8)
+        })
+
+        val applyAccent: (GameSuiteTheme.Accent) -> Unit = { option ->
+            prefs.edit().putString("theme_accent", option.hex).apply()
+            windows.values.forEach { (view, _) -> applyThemeToTree(view) }
+            coreEngineGaugeView?.setAccent(NEON)
+            refreshToggleStates()
+            showMessage("Tema \${option.name} diterapkan")
+            renderThemePanel()
+        }
+
+        content.addView(sectionLabel("CURATED PALETTE  ·  \${GameSuiteTheme.accents.size} COLORS"))
+        GameSuiteTheme.accents.groupBy { it.family }.forEach { (family, options) ->
+            content.addView(smallLabel(family))
+            val grid = GridLayout(context).apply {
+                columnCount = 3
+                useDefaultMargins = false
+                alignmentMode = GridLayout.ALIGN_BOUNDS
+            }
+            options.forEach { option ->
+                val optionColor = Color.parseColor(option.hex)
+                val active = option.hex.equals(currentHex, true)
+                val tile = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(4), dp(5), dp(4), dp(5))
+                    background = HudCutCornerDrawable(
+                        if (active) Color.rgb(23, 29, 40) else Color.rgb(13, 18, 26),
+                        if (active) optionColor else HUD_BORDER,
+                        dp(10)
+                    )
+                    isClickable = true
+                    isFocusable = true
+                    addView(View(context).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(optionColor)
+                            setStroke(dp(if (active) 2 else 1),
+                                if (active) Color.WHITE else Color.argb(150,
+                                    Color.red(optionColor), Color.green(optionColor), Color.blue(optionColor)))
+                        }
+                        elevation = dp(3).toFloat()
+                    }, LinearLayout.LayoutParams(dp(23), dp(23)))
+                    addView(TextView(context).apply {
+                        text = option.name
+                        textSize = 8f
+                        maxLines = 1
+                        gravity = Gravity.CENTER
+                        letterSpacing = 0.015f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setTextColor(if (active) Color.WHITE else HUD_MUTED)
+                        setPadding(0, dp(4), 0, 0)
+                    })
+                    if (active) addView(TextView(context).apply {
+                        text = "SELECTED"
+                        textSize = 6f
+                        letterSpacing = 0.08f
+                        typeface = android.graphics.Typeface.DEFAULT_BOLD
+                        setTextColor(optionColor)
+                        setPadding(0, dp(2), 0, 0)
+                    })
+                    setOnClickListener { applyAccent(option) }
+                }
+                val params = GridLayout.LayoutParams(
+                    GridLayout.spec(GridLayout.UNDEFINED, 1f),
+                    GridLayout.spec(GridLayout.UNDEFINED, 1f)
+                ).apply {
+                    width = 0
+                    height = dp(62)
+                    setMargins(dp(3), dp(3), dp(3), dp(3))
+                }
+                grid.addView(tile, params)
+            }
+            content.addView(grid, LinearLayout.LayoutParams(-1, -2).apply {
+                bottomMargin = dp(5)
+            })
+        }
+        content.addView(smallLabel("Pilihan disimpan otomatis dan diterapkan ke Floating Panel tanpa mengubah warna Game Mode hexagon."))
     }
 
     private fun applyThemeToTree(view: View) {

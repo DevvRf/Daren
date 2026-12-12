@@ -95,11 +95,15 @@ class NexusShellEngine {
                             tap(target.x, target.y)
                         }
                         completedTargets = index + 1
+                        if (index < ordered.lastIndex) {
+                            Thread.sleep(NexusLimits.INTER_TARGET_GAP_MS.toLong())
+                            checkCancelled()
+                        }
                     }
                 } catch (_: InterruptedException) {
                     sequenceError = "Sequence dibatalkan."
                 } catch (error: Throwable) {
-                    sequenceError = error.message ?: error.javaClass.simpleName
+                    sequenceError = "Target ${completedTargets + 1} gagal: ${error.message ?: error.javaClass.simpleName}".take(500)
                 } finally {
                     synchronized(stateLock) {
                         if (sequenceId == thisSequence) {

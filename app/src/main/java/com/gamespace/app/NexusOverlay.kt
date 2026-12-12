@@ -55,10 +55,8 @@ class NexusOverlay(
     private var templateNameInput: EditText? = null
     private var triggerAppSpinner: Spinner? = null
     private var targetAppSpinner: Spinner? = null
-    private var triggerOpacityLabel: TextView? = null
-    private var triggerOpacitySeek: SeekBar? = null
-    private var triggerSizeLabel: TextView? = null
-    private var triggerSizeSeek: SeekBar? = null
+    private var bubbleSettingsView: View? = null
+    private var bubbleSettingsParams: WindowManager.LayoutParams? = null
     private var appChoicesCache: List<AppChoice>? = null
     private var editing = false
     private var settingsExpanded = false
@@ -91,6 +89,7 @@ class NexusOverlay(
     fun dismiss() {
         if (dismissed) return
         dismissed = true
+        removeBubbleSettings()
         removeEditor()
         clearBubbles()
     }
@@ -212,45 +211,6 @@ class NexusOverlay(
             setPadding(dp(2), 0, dp(2), dp(8))
         })
 
-        body.addView(section("TRIGGER BUBBLE"))
-        val triggerOpacity = seekLine("Opacity Trigger", draft.triggerOpacityPercent, 100, "%") { value ->
-            draft = draft.copy(triggerOpacityPercent = value)
-        }
-        triggerOpacityLabel = triggerOpacity.first
-        triggerOpacitySeek = triggerOpacity.second
-        body.addView(triggerOpacity.first)
-        body.addView(triggerOpacity.second)
-        triggerSizeLabel = TextView(context).apply {
-            text = "Trigger Core Size · ${draft.triggerSizeDp} dp"
-            textSize = 9f
-            setTextColor(Color.rgb(211, 225, 238))
-            setPadding(dp(1), dp(5), dp(1), 0)
-        }
-        triggerSizeSeek = SeekBar(context).apply {
-            max = 44 // 32–76 dp, represented as an offset to keep the minimum exact.
-            progress = draft.triggerSizeDp.coerceIn(32, 76) - 32
-            progressTintList = android.content.res.ColorStateList.valueOf(accent)
-            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                    val sizeDp = progress + 32
-                    triggerSizeLabel?.text = "Ukuran Trigger · ${sizeDp} dp"
-                    if (fromUser) {
-                        draft = draft.copy(triggerSizeDp = sizeDp)
-                        bubbleWindows[TRIGGER_KEY]?.let { (bubble, params) ->
-                            params.width = dp(sizeDp)
-                            params.height = dp(sizeDp)
-                            runCatching { wm.updateViewLayout(bubble, params) }
-                        }
-                    }
-                }
-                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
-                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
-            })
-        }
-        body.addView(triggerSizeLabel)
-        body.addView(triggerSizeSeek)
-
         val targetHeader = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -344,86 +304,10 @@ class NexusOverlay(
             })
 
             card.addView(TextView(context).apply {
-                text = "JENIS AKSI"
-                textSize = 8f
-                setTextColor(Color.rgb(150, 184, 207))
-                setPadding(dp(1), dp(7), 0, dp(2))
-            })
-            val actionSpinner = Spinner(context)
-            val actionAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, listOf("Tap · titik tekan singkat", "Slide · jalur geser berarah"))
-            actionAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            actionSpinner.adapter = actionAdapter
-            actionSpinner.setSelection(if (target.actionType == NexusTarget.ACTION_SLIDE) 1 else 0)
-            actionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val selectedAction = if (position == 1) NexusTarget.ACTION_SLIDE else NexusTarget.ACTION_TAP
-                    // Ignore Spinner's initial callback; only rebuild when the user changes Tap/Slide.
-                    if (selectedAction == target.actionType) return
-                    updateTarget(target.id) { it.copy(actionType = selectedAction) }
-                    renderTargetRows()
-                    renderEditBubbles()
-                }
-            }
-            card.addView(actionSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)))
-
-            if (target.actionType == NexusTarget.ACTION_SLIDE) {
-            card.addView(TextView(context).apply {
-                text = "SLIDE TRACK  /  DIRECTION + DISTANCE + DURATION"
-                textSize = 8f
-                setTextColor(Color.rgb(112, 198, 232))
-                setPadding(dp(1), dp(7), 0, dp(2))
-            })
-            val directionSpinner = Spinner(context)
-            val directionOptions = listOf("Atas", "Bawah", "Kiri", "Kanan")
-            val directionAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, directionOptions)
-            directionAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-            directionSpinner.adapter = directionAdapter
-            directionSpinner.setSelection(listOf(NexusTarget.DIRECTION_UP, NexusTarget.DIRECTION_DOWN, NexusTarget.DIRECTION_LEFT, NexusTarget.DIRECTION_RIGHT).indexOf(target.slideDirection).coerceAtLeast(0))
-            directionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
-                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
-                override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    val direction = listOf(NexusTarget.DIRECTION_UP, NexusTarget.DIRECTION_DOWN, NexusTarget.DIRECTION_LEFT, NexusTarget.DIRECTION_RIGHT)[position]
-                    updateTarget(target.id) { it.copy(slideDirection = direction) }
-                    renderEditBubbles()
-                }
-            }
-            card.addView(directionSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)))
-            val distance = seekLine("Jarak Slide", target.slideDistanceDp, 1200, " dp") { value ->
-                updateTarget(target.id) { it.copy(slideDistanceDp = value.coerceAtLeast(10)) }
-            }
-            card.addView(distance.first)
-            card.addView(distance.second)
-            val duration = seekLine("Durasi Slide", target.slideDurationMs, 2000, " ms") { value ->
-                updateTarget(target.id) { it.copy(slideDurationMs = value.coerceAtLeast(60)) }
-            }
-            card.addView(duration.first)
-            card.addView(duration.second)
-
-            } else {
-                card.addView(section("TAP POINT"))
-                card.addView(TextView(context).apply {
-                    text = "SINGLE PRESS  ·  satu titik sentuh, lalu release otomatis. Tidak memakai jarak atau durasi slide."
-                    textSize = 9f
-                    setTextColor(Color.rgb(183, 190, 202))
-                    setPadding(dp(3), dp(6), dp(3), dp(9))
-                })
-            }
-            val delay = seekLine("Delay sebelum Target ${index + 1}", target.delayBeforeMs, NexusLimits.MAX_DELAY_MS, " ms") { value ->
-                updateTarget(target.id) { it.copy(delayBeforeMs = value) }
-            }
-            card.addView(delay.first)
-            card.addView(delay.second)
-            val opacity = seekLine("Opacity bubble", target.opacityPercent, 100, "%") { value ->
-                updateTarget(target.id) { it.copy(opacityPercent = value) }
-            }
-            card.addView(opacity.first)
-            card.addView(opacity.second)
-            card.addView(TextView(context).apply {
-                text = "Drag marker ${index + 1} pada layar untuk mengatur titik awal target."
+                text = "SETTINGS LINKED TO THIS BUBBLE  ·  tap its marker on the game screen to edit opacity, size, timing and slide path."
                 textSize = 8f
                 setTextColor(Color.rgb(145, 164, 183))
-                setPadding(0, dp(2), 0, 0)
+                setPadding(dp(2), dp(7), dp(2), dp(4))
             })
             container.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
                 bottomMargin = dp(7)
@@ -529,9 +413,18 @@ class NexusOverlay(
         val name = templateNameInput?.text?.toString()?.trim().orEmpty().ifBlank { "Nexus Template" }
         val triggerApp = triggerAppSpinner?.selectedItem as? AppChoice
         val targetApp = targetAppSpinner?.selectedItem as? AppChoice
+        val selectedTriggerPackage = triggerApp?.packageName ?: draft.triggerPackage
+        if (selectedTriggerPackage != gamePackage) {
+            Toast.makeText(
+                context,
+                "Trigger Software harus sama dengan game yang sedang aktif di Library. Beralih ke sesi game tersebut untuk membuat template Nexus.",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
         val updated = draft.copy(
             name = name,
-            triggerPackage = triggerApp?.packageName ?: draft.triggerPackage,
+            triggerPackage = selectedTriggerPackage,
             triggerAppName = triggerApp?.label?.substringBefore("  ·  ") ?: draft.triggerAppName,
             targetPackage = targetApp?.packageName ?: draft.targetPackage,
             targetAppName = targetApp?.label?.substringBefore("  ·  ") ?: draft.targetAppName
@@ -586,7 +479,7 @@ class NexusOverlay(
             x = draft.triggerX,
             y = draft.triggerY,
             sizeDp = draft.triggerSizeDp,
-            opacity = 100,
+            opacity = draft.triggerOpacityPercent,
             edit = true,
             targetIndex = null
         )
@@ -597,7 +490,7 @@ class NexusOverlay(
                 x = target.x,
                 y = target.y,
                 sizeDp = target.sizeDp,
-                opacity = 100,
+                opacity = target.opacityPercent,
                 edit = true,
                 targetIndex = index,
                 targetAction = target.actionType,
@@ -721,7 +614,7 @@ class NexusOverlay(
             }
             setShadowLayer(dp(if (isTrigger) 7 else 4).toFloat(), 0f, dp(2).toFloat(),
                 Color.argb(if (isTrigger) 185 else 125, Color.red(accent), Color.green(accent), Color.blue(accent)))
-            alpha = if (edit) 0.98f else opacity.coerceIn(0, 100) / 100f
+            alpha = opacity.coerceIn(0, 100) / 100f
             elevation = dp(if (isTrigger) 18 else 10).toFloat()
             if (isTrigger) {
                 isFocusable = true
@@ -771,7 +664,10 @@ class NexusOverlay(
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                        if (!moved && targetIndex != null) selectedTargetId = key
+                        if (event.actionMasked == MotionEvent.ACTION_UP && !moved) {
+                            if (targetIndex != null) selectedTargetId = key
+                            showBubbleSettings(key)
+                        }
                         true
                     }
                     else -> true
@@ -784,6 +680,227 @@ class NexusOverlay(
             wm.addView(bubble, params)
             bubbleWindows[key] = bubble to params
         } catch (_: Throwable) { }
+    }
+
+    private fun showBubbleSettings(key: String) {
+        if (dismissed || !editing) return
+        val isTrigger = key == TRIGGER_KEY
+        val selectedTarget = if (isTrigger) null else draft.targets.firstOrNull { it.id == key } ?: return
+        removeBubbleSettings()
+
+        val root = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = panelDrawable()
+            elevation = dp(24).toFloat()
+        }
+        val header = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(TextView(context).apply {
+            text = if (isTrigger) "NX CORE  /  TRIGGER SETTINGS"
+                else "TARGET  /  \${selectedTarget.label.uppercase()}"
+            textSize = 10f
+            letterSpacing = 0.055f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(accent)
+            gravity = Gravity.CENTER_VERTICAL
+        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+        header.addView(editorButton("✕", Color.rgb(48, 53, 66)) {
+            removeBubbleSettings()
+        }, LinearLayout.LayoutParams(dp(36), dp(34)))
+        root.addView(header)
+
+        val scroll = ScrollView(context).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+            isVerticalScrollBarEnabled = true
+        }
+        val body = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(3), 0, dp(4))
+        }
+        scroll.addView(body)
+
+        fun addSeek(pair: Pair<TextView, SeekBar>) {
+            body.addView(pair.first)
+            body.addView(pair.second)
+        }
+
+        if (isTrigger) {
+            body.addView(section("PRIMARY TRIGGER"))
+            addSeek(seekLine("Opacity Trigger", draft.triggerOpacityPercent, 100, "%") { value ->
+                draft = draft.copy(triggerOpacityPercent = value)
+                refreshBubbleAppearance(key)
+            })
+            addSeek(seekRangeLine("Ukuran Bubble", draft.triggerSizeDp, 32, 76, " dp") { value ->
+                draft = draft.copy(triggerSizeDp = value)
+                refreshBubbleAppearance(key)
+            })
+            body.addView(TextView(context).apply {
+                text = "NX adalah pemicu sequence. Bubble bernomor menunjukkan titik Target yang akan dijalankan berurutan."
+                textSize = 8f
+                setTextColor(Color.rgb(153, 171, 190))
+                setPadding(dp(2), dp(6), dp(2), dp(8))
+            })
+        } else {
+            var target = selectedTarget!!
+            body.addView(section("TARGET ACTION"))
+            val actionRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            actionRow.addView(editorButton("TAP",
+                if (target.actionType == NexusTarget.ACTION_TAP) accent else Color.rgb(34, 43, 57),
+                target.actionType == NexusTarget.ACTION_TAP) {
+                updateTarget(key) { it.copy(actionType = NexusTarget.ACTION_TAP) }
+                renderEditBubbles()
+                showBubbleSettings(key)
+            }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { rightMargin = dp(4) })
+            actionRow.addView(editorButton("SLIDE",
+                if (target.actionType == NexusTarget.ACTION_SLIDE) accent else Color.rgb(34, 43, 57),
+                target.actionType == NexusTarget.ACTION_SLIDE) {
+                updateTarget(key) { it.copy(actionType = NexusTarget.ACTION_SLIDE) }
+                renderEditBubbles()
+                showBubbleSettings(key)
+            }, LinearLayout.LayoutParams(0, dp(36), 1f))
+            body.addView(actionRow)
+
+            target = draft.targets.first { it.id == key }
+            if (target.actionType == NexusTarget.ACTION_SLIDE) {
+                body.addView(section("SLIDE VECTOR"))
+                val directionRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                listOf(
+                    NexusTarget.DIRECTION_UP to "↑ UP",
+                    NexusTarget.DIRECTION_DOWN to "↓ DOWN",
+                    NexusTarget.DIRECTION_LEFT to "← LEFT",
+                    NexusTarget.DIRECTION_RIGHT to "→ RIGHT"
+                ).forEach { (direction, title) ->
+                    val active = target.slideDirection == direction
+                    directionRow.addView(editorButton(title,
+                        if (active) accent else Color.rgb(34, 43, 57), active) {
+                        updateTarget(key) { it.copy(slideDirection = direction) }
+                        renderEditBubbles()
+                        showBubbleSettings(key)
+                    }, LinearLayout.LayoutParams(0, dp(34), 1f).apply {
+                        rightMargin = dp(3)
+                    })
+                }
+                body.addView(directionRow)
+            }
+
+            target = draft.targets.first { it.id == key }
+            addSeek(seekLine("Opacity Bubble", target.opacityPercent, 100, "%") { value ->
+                updateTarget(key) { it.copy(opacityPercent = value) }
+                refreshBubbleAppearance(key)
+            })
+            addSeek(seekRangeLine("Ukuran Bubble", target.sizeDp, 32, 72, " dp") { value ->
+                updateTarget(key) { it.copy(sizeDp = value) }
+                refreshBubbleAppearance(key)
+            })
+            addSeek(seekLine("Delay Sebelum Aksi", target.delayBeforeMs, NexusLimits.MAX_DELAY_MS, " ms") { value ->
+                updateTarget(key) { it.copy(delayBeforeMs = value) }
+            })
+            target = draft.targets.first { it.id == key }
+            if (target.actionType == NexusTarget.ACTION_SLIDE) {
+                body.addView(section("SLIDE TRACK"))
+                addSeek(seekRangeLine("Jarak Slide", target.slideDistanceDp, 10, 1200, " dp") { value ->
+                    updateTarget(key) { it.copy(slideDistanceDp = value) }
+                })
+                addSeek(seekRangeLine("Durasi Slide", target.slideDurationMs, 60, 2000, " ms") { value ->
+                    updateTarget(key) { it.copy(slideDurationMs = value) }
+                })
+            } else {
+                body.addView(TextView(context).apply {
+                    text = "Tap target menghasilkan satu sentuhan singkat. Jarak dan durasi hanya tersedia untuk Slide."
+                    textSize = 8f
+                    setTextColor(Color.rgb(153, 171, 190))
+                    setPadding(dp(2), dp(5), dp(2), dp(4))
+                })
+            }
+        }
+
+        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        root.addView(editorButton("DONE  ·  BACK TO BUBBLES", accent, true) {
+            removeBubbleSettings()
+        }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
+
+        val params = WindowManager.LayoutParams(
+            dp(300), dp(430), overlayWindowType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+            setTitle(if (isTrigger) "Nexus Trigger Settings" else "Nexus Target Settings")
+        }
+        try {
+            wm.addView(root, params)
+            bubbleSettingsView = root
+            bubbleSettingsParams = params
+        } catch (error: Throwable) {
+            Toast.makeText(context, "Bubble settings gagal dibuka: \${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun seekRangeLine(
+        title: String,
+        value: Int,
+        minimum: Int,
+        maximum: Int,
+        suffix: String,
+        onChanged: (Int) -> Unit
+    ): Pair<TextView, SeekBar> {
+        val cleanValue = value.coerceIn(minimum, maximum)
+        val label = TextView(context).apply {
+            text = "$title · $cleanValue$suffix"
+            textSize = 9f
+            setTextColor(Color.rgb(211, 225, 238))
+            setPadding(dp(1), dp(6), dp(1), 0)
+        }
+        val seek = SeekBar(context).apply {
+            max = maximum - minimum
+            progress = cleanValue - minimum
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                val actual = (progress + minimum).coerceIn(minimum, maximum)
+                label.text = "$title · $actual$suffix"
+                if (fromUser) onChanged(actual)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+        })
+        return label to seek
+    }
+
+    private fun refreshBubbleAppearance(key: String) {
+        val (bubble, params) = bubbleWindows[key] ?: return
+        val isTrigger = key == TRIGGER_KEY
+        val target = if (isTrigger) null else draft.targets.firstOrNull { it.id == key } ?: return
+        val sizeDp = if (isTrigger) draft.triggerSizeDp else target!!.sizeDp
+        val opacity = if (isTrigger) draft.triggerOpacityPercent else target!!.opacityPercent
+        val isSlide = !isTrigger && target!!.actionType == NexusTarget.ACTION_SLIDE
+        val horizontalSlide = isSlide &&
+            (target!!.slideDirection == NexusTarget.DIRECTION_LEFT || target!!.slideDirection == NexusTarget.DIRECTION_RIGHT)
+        val baseSize = dp(sizeDp)
+        params.width = if (horizontalSlide) maxOf(dp(68), baseSize * 2) else baseSize
+        params.height = if (isSlide && !horizontalSlide) maxOf(dp(68), baseSize * 2) else baseSize
+        bubble.alpha = opacity.coerceIn(0, 100) / 100f
+        runCatching { wm.updateViewLayout(bubble, params) }
+    }
+
+    private fun removeBubbleSettings() {
+        bubbleSettingsView?.let { view -> runCatching { wm.removeView(view) } }
+        bubbleSettingsView = null
+        bubbleSettingsParams = null
     }
 
     private fun updateDraftPosition(key: String, x: Int, y: Int, width: Int, height: Int) {
@@ -816,6 +933,7 @@ class NexusOverlay(
     }
 
     private fun removeEditor() {
+        removeBubbleSettings()
         editorView?.let { view -> runCatching { wm.removeView(view) } }
         editorView = null
         editorParams = null

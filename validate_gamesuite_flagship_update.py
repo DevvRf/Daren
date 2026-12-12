@@ -244,11 +244,12 @@ check("Legacy GS and lightning drawable graphics have been replaced by cube mark
       and "M12,2 L21,7.2 L12,12.4" in read("app/src/main/res/drawable/ic_lightning.xml")
       and "M140,140m-116" in read("app/src/main/res/drawable/watermark_gs.xml"))
 
-check("Nexus Tap Points and Slide Tracks use distinct editable shapes and conditional controls",
+check("Nexus Tap Points and Slide Tracks open independent bubble editors",
       "Nexus Slide Track" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
       and "Nexus Tap Point" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
-      and "if (target.actionType == NexusTarget.ACTION_SLIDE)" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
-      and "SINGLE PRESS" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt"))
+      and "showBubbleSettings(key)" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
+      and 'seekRangeLine("Jarak Slide"' in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
+      and 'seekLine("Delay Sebelum Aksi"' in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt"))
 check("Sensitivity uses the red neon Focus-only workspace with a 2.00x X/Y ceiling",
       "REDLINE  /  FOCUS CORE" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt")
       and "max = 150" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt")

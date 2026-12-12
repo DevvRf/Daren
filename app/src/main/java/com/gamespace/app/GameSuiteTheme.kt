@@ -25,12 +25,32 @@ import java.util.WeakHashMap
 object GameSuiteTheme {
     private const val PREFS = "gamesuite_floating_panel"
     private const val KEY = "theme_accent"
-    data class Accent(val name: String, val hex: String)
+    data class Accent(val name: String, val hex: String, val family: String = "SPECTRUM")
     val accents = listOf(
-        Accent("CRIMSON", "#FF1744"), Accent("ICE BLUE", "#31C8FF"),
-        Accent("TOXIC", "#39FF6A"), Accent("VIOLET", "#B56CFF"), Accent("GOLD", "#F2C85C"),
-        Accent("MAGENTA", "#FF4FD8"), Accent("CYAN", "#00E5FF"),
-        Accent("ORANGE", "#FF8A3D"), Accent("LIME", "#D5FF3F")
+        Accent("CRIMSON", "#FF1744", "01 · RED / ENERGY"),
+        Accent("SCARLET", "#FF3B30", "01 · RED / ENERGY"),
+        Accent("RUBY", "#E11D48", "01 · RED / ENERGY"),
+        Accent("ROSE", "#FF6B8A", "01 · RED / ENERGY"),
+        Accent("AMBER", "#FFB020", "02 · GOLD / SOLAR"),
+        Accent("GOLD", "#F2C85C", "02 · GOLD / SOLAR"),
+        Accent("TANGERINE", "#FF8A3D", "02 · GOLD / SOLAR"),
+        Accent("SOLAR", "#FFE45E", "02 · GOLD / SOLAR"),
+        Accent("TOXIC", "#39FF6A", "03 · GREEN / BIO"),
+        Accent("LIME", "#D5FF3F", "03 · GREEN / BIO"),
+        Accent("EMERALD", "#00C985", "03 · GREEN / BIO"),
+        Accent("JADE", "#00A88F", "03 · GREEN / BIO"),
+        Accent("ICE BLUE", "#31C8FF", "04 · BLUE / ICE"),
+        Accent("CYAN", "#00E5FF", "04 · BLUE / ICE"),
+        Accent("AZURE", "#3A9BFF", "04 · BLUE / ICE"),
+        Accent("SAPPHIRE", "#386BFF", "04 · BLUE / ICE"),
+        Accent("VIOLET", "#B56CFF", "05 · VIOLET / PLASMA"),
+        Accent("INDIGO", "#705CFF", "05 · VIOLET / PLASMA"),
+        Accent("LAVENDER", "#C39BFF", "05 · VIOLET / PLASMA"),
+        Accent("PLASMA", "#E052FF", "05 · VIOLET / PLASMA"),
+        Accent("MAGENTA", "#FF4FD8", "06 · PINK / NEON"),
+        Accent("FUCHSIA", "#F000B5", "06 · PINK / NEON"),
+        Accent("PEARL", "#D9E2F0", "07 · CHROME / METAL"),
+        Accent("TITANIUM", "#94A3B8", "07 · CHROME / METAL")
     )
     private val attachedGroups = WeakHashMap<ViewGroup, Boolean>()
 
@@ -69,7 +89,7 @@ object GameSuiteTheme {
             setBackgroundColor(Color.rgb(5, 6, 8))
         }
         val panel = ThemeStudioSurface(activity).apply {
-            setPadding(dp(18), dp(18), dp(18), dp(16))
+            setPadding(dp(13), dp(13), dp(13), dp(12))
             clipChildren = true
         }
         val content = LinearLayout(activity).apply {
@@ -81,7 +101,7 @@ object GameSuiteTheme {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(ThemeCubeMark(activity), LinearLayout.LayoutParams(dp(76), dp(76)))
+        header.addView(ThemeCubeMark(activity), LinearLayout.LayoutParams(dp(46), dp(46)))
         val heading = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -89,14 +109,14 @@ object GameSuiteTheme {
         }
         heading.addView(TextView(activity).apply {
             text = "ArkCube"
-            textSize = 15f
+            textSize = 11f
             setTextColor(Color.rgb(166, 168, 181))
             includeFontPadding = false
             typeface = Typeface.create("sans-serif", Typeface.NORMAL)
         })
         heading.addView(TextView(activity).apply {
             text = "THEME STUDIO"
-            textSize = 31f
+            textSize = 21f
             setTextColor(Color.rgb(248, 246, 249))
             includeFontPadding = false
             letterSpacing = -0.025f
@@ -104,11 +124,11 @@ object GameSuiteTheme {
             setShadowLayer(dp(13).toFloat(), 0f, dp(1).toFloat(), Color.argb(190, 255, 28, 70))
         }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
         header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(header, LinearLayout.LayoutParams(-1, dp(78)))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(50)))
 
-        content.addView(ThemeSpectrumBar(activity), LinearLayout.LayoutParams(-1, dp(7)).apply {
-            topMargin = dp(18)
-            bottomMargin = dp(22)
+        content.addView(ThemeSpectrumBar(activity), LinearLayout.LayoutParams(-1, dp(5)).apply {
+            topMargin = dp(10)
+            bottomMargin = dp(12)
         })
 
         val scroll = ScrollView(activity).apply {
@@ -130,7 +150,7 @@ object GameSuiteTheme {
             val row = LinearLayout(activity).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(18), 0, dp(18), 0)
+                setPadding(dp(12), 0, dp(12), 0)
                 background = android.graphics.drawable.GradientDrawable().apply {
                     shape = android.graphics.drawable.GradientDrawable.RECTANGLE
                     setColor(if (active) Color.rgb(29, 31, 40) else Color.rgb(24, 26, 33))
@@ -146,7 +166,7 @@ object GameSuiteTheme {
             }
             row.addView(TextView(activity).apply {
                 text = accent.name
-                textSize = 23f
+                textSize = 15f
                 setTextColor(if (active) Color.rgb(246, 246, 250) else Color.rgb(197, 200, 209))
                 includeFontPadding = false
                 letterSpacing = -0.015f
@@ -155,23 +175,21 @@ object GameSuiteTheme {
             if (active) {
                 row.addView(TextView(activity).apply {
                     text = "Aktif"
-                    textSize = 16f
+                    textSize = 11f
                     setTextColor(Color.rgb(166, 168, 181))
                     includeFontPadding = false
                     typeface = Typeface.create("sans-serif", Typeface.BOLD)
                 })
             }
-            options.addView(row, LinearLayout.LayoutParams(-1, dp(64)).apply {
-                if (index > 0) topMargin = dp(8)
+            options.addView(row, LinearLayout.LayoutParams(-1, dp(39)).apply {
+                if (index > 0) topMargin = dp(5)
             })
         }
         scroll.addView(options, FrameLayout.LayoutParams(-1, -2))
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         panel.addView(content, FrameLayout.LayoutParams(-1, -1))
-        root.addView(panel, FrameLayout.LayoutParams(-1, -1).apply {
-            setMargins(dp(12), dp(12), dp(12), dp(12))
-        })
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         dialog.setContentView(root)
         dialog.setCancelable(true)
         dialog.show()
@@ -179,7 +197,11 @@ object GameSuiteTheme {
             setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
             addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
             attributes = attributes.apply { dimAmount = 0.86f }
-            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            val screenWidth = activity.resources.displayMetrics.widthPixels
+            val screenHeight = activity.resources.displayMetrics.heightPixels
+            val dialogWidth = minOf(dp(410), screenWidth - dp(32)).coerceAtLeast(dp(280))
+            val dialogHeight = minOf(dp(590), screenHeight - dp(84)).coerceAtLeast(dp(320))
+            setLayout(dialogWidth, dialogHeight)
             statusBarColor = Color.rgb(5, 6, 8)
             navigationBarColor = Color.rgb(5, 6, 8)
         }
@@ -190,7 +212,7 @@ object GameSuiteTheme {
         init { setWillNotDraw(false) }
         override fun onDraw(canvas: Canvas) {
             super.onDraw(canvas)
-            val cut = 20f * resources.displayMetrics.density
+            val cut = 14f * resources.displayMetrics.density
             val path = Path().apply {
                 moveTo(cut, 0f)
                 lineTo(width.toFloat(), 0f)
@@ -209,7 +231,7 @@ object GameSuiteTheme {
         private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.rgb(255, 43, 82)
             style = Paint.Style.STROKE
-            strokeWidth = 4.2f * density
+            strokeWidth = 2.7f * density
             strokeJoin = Paint.Join.ROUND
             strokeCap = Paint.Cap.SQUARE
         }
