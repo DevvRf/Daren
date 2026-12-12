@@ -387,7 +387,7 @@ private class GameModeRadarView(
     }
 
     private fun colorFor(value: GameModeProfileController.Mode): Int = when (value) {
-        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(255, 224, 64)
+        GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(245, 248, 255)
         GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)
         GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(73, 255, 132)
     }
