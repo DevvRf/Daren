@@ -3987,6 +3987,9 @@ class FloatingControlBubble(
             fpsReadToken++
             metricsReadInProgress = false
             fpsReadInProgress = false
+            statsReader.resetCpuBaseline()
+            lastTelemetrySnapshot = null
+            lastReportedFps = null
             stopPeriodicUpdates()
         }
         runCatching { onPanelMonitoringChanged(active) }
