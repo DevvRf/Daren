@@ -84,6 +84,9 @@ class OverlayService : Service() {
     private var lastCrosshairStyle: CrosshairStyle? = null
     private var crosshairOn = false
     private var statsOn = false
+    @Volatile private var statsRequested = false
+    @Volatile private var panelMonitoringActive = false
+    private var batteryReceiverRegistered = false
     private var crosshairEditing = false
     private var crosshairEditOriginalStyle: CrosshairStyle? = null
     private var crosshairEditWasOn = false
@@ -136,12 +139,12 @@ class OverlayService : Service() {
         statsOverlay = StatsOverlayView(this)
         statsOverlay.metrics = MonitorSettingsStore.load(this)
         notesStore = NotesStore(this)
-        networkMonitor.start()
+        // Telemetry is started only after the player expands the Floating Panel.
         gameTimer.startSession()
         controlBubble = FloatingControlBubble(
             context = this,
             isCrosshairOn = { crosshairOn },
-            isStatsOn = { statsOn },
+            isStatsOn = { statsRequested },
             onToggleCrosshair = { toggleCrosshairFromBubble() },
             onToggleStats = { toggleStatsFromBubble() },
             networkMonitor = networkMonitor,
@@ -164,9 +167,9 @@ class OverlayService : Service() {
             isSensitivityOn = { SensitivitySettingsStore.load(this).enabled && ShizukuFeatureGate.isReady() },
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
-            onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
+            onRecoveryEligibilityChanged = { panelRecoveryNeeded = it },
+            onPanelMonitoringChanged = { active -> setPanelMonitoringState(active) }
         )
-        registerReceiver(batteryReceiver, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
         val displayFilter = IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) {
             registerReceiver(displayConfigurationReceiver, displayFilter, Context.RECEIVER_NOT_EXPORTED)
@@ -207,16 +210,22 @@ class OverlayService : Service() {
             }
             ACTION_SET_STATS_VISIBLE -> {
                 val visible = intent.getBooleanExtra(EXTRA_VISIBLE, false)
-                statsOn = if (visible && statsOverlay.metrics.hasAnyEnabled) {
-                    statsOverlay.show()
-                } else {
+                if (visible && !statsOverlay.metrics.hasAnyEnabled) {
+                    statsRequested = false
+                    statsOn = false
                     statsOverlay.hide()
-                    if (visible) android.widget.Toast.makeText(
+                    android.widget.Toast.makeText(
                         this,
                         "Pilih indikator di Advanced Tools > Monitor Settings terlebih dahulu",
                         android.widget.Toast.LENGTH_SHORT
                     ).show()
-                    false
+                } else {
+                    statsRequested = visible
+                    if (panelMonitoringActive && visible) statsOn = statsOverlay.show()
+                    else {
+                        statsOverlay.hide()
+                        statsOn = false
+                    }
                 }
             }
             ACTION_SET_MONITOR_METRICS -> {
@@ -846,10 +855,60 @@ class OverlayService : Service() {
     private fun updateMonitorMetrics(metrics: MonitorMetrics) {
         MonitorSettingsStore.save(this, metrics)
         statsOverlay.metrics = metrics
-        if (statsOn && !metrics.hasAnyEnabled) {
+        if (!metrics.hasAnyEnabled) {
+            statsRequested = false
             statsOverlay.hide()
             statsOn = false
+        } else if (statsRequested && panelMonitoringActive && !statsOn) {
+            statsOn = statsOverlay.show()
         }
+    }
+
+    private fun setPanelMonitoringState(active: Boolean) {
+        if (panelMonitoringActive == active) {
+            if (!active) {
+                networkMonitor.stop()
+                if (statsOn) statsOverlay.hide()
+                statsOn = false
+                unregisterPanelBatteryReceiver()
+            }
+            return
+        }
+        panelMonitoringActive = active
+        if (active) {
+            networkMonitor.start()
+            registerPanelBatteryReceiver()
+            statsOn = if (statsRequested && statsOverlay.metrics.hasAnyEnabled) statsOverlay.show() else false
+        } else {
+            // Pause every live telemetry source; saved mode tweaks are deliberately untouched.
+            networkMonitor.stop()
+            statsOverlay.hide()
+            statsOn = false
+            unregisterPanelBatteryReceiver()
+        }
+    }
+
+    private fun registerPanelBatteryReceiver() {
+        if (batteryReceiverRegistered) return
+        try {
+            val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+            val sticky = if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(batteryReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(batteryReceiver, filter)
+            }
+            batteryReceiverRegistered = true
+            sticky?.let { batteryReceiver.onReceive(this, it) }
+        } catch (error: Throwable) {
+            android.util.Log.w("GameSuiteMonitor", "Battery telemetry receiver unavailable: ${error.message}")
+        }
+    }
+
+    private fun unregisterPanelBatteryReceiver() {
+        if (!batteryReceiverRegistered) return
+        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        batteryReceiverRegistered = false
     }
 
     private fun toggleCrosshairFromBubble() {
@@ -869,24 +928,33 @@ class OverlayService : Service() {
     }
 
     private fun toggleStatsFromBubble() {
-        if (statsOn) {
+        if (statsRequested) {
+            statsRequested = false
             statsOverlay.hide()
             statsOn = false
-        } else {
-            if (!statsOverlay.metrics.hasAnyEnabled) {
-                android.widget.Toast.makeText(
-                    this,
-                    "Pilih indikator di Advanced Tools > Monitor Settings terlebih dahulu",
-                    android.widget.Toast.LENGTH_SHORT
-                ).show()
-                return
-            }
-            statsOn = statsOverlay.show()
-            if (!statsOn) android.widget.Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (!statsOverlay.metrics.hasAnyEnabled) {
+            android.widget.Toast.makeText(
+                this,
+                "Pilih indikator di Advanced Tools > Monitor Settings terlebih dahulu",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        statsRequested = true
+        statsOn = if (panelMonitoringActive) statsOverlay.show() else false
+        if (panelMonitoringActive && !statsOn) {
+            statsRequested = false
+            android.widget.Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
     override fun onDestroy() {
+        statsRequested = false
+        setPanelMonitoringState(false)
+        unregisterPanelBatteryReceiver()
+        networkMonitor.stop()
         ShizukuManager.removeStatusListener(shizukuStatusListener)
         GameSessionManager.endNexusAutomation()
         macroEditorOpen = false
@@ -913,7 +981,7 @@ class OverlayService : Service() {
         networkMonitor.stop()
         gameTimer.endSession()
         KeepAwakeController.releaseAll()
-        try { unregisterReceiver(batteryReceiver) } catch (_: Exception) { }
+        unregisterPanelBatteryReceiver()
         try { unregisterReceiver(displayConfigurationReceiver) } catch (_: Exception) { }
         // Keep the Macro and Sensitivity app_process RPC hosts prewarmed for the next game session.
         // Stop active touch work only; ShizukuManager invalidates persistent handles on
