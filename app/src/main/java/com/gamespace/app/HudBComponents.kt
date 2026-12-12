@@ -160,6 +160,12 @@ class HudLineIconView(
                 path.moveTo(6f, 6f); path.lineTo(18f, 18f)
                 path.moveTo(18f, 6f); path.lineTo(6f, 18f)
             }
+            "chevron-right" -> {
+                path.moveTo(8f, 4.5f); path.lineTo(16f, 12f); path.lineTo(8f, 19.5f)
+            }
+            "chevron-left" -> {
+                path.moveTo(16f, 4.5f); path.lineTo(8f, 12f); path.lineTo(16f, 19.5f)
+            }
             "minimize" -> {
                 path.moveTo(5f, 12f); path.lineTo(19f, 12f)
             }

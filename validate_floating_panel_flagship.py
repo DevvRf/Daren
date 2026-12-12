@@ -73,6 +73,25 @@ check("Quick Toggle retains Sensitivity, Nexus, Macro, Crosshair and Monitor HUD
                             'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"',
                             'addToggle(content, "Monitor HUD"'])
       and all(x not in B for x in ['addToggle(content, "Drag"', 'addToggle(content, "Stable Aim"']))
+check("Collapsed edge handle uses the layered crimson Blade Energy design",
+      'BladeEnergyHandleView(context, side)' in B
+      and 'FrameLayout.LayoutParams(dp(28), dp(104), Gravity.CENTER)' in B
+      and 'class BladeEnergyHandleView' in (JAVA / "BladeEnergyHandleView.kt").read_text())
+check("Edge handle keeps tap, inward swipe, side flip and vertical reposition interactions",
+      all(x in B for x in ['openInward = if (side == "right") dx < 0 else dx > 0',
+                            'prefs.edit().putString("edge_side"',
+                            'prefs.edit().putInt("edge_y_dp"',
+                            'expandPanel()']))
+check("Top-right chevron collapses only the panel and leaves the edge handle active",
+      'headerButton("collapse")' in B
+      and 'collapsePanel()' in B
+      and 'OverlayRecoveryStore.dismissForCurrentGame(context)' not in B[B.index('headerButton("collapse")'):B.index('deck.addView(quickHeader')]
+      and 'context.stopService(Intent(context, OverlayService::class.java))' not in B[B.index('headerButton("collapse")'):B.index('deck.addView(quickHeader')])
+check("Collapse chevron points toward the configured edge",
+      '"chevron-left"' in B and '"chevron-right"' in B
+      and '"chevron-left"' in (JAVA / "HudBComponents.kt").read_text()
+      and '"chevron-right"' in (JAVA / "HudBComponents.kt").read_text())
+
 check("Volume and brightness controls remain in the right deck",
       'buildVolumeControl()' in B and 'buildBrightnessControl()' in B)
 check("Bottom dock uses four reference destinations and removes the standalone MODE destination",
