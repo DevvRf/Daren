@@ -3095,11 +3095,11 @@ class FloatingControlBubble(
             windows.values.forEach { (view, _) -> applyThemeToTree(view) }
             coreEngineGaugeView?.setAccent(NEON)
             refreshToggleStates()
-            showMessage("Tema \${option.name} diterapkan")
+            showMessage("Tema ${option.name} diterapkan")
             renderThemePanel()
         }
 
-        content.addView(sectionLabel("CURATED PALETTE  ·  \${GameSuiteTheme.accents.size} COLORS"))
+        content.addView(sectionLabel("CURATED PALETTE  ·  ${GameSuiteTheme.accents.size} COLORS"))
         GameSuiteTheme.accents.groupBy { it.family }.forEach { (family, options) ->
             content.addView(smallLabel(family))
             val grid = GridLayout(context).apply {

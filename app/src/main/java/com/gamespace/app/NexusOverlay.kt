@@ -199,6 +199,12 @@ class NexusOverlay(
         body.addView(triggerAppSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
             bottomMargin = dp(8)
         })
+        body.addView(TextView(context).apply {
+            text = "Trigger Software harus sama dengan game aktif di Library. Target Software boleh berbeda."
+            textSize = 8f
+            setTextColor(Color.rgb(145, 164, 183))
+            setPadding(dp(2), 0, dp(2), dp(7))
+        })
         body.addView(section("TARGET SOFTWARE"))
         targetAppSpinner = appSpinner(apps, draft.targetPackage)
         body.addView(targetAppSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
@@ -700,7 +706,7 @@ class NexusOverlay(
         }
         header.addView(TextView(context).apply {
             text = if (isTrigger) "NX CORE  /  TRIGGER SETTINGS"
-                else "TARGET  /  \${selectedTarget.label.uppercase()}"
+                else "TARGET  /  ${selectedTarget.label.uppercase()}"
             textSize = 10f
             letterSpacing = 0.055f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -829,8 +835,10 @@ class NexusOverlay(
             removeBubbleSettings()
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
 
+        val popupWidth = minOf(dp(320), screen.x - dp(24)).coerceAtLeast(dp(260))
+        val popupHeight = minOf(dp(430), screen.y - dp(32)).coerceAtLeast(dp(250))
         val params = WindowManager.LayoutParams(
-            dp(300), dp(430), overlayWindowType(),
+            popupWidth, popupHeight, overlayWindowType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
@@ -844,7 +852,7 @@ class NexusOverlay(
             bubbleSettingsView = root
             bubbleSettingsParams = params
         } catch (error: Throwable) {
-            Toast.makeText(context, "Bubble settings gagal dibuka: \${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Bubble settings gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
         }
     }
 
