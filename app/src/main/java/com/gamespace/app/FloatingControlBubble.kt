@@ -973,7 +973,10 @@ class FloatingControlBubble(
                     } else null
                 }
                 RootUtils.isRootAvailable() -> RootUtils.runAsRoot(command)
-                else -> null
+                else -> {
+                    ShizukuFeatureGate.requireReady(context, "Privileged Window Control")
+                    null
+                }
             }
         } catch (_: Exception) { null }
     }
