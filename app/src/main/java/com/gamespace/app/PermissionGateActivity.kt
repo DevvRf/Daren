@@ -9,6 +9,8 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 class PermissionGateActivity : GameSuiteActivity() {
+    override val usePermissionGateBackdrop: Boolean = true
+    override val showArkCubePlasmaOverlay: Boolean = false
 
     private var navigatedToLibrary = false
 
@@ -34,7 +36,7 @@ class PermissionGateActivity : GameSuiteActivity() {
                     val launched = ShizukuManager.openShizukuApp(this)
                     android.widget.Toast.makeText(
                         this,
-                        if (launched) "Mulai layanan Shizuku, lalu kembali ke ARKCUBE."
+                        if (launched) "Mulai layanan Shizuku, lalu kembali ke ArkCube."
                         else "Jalankan Shizuku melalui Wireless debugging atau root.",
                         android.widget.Toast.LENGTH_LONG
                     ).show()
@@ -60,7 +62,7 @@ class PermissionGateActivity : GameSuiteActivity() {
                 ShizukuManager.ConnectionState.ERROR -> {
                     if (ShizukuManager.hasPermission() && !ShizukuManager.areRuntimeProcessesReady()) {
                         ShizukuManager.retryRuntimePrewarm(this)
-                        android.widget.Toast.makeText(this, "Mengulang persiapan proses Shizuku ARKCUBE…", android.widget.Toast.LENGTH_SHORT).show()
+                        android.widget.Toast.makeText(this, "Mengulang persiapan proses Shizuku ArkCube…", android.widget.Toast.LENGTH_SHORT).show()
                     } else {
                         val message = ShizukuManager.lastError() ?: "Koneksi Shizuku perlu diperiksa."
                         android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()

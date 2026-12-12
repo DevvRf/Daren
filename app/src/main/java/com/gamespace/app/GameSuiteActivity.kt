@@ -13,12 +13,13 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Shared Activity shell: every non-splash ARKCUBE screen receives a lifecycle-paused spaceship background. */
+/** Shared Activity shell: every non-splash ArkCube screen receives a lifecycle-paused spaceship background. */
 abstract class GameSuiteActivity : AppCompatActivity() {
     /** Set false only for the original splash/intro scene, which must remain untouched. */
     protected open val repeatAmbientBackground: Boolean = true
     protected open val useArkCubeBackground: Boolean = true
-    protected open val showArkCubePlasmaOverlay: Boolean = false
+    protected open val usePermissionGateBackdrop: Boolean = false
+    protected open val showArkCubePlasmaOverlay: Boolean = true
     private var wrappedContent = false
     private var ambientBackground: SpaceshipBackgroundView? = null
     private var arkCubePlasmaOverlay: ArkCubePlasmaOverlayView? = null
@@ -65,7 +66,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
         }
     }
 
-    /** Keep every ARKCUBE Activity immersive; bars are transiently revealed by swipe. */
+    /** Keep every ArkCube Activity immersive; bars are transiently revealed by swipe. */
     protected fun applyImmersiveFullscreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
@@ -110,15 +111,15 @@ abstract class GameSuiteActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        val backgroundView: View = if (useArkCubeBackground) {
-            ImageView(this).apply {
+        val backgroundView: View = when {
+            usePermissionGateBackdrop -> PermissionGateBackgroundView(this)
+            useArkCubeBackground -> ImageView(this).apply {
                 setImageResource(R.drawable.arkcube_background)
                 scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "ARKCUBE plasma interface background"
+                contentDescription = "ArkCube plasma interface background"
                 importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
-        } else {
-            SpaceshipBackgroundView(this).also { ambientBackground = it }
+            else -> SpaceshipBackgroundView(this).also { ambientBackground = it }
         }
         shell.addView(
             backgroundView,
@@ -127,7 +128,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        if (showArkCubePlasmaOverlay) {
+        if (useArkCubeBackground && showArkCubePlasmaOverlay) {
             val plasma = ArkCubePlasmaOverlayView(this)
             arkCubePlasmaOverlay = plasma
             shell.addView(plasma, FrameLayout.LayoutParams(

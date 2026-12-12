@@ -3,17 +3,7 @@
     xmlns:tools="http://schemas.android.com/tools"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/bg_library_pattern">
-
-    <ImageView
-        android:layout_width="290dp"
-        android:layout_height="290dp"
-        android:layout_gravity="right|center_vertical"
-        android:layout_marginEnd="18dp"
-        android:alpha="0.075"
-        android:contentDescription="ARKCUBE cube watermark"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_logo_z" />
+    android:background="@android:color/transparent">
 
     <View
         android:layout_width="match_parent"
@@ -53,7 +43,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="ARKCUBE  /  GAME PROFILE"
+                android:text="ArkCube  /  GAME PROFILE"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -209,11 +199,13 @@
                 android:gravity="center"
                 android:orientation="vertical">
 
-                <com.gamespace.app.GsHologramView
-                    android:id="@+id/profileNeonX"
-                    android:layout_width="190dp"
-                    android:layout_height="150dp"
-                    android:contentDescription="ARKCUBE animated X emblem" />
+                <ImageView
+                    android:id="@+id/profileCubeEmblem"
+                    android:layout_width="218dp"
+                    android:layout_height="218dp"
+                    android:contentDescription="ArkCube cube profile artwork"
+                    android:scaleType="fitCenter"
+                    android:src="@drawable/gs_profile_logo" />
 
                 <TextView
                     android:layout_width="wrap_content"

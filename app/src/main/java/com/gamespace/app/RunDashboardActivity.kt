@@ -215,7 +215,6 @@ class RunDashboardActivity : GameSuiteActivity() {
         statsRefresh?.let { handler.removeCallbacks(it) }
         statsRefresh = null
         pingTracker.stop()
-        if (::profile.isInitialized) findViewById<GsHologramView>(R.id.profileNeonX).stop()
         super.onPause()
     }
 
@@ -225,7 +224,6 @@ class RunDashboardActivity : GameSuiteActivity() {
             dashboardActive = true
             pingTracker.start(intervalMs = 2500L)
             startStatsRefresh()
-            findViewById<GsHologramView>(R.id.profileNeonX).start(LibraryAnimationSettings.get(this))
         }
     }
 
