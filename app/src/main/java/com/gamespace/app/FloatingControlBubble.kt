@@ -85,6 +85,7 @@ class FloatingControlBubble(
     private val onToggleSensitivity: () -> Unit = {},
     private val onSensitivityChanged: (SensitivitySettings) -> Unit = {},
     private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
+    private val onPanelMonitoringChanged: (Boolean) -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -95,6 +96,10 @@ class FloatingControlBubble(
     private val windows = linkedMapOf<String, Pair<View, WindowManager.LayoutParams>>()
 
     private var expanded = false
+    private var panelMonitoringActive = false
+    private var telemetryGeneration = 0L
+    private var metricsReadToken = 0L
+    private var fpsReadToken = 0L
     private var updateRunnable: Runnable? = null
     private var coreEngineGaugeView: HudCpuGaugeView? = null
     private var lastReportedFps: Float? = null
@@ -254,6 +259,7 @@ class FloatingControlBubble(
             removeAllWindows()
             clearPanelReferences()
             expanded = false
+            setPanelMonitoringActive(false)
             collapseInProgress = false
             stopPeriodicUpdates()
         }
@@ -292,6 +298,7 @@ class FloatingControlBubble(
                     stopPeriodicUpdates()
                     removeAllWindows()
                     expanded = false
+                    setPanelMonitoringActive(false)
                     clearPanelReferences()
                     if (wasExpanded) expandPanel() else showEdgeIndicator()
                 }
@@ -357,6 +364,8 @@ class FloatingControlBubble(
         quickToggleGrid = null
         lastReportedFps = null
         lastTelemetrySnapshot = null
+        metricsReadToken++
+        fpsReadToken++
         modeApplyPending = false
         networkPingValue = null
         networkJitterValue = null
@@ -544,10 +553,12 @@ class FloatingControlBubble(
         if (!leftOk || !middleOk || !quickOk || !dockOk) {
             removeAllWindows()
             expanded = false
+            setPanelMonitoringActive(false)
             clearPanelReferences()
             showEdgeIndicator()
             return
         }
+        setPanelMonitoringActive(true)
         listOf("left", "middle", "quick", "bottom").forEach { key ->
             windows[key]?.first?.let { view ->
                 view.animate().cancel()
@@ -566,6 +577,7 @@ class FloatingControlBubble(
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         finishNotesEditing()
         expanded = false
+        setPanelMonitoringActive(false)
         collapseInProgress = true
         stopPeriodicUpdates()
         val panelEntries = windows.filterKeys { it != "indicator" }.toList()
@@ -2216,6 +2228,7 @@ class FloatingControlBubble(
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         collapseInProgress = false
         expanded = false
+        setPanelMonitoringActive(false)
         stopPeriodicUpdates()
         removeAllWindows()
         clearPanelReferences()
@@ -2285,6 +2298,7 @@ class FloatingControlBubble(
         val restoreExpanded = gameModeRestoreExpandedPanel
         gameModeRestoreExpandedPanel = false
         expanded = false
+        setPanelMonitoringActive(false)
         clearPanelReferences()
         if (restoreExpanded) expandPanel() else showEdgeIndicator()
         notifyRecoveryEligibility()
@@ -2317,6 +2331,7 @@ class FloatingControlBubble(
         collapseInProgress = false
         removeAllWindows()
         expanded = false
+        setPanelMonitoringActive(false)
         clearPanelReferences()
 
         val view = SensitivityAdvancedOverlay(
@@ -2394,6 +2409,7 @@ class FloatingControlBubble(
         if (!restore) sensitivityRestoreExpandedPanel = false
         sensitivityDraft = null
         expanded = false
+        setPanelMonitoringActive(false)
         clearPanelReferences()
         if (restore) restorePanelAfterSensitivityEditor() else showEdgeIndicator()
         notifyRecoveryEligibility()
@@ -2401,6 +2417,7 @@ class FloatingControlBubble(
 
     private fun restorePanelAfterSensitivityEditor() {
         expanded = false
+        setPanelMonitoringActive(false)
         if (disposed) return
         if (sensitivityRestoreExpandedPanel) {
             sensitivityRestoreExpandedPanel = false
@@ -2734,6 +2751,7 @@ class FloatingControlBubble(
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         expanded = false
+        setPanelMonitoringActive(false)
         collapseInProgress = false
         stopPeriodicUpdates()
         removeAllWindows()
@@ -2755,6 +2773,7 @@ class FloatingControlBubble(
             }
         } catch (_: Throwable) {
             expanded = false
+            setPanelMonitoringActive(false)
             collapseInProgress = false
             stopPeriodicUpdates()
             removeAllWindows()
@@ -2775,6 +2794,7 @@ class FloatingControlBubble(
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         expanded = false
+        setPanelMonitoringActive(false)
         collapseInProgress = false
         stopPeriodicUpdates()
         removeAllWindows()
@@ -2797,6 +2817,7 @@ class FloatingControlBubble(
             }
         } catch (_: Throwable) {
             expanded = false
+            setPanelMonitoringActive(false)
             collapseInProgress = false
             stopPeriodicUpdates()
             removeAllWindows()
@@ -2808,6 +2829,7 @@ class FloatingControlBubble(
             if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
                 try {
                     expanded = false
+                    setPanelMonitoringActive(false)
                     showEdgeIndicator()
                 } catch (_: Throwable) { }
             }
@@ -3232,6 +3254,7 @@ class FloatingControlBubble(
         screenshotInProgress = true
         finishNotesEditing()
         expanded = false
+        setPanelMonitoringActive(false)
         stopPeriodicUpdates()
         removeAllWindows()
         clearPanelReferences()
@@ -3592,6 +3615,7 @@ class FloatingControlBubble(
         editingCrosshairStyle = candidate
         crosshairEditorActive = true
         expanded = false
+        setPanelMonitoringActive(false)
         collapseInProgress = false
         stopPeriodicUpdates()
         removeAllWindows()
@@ -3852,6 +3876,7 @@ class FloatingControlBubble(
         editorPositionLabel = null
         crosshairEditRestoreExpandedPanel = false
         expanded = false
+        setPanelMonitoringActive(false)
         collapseInProgress = false
         clearPanelReferences()
         if (restoreExpanded) expandPanel() else showEdgeIndicator()
@@ -3877,6 +3902,7 @@ class FloatingControlBubble(
         editorPositionLabel = null
         crosshairEditRestoreExpandedPanel = false
         expanded = false
+        setPanelMonitoringActive(false)
         collapseInProgress = false
         clearPanelReferences()
         if (restoreUi) {
@@ -3936,14 +3962,30 @@ class FloatingControlBubble(
         handler.post(runnable)
     }
 
+    private fun setPanelMonitoringActive(active: Boolean) {
+        if (panelMonitoringActive == active) return
+        panelMonitoringActive = active
+        if (!active) {
+            telemetryGeneration++
+            metricsReadToken++
+            fpsReadToken++
+            metricsReadInProgress = false
+            fpsReadInProgress = false
+            stopPeriodicUpdates()
+        }
+        runCatching { onPanelMonitoringChanged(active) }
+    }
+
     private fun stopPeriodicUpdates() {
         updateRunnable?.let { handler.removeCallbacks(it) }
         updateRunnable = null
     }
 
     private fun updateMetrics() {
-        if (!expanded || metricsReadInProgress) return
+        if (!expanded || !panelMonitoringActive || metricsReadInProgress) return
         metricsReadInProgress = true
+        val generation = telemetryGeneration
+        val token = ++metricsReadToken
         ioExecutor.execute {
             var snap = statsReader.snapshot(null)
             if (snap.cpuUsagePercent == null || (snap.cpuTempC == null && snap.batteryTempC == null)) {
@@ -3966,8 +4008,9 @@ class FloatingControlBubble(
                 }
             }
             handler.post {
+                if (token != metricsReadToken) return@post
                 metricsReadInProgress = false
-                if (!expanded) return@post
+                if (!expanded || !panelMonitoringActive || generation != telemetryGeneration) return@post
                 lastTelemetrySnapshot = snap
                 coreEngineGaugeView?.setUsage(snap.cpuUsagePercent)
                 // Sensor source stays internal; the compact stat tile displays only temperature.
@@ -3987,6 +4030,8 @@ class FloatingControlBubble(
         if (fpsReadInProgress || !expanded || now - lastFpsReadAt < 2500L) return
         lastFpsReadAt = now
         fpsReadInProgress = true
+        val generation = telemetryGeneration
+        val token = ++fpsReadToken
         ioExecutor.execute {
             val fps = try {
                 val profilePackage = GameSessionManager.currentProfileId?.let { id ->
@@ -3998,8 +4043,9 @@ class FloatingControlBubble(
                 foreground?.let { PrivilegedExec.estimateFps(it) }
             } catch (_: Exception) { null }
             handler.post {
+                if (token != fpsReadToken) return@post
                 fpsReadInProgress = false
-                if (expanded) {
+                if (expanded && panelMonitoringActive && generation == telemetryGeneration) {
                     lastReportedFps = fps?.toFloat()
                     fpsValueText?.text = fps?.toString() ?: "—"
                 }
@@ -4095,6 +4141,7 @@ class FloatingControlBubble(
         finishNotesEditing()
         if (crosshairEditorActive) finishCrosshairEditor(save = false, rebuild = false, restoreUi = false)
         expanded = false
+        setPanelMonitoringActive(false)
         stopPeriodicUpdates()
         removeAllWindows()
         clearPanelReferences()
