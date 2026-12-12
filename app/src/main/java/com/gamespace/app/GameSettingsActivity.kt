@@ -90,10 +90,10 @@ class GameSettingsActivity : GameSuiteActivity() {
             )
         }
         sidebar.addView(android.widget.ImageView(this).apply {
-            setImageResource(R.drawable.ic_logo_z)
+            setImageResource(R.drawable.cube_reactor_profile)
             scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
             setPadding(dp(7), dp(7), dp(7), dp(14))
-            contentDescription = "ArkCube reactor core"
+            contentDescription = "CubeReactor reactor core"
         }, LinearLayout.LayoutParams(-1, dp(70)))
         listOf(
             Triple("▥", "GRAFIS", Page.GRAPHICS),
@@ -126,7 +126,7 @@ class GameSettingsActivity : GameSuiteActivity() {
         }
         val header = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; orientation = LinearLayout.HORIZONTAL }
         header.addView(TextView(this).apply {
-            text = "ARKCUBE  /  ${profile.displayName.uppercase(Locale.getDefault())}"
+            text = "CUBEREACTOR  /  ${profile.displayName.uppercase(Locale.getDefault())}"
             textSize = 16f
             setTextColor(0xFFFF1744.toInt())
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -236,7 +236,7 @@ class GameSettingsActivity : GameSuiteActivity() {
             } })
             body.addView(line)
         }
-        body.addView(info("Catatan RAM", "Daftar dan hasil berasal dari proses serta pembacaan memori Android. Android dapat membatasi penghentian aplikasi; ARKCUBE tidak menjanjikan RAM kosong atau peningkatan FPS."))
+        body.addView(info("Catatan RAM", "Daftar dan hasil berasal dari proses serta pembacaan memori Android. Android dapat membatasi penghentian aplikasi; CUBEREACTOR tidak menjanjikan RAM kosong atau peningkatan FPS."))
     }
 
     private fun renderBattery() {

@@ -12,7 +12,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Shared Activity shell: all standard screens use the lifecycle-paused ArcCube industrial reactor; Ambient Space opts out. */
+/** Shared Activity shell: standard screens use the lifecycle-paused CubeReactor; Ambient Space opts out. */
 abstract class GameSuiteActivity : AppCompatActivity() {
     /** Set false only for the dedicated full-screen startup scene, which renders its own reactor view. */
     protected open val repeatAmbientBackground: Boolean = true
@@ -64,7 +64,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
         }
     }
 
-    /** Keep every ArkCube Activity immersive; bars are transiently revealed by swipe. */
+    /** Keep every CubeReactor Activity immersive; bars are transiently revealed by swipe. */
     protected fun applyImmersiveFullscreen() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         window.statusBarColor = Color.TRANSPARENT
@@ -81,7 +81,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
-    /** One shared ArcCube/scene background layer, inserted beneath interactive screen content. */
+    /** One shared CubeReactor/scene background layer, inserted beneath interactive screen content. */
     override fun onContentChanged() {
         super.onContentChanged()
         val content = findViewById<FrameLayout>(android.R.id.content) ?: return

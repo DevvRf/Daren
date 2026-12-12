@@ -75,7 +75,7 @@ class HudCutCornerDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
-/** Unified ArkCube icon set: crisp rounded geometry, consistent stroke and proportions. */
+/** Unified CubeReactor icon set: crisp rounded geometry, consistent stroke and proportions. */
 class HudLineIconView(
     context: Context,
     private val kind: String,

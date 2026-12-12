@@ -52,7 +52,7 @@ object GameSuiteTheme {
         val current = prefs.getString(KEY, "#FF1744")
         val selected = accents.indexOfFirst { it.hex.equals(current, true) }.coerceAtLeast(0)
         AlertDialog.Builder(activity)
-            .setTitle("ArkCube  /  THEME STUDIO")
+            .setTitle("CubeReactor  /  THEME STUDIO")
             .setSingleChoiceItems(accents.map { "●  ${it.name}" }.toTypedArray(), selected) { dialog, which ->
                 prefs.edit().putString(KEY, accents[which].hex).apply()
                 dialog.dismiss()

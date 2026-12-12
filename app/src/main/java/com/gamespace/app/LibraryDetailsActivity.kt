@@ -74,7 +74,7 @@ class NetworkDetailsActivity : GameSuiteActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), 0, 0, 0)
         }
-        titleBlock.addView(heading("ARKCUBE  /  MONITOR", 16f, android.graphics.Color.WHITE))
+        titleBlock.addView(heading("CUBEREACTOR  /  MONITOR", 16f, android.graphics.Color.WHITE))
         titleBlock.addView(caption("LIVE DEVICE TELEMETRY", 8f, accent))
         header.addView(titleBlock, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         val refresh = TextView(this).apply {

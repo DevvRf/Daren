@@ -163,7 +163,7 @@ class GsHologramView @JvmOverloads constructor(context: Context, attrs: Attribut
         drawPath(right, red, 2.5f, 3f, (220 * pulse).toInt())
         drawPath(core, Color.rgb(255, 75, 83), 1.8f, 3f, (190 * pulse).toInt())
 
-        // Amber anchor points and restrained orbit ticks echo the ARKCUBE app mark.
+        // Amber anchor points and restrained orbit ticks echo the CUBEREACTOR app mark.
         paint.style = Paint.Style.FILL
         paint.color = amber
         canvas.drawCircle(56f, 9f, 2.8f, paint)
