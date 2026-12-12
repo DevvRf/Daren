@@ -194,8 +194,8 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
                     val t = step * (Math.PI * 2.0 / steps)
                     val angle = t + radians * (strand + 1)
                     val wobble = 1.0 + 0.13 * sin(t * (strand + 2) + radians * (strand + 1))
-                    val x = cx + cos(angle).toFloat() * (r * (0.72f + strand * 0.16f) * wobble)
-                    val y = cy + sin(angle).toFloat() * (r * (0.58f + strand * 0.12f) * wobble)
+                    val x = cx + cos(angle).toFloat() * (r * (0.72f + strand * 0.16f) * wobble.toFloat())
+                    val y = cy + sin(angle).toFloat() * (r * (0.58f + strand * 0.12f) * wobble.toFloat())
                     if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
                 }
                 path.close()

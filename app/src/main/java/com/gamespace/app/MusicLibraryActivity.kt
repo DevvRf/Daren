@@ -184,7 +184,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
             overScrollMode = View.OVER_SCROLL_NEVER
             clipToPadding = false
         }
-        heroScroll.addView(hero, ScrollView.LayoutParams(
+        heroScroll.addView(hero, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.WRAP_CONTENT
         ))
