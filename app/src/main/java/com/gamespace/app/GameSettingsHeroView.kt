@@ -91,10 +91,10 @@ class GameSettingsHeroView @JvmOverloads constructor(context: Context, attrs: At
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.7f * density
         paint.color = 0xFFD5DDE6.toInt()
-        canvas.drawPath(top, paint)
+        canvas.drawPath(topFace, paint)
         paint.color = 0xFF8794A3.toInt()
-        canvas.drawPath(left, paint)
-        canvas.drawPath(right, paint)
+        canvas.drawPath(leftFace, paint)
+        canvas.drawPath(rightFace, paint)
 
         // The energy cell is recessed into the joined faces, not orbiting outside the cube.
         paint.style = Paint.Style.FILL
