@@ -103,9 +103,9 @@ class GameLabActivity : GameSuiteActivity() {
             gravity = Gravity.CENTER_VERTICAL
         }
         val reactorMark = ImageView(this).apply {
-            setImageResource(R.drawable.ic_logo_z)
+            setImageResource(R.drawable.cube_reactor_profile)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "ArkCube reactor core"
+            contentDescription = "CubeReactor reactor core"
             background = GameSuiteLineDrawable(accent, dp(9).toFloat(), 0xE9161720.toInt(), 0.9f)
             setPadding(dp(4), dp(4), dp(4), dp(4))
         }
@@ -114,7 +114,7 @@ class GameLabActivity : GameSuiteActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, 0, 0)
         }
-        brand.addView(text("ARKCUBE", 12f, Color.WHITE, true, 0.10f))
+        brand.addView(text("CUBEREACTOR", 12f, Color.WHITE, true, 0.10f))
         brand.addView(text("GAME LAB  /  PERFORMANCE & DEVICE TOOLS", 8f, accent, true, 0.10f))
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
         header.addView(text("LIVE DEVICE READOUTS", 8f, 0xFF9AA6B7.toInt(), true, 0.08f))
@@ -496,7 +496,7 @@ class GameLabActivity : GameSuiteActivity() {
         if (!PrivilegedExec.isAvailable()) {
             AlertDialog.Builder(this)
                 .setTitle("SYSTEM ACCESS REQUIRED")
-                .setMessage("Izinkan ARKCUBE melalui Shizuku atau Root untuk mengubah preferensi refresh rate sistem.")
+                .setMessage("Izinkan CUBEREACTOR melalui Shizuku atau Root untuk mengubah preferensi refresh rate sistem.")
                 .setNegativeButton("TUTUP", null)
                 .setPositiveButton("ACCESS MANAGER") { _, _ ->
                     startActivity(Intent(this, AccessManagerActivity::class.java))

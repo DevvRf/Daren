@@ -210,7 +210,7 @@ object GameModePerformanceTweaks {
             }
         }.getOrDefault(false)
         if (held) {
-            applied.add("Wi-Fi Low Latency Lock · prioritas latensi Wi-Fi diminta (Wi-Fi tersambung, layar menyala, ArkCube foreground)")
+            applied.add("Wi-Fi Low Latency Lock · prioritas latensi Wi-Fi diminta (Wi-Fi tersambung, layar menyala, CubeReactor foreground)")
         } else {
             warnings.add("Wi-Fi Low Latency Lock tidak didukung/ditolak oleh Wi-Fi service.")
         }

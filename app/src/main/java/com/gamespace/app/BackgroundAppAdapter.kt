@@ -39,7 +39,7 @@ class BackgroundAppAdapter(
         try {
             holder.icon.setImageDrawable(packageManager.getApplicationIcon(app.packageName))
         } catch (e: PackageManager.NameNotFoundException) {
-            holder.icon.setImageResource(R.drawable.ic_logo_z)
+            holder.icon.setImageResource(R.drawable.cube_reactor_profile)
         }
         holder.stopBtn.setOnClickListener { onStop(app) }
     }

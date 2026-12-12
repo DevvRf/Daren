@@ -2,7 +2,7 @@ package com.gamespace.app
 
 import android.content.Context
 
-/** User-controlled background protections for ArkCube itself. */
+/** User-controlled background protections for CubeReactor itself. */
 object GameProtectionController {
     enum class Feature(val key: String, val title: String) {
         DOZE_WHITELIST("doze_whitelist", "Doze Whitelist"),
@@ -232,7 +232,7 @@ object GameProtectionController {
     }
 
     private fun requireShizukuShell(): Result {
-        if (!ShizukuManager.hasPermission()) return Result(false, "Shizuku belum READY atau izin ArkCube belum diberikan.")
+        if (!ShizukuManager.hasPermission()) return Result(false, "Shizuku belum READY atau izin CubeReactor belum diberikan.")
         val uid = ShizukuOnlyExecutor.execute("id -u")
         return if (uid.ok && uid.output.trim() == "2000") Result(true, "Shizuku shell siap.")
         else Result(false, "Self Protection membutuhkan Shizuku UID shell 2000. Root fallback tidak digunakan.")
