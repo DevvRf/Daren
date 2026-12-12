@@ -2,41 +2,68 @@
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#02040A">
+    android:background="#030405">
 
-    <VideoView
-        android:id="@+id/splashVideo"
+    <com.gamespace.app.ArkCubePlasmaOverlayView
+        android:id="@+id/splashReactor"
         android:layout_width="match_parent"
         android:layout_height="match_parent" />
 
     <LinearLayout
-        android:layout_width="wrap_content"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="bottom|start"
+        android:layout_gravity="top|center_horizontal"
         android:orientation="vertical"
-        android:gravity="start"
-        android:padding="16dp"
-        android:layout_marginStart="28dp"
-        android:layout_marginBottom="24dp">
+        android:gravity="center"
+        android:paddingTop="28dp"
+        android:paddingStart="24dp"
+        android:paddingEnd="24dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="ARKCUBE"
-            android:textColor="#F4F7FC"
-            android:textSize="22sp"
+            android:textColor="#F6F7F9"
+            android:textSize="21sp"
             android:textStyle="bold"
-            android:letterSpacing="0.16"
-            android:shadowColor="#9A26BCE0"
-            android:shadowRadius="16" />
+            android:letterSpacing="0.23"
+            android:shadowColor="#FFFF1744"
+            android:shadowRadius="10" />
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="7dp"
-            android:text="win more games"
-            android:textColor="#AFC5D8"
+            android:layout_marginTop="5dp"
+            android:text="INDUSTRIAL ENERGY SYSTEM"
+            android:textColor="#A9AFB9"
+            android:textSize="8sp"
+            android:letterSpacing="0.24" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom|center_horizontal"
+        android:orientation="vertical"
+        android:gravity="center"
+        android:paddingBottom="26dp">
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="REACTOR INITIALIZATION"
+            android:textColor="#FF5976"
             android:textSize="9sp"
-            android:letterSpacing="0.19" />
+            android:textStyle="bold"
+            android:letterSpacing="0.20" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:text="CHARGING CORE  /  SYNCHRONIZING ENERGY GRID"
+            android:textColor="#929BA8"
+            android:textSize="7sp"
+            android:letterSpacing="0.11" />
     </LinearLayout>
 </FrameLayout>

@@ -23,8 +23,6 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
 class GameListActivity : GameSuiteActivity() {
-    override val showArkCubePlasmaOverlay: Boolean = true
-
     private lateinit var store: GameProfileStore
     private lateinit var adapter: GameListAdapter
     private val pingTracker = PingTracker()
@@ -38,14 +36,10 @@ class GameListActivity : GameSuiteActivity() {
     private var cardMoveSoundId: Int = 0
     private var cardMoveSoundReady = false
     private var pendingCardTapSound = false
-    private var galaxySoundId: Int = 0
-    private var galaxySoundReady = false
-    private var galaxySoundStreamId = 0
     private var galaxyTransitionView: GameDeployTransitionView? = null
     private var galaxyTransitionAnimator: ValueAnimator? = null
     private var galaxyTransitionHost: FrameLayout? = null
     private var transitionFallback: Runnable? = null
-    private var transitionSoundPending = false
     private var transitionInProgress = false
     private var lastCenteredPosition = RecyclerView.NO_POSITION
 
@@ -145,17 +139,12 @@ class GameListActivity : GameSuiteActivity() {
                         cardMoveSoundReady = true
                         if (pendingCardTapSound) playCardTapSfx()
                     }
-                    if (sampleId == galaxySoundId) {
-                        galaxySoundReady = true
-                        playGalaxyTransitionSfxIfReady()
-                    }
                 } else {
                     android.util.Log.w("GameSuiteCardIntro", "SoundPool sample $sampleId failed to load ($status)")
                 }
             }
         }
         cardMoveSoundId = cardSoundPool?.load(this, R.raw.game_card_retro, 1) ?: 0
-        galaxySoundId = cardSoundPool?.load(this, R.raw.game_card_wrap_power, 1) ?: 0
         findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
             tag = "gs-line-button"
             setOnClickListener { GameSuiteTheme.showPicker(this@GameListActivity) { applyLibraryAccent() } }
@@ -306,7 +295,6 @@ class GameListActivity : GameSuiteActivity() {
     private fun launchWithGalaxyTransition(profile: GameProfile) {
         if (transitionInProgress || isFinishing || isDestroyed) return
         transitionInProgress = true
-        transitionSoundPending = true
 
         val root = findViewById<FrameLayout>(android.R.id.content)
         val host = FrameLayout(this).apply {
@@ -326,7 +314,7 @@ class GameListActivity : GameSuiteActivity() {
         galaxyTransitionHost = host
         host.animate().alpha(1f).setDuration(260L)
             .setInterpolator(DecelerateInterpolator(1.4f)).start()
-        playGalaxyTransitionSfxIfReady()
+        GameLaunchSfx.play(this, 6_000L)
 
         galaxyTransitionAnimator?.cancel()
         galaxyTransitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -360,12 +348,6 @@ class GameListActivity : GameSuiteActivity() {
         cardSoundPool?.play(cardMoveSoundId, 0.30f, 0.30f, 3, 0, 1.06f)
     }
 
-    private fun playGalaxyTransitionSfxIfReady() {
-        if (!transitionInProgress || !transitionSoundPending || !galaxySoundReady || galaxySoundId == 0) return
-        galaxySoundStreamId = cardSoundPool?.play(galaxySoundId, 0.18f, 0.18f, 2, 0, 1f) ?: 0
-        transitionSoundPending = false
-    }
-
     private fun finishGameCardTransition(profile: GameProfile) {
         if (!transitionInProgress) return
         val canOpen = !isFinishing && !isDestroyed
@@ -385,11 +367,7 @@ class GameListActivity : GameSuiteActivity() {
         galaxyTransitionAnimator?.cancel()
         galaxyTransitionAnimator = null
         galaxyTransitionView = null
-        transitionSoundPending = false
-        if (galaxySoundStreamId != 0) {
-            cardSoundPool?.stop(galaxySoundStreamId)
-            galaxySoundStreamId = 0
-        }
+        GameLaunchSfx.stop()
         val host = galaxyTransitionHost
         if (host != null) {
             (host.parent as? ViewGroup)?.removeView(host)

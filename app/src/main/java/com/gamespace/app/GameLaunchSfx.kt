@@ -7,10 +7,14 @@ import android.media.AudioTrack
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tanh
 
-/** Procedurally synthesised Game Suite arrival cue; no external recordings or sample packs. */
+/**
+ * Procedural ArcCube reactor cue used by both the full-screen startup and game deployment.
+ * It is intentionally one shared sound identity, synchronized to either scene's duration.
+ */
 object GameLaunchSfx {
     private const val SAMPLE_RATE = 48_000
     private val lock = Any()
@@ -21,7 +25,9 @@ object GameLaunchSfx {
     fun play(context: Context, durationMs: Long = 6_000L) {
         stop()
         val runId = synchronized(lock) { ++generation }
-        val frames = (SAMPLE_RATE * durationMs.coerceIn(500L, 12_000L) / 1_000L).toInt()
+        val safeDuration = durationMs.coerceIn(1_000L, 12_000L)
+        val durationSeconds = safeDuration / 1_000.0
+        val frames = (SAMPLE_RATE * safeDuration / 1_000L).toInt()
         val bufferFrames = 768
         val track = try {
             AudioTrack.Builder()
@@ -49,61 +55,77 @@ object GameLaunchSfx {
             return
         }
         synchronized(lock) { activeTrack = track }
-        val pings = arrayOf(
-            floatArrayOf(0.42f, 660f, 0.105f),
-            floatArrayOf(0.86f, 990f, 0.075f),
-            floatArrayOf(1.36f, 1320f, 0.060f),
-            floatArrayOf(2.10f, 880f, 0.075f),
-            floatArrayOf(2.62f, 1175f, 0.070f),
-            floatArrayOf(3.18f, 1568f, 0.060f),
-            floatArrayOf(4.02f, 1175f, 0.070f),
-            floatArrayOf(4.48f, 1480f, 0.060f),
-            floatArrayOf(5.05f, 1760f, 0.045f)
-        )
+
+        val impacts = doubleArrayOf(.07, .23, .39, .55, .69, .82)
+        val metalFrequencies = doubleArrayOf(740.0, 980.0, 620.0, 1120.0, 840.0, 1480.0)
         val thread = Thread({
             val pcm = ShortArray(bufferFrames * 2)
             try {
                 track.play()
                 var frame = 0
                 while (frame < frames && generation == runId && !Thread.currentThread().isInterrupted) {
-                    val count = minOf(bufferFrames, frames - frame)
+                    val count = min(bufferFrames, frames - frame)
                     for (i in 0 until count) {
                         val t = (frame + i).toDouble() / SAMPLE_RATE
-                        val fadeIn = (t / 0.035).coerceIn(0.0, 1.0)
-                        val fadeOut = ((durationMs / 1000.0 - t) / 0.22).coerceIn(0.0, 1.0)
-                        val sub1x = (t - 0.12).coerceAtLeast(0.0)
-                        val sub1 = if (t >= 0.12) {
-                            0.22 * (1.0 - exp(-sub1x / 0.04)) * exp(-sub1x / 1.8) *
-                                sin(2.0 * PI * (48.0 * t + 22.0 * t * t))
-                        } else 0.0
-                        val sub2x = (t - 4.65).coerceAtLeast(0.0)
-                        val sub2 = if (t >= 4.65) {
-                            0.16 * (1.0 - exp(-sub2x / 0.015)) * exp(-sub2x / 0.55) *
-                                sin(2.0 * PI * (37.0 * t + 12.0 * t * t))
-                        } else 0.0
-                        val riseFrequency = 150.0 + 980.0 * (t / 4.5).coerceIn(0.0, 1.0).let { it * it }
-                        val carrierPhase = 2.0 * PI * (150.0 * t + (980.0 / 3.0) * t * t / 4.5)
-                        val swell = 0.095 * sin(carrierPhase * (riseFrequency / 640.0)) *
-                            sin(PI * (t / (durationMs / 1000.0)).coerceIn(0.0, 1.0)).let { max(0.0, it) }
-                        var ping = 0.0
-                        for (tone in pings) {
-                            val x = t - tone[0]
-                            if (x >= 0.0 && x < 0.42) {
-                                val envelope = exp(-x * 7.2) * (x / 0.012).coerceIn(0.0, 1.0)
-                                ping += tone[2] * envelope *
-                                    sin(2.0 * PI * tone[1] * x + 0.7 * sin(2.0 * PI * tone[1] * 0.37 * x))
+                        val p = (t / durationSeconds).coerceIn(0.0, 1.0)
+                        val fadeIn = (t / .045).coerceIn(0.0, 1.0)
+                        val fadeOut = ((durationSeconds - t) / .24).coerceIn(0.0, 1.0)
+
+                        // Heavy reactor housing rumble with a gradually rising mechanical harmonic.
+                        val bassPhase = 2.0 * PI * (43.0 * t + 5.5 * t * t)
+                        val bass = .19 * sin(bassPhase) + .075 * sin(bassPhase * 1.51 + .4)
+                        val motorHz = 76.0 + 112.0 * p * p
+                        val motor = .075 * sin(2.0 * PI * motorHz * t + .3 * sin(2.0 * PI * 2.2 * t))
+
+                        // Electrical energy rises in pitch as the cube approaches full charge.
+                        val riseHz = 118.0 + 760.0 * p * p
+                        val risePhase = 2.0 * PI * (118.0 * t + (760.0 / (3.0 * durationSeconds)) * t * t * t)
+                        val energyRise = .095 * sin(risePhase) + .035 * sin(risePhase * 2.01)
+
+                        // Short, damped metallic lock impacts at the same milestones as the visual clamps.
+                        var metal = 0.0
+                        for (index in impacts.indices) {
+                            val hitAt = impacts[index] * durationSeconds
+                            val local = t - hitAt
+                            if (local >= 0.0 && local < .22) {
+                                val envelope = exp(-local * 20.0) * (local / .003).coerceIn(0.0, 1.0)
+                                val frequency = metalFrequencies[index]
+                                metal += .095 * envelope * (
+                                    sin(2.0 * PI * frequency * local) +
+                                        .36 * sin(2.0 * PI * frequency * 2.73 * local)
+                                    )
                             }
                         }
-                        val release = ((t - 4.2) / 0.2).coerceIn(0.0, 1.0)
-                        val tail = 0.035 * release * sin(2.0 * PI * (1250.0 - 850.0 * ((t - 4.2) / 1.8).coerceIn(0.0, 1.0)) * t)
-                        val shimmer = 0.022 * ((t - 3.4) / 0.4).coerceIn(0.0, 1.0) *
-                            ((durationMs / 1000.0 - t) / 0.42).coerceIn(0.0, 1.0) *
-                            sin(2.0 * PI * (2200.0 * t + 65.0 * sin(2.0 * PI * 3.1 * t)))
-                        val signal = sub1 + sub2 + swell + ping + tail + shimmer
-                        val mono = tanh(signal * 1.18) * fadeIn * fadeOut
-                        val limited = (max(-0.95, minOf(0.95, mono)) * 32767.0).toInt().toShort()
-                        pcm[i * 2] = limited
-                        pcm[i * 2 + 1] = (limited.toInt() * 0.985).toInt().toShort()
+
+                        // A broad, warm ignition thump followed by a glassy red-plasma shimmer.
+                        val ignitionAt = durationSeconds * .76
+                        val impactTime = t - ignitionAt
+                        val impact = if (impactTime >= 0.0 && impactTime < .72) {
+                            val envelope = exp(-impactTime * 6.5)
+                            .23 * envelope * sin(2.0 * PI * (58.0 * impactTime + 18.0 * impactTime * impactTime)) +
+                                .10 * envelope * sin(2.0 * PI * 410.0 * impactTime)
+                        } else 0.0
+                        val shimmerEnvelope = (p / .54).coerceIn(0.0, 1.0) *
+                            ((1.0 - p) / .12).coerceIn(0.0, 1.0)
+                        val shimmer = shimmerEnvelope * .028 * (
+                            sin(2.0 * PI * (1540.0 * t + 38.0 * sin(2.0 * PI * 3.1 * t))) +
+                                .42 * sin(2.0 * PI * 2310.0 * t)
+                            )
+
+                        // Light filtered-noise texture gives the power-up some electrical grain.
+                        val noiseSeed = ((frame + i) * 1103515245L + 12345L)
+                        val noise = (((noiseSeed ushr 16) and 0x7fffL).toDouble() / 16384.0 - 1.0)
+                        val sparks = noise * .014 * (
+                            (p * 3.4).coerceIn(0.0, 1.0) *
+                                (.3 + .7 * sin(PI * p).coerceAtLeast(0.0))
+                            )
+
+                        val signal = bass + motor + energyRise + metal + impact + shimmer + sparks
+                        val limited = (tanh(signal * 1.48) * fadeIn * fadeOut * 0.82)
+                            .coerceIn(-.95, .95)
+                        val sample = (limited * 32767.0).toInt().toShort()
+                        pcm[i * 2] = sample
+                        pcm[i * 2 + 1] = (sample.toInt() * .985).toInt().toShort()
                     }
                     val written = track.write(pcm, 0, count * 2, AudioTrack.WRITE_BLOCKING)
                     if (written < 0) break
@@ -112,7 +134,7 @@ object GameLaunchSfx {
             } catch (_: InterruptedException) {
                 Thread.currentThread().interrupt()
             } catch (_: Exception) {
-                // Audio output is optional; a device mixer failure must not block game launch.
+                // Audio output is optional; a mixer failure must never block the actual launch.
             } finally {
                 synchronized(lock) {
                     if (activeTrack === track) activeTrack = null
@@ -121,7 +143,7 @@ object GameLaunchSfx {
                 runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
                 runCatching { track.release() }
             }
-        }, "GameSuite-ArrivalSfx").apply { isDaemon = true }
+        }, "ArkCube-ReactorSfx").apply { isDaemon = true }
         synchronized(lock) { playbackThread = thread }
         thread.start()
     }

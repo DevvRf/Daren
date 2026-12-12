@@ -7,7 +7,6 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
-import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -19,10 +18,8 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     protected open val repeatAmbientBackground: Boolean = true
     protected open val useArkCubeBackground: Boolean = true
     protected open val usePermissionGateBackdrop: Boolean = false
-    protected open val showArkCubePlasmaOverlay: Boolean = true
     private var wrappedContent = false
     private var ambientBackground: SpaceshipBackgroundView? = null
-    private var arkCubePlasmaOverlay: ArkCubePlasmaOverlayView? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -42,12 +39,10 @@ abstract class GameSuiteActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         ambientBackground?.resumeAnimation()
-        arkCubePlasmaOverlay?.resumeAnimation()
     }
 
     override fun onPause() {
         ambientBackground?.pauseAnimation()
-        arkCubePlasmaOverlay?.pauseAnimation()
         super.onPause()
     }
 
@@ -112,13 +107,8 @@ abstract class GameSuiteActivity : AppCompatActivity() {
             )
         }
         val backgroundView: View = when {
+            useArkCubeBackground -> ArkCubePlasmaOverlayView(this)
             usePermissionGateBackdrop -> PermissionGateBackgroundView(this)
-            useArkCubeBackground -> ImageView(this).apply {
-                setImageResource(R.drawable.arkcube_background)
-                scaleType = ImageView.ScaleType.CENTER_CROP
-                contentDescription = "ArkCube plasma interface background"
-                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
-            }
             else -> SpaceshipBackgroundView(this).also { ambientBackground = it }
         }
         shell.addView(
@@ -128,14 +118,6 @@ abstract class GameSuiteActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         )
-        if (useArkCubeBackground && showArkCubePlasmaOverlay) {
-            val plasma = ArkCubePlasmaOverlayView(this)
-            arkCubePlasmaOverlay = plasma
-            shell.addView(plasma, FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            ))
-        }
         shell.addView(
             original,
             FrameLayout.LayoutParams(

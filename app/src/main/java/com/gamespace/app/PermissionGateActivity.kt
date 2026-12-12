@@ -9,8 +9,6 @@ import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 
 class PermissionGateActivity : GameSuiteActivity() {
-    override val usePermissionGateBackdrop: Boolean = true
-    override val showArkCubePlasmaOverlay: Boolean = false
 
     private var navigatedToLibrary = false
 

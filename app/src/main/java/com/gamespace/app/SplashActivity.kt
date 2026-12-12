@@ -1,75 +1,41 @@
 package com.gamespace.app
 
 import android.content.Intent
-import android.media.MediaPlayer
-import android.net.Uri
-import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.View
-import android.widget.VideoView
 
-/** Video-based six-second spaceship arrival. Video playback is independent of animator scale. */
+/** Full-screen ArcCube reactor ignition before the app's first interactive screen. */
 class SplashActivity : GameSuiteActivity() {
     override val repeatAmbientBackground: Boolean = false
+
     private val handler = Handler(Looper.getMainLooper())
     private var continueRunnable: Runnable? = null
-    private var splashVideo: VideoView? = null
     private var destinationOpened = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
-        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN
-            or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
-            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-            or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-            or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION)
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or
+                View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or
+                View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
         androidx.core.view.WindowCompat.setDecorFitsSystemWindows(window, false)
+        ArkCubeBootSequence.reset()
         setContentView(R.layout.activity_splash)
         applyFullscreenLayout()
-
-        val video = findViewById<VideoView>(R.id.splashVideo)
-        splashVideo = video
-        video.setVideoURI(Uri.parse("android.resource://$packageName/${R.raw.gamesuite_splash_ship}"))
-        video.setOnPreparedListener { player: MediaPlayer ->
-            player.isLooping = false
-            // Use the platform's crop mode so the video surface fills the immersive window.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN) {
-                player.setVideoScalingMode(MediaPlayer.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING)
-            }
-            player.setVolume(0f, 0f)
-            video.post {
-                val videoAspect = if (player.videoHeight > 0) player.videoWidth.toFloat() / player.videoHeight else 16f / 9f
-                val viewAspect = if (video.height > 0) video.width.toFloat() / video.height else videoAspect
-                // Centre-crop the source into the whole immersive display instead of letterboxing it.
-                if (videoAspect > viewAspect) {
-                    video.scaleX = videoAspect / viewAspect
-                    video.scaleY = 1f
-                } else {
-                    video.scaleX = 1f
-                    video.scaleY = viewAspect / videoAspect
-                }
-            }
-            GameSuiteSfx.play(this)
-            video.start()
-        }
-        video.setOnCompletionListener { continueToDestination() }
-        video.setOnErrorListener { _, _, _ ->
-            continueToDestination()
-            true
-        }
-
-        // Safety fallback in case a device decoder stalls or cannot open the bundled MP4.
+        GameLaunchSfx.play(this, INTRO_DURATION_MS)
         continueRunnable = Runnable { continueToDestination() }.also {
-            handler.postDelayed(it, VIDEO_FALLBACK_MS)
+            handler.postDelayed(it, INTRO_DURATION_MS + 260L)
         }
     }
 
     private fun applyFullscreenLayout() {
-        // Use the same edge-to-edge policy as the other ARKCUBE screens.
         window.statusBarColor = android.graphics.Color.TRANSPARENT
         window.navigationBarColor = android.graphics.Color.TRANSPARENT
         applyImmersiveFullscreen()
@@ -85,6 +51,7 @@ class SplashActivity : GameSuiteActivity() {
         destinationOpened = true
         continueRunnable?.let(handler::removeCallbacks)
         continueRunnable = null
+        ArkCubeBootSequence.finish()
         val setupPrefs = getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
         val setupAlreadyCompleted = setupPrefs.getBoolean("access_setup_complete", false)
         val guideCompleted = setupPrefs.getBoolean("library_codex_complete", false)
@@ -110,11 +77,11 @@ class SplashActivity : GameSuiteActivity() {
     override fun onDestroy() {
         continueRunnable?.let(handler::removeCallbacks)
         continueRunnable = null
-        runCatching { splashVideo?.stopPlayback() }
-        splashVideo = null
-        GameSuiteSfx.stop()
+        GameLaunchSfx.stop()
         super.onDestroy()
     }
 
-    companion object { private const val VIDEO_FALLBACK_MS = 7_500L }
+    companion object {
+        private const val INTRO_DURATION_MS = 7_800L
+    }
 }
