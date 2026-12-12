@@ -12,6 +12,7 @@ import android.graphics.PathMeasure
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.Build
 import android.os.SystemClock
 import android.util.AttributeSet
 import android.view.View
@@ -78,7 +79,7 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
     private var loopAnimator: ValueAnimator? = null
 
     fun resumeAnimation() {
-        if (!ValueAnimator.areAnimatorsEnabled()) {
+        if (!animationsAreEnabled()) {
             ArkCubeBootSequence.finish()
             updateFromClock()
             return
@@ -110,16 +111,19 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
         if (loopAnimator?.isStarted == true && loopAnimator?.isPaused == false) loopAnimator?.pause()
     }
 
+    private fun animationsAreEnabled(): Boolean =
+        Build.VERSION.SDK_INT < 26 || ValueAnimator.areAnimatorsEnabled()
+
     private fun updateFromClock() {
         val p = ArkCubeBootSequence.progress()
-        charge = (p / 0.65f).coerceIn(0f, 1f)        // full core at 5.2 seconds
-        ignition = ((p - 0.8625f) / 0.1375f).coerceIn(0f, 1f) // neon starts at 6.9s, full at 8s
+        charge = (p / 0.90f).coerceIn(0f, 1f)        // reactor reaches peak at 7.2 seconds
+        ignition = ((p - 0.90f) / 0.10f).coerceIn(0f, 1f) // neon starts at the peak, 7.2s to 8s
         ensureLoop()
         invalidate()
     }
 
     private fun ensureLoop() {
-        if (charge < 0.995f || !ValueAnimator.areAnimatorsEnabled() || loopAnimator != null) return
+        if (charge < 0.995f || !animationsAreEnabled() || loopAnimator != null) return
         loopAnimator = ValueAnimator.ofFloat(phase, phase + 360f).apply {
             duration = 7_200L
             repeatCount = ValueAnimator.INFINITE

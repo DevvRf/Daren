@@ -625,7 +625,7 @@ class FloatingControlBubble(
             text = "ArkCube"
             textSize = 16f
             letterSpacing = 0.14f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_TEXT)
             tag = "hud-heading"
             contentDescription = "ArkCube"
@@ -644,7 +644,7 @@ class FloatingControlBubble(
             text = "LIVE"
             textSize = 11f
             letterSpacing = 0.20f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_CYAN)
             tag = "hud-label"
         })
@@ -704,7 +704,7 @@ class FloatingControlBubble(
             text = initialValue
             textSize = 9.8f
             letterSpacing = 0.015f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(246, 248, 253))
             maxLines = 1
             setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.argb(52, 205, 224, 255))
@@ -988,7 +988,7 @@ class FloatingControlBubble(
             text = "CORE ENGINE"
             textSize = 11f
             letterSpacing = 0.17f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_MUTED)
             tag = "hud-label"
         }, LinearLayout.LayoutParams(0, dp(24), 1f))
@@ -1004,7 +1004,7 @@ class FloatingControlBubble(
             text = "LIVE"
             textSize = 9f
             letterSpacing = 0.16f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_CYAN)
             tag = "hud-label"
         })
@@ -1033,7 +1033,7 @@ class FloatingControlBubble(
             val value = TextView(context).apply {
                 text = initial
                 textSize = 14f
-                typeface = rajdhaniBold
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setTextColor(accent)
                 gravity = Gravity.CENTER
                 maxLines = 1
@@ -1044,7 +1044,7 @@ class FloatingControlBubble(
                 text = label
                 textSize = 8f
                 letterSpacing = 0.13f
-                typeface = rajdhaniSemiBold
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setTextColor(HUD_MUTED)
                 gravity = Gravity.CENTER
             })
@@ -1072,7 +1072,7 @@ class FloatingControlBubble(
             text = "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault())
             textSize = 8f
             letterSpacing = 0.10f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(modeDisplayColor(active))
             gravity = Gravity.CENTER
             setPadding(0, dp(1), 0, dp(2))
@@ -1084,7 +1084,7 @@ class FloatingControlBubble(
             text = "ENGINE PROFILES"
             textSize = 8f
             letterSpacing = 0.14f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_MUTED)
             tag = "hud-label"
             setPadding(0, dp(1), 0, dp(1))
@@ -1109,7 +1109,7 @@ class FloatingControlBubble(
                 text = label
                 textSize = 8.2f
                 letterSpacing = 0.015f
-                typeface = rajdhaniBold
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 maxLines = 1
                 includeFontPadding = false
@@ -1145,7 +1145,7 @@ class FloatingControlBubble(
             text = "QUICK TOGGLE"
             textSize = 11f
             letterSpacing = 0.20f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_CYAN)
             tag = "hud-label"
             gravity = Gravity.CENTER_VERTICAL
@@ -1198,7 +1198,7 @@ class FloatingControlBubble(
                 text = caption
                 textSize = 7f
                 letterSpacing = 0.12f
-                typeface = rajdhaniSemiBold
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(HUD_MUTED)
             }, LinearLayout.LayoutParams(-1, dp(16)))
@@ -1219,7 +1219,7 @@ class FloatingControlBubble(
         advancedTitle = TextView(context).apply {
             textSize = 22f
             letterSpacing = 0.12f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_TEXT)
             tag = "hud-heading"
             gravity = Gravity.CENTER_VERTICAL
@@ -1231,7 +1231,7 @@ class FloatingControlBubble(
             text = "OVERLAY"
             textSize = 10f
             letterSpacing = 0.20f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_MUTED)
             tag = "hud-label"
         })
@@ -1289,7 +1289,7 @@ class FloatingControlBubble(
                 text = label
                 textSize = 13f
                 letterSpacing = 0.13f
-                typeface = rajdhaniBold
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setTextColor(HUD_MUTED)
                 gravity = Gravity.CENTER_VERTICAL
             })
@@ -1398,7 +1398,7 @@ class FloatingControlBubble(
                 }
                 textSize = 11f
                 letterSpacing = 0.05f
-                typeface = rajdhaniBold
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setPadding(dp(2), dp(9), dp(2), dp(9))
@@ -1424,7 +1424,7 @@ class FloatingControlBubble(
             text = "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault())
             textSize = 8.4f
             letterSpacing = 0.08f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(modeDisplayColor(active))
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, dp(3))
@@ -1475,7 +1475,7 @@ class FloatingControlBubble(
                 dp(8)
             )
             view.setTextColor(if (selected) HUD_INK else HUD_MUTED)
-            view.typeface = rajdhaniSemiBold
+            view.typeface = android.graphics.Typeface.DEFAULT_BOLD
             view.setShadowLayer(0f, 0f, 0f, Color.TRANSPARENT)
         }
     }
@@ -1590,7 +1590,7 @@ class FloatingControlBubble(
             text = "CHECKING CONNECTION…"
             textSize = 9.2f
             letterSpacing = 0.035f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.rgb(222, 229, 240))
             setPadding(0, dp(5), 0, 0)
             maxLines = 2
@@ -1626,7 +1626,7 @@ class FloatingControlBubble(
             text = "—"
             textSize = 31f
             letterSpacing = -0.035f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE)
             setPadding(0, dp(1), 0, 0)
         }
@@ -1718,7 +1718,7 @@ class FloatingControlBubble(
             val value = TextView(context).apply {
                 text = "—"
                 textSize = 15f
-                typeface = rajdhaniSemiBold
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setTextColor(Color.rgb(218, 231, 245))
                 setPadding(0, dp(4), 0, 0)
             }
@@ -1910,7 +1910,7 @@ class FloatingControlBubble(
         })
         chapter.addView(TextView(context).apply {
             text=entry.title;textSize=19f
-            typeface=rajdhaniBold
+            typeface= android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(NEON);setShadowLayer(dp(9).toFloat(),0f,0f,NEON);setPadding(0,dp(5),0,dp(2))
         })
         chapter.addView(TextView(context).apply {
@@ -2133,14 +2133,14 @@ class FloatingControlBubble(
             text = spec.second
             textSize = 7f
             letterSpacing = 0.13f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(spec.third)
         })
         copy.addView(TextView(context).apply {
             text = title
             textSize = 13f
             letterSpacing = 0.025f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_TEXT)
             maxLines = 1
         }, LinearLayout.LayoutParams(-1, dp(21)))
@@ -3249,7 +3249,7 @@ class FloatingControlBubble(
         }
         val status = TextView(context).apply {
             textSize = 7f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             setPadding(dp(3), dp(2), dp(3), dp(2))
             minWidth = dp(24)
@@ -3321,7 +3321,7 @@ class FloatingControlBubble(
         text = value
         textSize = 10f
         letterSpacing = 0.16f
-        typeface = rajdhaniSemiBold
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
         setTextColor(HUD_CYAN)
         tag = "hud-label"
         setPadding(dp(4), dp(7), dp(4), dp(4))
@@ -3365,7 +3365,7 @@ class FloatingControlBubble(
             rightMargin = dp(5)
         })
         box.addView(TextView(context).apply {
-            text = "VOLUME"; textSize = 10f; letterSpacing = 0.12f; setTextColor(HUD_MUTED); typeface = rajdhaniSemiBold
+            text = "VOLUME"; textSize = 10f; letterSpacing = 0.12f; setTextColor(HUD_MUTED); typeface = android.graphics.Typeface.DEFAULT_BOLD
         }, LinearLayout.LayoutParams(dp(54), dp(36)))
         volumeSeek = SeekBar(context).apply {
             max = VolumeController.getMax(context, VolumeController.Stream.MEDIA).coerceAtLeast(1)
@@ -3403,7 +3403,7 @@ class FloatingControlBubble(
             rightMargin = dp(5)
         })
         brightnessLabel = TextView(context).apply {
-            text = "CAHAYA"; textSize = 10f; letterSpacing = 0.12f; setTextColor(HUD_MUTED); typeface = rajdhaniSemiBold
+            text = "CAHAYA"; textSize = 10f; letterSpacing = 0.12f; setTextColor(HUD_MUTED); typeface = android.graphics.Typeface.DEFAULT_BOLD
             setOnClickListener { if (!BrightnessController.isGranted(context)) openWriteSettings() }
         }
         box.addView(brightnessLabel, LinearLayout.LayoutParams(dp(54), dp(36)))
@@ -3481,7 +3481,7 @@ class FloatingControlBubble(
         text = label
         gravity = Gravity.CENTER
         textSize = 11f
-        typeface = rajdhaniSemiBold
+        typeface = android.graphics.Typeface.DEFAULT_BOLD
         setTextColor(HUD_TEXT)
         setPadding(dp(5), dp(6), dp(5), dp(6))
         background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
@@ -3575,14 +3575,14 @@ class FloatingControlBubble(
             text = "LIVE CROSSHAIR EDITOR"
             textSize = 12f
             letterSpacing = 0.09f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_TEXT)
         })
         titleBox.addView(TextView(context).apply {
             text = "DRAG THE RETICLE DIRECTLY IN-GAME"
             textSize = 7.5f
             letterSpacing = 0.08f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_MUTED)
             setPadding(0, dp(2), 0, 0)
         })
@@ -3591,7 +3591,7 @@ class FloatingControlBubble(
             text = "LIVE"
             textSize = 8f
             letterSpacing = 0.14f
-            typeface = rajdhaniBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_CYAN)
             setPadding(dp(8), dp(5), dp(8), dp(5))
             background = HudCutCornerDrawable(HUD_TILE, HUD_CYAN, dp(8))
@@ -3602,7 +3602,7 @@ class FloatingControlBubble(
             text = "POSITION  ·  X ${editingCrosshairStyle.offsetXDp}  /  Y ${editingCrosshairStyle.offsetYDp}"
             textSize = 8f
             letterSpacing = 0.08f
-            typeface = rajdhaniSemiBold
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_MUTED)
             setPadding(dp(2), dp(4), dp(2), dp(5))
         }
