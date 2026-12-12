@@ -31,7 +31,13 @@ customize = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
 check("Recovery state is persisted independently from Activity lifecycle", "getSharedPreferences(PREFS" in recovery_store and "edit.apply()" in recovery_store)
 check("Recovery policy is isolated and testable", "data class OverlayRecoveryState" in recovery_policy and "fun shouldRecover(profileId: String)" in recovery_policy)
 check("New game clears prior dismissal but same game preserves it", "activeGameId == profileId" in recovery_policy and "OverlayRecoveryState(profileId, null)" in recovery_policy)
-check("Manual panel close marks current game dismissed", "OverlayRecoveryStore.dismissForCurrentGame(context)" in bubble)
+quick_close_start = bubble.find('quickHeader.addView(headerButton("collapse")')
+quick_close_end = bubble.find("deck.addView(quickHeader", quick_close_start)
+quick_close_block = bubble[quick_close_start:quick_close_end] if quick_close_start >= 0 and quick_close_end > quick_close_start else ""
+check("Chevron hides the panel without dismissing the game or stopping OverlayService",
+      'collapsePanel()' in quick_close_block
+      and "OverlayRecoveryStore.dismissForCurrentGame(context)" not in quick_close_block
+      and "stopService(" not in quick_close_block)
 check("Manual preview stop also marks panel dismissed", "OverlayRecoveryStore.dismissForCurrentGame(this)" in customize)
 check("Game monitor runs a bounded recovery backoff", "overlayRecoveryBackoffMs" in monitor and "coerceAtMost(18_000L)" in monitor)
 check("Recovery waits while overlay permission is absent", "Settings.canDrawOverlays(this)" in monitor and "Recovery deferred" in monitor)

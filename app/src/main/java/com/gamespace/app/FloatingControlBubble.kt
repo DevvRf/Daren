@@ -440,23 +440,26 @@ class FloatingControlBubble(
         windows.keys.toList().forEach { removeWindow(it) }
     }
 
-    /** Closed state is only a 2dp crimson edge line; the surrounding frame is touch-only. */
+    /** Closed state uses a slim Blade Energy grip; its larger frame remains the touch target. */
     private fun showEdgeIndicator() {
         val side = prefs.getString("edge_side", "right") ?: "right"
         val dm = context.resources.displayMetrics
         val screenHeightDp = (dm.heightPixels / dm.density).toInt()
         val savedYDp = prefs.getInt("edge_y_dp", screenHeightDp / 2)
-        val y = dp(savedYDp.coerceIn(72, (screenHeightDp - 72).coerceAtLeast(72)))
+        val y = dp(savedYDp.coerceIn(56, (screenHeightDp - 112).coerceAtLeast(56)))
 
-        val touchFrame = FrameLayout(context).apply { setBackgroundColor(Color.TRANSPARENT) }
-        val line = View(context).apply {
-            background = rounded(NEON, dp(2).toFloat())
-            elevation = dp(8).toFloat()
+        val touchFrame = FrameLayout(context).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            contentDescription = "Game Suite edge handle. Swipe inward or tap to open the Floating Panel."
         }
-        touchFrame.addView(line, FrameLayout.LayoutParams(dp(2), dp(54), Gravity.CENTER))
+        val blade = BladeEnergyHandleView(context, side).apply {
+            contentDescription = "Open Game Suite Floating Panel"
+            isFocusable = false
+        }
+        touchFrame.addView(blade, FrameLayout.LayoutParams(dp(28), dp(104), Gravity.CENTER))
 
         val gravity = Gravity.TOP or (if (side == "left") Gravity.START else Gravity.END)
-        val lp = overlayParams(dp(18), dp(72), gravity, y = y)
+        val lp = overlayParams(dp(30), dp(112), gravity, y = y)
         addWindow("indicator", touchFrame, lp)
 
         var downX = 0f
@@ -469,6 +472,7 @@ class FloatingControlBubble(
                 MotionEvent.ACTION_DOWN -> {
                     downX = event.rawX
                     downY = event.rawY
+                    blade.isPressed = true
                     movedVertically = false
                     openInward = false
                     flipSide = false
@@ -483,12 +487,13 @@ class FloatingControlBubble(
                         flipSide = !openInward
                     } else if (abs(dy) > dp(12) && abs(dy) > abs(dx)) {
                         movedVertically = true
-                        lp.y = (y + dy.toInt()).coerceIn(dp(72), (dm.heightPixels - dp(72)).coerceAtLeast(dp(72)))
+                        lp.y = (y + dy.toInt()).coerceIn(dp(56), (dm.heightPixels - dp(112)).coerceAtLeast(dp(56)))
                         try { wm.updateViewLayout(touchFrame, lp) } catch (_: Exception) { }
                     }
                     true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    blade.isPressed = false
                     if (openInward || (!movedVertically && !flipSide)) {
                         expandPanel()
                     } else if (flipSide) {
@@ -772,11 +777,17 @@ class FloatingControlBubble(
         contentDescription = when (label) {
             "gear" -> "Open settings"
             "minimize" -> "Minimize Floating Panel"
-            else -> "Close Floating Panel"
+            "collapse" -> "Hide Floating Panel. The edge handle stays available."
+            else -> "Close"
         }
         val kind = when (label) {
             "gear" -> "gear"
             "minimize" -> "minimize"
+            "collapse" -> if ((prefs.getString("edge_side", "right") ?: "right") == "left") {
+                "chevron-left"
+            } else {
+                "chevron-right"
+            }
             else -> "close"
         }
         addView(HudLineIconView(context, kind, HUD_TEXT), FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
@@ -1147,9 +1158,8 @@ class FloatingControlBubble(
             tag = "hud-label"
             gravity = Gravity.CENTER_VERTICAL
         }, LinearLayout.LayoutParams(0, dp(28), 1f))
-        quickHeader.addView(headerButton("close") {
-            OverlayRecoveryStore.dismissForCurrentGame(context)
-            context.stopService(Intent(context, OverlayService::class.java))
+        quickHeader.addView(headerButton("collapse") {
+            collapsePanel()
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
         deck.addView(quickHeader, LinearLayout.LayoutParams(-1, dp(44)))
         val scroll = ScrollView(context).apply {
