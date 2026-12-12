@@ -36,7 +36,10 @@ internal class ArkCubeReactorRenderer(context: Context) {
     private var vignette: Shader? = null
     private var metal: Shader? = null
     private var warmMetal: Shader? = null
-    private val routes = ArrayList<Path>(8)
+    private data class RouteData(val path: Path, val measure: PathMeasure)
+    private val routes = ArrayList<RouteData>(8)
+    private val pulseSegment = Path()
+    private val pulsePosition = FloatArray(2)
     private val bolts = floatArrayOf(
         .045f,.075f, .955f,.075f, .045f,.925f, .955f,.925f,
         .18f,.19f, .82f,.19f, .18f,.81f, .82f,.81f
@@ -143,7 +146,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
                 path.lineTo(values[i] * w, values[i + 1] * h)
                 i += 2
             }
-            routes += path
+            routes += RouteData(path, PathMeasure(path, false))
         }
     }
 
@@ -233,8 +236,9 @@ internal class ArkCubeReactorRenderer(context: Context) {
     }
 
     private fun drawEnergyChannels(canvas: Canvas, ignition: Float, phase: Float, w: Float, h: Float) {
-        routes.forEachIndexed { index, path ->
-            val measure = PathMeasure(path, false)
+        routes.forEachIndexed { index, route ->
+            val path = route.path
+            val measure = route.measure
             val length = measure.length
             if (length <= 1f) return@forEachIndexed
 
@@ -269,17 +273,12 @@ internal class ArkCubeReactorRenderer(context: Context) {
                 if (alpha < 2) continue
                 val head = length * position
                 drawPulseSegment(canvas, measure, length, head, dp(2.4f), dp(7.5f), 1f, alpha, 255, 74, 112)
-                val point = FloatArray(2)
-                measure.getPosTan(head, point, null)
-                paint.shader = RadialGradient(
-                    point[0], point[1], dp(10f),
-                    intArrayOf(Color.argb(alpha, 255, 55, 96), Color.TRANSPARENT),
-                    null, Shader.TileMode.CLAMP
-                )
-                canvas.drawCircle(point[0], point[1], dp(10f), paint)
-                paint.shader = null
+                measure.getPosTan(head, pulsePosition, null)
+                paint.style = Paint.Style.FILL
+                paint.color = Color.argb((alpha * .18f).toInt(), 255, 24, 69)
+                canvas.drawCircle(pulsePosition[0], pulsePosition[1], dp(8f), paint)
                 paint.color = Color.argb(alpha, 255, 195, 208)
-                canvas.drawCircle(point[0], point[1], dp(1.25f), paint)
+                canvas.drawCircle(pulsePosition[0], pulsePosition[1], dp(1.25f), paint)
             }
         }
     }
@@ -299,11 +298,11 @@ internal class ArkCubeReactorRenderer(context: Context) {
     ) {
         val tail = (head - length * .16f).coerceAtLeast(0f)
         if (head <= tail) return
-        val segment = Path()
-        measure.getSegment(tail, head, segment, true)
+        pulseSegment.reset()
+        measure.getSegment(tail, head, pulseSegment, true)
         line.strokeWidth = glowWidth
         line.color = Color.argb((alpha * .27f * strength).toInt().coerceIn(0, 255), red, 12, 45)
-        canvas.drawPath(segment, line)
+        canvas.drawPath(pulseSegment, line)
         line.strokeWidth = coreWidth
         line.color = Color.argb((alpha * .74f * strength).toInt().coerceIn(0, 255), red, green, blue)
         canvas.drawPath(segment, line)

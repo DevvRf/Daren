@@ -12,9 +12,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 
-/** Shared Activity shell: every non-splash ArkCube screen receives a lifecycle-paused spaceship background. */
+/** Shared Activity shell: all standard screens use the lifecycle-paused ArcCube industrial reactor; Ambient Space opts out. */
 abstract class GameSuiteActivity : AppCompatActivity() {
-    /** Set false only for the original splash/intro scene, which must remain untouched. */
+    /** Set false only for the dedicated full-screen startup scene, which renders its own reactor view. */
     protected open val repeatAmbientBackground: Boolean = true
     protected open val useArkCubeBackground: Boolean = true
     protected open val usePermissionGateBackdrop: Boolean = false
@@ -81,7 +81,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
         controller.hide(WindowInsetsCompat.Type.systemBars())
     }
 
-    /** One shared spaceship background layer, inserted beneath the existing interactive screen content. */
+    /** One shared ArcCube/scene background layer, inserted beneath interactive screen content. */
     override fun onContentChanged() {
         super.onContentChanged()
         val content = findViewById<FrameLayout>(android.R.id.content) ?: return
