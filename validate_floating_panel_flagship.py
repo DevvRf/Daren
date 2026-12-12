@@ -136,15 +136,15 @@ check("Nexus and Macro engines remain in independent modules",
       'MacroShizukuClient' in S and 'nexus_independent_store_v1' in NEXUS
       and 'cancelRequested' in NEXUS_ENGINE)
 check("Panel keeps its established four-window geometry while the refresh workload is reduced",
-      all(x in B for ['addWindow("left", leftDeck, leftLp)', 'addWindow("middle", middleDeck, middleLp)',
+      all(x in B for x in ['addWindow("left", leftDeck, leftLp)', 'addWindow("middle", middleDeck, middleLp)',
                       'addWindow("quick", quickDeck, quickLp)', 'addWindow("bottom", dock, dockLp)',
                       'handler.postDelayed(this, 2000L)']))
 check("Feature icon language is differentiated and paths are reused per icon view",
-      all(x in HUD for ['"sensitivity" ->', '"crosshair" ->', '"nexus" ->', '"macro" ->', '"monitor" ->',
+      all(x in HUD for x in ['"sensitivity" ->', '"crosshair" ->', '"nexus" ->', '"macro" ->', '"monitor" ->',
                         'private val iconPath = Path()', 'path.reset()'])
       and '"Sensitivity" -> "sensitivity"' in B and '"Crosshair" -> "crosshair"' in B)
 check("CI still runs the Floating Panel validators and debug APK build",
-      all(x in WF for ['validate_floating_panel_flagship.py', 'validate_floating_panel_layout.py',
+      all(x in WF for x in ['validate_floating_panel_flagship.py', 'validate_floating_panel_layout.py',
                        'validate_game_mode_profiles.py', 'gradle assembleDebug --no-daemon']))
 
 failed = [name for name, ok in checks if not ok]
