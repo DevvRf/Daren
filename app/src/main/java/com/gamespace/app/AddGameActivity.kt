@@ -15,7 +15,7 @@ import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 import java.util.UUID
 
-/** Premium local app hangar; only launchable installed apps can be added as games. */
+/** Local app hangar; only launchable installed apps can be added as games. */
 class AddGameActivity : GameSuiteActivity() {
     private lateinit var adapter: InstalledGameAdapter
     private lateinit var allApps: List<InstalledGameApp>
