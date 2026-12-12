@@ -124,7 +124,7 @@ class SensitivityAdvancedOverlay(
             setPadding(dp(3), 0, dp(2), 0)
         }
         header.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_logo_z)
+            setImageResource(R.drawable.cube_reactor_profile)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Sensitivity"
         }, LinearLayout.LayoutParams(dp(32), dp(34)).apply { rightMargin = dp(10) })
@@ -132,7 +132,7 @@ class SensitivityAdvancedOverlay(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        heading.addView(label("ARKCUBE  /  TOUCH CORE", 15f, white, true).apply {
+        heading.addView(label("CUBEREACTOR  /  TOUCH CORE", 15f, white, true).apply {
             letterSpacing = 0.09f
         })
         heading.addView(label("PRECISION RESPONSE  /  GAME PROFILE", 8f, muted, true).apply {
