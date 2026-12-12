@@ -195,7 +195,7 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
         canvas.drawCircle(cx, cy, r, paint)
         paint.shader = null
 
-        val ringAlpha = ((active - 0.20f).coerceIn(0f, 1f) * 205f).toInt()
+        val ringAlpha = if (active >= 0.995f) 205 else 0
         if (ringAlpha > 0) {
             val oval = RectF(cx - r * 2f, cy - r * 0.86f, cx + r * 2f, cy + r * 0.86f)
             orbitPaint.color = Color.argb(ringAlpha, 255, 26, 72)
@@ -208,7 +208,7 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
             canvas.restore()
         }
 
-        val plasmaAlpha = ((active - 0.46f).coerceIn(0f, 1f) * 238f).toInt()
+        val plasmaAlpha = if (active >= 0.995f) 238 else 0
         if (plasmaAlpha > 0) {
             val radians = Math.toRadians(phase.toDouble())
             for (strand in 0 until 3) {

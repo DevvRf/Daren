@@ -58,8 +58,8 @@ import java.util.Date
 import java.util.concurrent.Executors
 
 /**
- * ARKCUBE dual-sidebar in-game HUD. All Floating Panel destinations are
- * rendered as overlay subpanels; no panel action starts a ARKCUBE Activity.
+ * ArkCube dual-sidebar in-game HUD. All Floating Panel destinations are
+ * rendered as overlay subpanels; no panel action starts a ArkCube Activity.
  */
 class FloatingControlBubble(
     private val context: Context,
@@ -445,10 +445,10 @@ class FloatingControlBubble(
 
         val touchFrame = FrameLayout(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "ARKCUBE edge handle. Swipe inward or tap to open the Floating Panel."
+            contentDescription = "ArkCube edge handle. Swipe inward or tap to open the Floating Panel."
         }
         val blade = BladeEnergyHandleView(context, side).apply {
-            contentDescription = "Open ARKCUBE Floating Panel"
+            contentDescription = "Open ArkCube Floating Panel"
             isFocusable = false
         }
         touchFrame.addView(blade, FrameLayout.LayoutParams(dp(28), dp(104), Gravity.CENTER))
@@ -617,18 +617,18 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
         }
         identity.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_logo_z)
+            setImageResource(R.drawable.gs_profile_logo)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "ARKCUBE bolt mark"
+            contentDescription = "ArkCube bolt mark"
         }, LinearLayout.LayoutParams(dp(25), dp(25)).apply { rightMargin = dp(8) })
         identity.addView(TextView(context).apply {
-            text = "ARKCUBE"
+            text = "ArkCube"
             textSize = 16f
             letterSpacing = 0.14f
             typeface = rajdhaniBold
             setTextColor(HUD_TEXT)
             tag = "hud-heading"
-            contentDescription = "ARKCUBE"
+            contentDescription = "ArkCube"
         }, LinearLayout.LayoutParams(-2, dp(36)))
         val live = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -676,15 +676,17 @@ class FloatingControlBubble(
         card.addView(rail, LinearLayout.LayoutParams(dp(2), dp(14)).apply {
             rightMargin = dp(5)
         })
-        val iconView = TextView(context).apply {
-            text = icon
-            textSize = 10f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(accent)
-            gravity = Gravity.CENTER
-            maxLines = 1
+        val iconKind = when (icon.uppercase()) {
+            "CPU", "RAM" -> "device"
+            "BAT", "TEMP", "THERMAL" -> "thermal"
+            "FPS", "DISPLAY", "HZ" -> "monitor"
+            "NET", "WIFI" -> "net"
+            else -> "info"
         }
-        card.addView(iconView, LinearLayout.LayoutParams(dp(12), dp(20)))
+        card.addView(
+            HudLineIconView(context, iconKind, accent),
+            LinearLayout.LayoutParams(dp(17), dp(20))
+        )
         val textColumn = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
@@ -702,7 +704,7 @@ class FloatingControlBubble(
             text = initialValue
             textSize = 9.8f
             letterSpacing = 0.015f
-            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            typeface = rajdhaniBold
             setTextColor(Color.rgb(246, 248, 253))
             maxLines = 1
             setShadowLayer(dp(2).toFloat(), 0f, 0f, Color.argb(52, 205, 224, 255))
@@ -723,13 +725,10 @@ class FloatingControlBubble(
             background = panelBackground(28)
             elevation = dp(15).toFloat()
         }
-        shell.addView(TextView(context).apply {
-            text = if (brightness) "☼" else "◖))"
-            textSize = if (brightness) 26f else 22f
-            gravity = Gravity.CENTER
-            setTextColor(Color.WHITE)
-            setShadowLayer(dp(6).toFloat(), 0f, 0f, if (brightness) NEON else Color.TRANSPARENT)
-        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)))
+        shell.addView(
+            HudLineIconView(context, if (brightness) "sun" else "volume", Color.WHITE),
+            LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38))
+        )
         val slider = NeonVerticalSliderView(context, GameSuiteTheme.color(context), current, maximum) { value ->
             if (brightness) {
                 if (!BrightnessController.isGranted(context)) {
@@ -756,12 +755,10 @@ class FloatingControlBubble(
         shell.addView(slider, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, 0, 1f).apply {
             topMargin = dp(5); bottomMargin = dp(5)
         })
-        shell.addView(TextView(context).apply {
-            text = if (brightness) "☼" else "◖×"
-            textSize = 20f
-            gravity = Gravity.CENTER
-            setTextColor(Color.rgb(197, 197, 205))
-        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(30)))
+        shell.addView(
+            HudLineIconView(context, if (brightness) "sun" else "volume", Color.rgb(197, 197, 205)),
+            LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(30))
+        )
         return shell
     }
 
@@ -1342,7 +1339,7 @@ class FloatingControlBubble(
             "crosshair" -> "CROSSHAIR SYSTEM"
             "network" -> "NETWORK INTELLIGENCE"
             "tools" -> "ADVANCED TOOLS"
-            else -> "ARKCUBE CODEX"
+            else -> "ArkCube CODEX"
         }
         when(page) {
             "crosshair" -> renderCrosshairHome(content)
@@ -1427,7 +1424,7 @@ class FloatingControlBubble(
             text = "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault())
             textSize = 8.4f
             letterSpacing = 0.08f
-            typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD)
+            typeface = rajdhaniBold
             setTextColor(modeDisplayColor(active))
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, dp(3))
@@ -1436,7 +1433,7 @@ class FloatingControlBubble(
         modeDetailText = TextView(context).apply {
             text = when (active) {
                 GameModeProfileController.Mode.PERFORMANCE -> "Killer frame profile · Power HAL, GameManager, refresh-rate, ART, dan optimasi sesi sesuai dukungan perangkat."
-                GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh ARKCUBE dipulihkan ke baseline."
+                GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh ArkCube dipulihkan ke baseline."
                 GameModeProfileController.Mode.BATTERY_SAVER -> "Profil hemat daya untuk sesi lebih ringan. Hasil bergantung pada Android dan dukungan ROM."
             }
             textSize = 11f
@@ -1593,7 +1590,7 @@ class FloatingControlBubble(
             text = "CHECKING CONNECTION…"
             textSize = 9.2f
             letterSpacing = 0.035f
-            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            typeface = rajdhaniSemiBold
             setTextColor(Color.rgb(222, 229, 240))
             setPadding(0, dp(5), 0, 0)
             maxLines = 2
@@ -1629,7 +1626,7 @@ class FloatingControlBubble(
             text = "—"
             textSize = 31f
             letterSpacing = -0.035f
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
+            typeface = rajdhaniBold
             setTextColor(Color.WHITE)
             setPadding(0, dp(1), 0, 0)
         }
@@ -1721,7 +1718,7 @@ class FloatingControlBubble(
             val value = TextView(context).apply {
                 text = "—"
                 textSize = 15f
-                typeface = android.graphics.Typeface.create("sans-serif-semibold", android.graphics.Typeface.BOLD)
+                typeface = rajdhaniSemiBold
                 setTextColor(Color.rgb(218, 231, 245))
                 setPadding(0, dp(4), 0, 0)
             }
@@ -1879,7 +1876,7 @@ class FloatingControlBubble(
     private fun renderInformationIndex(content:LinearLayout) {
         stopCodexTyping()
         content.removeAllViews()
-        advancedTitle?.text="ⓘ  ARKCUBE CODEX"
+        advancedTitle?.text="ⓘ  ArkCube CODEX"
         content.addView(sectionLabel("FIELD ARCHIVE  ·  SELECT A CHAPTER"))
         content.addView(smallLabel("Pilih topik yang ingin dibaca. Teks berjalan seperti dialog game; sentuh area teks atau tombol SKIP untuk menampilkan seluruh isi sekaligus."))
         codexEntries().forEachIndexed { i,entry ->
@@ -1908,12 +1905,12 @@ class FloatingControlBubble(
             background=HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         chapter.addView(TextView(context).apply {
-            text="ARKCUBE  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
+            text="ArkCube  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
             typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(Color.rgb(154,165,190))
         })
         chapter.addView(TextView(context).apply {
             text=entry.title;textSize=19f
-            typeface=android.graphics.Typeface.create("sans-serif-black",android.graphics.Typeface.BOLD)
+            typeface=rajdhaniBold
             setTextColor(NEON);setShadowLayer(dp(9).toFloat(),0f,0f,NEON);setPadding(0,dp(5),0,dp(2))
         })
         chapter.addView(TextView(context).apply {
@@ -2113,7 +2110,7 @@ class FloatingControlBubble(
             "QUICK SYSTEM" in upper -> Triple("gear", "ANDROID / SYSTEM ACTIONS", Color.rgb(255, 174, 92))
             "MACRO" in upper -> Triple("macro", "INPUT / SEQUENCE CONTROL", Color.rgb(255, 115, 145))
             "SENSITIVITY" in upper -> Triple("touch", "TOUCH / RESPONSE CONTROL", Color.rgb(110, 199, 255))
-            else -> Triple("wrench", "ARKCUBE / UTILITY", HUD_CYAN)
+            else -> Triple("wrench", "ArkCube / UTILITY", HUD_CYAN)
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2159,7 +2156,7 @@ class FloatingControlBubble(
                 "QUICK SYSTEM" in upper -> "Fast access to supported system controls"
                 "MACRO" in upper -> "Configure user-defined input sequences"
                 "NEXUS" in upper -> "Sequential trigger and target configuration"
-                else -> "Dedicated ARKCUBE utility"
+                else -> "Dedicated ArkCube utility"
             }
             textSize = 8.2f
             setTextColor(HUD_MUTED)
@@ -2795,7 +2792,7 @@ class FloatingControlBubble(
             clearPanelReferences()
         }
         // WindowManager can briefly reject an addView while the game changes orientation/activity.
-        // Retry the compact edge handle so the user never has to reopen ARKCUBE manually.
+        // Retry the compact edge handle so the user never has to reopen ArkCube manually.
         handler.postDelayed({
             if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
                 try {
@@ -3200,7 +3197,7 @@ class FloatingControlBubble(
                     showMessage("Jalankan Shizuku terlebih dahulu untuk mengaktifkan Nexus")
                 } else if (next && !ShizukuManager.hasPermission()) {
                     ShizukuManager.requestPermission()
-                    showMessage("Berikan izin Shizuku kepada ARKCUBE, lalu aktifkan Nexus kembali")
+                    showMessage("Berikan izin Shizuku kepada ArkCube, lalu aktifkan Nexus kembali")
                 } else {
                     nexusStore.setEnabled(packageName, next)
                     refreshNexusRuntime()
@@ -3264,7 +3261,7 @@ class FloatingControlBubble(
             "Macro" -> "macro"
             "Crosshair" -> "aim"
             "Monitor HUD" -> "monitor"
-            "Do Not Disturb" -> "info"
+            "Do Not Disturb" -> "moon"
             "Auto Brightness" -> "sun"
             "Keep Screen On" -> "display"
             "Auto Rotate" -> "rotate"
@@ -3513,7 +3510,7 @@ class FloatingControlBubble(
         finishNotesEditing()
         val candidate = currentCrosshairStyle()
         if (!onBeginCrosshairEdit(candidate)) {
-            showMessage("Crosshair tidak bisa ditampilkan. Periksa izin overlay ARKCUBE.")
+            showMessage("Crosshair tidak bisa ditampilkan. Periksa izin overlay ArkCube.")
             return
         }
 
@@ -3819,7 +3816,7 @@ class FloatingControlBubble(
             try {
                 context.startActivity(BrightnessController.requestAccessIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
-                showMessage("Buka Setelan Android → Aplikasi → ARKCUBE → Modify system settings")
+                showMessage("Buka Setelan Android → Aplikasi → ArkCube → Modify system settings")
             }
         }
     }

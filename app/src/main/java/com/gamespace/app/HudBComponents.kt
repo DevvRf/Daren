@@ -75,7 +75,7 @@ class HudCutCornerDrawable(
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
 
-/** Small vector-like outline icon set matching the HUD B line language. */
+/** Unified ArkCube icon set: crisp rounded geometry, consistent stroke and proportions. */
 class HudLineIconView(
     context: Context,
     private val kind: String,
@@ -85,7 +85,7 @@ class HudLineIconView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = tint
         style = Paint.Style.STROKE
-        strokeWidth = 1.8f * density
+        strokeWidth = 2.05f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
@@ -105,11 +105,12 @@ class HudLineIconView(
         val path = Path()
         when (kind) {
             "aim" -> {
-                canvas.drawCircle(12f, 12f, 8f, paint)
-                path.moveTo(12f, 2f); path.lineTo(12f, 8f)
-                path.moveTo(12f, 16f); path.lineTo(12f, 22f)
-                path.moveTo(2f, 12f); path.lineTo(8f, 12f)
-                path.moveTo(16f, 12f); path.lineTo(22f, 12f)
+                canvas.drawCircle(12f, 12f, 7.2f, paint)
+                canvas.drawCircle(12f, 12f, 2.5f, paint)
+                path.moveTo(12f, 1.5f); path.lineTo(12f, 5f)
+                path.moveTo(12f, 19f); path.lineTo(12f, 22.5f)
+                path.moveTo(1.5f, 12f); path.lineTo(5f, 12f)
+                path.moveTo(19f, 12f); path.lineTo(22.5f, 12f)
             }
             "net" -> {
                 path.moveTo(2f, 9f); path.cubicTo(7f, 4f, 17f, 4f, 22f, 9f)
@@ -152,10 +153,9 @@ class HudLineIconView(
                 path.moveTo(15f, 7f); path.lineTo(17f, 7f); path.moveTo(15f, 11f); path.lineTo(17f, 11f)
             }
             "device" -> {
-                canvas.drawRoundRect(RectF(3f, 3f, 21f, 21f), 3f, 3f, paint)
-                canvas.drawRect(7f, 7f, 17f, 17f, paint)
-                path.moveTo(8f, 1f); path.lineTo(8f, 3f); path.moveTo(16f, 1f); path.lineTo(16f, 3f)
-                path.moveTo(8f, 21f); path.lineTo(8f, 23f); path.moveTo(16f, 21f); path.lineTo(16f, 23f)
+                canvas.drawRoundRect(RectF(6f, 2.5f, 18f, 21.5f), 2.8f, 2.8f, paint)
+                path.moveTo(9f, 5.5f); path.lineTo(15f, 5.5f)
+                path.moveTo(10f, 18.5f); path.lineTo(14f, 18.5f)
             }
             "ram" -> {
                 canvas.drawRect(6f, 6f, 18f, 18f, paint); canvas.drawRect(9f, 9f, 15f, 15f, paint)
@@ -189,8 +189,16 @@ class HudLineIconView(
             }
             "info" -> {
                 canvas.drawCircle(12f, 12f, 9f, paint)
-                path.moveTo(12f, 11f); path.lineTo(12f, 17f)
-                canvas.drawCircle(12f, 7.5f, 0.7f, paint)
+                path.moveTo(12f, 10.5f); path.lineTo(12f, 17f)
+                canvas.drawCircle(12f, 7f, 0.8f, paint)
+            }
+            "moon" -> {
+                path.moveTo(17f, 3f)
+                path.cubicTo(10f, 4.5f, 7f, 13f, 11f, 19f)
+                path.cubicTo(12.5f, 21f, 15f, 22f, 17.5f, 21.5f)
+                path.cubicTo(13f, 24f, 5f, 21f, 3.5f, 15f)
+                path.cubicTo(1f, 8f, 8f, 1.5f, 17f, 3f)
+                path.close()
             }
             "drag" -> {
                 path.moveTo(12f, 20f); path.lineTo(12f, 4f)
@@ -201,16 +209,17 @@ class HudLineIconView(
                 canvas.drawCircle(12f, 12f, 2f, paint)
             }
             "nexus" -> {
-                path.moveTo(12f, 2f); path.lineTo(15f, 9f); path.lineTo(22f, 12f)
-                path.lineTo(15f, 15f); path.lineTo(12f, 22f); path.lineTo(9f, 15f)
-                path.lineTo(2f, 12f); path.lineTo(9f, 9f); path.close()
+                path.moveTo(12f, 2.5f); path.lineTo(21f, 7.5f); path.lineTo(21f, 17f)
+                path.lineTo(12f, 22f); path.lineTo(3f, 17f); path.lineTo(3f, 7.5f); path.close()
+                path.moveTo(12f, 2.5f); path.lineTo(12f, 12f); path.lineTo(21f, 7.5f)
+                path.moveTo(12f, 12f); path.lineTo(3f, 7.5f)
+                path.moveTo(12f, 12f); path.lineTo(12f, 22f)
             }
             "macro" -> {
-                canvas.drawCircle(12f, 12f, 3f, paint)
-                path.moveTo(12f, 3f); path.lineTo(12f, 6f)
-                path.moveTo(12f, 18f); path.lineTo(12f, 21f)
-                path.moveTo(3f, 12f); path.lineTo(6f, 12f)
-                path.moveTo(18f, 12f); path.lineTo(21f, 12f)
+                canvas.drawRoundRect(RectF(3f, 3f, 21f, 21f), 3.5f, 3.5f, paint)
+                path.moveTo(9f, 7.5f); path.lineTo(16f, 12f); path.lineTo(9f, 16.5f); path.close()
+                path.moveTo(6f, 2f); path.lineTo(6f, 4f)
+                path.moveTo(18f, 2f); path.lineTo(18f, 4f)
             }
             "add" -> {
                 path.moveTo(12f, 5f); path.lineTo(12f, 19f)
