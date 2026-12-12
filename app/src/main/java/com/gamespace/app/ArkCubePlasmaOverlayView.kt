@@ -103,8 +103,8 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
 
     private fun updateFromClock() {
         val p = ArkCubeBootSequence.progress()
-        charge = (p / .72f).coerceIn(0f, 1f)
-        ignition = ((p - .70f) / .30f).coerceIn(0f, 1f)
+        charge = ((p - .12f) / .60f).coerceIn(0f, 1f)
+        ignition = ((p - .72f) / .28f).coerceIn(0f, 1f)
         requestDecorativeFrame()
     }
 
@@ -139,8 +139,8 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
         super.onDraw(canvas)
         val p = ArkCubeBootSequence.progress()
         if (p > 0f && (charge == 0f || p > .0f)) {
-            charge = (p / .72f).coerceIn(0f, 1f)
-            ignition = ((p - .70f) / .30f).coerceIn(0f, 1f)
+            charge = ((p - .12f) / .60f).coerceIn(0f, 1f)
+            ignition = ((p - .72f) / .28f).coerceIn(0f, 1f)
         }
         renderer.draw(canvas, width.toFloat(), height.toFloat(), charge, ignition, phase)
     }

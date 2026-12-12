@@ -437,8 +437,8 @@ internal class ArkCubeReactorRenderer(context: Context) {
             canvas.drawPath(cubeFacePath, paint)
             line.strokeWidth = dp(1.1f + ignition * .55f)
             line.color = Color.argb(
-                (105f + ignition * 125f).toInt().coerceIn(0, 230),
-                174, 188, 204
+                (12f + ignition * 220f).toInt().coerceIn(0, 232),
+                255, 54, 91
             )
             canvas.drawPath(cubeFacePath, line)
             if (orderIndex == 5) {
@@ -501,16 +501,16 @@ internal class ArkCubeReactorRenderer(context: Context) {
         canvas.drawPath(plasmaLeftPath, line)
         canvas.drawPath(plasmaRightPath, line)
         line.strokeWidth = dp(1.8f)
-        line.color = Color.argb((55f + charge * 185f).toInt(), 255, 50, 85)
+        line.color = Color.argb((8f + charge * 205f).toInt(), 255, 50, 85)
         canvas.drawCircle(coreX, coreY, coreRadius * 1.08f, line)
         line.strokeWidth = dp(.8f)
-        line.color = Color.argb((45f + charge * 130f).toInt(), 255, 207, 215)
+        line.color = Color.argb((8f + charge * 150f).toInt(), 255, 207, 215)
         canvas.drawCircle(coreX, coreY, coreRadius * .77f, line)
         canvas.restoreToCount(clipSave)
 
         // Edge rails and small machined corner joints reveal the cube's depth and rotation.
         line.strokeWidth = dp(1.7f)
-        line.color = Color.argb((105f + ignition * 145f).toInt().coerceIn(0, 250), 255, 54, 91)
+        line.color = Color.argb((18f + ignition * 225f).toInt().coerceIn(0, 243), 255, 54, 91)
         for (edge in 0 until cubeEdges.size step 2) {
             val a = cubeEdges[edge]
             val b = cubeEdges[edge + 1]
@@ -538,7 +538,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
         paint.style = Paint.Style.FILL
         for (vertex in 0 until 8) {
             if (cubeDepth[vertex] <= 0f) continue
-            val alpha = (92f + ignition * 125f).toInt().coerceIn(0, 220)
+            val alpha = (12f + ignition * 190f).toInt().coerceIn(0, 202)
             paint.color = Color.argb(alpha, 255, 104, 129)
             canvas.drawCircle(cubeProjected[vertex * 2], cubeProjected[vertex * 2 + 1], dp(1.35f), paint)
         }

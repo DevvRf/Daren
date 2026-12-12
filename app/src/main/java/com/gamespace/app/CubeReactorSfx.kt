@@ -106,9 +106,9 @@ object CubeReactorSfx {
 
     /** Machine spin-up, energy accumulation, then a sustained reactor ignition peak. */
     private fun startupSample(t: Double, frame: Int): Double {
-        val engine = smoothStep(t / 0.62)
-        val charge = smoothStep((t - 0.58) / 2.45)
-        val peak = smoothStep((t - 2.82) / 0.34)
+        val engine = smoothStep((t - 0.16) / 0.58)
+        val charge = smoothStep((t - 0.76) / 2.10)
+        val peak = smoothStep((t - 2.92) / 0.32)
         val engineHz = 38.0 + 47.0 * smoothStep(t / 1.15)
         val enginePhase = 2.0 * PI * (engineHz * t + 2.8 * t * t)
         val motor = engine * (
