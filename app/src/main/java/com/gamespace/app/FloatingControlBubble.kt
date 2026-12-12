@@ -1015,23 +1015,25 @@ class FloatingControlBubble(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        val engineMode = GameModeProfileController.pendingMode(context) ?: GameModeProfileController.currentMode(context)
+        val engineColor = modeDisplayColor(engineMode)
         live.addView(View(context).apply {
-            background = rounded(HUD_CYAN, dp(4).toFloat())
-            contentDescription = "Core Engine live"
+            background = rounded(engineColor, dp(4).toFloat())
+            contentDescription = if (engineMode == GameModeProfileController.Mode.BALANCED) "Core Engine standby" else "Core Engine live"
         }, LinearLayout.LayoutParams(dp(6), dp(6)).apply { rightMargin = dp(5) })
         live.addView(TextView(context).apply {
-            text = "LIVE"
-            textSize = 9f
+            text = if (GameModeProfileController.pendingMode(context) != null) "REPAIR" else if (engineMode == GameModeProfileController.Mode.BALANCED) "STANDBY" else "LIVE"
+            textSize = 8f
             letterSpacing = 0.16f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(HUD_CYAN)
+            setTextColor(engineColor)
             tag = "hud-label"
         })
         top.addView(live)
         deck.addView(top)
 
         val cpuGauge = HudCpuGaugeView(context).apply {
-            setAccent(HUD_CYAN)
+            setAccent(GameSuiteTheme.color(context))
             minimumHeight = dp(48)
             contentDescription = "Core Engine CPU load gauge"
         }
@@ -1087,8 +1089,10 @@ class FloatingControlBubble(
         }
         modeHexagonView = modeHexagon
         deck.addView(modeHexagon, LinearLayout.LayoutParams(-1, 0, 1f))
+        val pendingMode = GameModeProfileController.pendingMode(context)
         modeStatusText = TextView(context).apply {
-            text = "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault())
+            text = pendingMode?.let { "RECOVERY PENDING  ·  " + it.title.uppercase(Locale.getDefault()) }
+                ?: (if (active == GameModeProfileController.Mode.BALANCED) "STANDBY  ·  " else "ACTIVE  ·  ") + active.title.uppercase(Locale.getDefault())
             textSize = 8f
             letterSpacing = 0.10f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
@@ -1398,6 +1402,7 @@ class FloatingControlBubble(
     private fun renderSingularityHome(content: LinearLayout) {
         modeChoiceButtons.clear()
         val active = GameModeProfileController.currentMode(context)
+        val pending = GameModeProfileController.pendingMode(context)
         content.addView(sectionLabel("CORE PROFILE  ·  INSTANT APPLY"))
         val choices = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1440,17 +1445,20 @@ class FloatingControlBubble(
             bottomMargin = dp(1)
         })
         modeStatusText = TextView(context).apply {
-            text = "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault())
+            text = (pending?.let { "RECOVERY PENDING  ·  " + it.title.uppercase(Locale.getDefault()) }
+                ?: "ACTIVE  ·  " + active.title.uppercase(Locale.getDefault()))
             textSize = 8.4f
             letterSpacing = 0.08f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(modeDisplayColor(active))
+            setTextColor(modeDisplayColor(pending ?: active))
             gravity = Gravity.CENTER
             setPadding(0, dp(2), 0, dp(3))
         }
         content.addView(modeStatusText)
         modeDetailText = TextView(context).apply {
-            text = when (active) {
+            text = if (pending != null) {
+                "Core Engine is retrying the ${pending.title} transition. Tweaks remain pending until Android confirms the complete profile."
+            } else when (active) {
                 GameModeProfileController.Mode.PERFORMANCE -> "Killer frame profile · Power HAL, GameManager, refresh-rate, ART, dan optimasi sesi sesuai dukungan perangkat."
                 GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh CubeReactor dipulihkan ke baseline."
                 GameModeProfileController.Mode.BATTERY_SAVER -> "Profil hemat daya untuk sesi lebih ringan. Hasil bergantung pada Android dan dukungan ROM."
@@ -1471,7 +1479,8 @@ class FloatingControlBubble(
             setTextColor(Color.rgb(130, 145, 164))
         })
         if (modeApplyPending) {
-            modeStatusText?.text = "APPLYING  ·  " + active.title.uppercase(Locale.getDefault())
+            val destination = GameModeProfileController.pendingMode(context) ?: active
+            modeStatusText?.text = "VERIFYING  ·  " + destination.title.uppercase(Locale.getDefault())
             refreshModeChoiceButtons(active)
         }
     }
@@ -1486,7 +1495,7 @@ class FloatingControlBubble(
         modeChoiceButtons.forEach { (mode, view) ->
             val selected = mode == active
             val color = modeDisplayColor(mode)
-            view.isEnabled = !modeApplyPending && !selected
+            view.isEnabled = !modeApplyPending
             view.alpha = if (modeApplyPending && !selected) 0.45f else 1f
             view.background = HudCutCornerDrawable(
                 if (selected) HUD_CYAN else HUD_TILE,
@@ -1500,11 +1509,16 @@ class FloatingControlBubble(
     }
 
     private fun refreshLeftModeButtons(active: GameModeProfileController.Mode) {
-        modeStatusText?.text = (if (modeApplyPending) "APPLYING  ·  " else "ACTIVE  ·  ") + active.title.uppercase(Locale.getDefault())
+        val pending = GameModeProfileController.pendingMode(context)
+        modeStatusText?.text = when {
+            modeApplyPending -> "VERIFYING  ·  " + (pending ?: active).title.uppercase(Locale.getDefault())
+            pending != null -> "RECOVERY PENDING  ·  " + pending.title.uppercase(Locale.getDefault())
+            else -> (if (active == GameModeProfileController.Mode.BALANCED) "STANDBY  ·  " else "ACTIVE  ·  ") + active.title.uppercase(Locale.getDefault())
+        }
         leftModeChoiceButtons.forEach { (mode, view) ->
             val selected = mode == active
             val color = modeDisplayColor(mode)
-            view.isEnabled = !modeApplyPending && !selected
+            view.isEnabled = !modeApplyPending
             view.alpha = if (modeApplyPending && !selected) 0.48f else 1f
             view.background = HudCutCornerDrawable(
                 if (selected) color else HUD_TILE,
@@ -1519,12 +1533,10 @@ class FloatingControlBubble(
         if (!ShizukuFeatureGate.requireReady(context, "Game Mode")) return
         if (modeApplyPending) return
         val previous = GameModeProfileController.currentMode(context)
-        if (previous == mode) {
-            showMessage(mode.title + " sudah aktif")
-            return
-        }
+        val previouslyPending = GameModeProfileController.pendingMode(context)
+        val recoveryPass = previous == mode || previouslyPending == mode
         modeApplyPending = true
-        modeStatusText?.text = "APPLYING  ·  " + mode.title.uppercase(Locale.getDefault())
+        modeStatusText?.text = (if (recoveryPass) "VERIFYING  ·  " else "APPLYING  ·  ") + mode.title.uppercase(Locale.getDefault())
         modeStatusText?.setTextColor(modeDisplayColor(mode))
         modeDetailText?.text = "Menerapkan profil ke Android dan memverifikasi perubahan melalui Shizuku…"
         modeHexagonView?.setMode(mode, animate = true)
@@ -1533,21 +1545,23 @@ class FloatingControlBubble(
         refreshLeftModeButtons(previous)
         ioExecutor.execute {
             val result = try {
-                GameModeProfileController.apply(context.applicationContext, mode)
+                GameModeProfileController.apply(context.applicationContext, mode, recoveryPass = recoveryPass)
             } catch (error: Throwable) {
                 GameModeProfileController.ApplyResult(false, "Gagal menerapkan mode: " + (error.message ?: error.javaClass.simpleName))
             }
             handler.post {
                 val actualMode = GameModeProfileController.currentMode(context)
-                val trulyActive = result.success && actualMode == mode
+                val pendingMode = GameModeProfileController.pendingMode(context)
+                val trulyActive = result.success && actualMode == mode && pendingMode == null
                 modeApplyPending = false
-                val shownMode = if (trulyActive) mode else actualMode
+                val shownMode = if (trulyActive) mode else (pendingMode ?: actualMode)
                 modeHexagonView?.setMode(shownMode, animate = true)
                 modeHexagonView?.activateSmooth()
-                modeStatusText?.text = if (trulyActive) {
-                    "ACTIVE  ·  " + mode.title.uppercase(Locale.getDefault())
-                } else {
-                    "NOT APPLIED  ·  " + actualMode.title.uppercase(Locale.getDefault())
+                modeStatusText?.text = when {
+                    trulyActive && mode == GameModeProfileController.Mode.BALANCED -> "STANDBY  ·  BALANCED"
+                    trulyActive -> "ACTIVE  ·  " + mode.title.uppercase(Locale.getDefault())
+                    pendingMode != null -> "RECOVERY PENDING  ·  " + pendingMode.title.uppercase(Locale.getDefault())
+                    else -> "NOT APPLIED  ·  " + actualMode.title.uppercase(Locale.getDefault())
                 }
                 modeStatusText?.setTextColor(modeDisplayColor(shownMode))
                 modeDetailText?.text = buildString {
@@ -1564,11 +1578,12 @@ class FloatingControlBubble(
                 }
                 refreshModeChoiceButtons(shownMode)
                 refreshLeftModeButtons(shownMode)
-                if (trulyActive && mode == GameModeProfileController.Mode.PERFORMANCE) {
+                if (trulyActive && !recoveryPass && mode == GameModeProfileController.Mode.PERFORMANCE) {
                     modeHexagonView?.playSingularityActivation()
                     SingularityActivationSfx.play(context.applicationContext)
                 }
-                if (trulyActive) showMessage(mode.title + " aktif")
+                if (trulyActive) showMessage(mode.title + " aktif dan terverifikasi")
+                else if (pendingMode != null) showMessage(mode.title + " menunggu recovery Core Engine")
                 else showMessage(mode.title + " gagal diterapkan")
             }
         }
