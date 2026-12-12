@@ -27,6 +27,7 @@ object GameModeProfileController {
     private const val PREFS = "gamesuite_instant_game_modes"
     private const val SNAPSHOT_READY = "snapshot_ready"
     private const val ACTIVE_MODE = "active_mode"
+    private const val PENDING_MODE = "pending_mode"
     private const val POWER_VERIFY_ATTEMPTS = 16
     private const val POWER_VERIFY_DELAY_MS = 250L
     private const val SNAPSHOT_GAME_PACKAGE = "snapshot_game_package"
@@ -75,13 +76,28 @@ object GameModeProfileController {
             .getOrDefault(Mode.BALANCED)
     }
 
+    /** A requested profile that has not completed its verified apply/restore cycle yet. */
+    fun pendingMode(context: Context): Mode? {
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(PENDING_MODE, null)
+            ?: return null
+        return runCatching { Mode.valueOf(raw) }.getOrNull()
+    }
+
     /**
      * Core Engine watchdog: check the active profile and repair only when drift is observed.
      * Called by GameMonitorService on its worker thread.
      */
+    @Synchronized
     fun verifyAndRepairActiveMode(context: Context): ApplyResult? {
-        val target = currentMode(context)
-        if (target == Mode.BALANCED || !ShizukuManager.hasPermission()) return null
+        val pending = pendingMode(context)
+        val target = pending ?: currentMode(context)
+        if ((target == Mode.BALANCED && pending == null) || !ShizukuManager.hasPermission()) return null
+        if (pending != null) {
+            android.util.Log.w("GameSuiteCoreEngine", "Retrying pending ${target.title} profile after an incomplete transition.")
+            return runCatching { apply(context, target, recoveryPass = true) }.getOrElse {
+                ApplyResult(false, "Core Engine recovery ${target.title} gagal: ${it.message ?: it.javaClass.simpleName}")
+            }
+        }
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!prefs.getBoolean(SNAPSHOT_READY, false)) return null
 
@@ -189,6 +205,7 @@ object GameModeProfileController {
                     .containsMatchIn(segment)
             } == true
 
+    @Synchronized
     fun apply(context: Context, target: Mode, recoveryPass: Boolean = false): ApplyResult {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val previous = currentMode(context)
@@ -196,6 +213,7 @@ object GameModeProfileController {
         if (target == Mode.BALANCED && previous == Mode.BALANCED &&
             !prefs.getBoolean(SNAPSHOT_READY, false)
         ) {
+            prefs.edit().remove(PENDING_MODE).apply()
             return ApplyResult(true, "Balanced sudah aktif.")
         }
 
@@ -206,6 +224,8 @@ object GameModeProfileController {
                 uid.reason ?: "Game Mode membutuhkan Shizuku dengan UID shell 2000. Root tidak digunakan."
             )
         }
+        // Keep the requested destination visible until every required write/restore verifies.
+        prefs.edit().putString(PENDING_MODE, target.name).apply()
 
         var snapshotCapturedNow = false
         var restorationWarnings = emptyList<String>()
@@ -218,18 +238,18 @@ object GameModeProfileController {
 
             val restored = restoreSnapshot(context, prefs)
             if (!restored.success) {
-                // Keep the original baseline and mark Balanced as selected. A single optional
-                // ROM/notification-policy failure must not lock the user inside Performance.
-                prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).apply()
+                // Do not report Balanced while any owned tweak is still left behind.
+                // PENDING_MODE keeps the watchdog retrying this exact restoration.
                 return restored.copy(
-                    success = true,
-                    message = "Balanced aktif. Sebagian nilai belum bisa dipulihkan; baseline tetap disimpan agar pemulihan bisa dicoba lagi.",
+                    success = false,
+                    message = "Balanced menunggu pemulihan penuh. Core Engine akan mencoba memperbaiki nilai yang tertinggal.",
                     warnings = restored.warnings
                 )
             }
 
             prefs.edit()
                 .putString(ACTIVE_MODE, Mode.BALANCED.name)
+                .remove(PENDING_MODE)
                 .putBoolean(SNAPSHOT_READY, false)
                 .remove(SNAPSHOT_GAME_PACKAGE)
                 .remove(SNAPSHOT_GAME_OVERLAY)
@@ -261,16 +281,16 @@ object GameModeProfileController {
             val switchingGame = gamePackage != null && gamePackage != oldPackage
             val restored = restoreSnapshot(context, prefs)
             if (!restored.success) {
-                if (switchingGame) {
-                    return ApplyResult(
-                        false,
-                        "Perpindahan game dibatalkan karena baseline game sebelumnya belum pulih sepenuhnya.",
-                        warnings = restored.warnings
-                    )
+                val detail = if (switchingGame) {
+                    "Perpindahan game dibatalkan"
+                } else {
+                    "Penerapan ${target.title} ditahan"
                 }
-                // Same game: keep the first baseline and continue to the requested profile.
-                // Never re-snapshot partially modified settings as if they were the defaults.
-                restorationWarnings = restored.warnings
+                return ApplyResult(
+                    false,
+                    "$detail karena baseline mode sebelumnya belum pulih sepenuhnya. Core Engine akan mencoba lagi.",
+                    warnings = restored.warnings
+                )
             } else if (switchingGame) {
                 prefs.edit().putBoolean(SNAPSHOT_READY, false).apply()
                 val captured = captureSnapshot(context, prefs, gamePackage)
@@ -290,10 +310,13 @@ object GameModeProfileController {
 
         if (!applyLowPowerMode(context, lowPowerValue)) {
             val restored = restoreSnapshot(context, prefs)
+            if (restored.success) {
+                prefs.edit().putString(ACTIVE_MODE, Mode.BALANCED.name).remove(PENDING_MODE).apply()
+            }
             val reason = if (restored.success) {
-                "Android tidak mengonfirmasi status Battery Saver melalui PowerManager. Pengaturan awal sudah dipulihkan."
+                "Android tidak mengonfirmasi Battery Saver melalui PowerManager. Snapshot berhasil dikembalikan; Balanced dipulihkan."
             } else {
-                "Android tidak mengonfirmasi Battery Saver dan sebagian pengaturan awal gagal dipulihkan."
+                "Android tidak mengonfirmasi Battery Saver dan sebagian baseline belum pulih. Recovery tetap tertunda."
             }
             return ApplyResult(
                 false,
@@ -468,7 +491,7 @@ object GameModeProfileController {
             }
         }
 
-        prefs.edit().putString(ACTIVE_MODE, target.name).apply()
+        prefs.edit().putString(ACTIVE_MODE, target.name).remove(PENDING_MODE).apply()
         val warningText = if (warnings.isEmpty()) "" else " Catatan: " + warnings.joinToString("; ") + "."
         return ApplyResult(
             true,
