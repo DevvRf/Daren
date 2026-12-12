@@ -58,8 +58,8 @@ import java.util.Date
 import java.util.concurrent.Executors
 
 /**
- * ArkCube dual-sidebar in-game HUD. All Floating Panel destinations are
- * rendered as overlay subpanels; no panel action starts a ArkCube Activity.
+ * CubeReactor dual-sidebar in-game HUD. All Floating Panel destinations are
+ * rendered as overlay subpanels; no panel action starts a CubeReactor Activity.
  */
 class FloatingControlBubble(
     private val context: Context,
@@ -445,10 +445,10 @@ class FloatingControlBubble(
 
         val touchFrame = FrameLayout(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "ArkCube edge handle. Swipe inward or tap to open the Floating Panel."
+            contentDescription = "CubeReactor edge handle. Swipe inward or tap to open the Floating Panel."
         }
         val blade = BladeEnergyHandleView(context, side).apply {
-            contentDescription = "Open ArkCube Floating Panel"
+            contentDescription = "Open CubeReactor Floating Panel"
             isFocusable = false
         }
         touchFrame.addView(blade, FrameLayout.LayoutParams(dp(28), dp(104), Gravity.CENTER))
@@ -617,18 +617,18 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
         }
         identity.addView(ImageView(context).apply {
-            setImageResource(R.drawable.ic_logo_z)
+            setImageResource(R.drawable.cube_reactor_profile)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "ArkCube bolt mark"
+            contentDescription = "CubeReactor bolt mark"
         }, LinearLayout.LayoutParams(dp(25), dp(25)).apply { rightMargin = dp(8) })
         identity.addView(TextView(context).apply {
-            text = "ArkCube"
+            text = "CubeReactor"
             textSize = 16f
             letterSpacing = 0.14f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(HUD_TEXT)
             tag = "hud-heading"
-            contentDescription = "ArkCube"
+            contentDescription = "CubeReactor"
         }, LinearLayout.LayoutParams(-2, dp(36)))
         val live = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1339,7 +1339,7 @@ class FloatingControlBubble(
             "crosshair" -> "CROSSHAIR SYSTEM"
             "network" -> "NETWORK INTELLIGENCE"
             "tools" -> "ADVANCED TOOLS"
-            else -> "ArkCube CODEX"
+            else -> "CubeReactor CODEX"
         }
         when(page) {
             "crosshair" -> renderCrosshairHome(content)
@@ -1433,7 +1433,7 @@ class FloatingControlBubble(
         modeDetailText = TextView(context).apply {
             text = when (active) {
                 GameModeProfileController.Mode.PERFORMANCE -> "Killer frame profile · Power HAL, GameManager, refresh-rate, ART, dan optimasi sesi sesuai dukungan perangkat."
-                GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh ArkCube dipulihkan ke baseline."
+                GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh CubeReactor dipulihkan ke baseline."
                 GameModeProfileController.Mode.BATTERY_SAVER -> "Profil hemat daya untuk sesi lebih ringan. Hasil bergantung pada Android dan dukungan ROM."
             }
             textSize = 11f
@@ -1876,7 +1876,7 @@ class FloatingControlBubble(
     private fun renderInformationIndex(content:LinearLayout) {
         stopCodexTyping()
         content.removeAllViews()
-        advancedTitle?.text="ⓘ  ArkCube CODEX"
+        advancedTitle?.text="ⓘ  CubeReactor CODEX"
         content.addView(sectionLabel("FIELD ARCHIVE  ·  SELECT A CHAPTER"))
         content.addView(smallLabel("Pilih topik yang ingin dibaca. Teks berjalan seperti dialog game; sentuh area teks atau tombol SKIP untuk menampilkan seluruh isi sekaligus."))
         codexEntries().forEachIndexed { i,entry ->
@@ -1905,7 +1905,7 @@ class FloatingControlBubble(
             background=HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         chapter.addView(TextView(context).apply {
-            text="ArkCube  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
+            text="CubeReactor  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
             typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(Color.rgb(154,165,190))
         })
         chapter.addView(TextView(context).apply {
@@ -1983,7 +1983,7 @@ class FloatingControlBubble(
         val pool=SoundPool.Builder().setMaxStreams(2).setAudioAttributes(attributes).build()
         codexSoundPool=pool
         pool.setOnLoadCompleteListener { _,sampleId,status -> if(sampleId==codexSoundId) codexSoundReady=status==0 }
-        codexSoundId=pool.load(context,R.raw.game_card_retro,1)
+        codexSoundId=pool.load(context,R.raw.codex_touch,1)
     }
 
     private fun playCodexSfx() {
@@ -2110,7 +2110,7 @@ class FloatingControlBubble(
             "QUICK SYSTEM" in upper -> Triple("gear", "ANDROID / SYSTEM ACTIONS", Color.rgb(255, 174, 92))
             "MACRO" in upper -> Triple("macro", "INPUT / SEQUENCE CONTROL", Color.rgb(255, 115, 145))
             "SENSITIVITY" in upper -> Triple("touch", "TOUCH / RESPONSE CONTROL", Color.rgb(110, 199, 255))
-            else -> Triple("wrench", "ArkCube / UTILITY", HUD_CYAN)
+            else -> Triple("wrench", "CubeReactor / UTILITY", HUD_CYAN)
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2156,7 +2156,7 @@ class FloatingControlBubble(
                 "QUICK SYSTEM" in upper -> "Fast access to supported system controls"
                 "MACRO" in upper -> "Configure user-defined input sequences"
                 "NEXUS" in upper -> "Sequential trigger and target configuration"
-                else -> "Dedicated ArkCube utility"
+                else -> "Dedicated CubeReactor utility"
             }
             textSize = 8.2f
             setTextColor(HUD_MUTED)
@@ -2792,7 +2792,7 @@ class FloatingControlBubble(
             clearPanelReferences()
         }
         // WindowManager can briefly reject an addView while the game changes orientation/activity.
-        // Retry the compact edge handle so the user never has to reopen ArkCube manually.
+        // Retry the compact edge handle so the user never has to reopen CubeReactor manually.
         handler.postDelayed({
             if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
                 try {
@@ -3197,7 +3197,7 @@ class FloatingControlBubble(
                     showMessage("Jalankan Shizuku terlebih dahulu untuk mengaktifkan Nexus")
                 } else if (next && !ShizukuManager.hasPermission()) {
                     ShizukuManager.requestPermission()
-                    showMessage("Berikan izin Shizuku kepada ArkCube, lalu aktifkan Nexus kembali")
+                    showMessage("Berikan izin Shizuku kepada CubeReactor, lalu aktifkan Nexus kembali")
                 } else {
                     nexusStore.setEnabled(packageName, next)
                     refreshNexusRuntime()
@@ -3510,7 +3510,7 @@ class FloatingControlBubble(
         finishNotesEditing()
         val candidate = currentCrosshairStyle()
         if (!onBeginCrosshairEdit(candidate)) {
-            showMessage("Crosshair tidak bisa ditampilkan. Periksa izin overlay ArkCube.")
+            showMessage("Crosshair tidak bisa ditampilkan. Periksa izin overlay CubeReactor.")
             return
         }
 
@@ -3816,7 +3816,7 @@ class FloatingControlBubble(
             try {
                 context.startActivity(BrightnessController.requestAccessIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
-                showMessage("Buka Setelan Android → Aplikasi → ArkCube → Modify system settings")
+                showMessage("Buka Setelan Android → Aplikasi → CubeReactor → Modify system settings")
             }
         }
     }
