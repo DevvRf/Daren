@@ -100,26 +100,48 @@ customize = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
 floating = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
 transition_canvas = read("app/src/main/java/com/gamespace/app/GameDeployTransitionView.kt")
 check("Game card transition is a six-second procedural canvas sequence with no black VideoView fallback", "GameDeployTransitionView(this, profile.displayName)" in game_list and "duration = 6_000L" in game_list and "VideoView(this)" not in game_list and "class GameDeployTransitionView" in transition_canvas)
-check("Game card transition names the selected game and shows live phase/progress", "gameName.take(48)" in transition_canvas and "SYNCING PERFORMANCE CONTROLS" in transition_canvas and "SYSTEM PREPARATION" in transition_canvas)
-check("Game card transition uses a packaged power-up cue", "R.raw.game_card_wrap_power" in game_list and "playGalaxyTransitionSfxIfReady()" in game_list)
-check("Game Card selection and wrapping use separate retro and full-power SFX", 'R.raw.game_card_retro' in game_list and 'R.raw.game_card_wrap_power' in game_list)
+check("Game-card deployment names the selected game and shows the reactor charge phase",
+      "gameName.take(48)" in transition_canvas and "CHARGING REACTOR CORE" in transition_canvas
+      and "SYNCHRONIZING ENERGY GRID" in transition_canvas and "SYSTEM PREPARATION" not in transition_canvas)
+check("Game-card deployment plays the new procedural ArcCube reactor cue",
+      "GameLaunchSfx.play(this, 6_000L)" in game_list and "GameLaunchSfx.stop()" in game_list
+      and "R.raw.game_card_wrap_power" not in game_list)
+check("Game-card movement feedback is retained while deployment uses the new ArcCube cue",
+      'R.raw.game_card_retro' in game_list and 'GameLaunchSfx.play(this, 6_000L)' in game_list
+      and 'R.raw.game_card_wrap_power' not in game_list)
 check("Game Card click opens the selected game's Swipe to Deploy page", 'Intent(this, RunDashboardActivity::class.java)' in game_list and 'RunDashboardActivity.EXTRA_GAME_ID, profile.id' in game_list and 'RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY' in game_list)
 check("Swipe to Deploy appears immediately after the single MP4 transition", 'finishGameCardTransition(profile)' in game_list and 'startActivityWithoutDefaultTransition(intent)' in game_list and '.setDuration(300L)' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
 check("The destination layout visibly identifies Swipe to Deploy", 'SWIPE TO DEPLOY' in read("app/src/main/res/layout/activity_run_dashboard.xml"))
 check("Black-hole transition targets 60 FPS with lightweight 80 percent SurfaceView", 'GLSurfaceView.Renderer' in transition and 'setEGLContextClientVersion(2)' in transition and 'SURFACE_SCALE = 0.80f' in transition and 'FRAME_INTERVAL_MS = 16L' in transition and 'setFrameRate(60f' in transition)
 check("Procedural shader contains a rotating accretion disk, lens ring and inward approach", 'ringRadius' in read("app/src/main/res/raw/blackhole_transition.frag") and 'float zoom = 1.0 + approach * 2.25' in read("app/src/main/res/raw/blackhole_transition.frag") and 'fadeOut' in read("app/src/main/res/raw/blackhole_transition.frag"))
-check("Canvas transition uses a centred GS identity lockup rather than a left MP4 overlay", 'canvas.drawText("ARKCUBE"' in transition_canvas and "Paint.Align.CENTER" in transition_canvas)
+check("Canvas transition uses a centred ArcCube industrial reactor lockup",
+      'ArkCubeReactorRenderer' in transition_canvas and 'canvas.drawText("ARKCUBE' in transition_canvas
+      and "Paint.Align.CENTER" in transition_canvas)
 splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 splash_layout = read("app/src/main/res/layout/activity_splash.xml")
 splash_mp4 = ROOT / "app/src/main/res/raw/gamesuite_splash_ship.mp4"
 deploy_mp4 = ROOT / "app/src/main/res/raw/gamesuite_game_deploy.mp4"
 settings_mp4 = ROOT / "app/src/main/res/raw/gamesuite_settings_transition.mp4"
-check("Splash starts a full-screen MP4 and syncs its cue on the prepared frame", "VideoView" in splash_activity and "R.raw.gamesuite_splash_ship" in splash_activity and "setOnCompletionListener" in splash_activity and "GameSuiteSfx.play(this)" in splash_activity and "NotificationPermissionHelper" not in splash_activity)
-check("Splash and audio both last 6.3 seconds and use an edge-aligned brand lockup", 'android:layout_gravity="bottom|start"' in splash_layout and 'android:layout_marginStart="28dp"' in splash_layout and 'write_audio("gamesuite_sfx.wav",6.3' in read("generate_intro_videos.py"))
-check("Splash branding uses only the two requested lines", 'android:text="ARKCUBE"' in splash_layout and 'android:text="win more games"' in splash_layout and splash_layout.count("<TextView") == 2)
-check("All cinematic MP4 assets are generated as non-empty H.264 resources", all(p.exists() and p.stat().st_size > 10_000 and p.read_bytes()[4:8] == b"ftyp" for p in [splash_mp4, deploy_mp4, settings_mp4]))
+check("Splash is a full-screen live ArcCube renderer with the shared procedural reactor cue",
+      "ArkCubeBootSequence.reset()" in splash_activity and "GameLaunchSfx.play(this, INTRO_DURATION_MS)" in splash_activity
+      and "ArkCubePlasmaOverlayView" in splash_layout and "VideoView" not in splash_activity
+      and "GameSuiteSfx" not in splash_activity and "NotificationPermissionHelper" not in splash_activity)
+check("Splash is a dedicated full-screen charge sequence with a synchronized 7.8-second cue",
+      'android:layout_width="match_parent"' in splash_layout and 'android:layout_height="match_parent"' in splash_layout
+      and "INTRO_DURATION_MS = 7_800L" in splash_activity and "REACTOR INITIALIZATION" in splash_layout)
+check("Splash branding identifies ArcCube and its industrial energy system",
+      'android:text="ARKCUBE"' in splash_layout and 'INDUSTRIAL ENERGY SYSTEM' in splash_layout
+      and 'CHARGING CORE  /  SYNCHRONIZING ENERGY GRID' in splash_layout)
+check("Only the settings MP4 remains generated; old splash/deploy video assets are removed",
+      settings_mp4.exists() and settings_mp4.stat().st_size > 10_000 and settings_mp4.read_bytes()[4:8] == b"ftyp"
+      and not splash_mp4.exists() and not deploy_mp4.exists()
+      and "gamesuite_splash_ship.mp4" not in read("generate_intro_videos.py")
+      and "gamesuite_game_deploy.mp4" not in read("generate_intro_videos.py"))
 check("MP4 generator renders the new settings deployment transition at 960x540", "def settings_scene(" in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4","settings",2.35)' in read("generate_intro_videos.py") and "OUTPUT_W,OUTPUT_H=960,540" in read("generate_intro_videos.py"))
-check("Intro video generator renders splash, deploy and settings scenes", "def corridor(" in read("generate_intro_videos.py") and "def bridge(" in read("generate_intro_videos.py") and "def reactor(" in read("generate_intro_videos.py") and 'encode("gamesuite_splash_ship.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_game_deploy.mp4"' in read("generate_intro_videos.py") and 'encode("gamesuite_settings_transition.mp4"' in read("generate_intro_videos.py"))
+check("Intro generator retains only the separate settings transition video",
+      'encode("gamesuite_settings_transition.mp4"' in read("generate_intro_videos.py")
+      and 'encode("gamesuite_splash_ship.mp4"' not in read("generate_intro_videos.py")
+      and 'encode("gamesuite_game_deploy.mp4"' not in read("generate_intro_videos.py"))
 
 check("Sensitivity editor reveals only after its overlay window attaches",
       '(sensitivityOverlayActive) && windows[key]?.first === view' in floating
@@ -132,7 +154,10 @@ def wav_duration(path):
             return audio.getnframes() / audio.getframerate()
     except Exception:
         return -1.0
-check("Full-power wrapping SFX is a five-second PCM effect", abs(wav_duration("app/src/main/res/raw/game_card_wrap_power.wav") - 5.0) < 0.01)
+check("Legacy full-power card WAV is removed and reactor cue is synthesized at runtime",
+      not (RES / "raw/game_card_wrap_power.wav").exists()
+      and "AudioTrack" in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt")
+      and "ignitionAt" in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt"))
 check("Game card selector has a short retro-pixel PCM sound", 0.08 <= wav_duration("app/src/main/res/raw/game_card_retro.wav") <= 0.25)
 check("Only centered game card is interactive", "holder.itemView.isClickable = selected" in game_adapter and "holder.itemView.setOnClickListener(if (selected)" in game_adapter)
 check("Game card selection is locked while carousel is moving", "RecyclerView.SCROLL_STATE_IDLE" in game_list and "adapter.setSelectedPosition(RecyclerView.NO_POSITION)" in game_list)
@@ -140,7 +165,10 @@ check("Card swipe selector and center arrows are present", "txtSelectorLeft" in 
 check("Game cards use graphite selector surfaces with restrained active/idle accents", "holder.itemView.background = GameSuiteLineDrawable(" in game_adapter and "emphasis = if (selected) 0.92f else 0.20f" in game_adapter and "val targetAlpha = if (selected) 1f else 0.74f" in game_adapter and "val targetScale = if (selected) 1f else 0.94f" in game_adapter)
 check("Game card selection uses a single smooth animator without RecyclerView cross-fade conflicts", "holder.itemView.animate().cancel()" in game_adapter and ".setDuration(230L)" in game_adapter and "recycler.itemAnimator = null" in game_list)
 check("Swipe to Deploy fades in smoothly after the cinematic MP4", 'ValueAnimator.areAnimatorsEnabled()' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt") and '.setDuration(440L)' in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
-check("Splash and deployment MP4s fade to black before the next screen reveal", 'fade=max(0.0,min(1.0,(t-(duration-0.30))/0.30))' in read("generate_intro_videos.py"))
+check("Full-screen intro and deployment use a one-shot reactor charge renderer",
+      "ArkCubeReactorRenderer" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "ArkCubeReactorRenderer" in transition_canvas
+      and "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt"))
 check("Library telemetry cards and device chips use Theme Studio graphite line surfaces", all(t in game_list for t in [
     'surface(R.id.cardLibraryTelemetry', 'surface(R.id.cardThermal', 'surface(R.id.cardNetwork',
     'setAccentColor(accent)']) and all(t in game_list_layout for t in [
