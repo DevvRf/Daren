@@ -13,7 +13,7 @@ object PrivilegedExec {
 
     /** Which backend is actually usable right now. */
     fun activeMode(): PrivilegeMode = when {
-        ShizukuManager.isReady() -> PrivilegeMode.SHIZUKU
+        ShizukuFeatureGate.isReady() -> PrivilegeMode.SHIZUKU
         RootUtils.isRootAvailable() -> PrivilegeMode.ROOT
         else -> PrivilegeMode.NONE
     }

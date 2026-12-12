@@ -29,13 +29,14 @@ check("Sensitivity remains available from Quick Toggles",
       'addToggle(content, "Sensitivity"' in ui and "toggleSensitivityFromBubble" in service)
 check("Sensitivity opens its dedicated editor",
       "SensitivityAdvancedOverlay(" in ui and "openSensitivityAdvanced(initial)" in ui)
-check("CubeReactor Touch Core puts the live focus workspace ahead of the tuning controls",
-      all(x in advanced for x in ["previewDeck", "tuningDeck", "buildLeftColumn()", "buildMiddleColumn()", "buildRightColumn()", "FocusPreviewView", "CUBEREACTOR  /  TOUCH CORE", "statusBadge"])
-      and advanced.index("addView(buildMiddleColumn()") < advanced.index("addView(buildLeftColumn()"))
-check("X/Y scales remain adjustable from 0.50x through 5.00x",
-      "max = 450" in advanced and "0.5f + progress / 100f" in advanced)
+check("Redline Sensitivity uses the new dark neon Focus-only workspace",
+      all(x in advanced for x in ["REDLINE  /  FOCUS CORE", "FocusPreview", "FOCUS FIELD", "EDIT FOCUS AREA", "SAVE CONFIGURATION"]))
+check("X/Y scales are capped at 2.00x with 0.01x steps",
+      "max = 150" in advanced and "coerceIn(0.5f, 2f)" in advanced and "progress.coerceIn(0, 150)" in advanced)
+check("Focus is the only supported Sensitivity area mode",
+      'mode = "focus"' in settings and 'mode = "focus"' in advanced and '"left" to' not in advanced and '"right" to' not in advanced)
 check("Acceleration and smoothing controls remain connected",
-      "draft.acceleration" in advanced and "addSmoothingControl(content)" in advanced)
+      "draft.acceleration" in advanced and "addSmoothing(responseCard)" in advanced)
 check("Focus-area editor remains separate and movable",
       "SensitivityFocusOverlay" in ui and "focusCx" in settings and "focusRadius" in settings)
 check("Sensitivity settings are stored independently",

@@ -113,6 +113,12 @@ check("Mode colors are fixed and independent from Theme Studio",
 check("Balanced and Saver use distinct looping plasma treatments while Singularity retains its multi-layer plasma",
       all(x in HEX for x in ['drawBalancedPlasma(canvas, cx, cy, r)', 'drawSaverPlasma(canvas, cx, cy, r)',
                              'drawPlasmaOrbit(canvas, cx, cy, r)', 'repeatCount = ValueAnimator.INFINITE']))
+check("Floating Panel removes the system-wide Refresh Rate tool",
+      'toolRow("◷", "Refresh Rate"' not in B and "private fun renderRefreshRatePanel" not in B)
+check("Floating Panel gates Shizuku-powered controls through the premium core screen",
+      all(x in B for x in ['requireReady(context, "Sensitivity")', 'requireReady(context, "Macro Trigger")',
+                           'requireReady(context, "Nexus")', 'requireReady(context, "Game Mode")'])
+      and "ACTIVATE SHIZUKU" in (JAVA / "ShizukuFeatureGate.kt").read_text())
 check("Theme Studio uses crimson when no user accent has been selected",
       'prefs.edit().putString(KEY, "#FF1744").apply()' in THEME
       and 'Color.rgb(255, 23, 68)' in THEME)

@@ -967,7 +967,11 @@ class FloatingControlBubble(
     private fun runPrivilegedCommand(command: String): String? {
         return try {
             when {
-                ShizukuManager.hasPermission() -> ShizukuManager.execWhenReady(context.applicationContext, command, 6500L)
+                ShizukuManager.hasPermission() -> {
+                    if (ShizukuFeatureGate.requireReady(context, "Privileged Window Control")) {
+                        ShizukuManager.execWhenReady(context.applicationContext, command, 6500L)
+                    } else null
+                }
                 RootUtils.isRootAvailable() -> RootUtils.runAsRoot(command)
                 else -> null
             }
@@ -1497,6 +1501,7 @@ class FloatingControlBubble(
     }
 
     private fun applyInlineGameMode(mode: GameModeProfileController.Mode) {
+        if (!ShizukuFeatureGate.requireReady(context, "Game Mode")) return
         if (modeApplyPending) return
         val previous = GameModeProfileController.currentMode(context)
         if (previous == mode) {
@@ -2008,7 +2013,6 @@ class FloatingControlBubble(
         content.addView(sectionLabel("ADVANCED SYSTEM TOOLS"))
         content.addView(toolRow("⌘", "Quick System", "Wireless · Display · Focus · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
-        content.addView(toolRow("◷", "Refresh Rate", "Refresh rate layar system-wide") { renderRefreshRatePanel() })
         content.addView(toolRow("✧", "Nexus", "Sequential Auto Tap · Trigger → Target") { renderNexusPanel() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", "X/Y scale · acceleration · smoothing · focus area") { renderSensitivityPanel() })
@@ -2201,6 +2205,7 @@ class FloatingControlBubble(
     }
 
     private fun openGameModeSelector() {
+        if (!ShizukuFeatureGate.requireReady(context, "Game Mode")) return
         if (disposed || gameModeOverlayActive) return
         gameModeRestoreExpandedPanel = expanded
         gameModeOverlayActive = true
@@ -2283,6 +2288,7 @@ class FloatingControlBubble(
     }
 
     private fun renderSensitivityPanel() {
+        if (!ShizukuFeatureGate.requireReady(context, "Sensitivity")) return
         val stored = SensitivitySettingsStore.load(context)
         val dm = context.resources.displayMetrics
         @Suppress("DEPRECATION")
@@ -2415,6 +2421,7 @@ class FloatingControlBubble(
     }
 
     private fun renderMacroPanel() {
+        if (!ShizukuFeatureGate.requireReady(context, "Macro Trigger")) return
         prepareAdvancedSubpanel("MACRO TRIGGER") { content ->
             val profileId = GameSessionManager.currentProfileId
             val enabled = macroStore.isEnabled(profileId)
@@ -2652,6 +2659,7 @@ class FloatingControlBubble(
     }
 
     private fun renderNexusPanel() {
+        if (!ShizukuFeatureGate.requireReady(context, "Nexus")) return
         prepareAdvancedSubpanel("NEXUS · SEQUENTIAL AUTO TAP") { content ->
             val packageName = activeNexusPackage()
             if (packageName == null) {
@@ -3015,66 +3023,6 @@ class FloatingControlBubble(
         applyMmorpgTypeface(content)
     }
 
-    private fun renderRefreshRatePanel(): Unit = prepareAdvancedSubpanel("REFRESH RATE") { content ->
-        val actual = DisplayController.currentRefreshRate(context)
-        val preferred = DisplayController.storedPreference(context)
-        val current = smallLabel(
-            "ACTIVE DISPLAY  ·  ${actual?.let { "%.0f Hz".format(Locale.US, it) } ?: "N/A"}" +
-                (preferred?.let { "    REQUESTED  ·  %.0f Hz".format(Locale.US, it) } ?: "")
-        )
-        refreshRateStatusText = current
-        content.addView(current)
-        content.addView(sectionLabel("SUPPORTED DISPLAY MODES"))
-        val rates = DisplayController.supportedRefreshRates(context)
-        if (rates.isEmpty()) {
-            content.addView(smallLabel("Android tidak melaporkan mode refresh rate yang dapat dipilih."))
-        } else {
-            rates.forEach { hz ->
-                val active = actual != null && kotlin.math.abs(actual - hz) < 1.1f
-                val button = smallActionButton(
-                    (if (active) "✓  ACTIVE   " else "APPLY   ") + "${hz.toInt()} Hz"
-                ) {
-                    val now = DisplayController.currentRefreshRate(context) ?: hz
-                    RefreshRateConfirmDialog.show(context, now, hz) { complete ->
-                        ioExecutor.execute {
-                            val result = DisplayController.applySystemWideRefreshRate(context, hz)
-                            handler.post { complete(result.preferenceVerified, result.actualRefreshRate) }
-                            handler.post {
-                                val status = if (!result.preferenceVerified) {
-                                    "Request tidak tersimpan. Periksa izin Shizuku/Root."
-                                } else if (result.actualMatchesRequest) {
-                                    "Active display sekarang %.0f Hz".format(Locale.US, result.actualRefreshRate)
-                                } else {
-                                    "Preferensi tersimpan, tetapi Android masih menjalankan %.0f Hz. Kebijakan daya/OEM dapat membatasi mode."
-                                        .format(Locale.US, result.actualRefreshRate ?: 0f)
-                                }
-                                refreshRateStatusText?.text = status
-                                showMessage(status)
-                                renderRefreshRatePanel()
-                            }
-                        }
-                    }
-                }
-                content.addView(button, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                    bottomMargin = dp(6)
-                })
-            }
-        }
-        content.addView(smallActionButton("RESET TO ANDROID DEFAULT") {
-            ioExecutor.execute {
-                val ok = DisplayController.resetSystemWideRefreshRate(context)
-                val now = DisplayController.currentRefreshRate(context)
-                handler.post {
-                    refreshRateStatusText?.text = "ACTIVE DISPLAY  ·  ${now?.let { "%.0f Hz".format(Locale.US, it) } ?: "N/A"}"
-                    showMessage(if (ok) "Display preference dikembalikan ke kebijakan Android" else "Reset tidak terkonfirmasi")
-                    renderRefreshRatePanel()
-                }
-            }
-        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) })
-        content.addView(smallLabel("Refresh rate layar tidak sama dengan FPS game. Mode aktif tetap dipilih Android dan kebijakan perangkat."))
-    }
-
-
     private fun renderDeviceInfoPanel() = prepareAdvancedSubpanel("DEVICE INFO") { content ->
         val info = DeviceInfoProvider.collect(context)
         content.addView(sectionLabel("DEVICE"))
@@ -3156,6 +3104,7 @@ class FloatingControlBubble(
     }
 
     private fun takeScreenshot() {
+        if (!ShizukuFeatureGate.requireReady(context, "Screenshot Capture")) return
         if (crosshairEditorActive) finishCrosshairEditor(save = false, restoreUi = false)
         if (screenshotInProgress) {
             showMessage("Screenshot sedang diproses…")
@@ -3184,13 +3133,17 @@ class FloatingControlBubble(
             alignmentMode = GridLayout.ALIGN_BOUNDS
         }
         content.addView(quickToggleGrid, LinearLayout.LayoutParams(-1, -2))
-        addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) { onToggleSensitivity() }
+        addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) {
+            if (!isSensitivityOn() && !ShizukuFeatureGate.requireReady(context, "Sensitivity")) return@addToggle
+            onToggleSensitivity()
+        }
         addToggle(content, "Nexus", { activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false }, compact = true) {
             val packageName = activeNexusPackage()
             if (packageName == null) {
                 showMessage("Mulai sesi game dari Library sebelum mengaktifkan Nexus")
             } else {
                 val next = !nexusStore.isEnabled(packageName)
+                if (next && !ShizukuFeatureGate.requireReady(context, "Nexus")) return@addToggle
                 if (next && nexusStore.activeTemplate(packageName) == null) {
                     showMessage("Pilih atau Apply template di Advanced Tools > Nexus terlebih dahulu")
                 } else if (next && !ShizukuManager.hasBinder()) {
@@ -3208,6 +3161,7 @@ class FloatingControlBubble(
         addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }, compact = true) {
             val profileId = GameSessionManager.currentProfileId
             val next = !macroStore.isEnabled(profileId)
+            if (next && !ShizukuFeatureGate.requireReady(context, "Macro")) return@addToggle
             macroStore.setEnabled(profileId, next)
             context.startService(Intent(context, OverlayService::class.java).apply {
                 action = OverlayService.ACTION_MACRO_REFRESH_TRIGGERS

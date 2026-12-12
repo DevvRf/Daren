@@ -423,6 +423,10 @@ object ShizukuManager {
 
     @Suppress("UNUSED_PARAMETER")
     fun execWhenReady(context: Context, command: String, timeoutMs: Long = 7_000L): String? {
+        if (!areRuntimeProcessesReady()) {
+            bindError = runtimePrewarmError ?: "Shizuku belum READY; proses Macro dan Sensitivity belum selesai disiapkan."
+            return null
+        }
         if (!awaitReady(minOf(timeoutMs, 2_500L))) {
             bindError = if (isShizukuInstalled()) {
                 "Izin Shizuku belum diberikan ke Game Suite, atau Shizuku belum berjalan."

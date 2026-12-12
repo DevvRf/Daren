@@ -101,12 +101,12 @@ floating = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
 transition_canvas = read("app/src/main/java/com/gamespace/app/GameDeployTransitionView.kt")
 check("Game-card handoff uses a four-second full-screen CubeReactor AI scan",
       'CubeReactorScanView(this, profile.displayName, "GAME PROFILE ACTIVATION")' in game_list
-      and "CubeReactorSfx.playScan(this)" in game_list
+      and "CubeReactorSfx.playCardSelect(this)" in game_list
       and "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorScanView.kt")
       and "GalaxyTransitionView(this, profile.displayName)" not in game_list
       and "R.raw.blackhole_transition" not in game_list)
-check("Game-card activation plays the new four-second AI scan cue and no longer references the retired retro sample",
-      "CubeReactorSfx.playScan(this)" in game_list
+check("Session Control card uses its shorter synthesized selection cue",
+      "CubeReactorSfx.playCardSelect(this)" in game_list
       and "onCardTap = { }" in game_list
       and "R.raw.game_card_retro" not in game_list
       and not (RES / "raw/game_card_retro.wav").exists()
@@ -134,6 +134,10 @@ check("Splash is a full-screen CubeReactor plasma activation with its new proced
       "ArkCubeBootSequence.reset()" in splash_activity and "CubeReactorSfx.playStartup(this)" in splash_activity
       and "ArkCubePlasmaOverlayView" in splash_layout and "VideoView" not in splash_activity
       and "GameSuiteSfx" not in splash_activity and "NotificationPermissionHelper" not in splash_activity)
+check("Home Library uses a separate premium three-second static-cube launch sequence",
+      "CubeReactorLibraryLaunchView.DURATION_MS" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
+      and "DURATION_MS = 3_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorLibraryLaunchView.kt")
+      and "CubeReactorLibraryLaunchView(this, profile.displayName)" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt"))
 check("Splash is a dedicated full-screen dormant-to-peak charge sequence lasting four seconds",
       'android:layout_width="match_parent"' in splash_layout and 'android:layout_height="match_parent"' in splash_layout
       and "INTRO_DURATION_MS = 4_000L" in splash_activity
@@ -186,7 +190,7 @@ check("Game-card and detected-game intros use the dedicated CubeReactor AI scan 
       "CubeReactorScanView(context, gameName" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
       and "CubeReactorScanView(this, profile.displayName" in game_list
       and "CubeReactorSfx.playScan(context)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
-      and "CubeReactorSfx.playScan(this)" in game_list)
+      and "CubeReactorSfx.playCardSelect(this)" in game_list)
 check("Library telemetry cards and device chips use Theme Studio graphite line surfaces", all(t in game_list for t in [
     'surface(R.id.cardLibraryTelemetry', 'surface(R.id.cardThermal', 'surface(R.id.cardNetwork',
     'setAccentColor(accent)']) and all(t in game_list_layout for t in [
@@ -215,9 +219,10 @@ check("Portrait Home is the launcher and app entry no longer blocks on first-run
       'android:name=".HomeActivity"' in manifest and 'android:screenOrientation="portrait"' in manifest
       and 'startActivity(Intent(this, HomeActivity::class.java))' in splash_activity
       and 'else PermissionGateActivity::class.java' not in splash_activity)
-check("Game session handoff retains the original plasma splash before Session Control",
-      "EXTRA_SESSION_HANDOFF" in splash_activity
-      and "GameListActivity.EXTRA_PRESELECTED_GAME_ID" in splash_activity)
+check("Home Library hands off to Session Control after its dedicated three-second cinematic",
+      "CubeReactorLibraryLaunchView(this, profile.displayName)" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
+      and "GameListActivity.EXTRA_PRESELECTED_GAME_ID" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
+      and "SplashActivity::class.java" not in read("app/src/main/java/com/gamespace/app/HomeActivity.kt"))
 check("Do Not Disturb policy access is declared for Android settings visibility",
       "android.permission.ACCESS_NOTIFICATION_POLICY" in manifest)
 check("Notification permission is requested after splash on the permission gate", "NotificationPermissionHelper.requestOnce(this)" in permission_gate and "NotificationPermissionHelper" not in splash_activity)
@@ -244,8 +249,10 @@ check("Nexus Tap Points and Slide Tracks use distinct editable shapes and condit
       and "Nexus Tap Point" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
       and "if (target.actionType == NexusTarget.ACTION_SLIDE)" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
       and "SINGLE PRESS" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt"))
-check("Sensitivity Touch Core presents the focus workspace before tuning controls",
-      "CUBEREACTOR  /  TOUCH CORE" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt"))
+check("Sensitivity uses the red neon Focus-only workspace with a 2.00x X/Y ceiling",
+      "REDLINE  /  FOCUS CORE" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt")
+      and "max = 150" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt")
+      and 'mode = "focus"' in read("app/src/main/java/com/gamespace/app/SensitivitySettings.kt"))
 check("Library Monitor uses lifecycle-bound live TCP, jitter, loss, history and thermal metrics",
       all(x in read("app/src/main/java/com/gamespace/app/LibraryDetailsActivity.kt") for x in [
           "NetworkMonitor()", "LATENCY HISTORY", "reading.jitterMs", "reading.packetLossPercent",
@@ -263,11 +270,11 @@ check("Static reactor architecture is cached and redraw is throttled to 30 fps",
 check("Standard screens retain the energized shared reactor after the startup ignition",
       "ArkCubeBootSequence.finish()" in splash_activity
       and "ArkCubePlasmaOverlayView(this)" in read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt"))
-check("Game card click starts the new four-second AI scan and matching runtime SFX",
-      "CubeReactorSfx.playScan(this)" in game_list
+check("Session Control card animation remains four seconds and its new cue ends earlier",
+      "CubeReactorSfx.playCardSelect(this)" in game_list
       and "duration = CubeReactorScanView.DURATION_MS" in game_list
-      and "CubeReactorScanView(this, profile.displayName" in game_list
-      and "CubeReactorSfx" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
+      and "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorScanView.kt")
+      and "CARD_SELECT_DURATION_MS = 3_350L" in read("app/src/main/java/com/gamespace/app/CubeReactorSfx.kt"))
 check("Singularity cue is played on selection and uses a packaged four-second sound", "SingularityActivationSfx.play(context.applicationContext)" in mode_overlay and "R.raw.singularity_activation" in singularity_sfx and 'write_audio("singularity_activation.wav",4' in read("generate_intro_videos.py"))
 check("Per-game additional settings open directly without a cinematic animation", "Intent(this, GameSettingsActivity::class.java)" in run_dashboard and "startActivityWithoutDefaultTransition(intent)" in run_dashboard and "gamesuite_settings_transition" not in run_dashboard and "finishSettingsTransition()" not in run_dashboard)
 check("Per-game settings fade and rise smoothly after the MP4", "EXTRA_REVEAL_FROM_DEPLOY" in game_settings and ".translationY(0f)" in game_settings and ".setDuration(560L)" in game_settings)

@@ -207,6 +207,8 @@ class GameSettingsActivity : GameSuiteActivity() {
         body.addView(info("Grafik 60 sampel terakhir", "Garis CPU dan RAM berasal dari pembacaan sistem nyata setiap detik. FPS* adalah estimasi dumpsys gfxinfo melalui Shizuku/root; tanpa akses privileged atau data frame yang tersedia, nilainya N/A. GPU clock juga N/A bila node vendor tidak dapat dibaca."))
         body.addView(PerfGraphView(this).apply { tag = "perf_graph"; setBackgroundColor(0xFF111116.toInt()) }, LinearLayout.LayoutParams(-1, dp(180)))
         body.addView(action("BERSIHKAN RAM · UKUR HASIL NYATA") {
+            if (RamCleaner.isThirdPartyCleanupRestricted() &&
+                !ShizukuFeatureGate.requireReady(this, "RAM Cleanup")) return@action
             body.addView(info("Status pembersihan", "Memproses aplikasi cached yang aman…"))
             thread(name = "gamesuite-game-settings-ram-clean") {
                 val result = RamCleaner.cleanAllDetailed(this)
@@ -229,6 +231,8 @@ class GameSettingsActivity : GameSuiteActivity() {
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(dp(10), dp(6), dp(6), dp(6)); setBackgroundColor(0xAA17171D.toInt()); layoutParams = LinearLayout.LayoutParams(-1, dp(42)).apply { bottomMargin = dp(5) } }
             line.addView(TextView(this).apply { text = "${app.label} · ${app.estimatedMb} MB"; setTextColor(-1); textSize = 11f }, LinearLayout.LayoutParams(0, -2, 1f))
             line.addView(Button(this).apply { text = "HENTIKAN"; textSize = 9f; setOnClickListener {
+                if (RamCleaner.isThirdPartyCleanupRestricted() &&
+                    !ShizukuFeatureGate.requireReady(this@GameSettingsActivity, "RAM Cleanup")) return@setOnClickListener
                 thread(name = "gamesuite-stop-${app.packageName}") {
                     val stopped = RamCleaner.killBackground(this@GameSettingsActivity, app.packageName)
                     runOnUiThread { if (!isFinishing && !isDestroyed) { Toast.makeText(this@GameSettingsActivity, if (stopped) "Permintaan hentikan dikirim" else "Android menolak penghentian proses", Toast.LENGTH_SHORT).show(); if (page == Page.PERFORMANCE) renderPage() } }

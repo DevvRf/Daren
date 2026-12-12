@@ -1,6 +1,8 @@
 package com.gamespace.app
 
 import android.Manifest
+import android.animation.ValueAnimator
+import android.animation.AnimatorListenerAdapter
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -58,6 +60,8 @@ class HomeActivity : GameSuiteActivity() {
     private var previousTx = -1L
     private var previousSample = 0L
     private var intro: View? = null
+    private var libraryLaunchAnimator: ValueAnimator? = null
+    private var libraryLaunchOverlay: View? = null
 
     private val shizukuListener: (ShizukuManager.ConnectionStatus) -> Unit = {
         if (!isFinishing && !isDestroyed) handler.post { refreshShizuku() }
@@ -94,7 +98,7 @@ class HomeActivity : GameSuiteActivity() {
         ShizukuManager.addStatusListener(shizukuListener)
         ShizukuManager.refreshStatus(this, autoBind = true)
         renderGames()
-        selectTab(TAB_LIBRARY)
+        selectTab(if (intent.getBooleanExtra(EXTRA_OPEN_CORE_SUPPORT, false)) TAB_CONTROL else TAB_LIBRARY)
         refreshPermissions()
         refreshShizuku()
         showStartup()
@@ -246,16 +250,43 @@ class HomeActivity : GameSuiteActivity() {
 
     private fun beginSession() {
         val profile = selected ?: return
+        if (libraryLaunchAnimator != null) return
         val canLaunch = profile.packageName?.let { packageManager.getLaunchIntentForPackage(it) != null } == true
         if (!canLaunch) {
             Toast.makeText(this, "Game belum terpasang atau launcher tidak tersedia.", Toast.LENGTH_LONG).show()
             return
         }
-        startActivity(Intent(this, SplashActivity::class.java).apply {
-            putExtra(SplashActivity.EXTRA_SESSION_HANDOFF, true)
-            putExtra(SplashActivity.EXTRA_SELECTED_GAME_ID, profile.id)
-        })
-        overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
+
+        // This cinematic belongs only to Home > Game Library. The legacy splash remains untouched.
+        val overlay = CubeReactorLibraryLaunchView(this, profile.displayName)
+        libraryLaunchOverlay = overlay
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        overlay.alpha = 0f
+        overlay.animate().alpha(1f).setDuration(160L).setInterpolator(DecelerateInterpolator(1.2f)).start()
+
+        var cancelled = false
+        val animator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = CubeReactorLibraryLaunchView.DURATION_MS
+            interpolator = DecelerateInterpolator(1.08f)
+            addUpdateListener { overlay.progress = it.animatedValue as Float }
+            addListener(object : AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    libraryLaunchAnimator = null
+                    if (cancelled || isFinishing || isDestroyed) return
+                    libraryLaunchOverlay = null
+                    root.removeView(overlay)
+                    startActivity(Intent(this@HomeActivity, GameListActivity::class.java).apply {
+                        putExtra(GameListActivity.EXTRA_PRESELECTED_GAME_ID, profile.id)
+                    })
+                    overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
+                }
+            })
+        }
+        libraryLaunchAnimator = animator
+        animator.start()
     }
 
     private fun controlPage(): View = ScrollView(this).apply {
@@ -650,10 +681,15 @@ class HomeActivity : GameSuiteActivity() {
         handler.removeCallbacksAndMessages(null)
         ShizukuManager.removeStatusListener(shizukuListener)
         intro?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        libraryLaunchAnimator?.cancel()
+        libraryLaunchAnimator = null
+        libraryLaunchOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        libraryLaunchOverlay = null
         super.onDestroy()
     }
 
     companion object {
+        const val EXTRA_OPEN_CORE_SUPPORT = "com.gamespace.app.extra.OPEN_CORE_SUPPORT"
         private const val TAB_NETWORK = 0
         private const val TAB_LIBRARY = 1
         private const val TAB_CONTROL = 2

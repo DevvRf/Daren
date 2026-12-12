@@ -66,6 +66,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
 
     override fun onResume() {
         super.onResume()
+        if (!ShizukuFeatureGate.requireReady(this, "Performance Tuner")) return
         if (!recoveryPrompted) {
             recoveryPrompted = true
             window.decorView.postDelayed({ if (!isFinishing && !isDestroyed) checkRecovery() }, 350L)
@@ -686,6 +687,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
     }
 
     private fun runWithLoading(title: String, detail: String, task: () -> ShizukuOnlyExecutor.Result) {
+        if (!ShizukuFeatureGate.requireReady(this, "Performance Tuner")) return
         if (loadingLayer.visibility == View.VISIBLE) return
         showLoading(title, detail)
         thread(name = "performance-command") {

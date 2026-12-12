@@ -12,9 +12,14 @@ def check(name, ok):
         fails.append(name)
 
 manager = (src / "ShizukuManager.kt").read_text()
+executor = (src / "ShizukuOnlyExecutor.kt").read_text()
+gate = (src / "ShizukuFeatureGate.kt").read_text()
 all_kt = "\n".join(p.read_text() for p in src.glob("*.kt"))
 
 check("no AIDL directory", not (root / "app/src/main/aidl").exists())
+check("all Shizuku shell commands are blocked until runtime processes are READY", "areRuntimeProcessesReady" in executor)
+check("premium core gate explains Shizuku activation and preserves ordinary game access",
+      all(x in gate for x in ["ACTIVATE SHIZUKU", "EXTRA_OPEN_CORE_SUPPORT", "GAME SESSION REMAINS AVAILABLE WITHOUT SHIZUKU"]))
 check("no UserServiceImpl / IUserService anywhere", "UserServiceImpl" not in all_kt and "IUserService" not in all_kt)
 check("no bindUserService / UserServiceArgs", "Shizuku.bindUserService" not in all_kt and "UserServiceArgs" not in all_kt)
 check("Macro runtime remains available", "MacroShizukuClient" in all_kt and (src / "MacroShellEngine.kt").exists())

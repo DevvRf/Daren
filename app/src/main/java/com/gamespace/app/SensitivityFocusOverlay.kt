@@ -22,7 +22,7 @@ class SensitivityFocusOverlay(
     private val onFinish: (SensitivitySettings?) -> Unit
 ) : FrameLayout(context) {
     private val density = resources.displayMetrics.density
-    private val accent = GameSuiteTheme.color(context)
+    private val accent = Color.rgb(255, 42, 78)
     private val onAccent = if ((Color.red(accent) * 299 + Color.green(accent) * 587 + Color.blue(accent) * 114) / 1000 > 150) Color.rgb(12, 14, 18) else Color.WHITE
     private val surface = mix(Color.rgb(8, 10, 16), accent, 0.17f)
     private val surfaceRaised = mix(Color.rgb(13, 16, 24), accent, 0.23f)

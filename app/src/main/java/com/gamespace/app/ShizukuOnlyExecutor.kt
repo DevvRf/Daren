@@ -7,6 +7,10 @@ object ShizukuOnlyExecutor {
     fun execute(command: String): Result {
         if (!ShizukuManager.hasBinder()) return Result(false, "", "Shizuku tidak berjalan.")
         if (!ShizukuManager.hasPermission()) return Result(false, "", "Izin Shizuku untuk Game Suite belum diberikan.")
+        if (!ShizukuManager.areRuntimeProcessesReady()) {
+            return Result(false, "", ShizukuManager.runtimePrewarmErrorDetail()
+                ?: "Shizuku belum READY. Tunggu proses Macro dan Sensitivity selesai disiapkan dari Home > Core & Support.")
+        }
         val uid = ShizukuManager.exec("id -u")?.trim()
         if (uid != "2000") {
             return Result(false, uid.orEmpty(), if (uid == "0") "Sesi Shizuku berjalan sebagai root. Tuner ini hanya menerima UID shell (2000), bukan root." else "Tidak dapat memastikan UID shell Shizuku (hasil: ${uid ?: "tidak tersedia"}).")

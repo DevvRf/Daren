@@ -240,6 +240,7 @@ class OverlayService : Service() {
     }
 
     private fun openMacroTriggerEditor() {
+        if (!ShizukuFeatureGate.requireReady(this, "Macro Trigger")) return
         if (macroEditorOpen) return
         val profileId = GameSessionManager.currentProfileId
         if (profileId == null) {
@@ -328,6 +329,7 @@ class OverlayService : Service() {
      * runtime toggle to be ON; only the overlay permission is needed for positioning.
      */
     private fun openNexusEditor(templateId: String?) {
+        if (!ShizukuFeatureGate.requireReady(this, "Nexus")) return
         if (nexusEditorOpen) return
         val profileId = GameSessionManager.currentProfileId
         val profile = profileId?.let { id -> profileStore.loadAll().firstOrNull { it.id == id } }
@@ -391,6 +393,19 @@ class OverlayService : Service() {
 
     private fun refreshNexusOverlay() {
         if (!::controlBubble.isInitialized) return
+        if (!ShizukuFeatureGate.isReady()) {
+            if (nexusEditorOpen) {
+                nexusEditorOpen = false
+                nexusEditorPackage = null
+                controlBubble.restoreAfterNexusEdit()
+            }
+            nexusOverlay?.dismiss()
+            nexusOverlay = null
+            activeNexusPackage = null
+            activeNexusTemplateId = null
+            try { nexusExecutor.execute { NexusShizukuClient.stop() } } catch (_: Exception) { }
+            return
+        }
         val profileId = GameSessionManager.currentProfileId
         val profile = profileId?.let { id -> profileStore.loadAll().firstOrNull { it.id == id } }
         val gamePackage = profile?.packageName
@@ -454,6 +469,12 @@ class OverlayService : Service() {
         template: NexusTemplate,
         complete: (String?) -> Unit
     ) {
+        if (!ShizukuFeatureGate.isReady()) {
+            try { nexusExecutor.execute { NexusShizukuClient.stop() } } catch (_: Exception) { }
+            complete("Shizuku belum READY. Nexus dihentikan sementara.")
+            ShizukuFeatureGate.requireReady(this, "Nexus")
+            return
+        }
         if (GameSessionManager.currentProfileId == null ||
             activeNexusPackage != ownerPackage ||
             !nexusStore.isEnabled(ownerPackage)) {
@@ -533,6 +554,11 @@ class OverlayService : Service() {
     }
 
     private fun dispatchMacroTrigger(ownerProfileId: String, trigger: MacroTrigger, down: Boolean) {
+        if (!ShizukuFeatureGate.isReady()) {
+            try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            ShizukuFeatureGate.requireReady(this, "Macro")
+            return
+        }
         if (GameSessionManager.currentProfileId != ownerProfileId || !macroStore.isEnabled(ownerProfileId)) return
         try {
             macroExecutor.execute {
@@ -551,6 +577,18 @@ class OverlayService : Service() {
 
     private fun refreshMacroTriggerOverlay() {
         if (!::controlBubble.isInitialized) return
+        if (!ShizukuFeatureGate.isReady()) {
+            if (macroEditorOpen) {
+                macroEditorOpen = false
+                macroEditorProfileId = null
+                controlBubble.restoreAfterMacroEdit()
+            }
+            macroOverlay?.dismiss()
+            macroOverlay = null
+            activeMacroProfileId = null
+            try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            return
+        }
         val profileId = GameSessionManager.currentProfileId
         if (macroEditorOpen) {
             if (macroEditorProfileId != profileId || profileId == null || !macroStore.isEnabled(profileId)) {
@@ -609,10 +647,12 @@ class OverlayService : Service() {
 
     private fun toggleSensitivityFromBubble() {
         val current = SensitivitySettingsStore.load(this)
+        if (!current.enabled && !ShizukuFeatureGate.requireReady(this, "Sensitivity")) return
         applySensitivitySettings(current.copy(enabled = !current.enabled))
     }
 
     private fun applySensitivitySettings(settings: SensitivitySettings) {
+        if (settings.enabled && !ShizukuFeatureGate.requireReady(this, "Sensitivity")) return
         SensitivitySettingsStore.save(this, settings.normalized())
         applyTouchRuntime("Sensitivity")
     }
@@ -645,7 +685,8 @@ class OverlayService : Service() {
         ) {
             if (ShizukuManager.hasBinder() && !ShizukuManager.hasPermission()) ShizukuManager.requestPermission()
             controlBubble.refreshAll()
-            Toast.makeText(this, "Gate Shizuku belum READY. $changedFeature tersimpan, runtime belum aktif.", Toast.LENGTH_LONG).show()
+            ShizukuFeatureGate.requireReady(this, changedFeature)
+            Toast.makeText(this, "Gate Shizuku belum READY. $changedFeature tidak dijalankan.", Toast.LENGTH_LONG).show()
             return
         }
         if (!settings.engineRequired && !touchRuntimeActive) {

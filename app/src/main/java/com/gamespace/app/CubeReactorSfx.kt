@@ -16,10 +16,11 @@ import kotlin.math.tanh
  */
 object CubeReactorSfx {
     const val DURATION_MS = 4_000L
+    const val CARD_SELECT_DURATION_MS = 3_350L
     private const val SAMPLE_RATE = 44_100
     private const val CHUNK_FRAMES = 512
 
-    private enum class Cue { STARTUP, SCAN }
+    private enum class Cue { STARTUP, SCAN, CARD_SELECT }
     private val lock = Any()
     @Volatile private var generation = 0
     private var activeTrack: AudioTrack? = null
@@ -27,11 +28,13 @@ object CubeReactorSfx {
 
     fun playStartup(context: Context) = play(context.applicationContext, Cue.STARTUP)
     fun playScan(context: Context) = play(context.applicationContext, Cue.SCAN)
+    fun playCardSelect(context: Context) = play(context.applicationContext, Cue.CARD_SELECT)
 
     private fun play(context: Context, cue: Cue) {
         stop()
         val runId = synchronized(lock) { generation }
-        val totalFrames = (SAMPLE_RATE.toLong() * DURATION_MS / 1_000L).toInt()
+        val durationMs = if (cue == Cue.CARD_SELECT) CARD_SELECT_DURATION_MS else DURATION_MS
+        val totalFrames = (SAMPLE_RATE.toLong() * durationMs / 1_000L).toInt()
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(
@@ -71,9 +74,10 @@ object CubeReactorSfx {
                         val signal = when (cue) {
                             Cue.STARTUP -> startupSample(t, index)
                             Cue.SCAN -> scanSample(t, index)
+                            Cue.CARD_SELECT -> cardSelectSample(t, index)
                         }
                         val fadeIn = smoothStep(t / 0.055)
-                        val fadeOut = smoothStep((DURATION_MS / 1_000.0 - t) / 0.18)
+                        val fadeOut = smoothStep((durationMs / 1_000.0 - t) / 0.16)
                         val limited = (tanh(signal * 1.55) * fadeIn * fadeOut * 0.82)
                             .coerceIn(-0.94, 0.94)
                         val sample = (limited * 32767.0).toInt().toShort()
@@ -96,7 +100,11 @@ object CubeReactorSfx {
                 runCatching { if (track.playState == AudioTrack.PLAYSTATE_PLAYING) track.stop() }
                 runCatching { track.release() }
             }
-        }, if (cue == Cue.STARTUP) "CubeReactor-EngineStart" else "CubeReactor-AIScan").apply {
+        }, when (cue) {
+            Cue.STARTUP -> "CubeReactor-EngineStart"
+            Cue.SCAN -> "CubeReactor-AIScan"
+            Cue.CARD_SELECT -> "CubeReactor-CardSelect"
+        }).apply {
             isDaemon = true
         }
         synchronized(lock) { playbackThread = thread }
@@ -129,6 +137,32 @@ object CubeReactorSfx {
         val grain = (((noiseBits ushr 16) and 0x7fffL).toDouble() / 16_384.0 - 1.0) *
             (0.008 + 0.016 * charge) * (1.0 - 0.38 * peak)
         return motor + energy + pressure + ignition + peakTone + grain
+    }
+
+    /** Shorter, focused activation cue for Session Control card selection (3.35 s). */
+    private fun cardSelectSample(t: Double, frame: Int): Double {
+        val sweepPhase = 2.0 * PI * (92.0 * t + 138.0 * t * t)
+        val sweep = 0.085 * sin(sweepPhase) + 0.035 * sin(sweepPhase * 2.03)
+        val low = 0.095 * sin(2.0 * PI * (58.0 * t + 4.0 * t * t))
+        var pings = 0.0
+        val p0 = t - 0.22
+        if (p0 >= 0.0 && p0 < 0.19) pings += 0.095 * exp(-p0 * 19.0) * sin(2.0 * PI * 740.0 * p0)
+        val p1 = t - 0.78
+        if (p1 >= 0.0 && p1 < 0.19) pings += 0.095 * exp(-p1 * 19.0) * sin(2.0 * PI * 920.0 * p1)
+        val p2 = t - 1.46
+        if (p2 >= 0.0 && p2 < 0.19) pings += 0.095 * exp(-p2 * 19.0) * sin(2.0 * PI * 1_180.0 * p2)
+        val p3 = t - 2.18
+        if (p3 >= 0.0 && p3 < 0.19) pings += 0.095 * exp(-p3 * 19.0) * sin(2.0 * PI * 1_420.0 * p3)
+        val charge = smoothStep((t - 1.75) / 1.05)
+        val chargeTone = charge * (0.045 * sin(2.0 * PI * 510.0 * t) + 0.025 * sin(2.0 * PI * 1_020.0 * t))
+        val lockAge = t - 2.78
+        val lock = if (lockAge >= 0.0) {
+            0.14 * exp(-lockAge * 4.0) *
+                (sin(2.0 * PI * 82.0 * lockAge) + 0.42 * sin(2.0 * PI * 1_320.0 * lockAge))
+        } else 0.0
+        val noiseBits = frame.toLong() * 1_664_525L + 1_013_904_223L
+        val noise = (((noiseBits ushr 16) and 0x7fffL).toDouble() / 16_384.0 - 1.0) * 0.006
+        return low + sweep + pings + chargeTone + lock + noise
     }
 
     /** Layered scanning sweeps, target pings and a final system-lock confirmation. */

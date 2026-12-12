@@ -293,7 +293,7 @@ class GameListActivity : GameSuiteActivity() {
         host.animate().alpha(1f).setDuration(140L)
             .setInterpolator(DecelerateInterpolator(1.4f)).start()
 
-        CubeReactorSfx.playScan(this)
+        CubeReactorSfx.playCardSelect(this)
         var cancelled = false
         cardActivationAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = CubeReactorScanView.DURATION_MS

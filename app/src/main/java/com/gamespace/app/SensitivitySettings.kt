@@ -9,7 +9,7 @@ data class SensitivitySettings(
     val sy: Float = 1f,
     val acceleration: Boolean = false,
     val smoothing: Int = 0,
-    val mode: String = "all",
+    val mode: String = "focus",
     val focusCx: Int = 540,
     val focusCy: Int = 1200,
     val focusRadius: Int = 300,
@@ -22,10 +22,10 @@ data class SensitivitySettings(
     val engineRequired: Boolean get() = enabled
 
     fun normalized() = copy(
-        sx = sx.coerceIn(0.5f, 5f),
-        sy = sy.coerceIn(0.5f, 5f),
+        sx = sx.coerceIn(0.5f, 2f),
+        sy = sy.coerceIn(0.5f, 2f),
         smoothing = smoothing.coerceIn(0, 100),
-        mode = mode.takeIf { it in setOf("left", "right", "all", "focus") } ?: "all",
+        mode = "focus",
         focusCx = focusCx.coerceAtLeast(0),
         focusCy = focusCy.coerceAtLeast(0),
         focusRadius = focusRadius.coerceIn(20, 10000),
@@ -61,7 +61,7 @@ object SensitivitySettingsStore {
                 .putFloat("sy", floatValue("sy", 1f))
                 .putBoolean("acceleration", boolValue("acceleration", false))
                 .putInt("smoothing", intValue("smoothing", 0))
-                .putString("mode", mode ?: "all")
+                .putString("mode", "focus")
                 .putInt("focusCx", intValue("focusCx", 540))
                 .putInt("focusCy", intValue("focusCy", 1200))
                 .putInt("focusRadius", intValue("focusRadius", 300))
@@ -83,7 +83,7 @@ object SensitivitySettingsStore {
             sy = p.getFloat("sy", 1f),
             acceleration = p.getBoolean("acceleration", false),
             smoothing = p.getInt("smoothing", 0),
-            mode = p.getString("mode", "all") ?: "all",
+            mode = "focus",
             focusCx = p.getInt("focusCx", 540),
             focusCy = p.getInt("focusCy", 1200),
             focusRadius = p.getInt("focusRadius", 300),
