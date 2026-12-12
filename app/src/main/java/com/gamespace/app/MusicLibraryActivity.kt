@@ -807,6 +807,13 @@ class MusicLibraryActivity : GameSuiteActivity() {
 
     override fun onResume() {
         super.onResume()
+        val selectedAccent = GameSuiteTheme.color(this)
+        if (selectedAccent != accent) {
+            accent = selectedAccent
+            if (::vinyl.isInitialized) vinyl.setAccentColor(accent)
+            if (::tone.isInitialized) tone.setAccentColor(accent)
+            if (::trackContainer.isInitialized) renderLibrary()
+        }
         screenActive = true
         handler.removeCallbacks(uiPulse)
         handler.post(uiPulse)

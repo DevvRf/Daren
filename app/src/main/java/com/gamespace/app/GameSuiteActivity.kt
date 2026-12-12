@@ -94,7 +94,7 @@ abstract class GameSuiteActivity : AppCompatActivity() {
             SmoothMotionFeedback.bindTree(content)
             return
         }
-        val original = content.getChildAt(0) as? ViewGroup ?: run {
+        val original = content.getChildAt(0) ?: run {
             SmoothMotionFeedback.bindTree(content)
             return
         }
