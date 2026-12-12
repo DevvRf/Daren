@@ -279,9 +279,9 @@ check("Registered games opened outside the Library show the arrival sequence and
       and "this@GameMonitorService" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
       and "startPanelForProfile" in read("app/src/main/java/com/gamespace/app/GameMonitorService.kt")
       and "ACTION_START_GAME_PANEL" in read("app/src/main/java/com/gamespace/app/OverlayService.kt"))
-check("The post-launch arrival cue is synthesised and follows the six-second intro",
+check("The post-launch arrival cue is synthesised and follows the four-and-a-half-second intro",
       "AudioTrack" in read("app/src/main/java/com/gamespace/app/GameLaunchSfx.kt")
-      and "ARRIVAL_DURATION_MS = 6_000L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "ARRIVAL_DURATION_MS = 4_500L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
       and "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt"))
 check("Arrival cue does not use the swipe gesture sound",
       "SwipeLaunchSfx" not in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
