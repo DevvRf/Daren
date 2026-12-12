@@ -256,7 +256,7 @@ class OverlayService : Service() {
         }
         if (!ShizukuManager.hasPermission()) {
             ShizukuManager.requestPermission()
-            Toast.makeText(this, "Berikan izin Shizuku ke ARKCUBE terlebih dahulu", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "Berikan izin Shizuku ke CUBEREACTOR terlebih dahulu", Toast.LENGTH_LONG).show()
             return
         }
 
@@ -672,7 +672,7 @@ class OverlayService : Service() {
                         if (showSuccess) {
                             Toast.makeText(
                                 this,
-                                if (settings.engineRequired) "ArkCube Touch Core · $changedFeature diperbarui" else "ArkCube Touch Core Engine OFF",
+                                if (settings.engineRequired) "CubeReactor Touch Core · $changedFeature diperbarui" else "CubeReactor Touch Core Engine OFF",
                                 Toast.LENGTH_SHORT
                             ).show()
                         }
@@ -683,7 +683,7 @@ class OverlayService : Service() {
             }
         } catch (failure: Exception) {
             Log.e("GameSuite/Touch", "Could not queue touch runtime operation", failure)
-            Toast.makeText(this, "ArkCube Touch Core gagal dijadwalkan. Periksa Floating Panel.", Toast.LENGTH_LONG).show()
+            Toast.makeText(this, "CubeReactor Touch Core gagal dijadwalkan. Periksa Floating Panel.", Toast.LENGTH_LONG).show()
         }
     }
 
@@ -695,12 +695,12 @@ class OverlayService : Service() {
     private fun touchEngineErrorSummary(detail: String): String {
         val lower = detail.lowercase()
         return when {
-            "touchscreen direct" in lower -> "ArkCube Core gagal: touchscreen kompatibel tidak ditemukan."
-            "uinput" in lower -> "ArkCube Core gagal: akses perangkat input virtual ditolak."
-            "ev iocgrab" in lower || "eviocgrab" in lower -> "ArkCube Core gagal: akses touchscreen ditolak sistem."
-            "shizuku" in lower || "app_process" in lower -> "ArkCube Core gagal: proses Shizuku tidak berjalan."
-            "library" in lower || "native" in lower || "jni" in lower -> "ArkCube Core gagal: mesin native tidak dapat dimuat."
-            else -> "ArkCube Core gagal: ${detail.replace('\n', ' ').take(72)}"
+            "touchscreen direct" in lower -> "CubeReactor Core gagal: touchscreen kompatibel tidak ditemukan."
+            "uinput" in lower -> "CubeReactor Core gagal: akses perangkat input virtual ditolak."
+            "ev iocgrab" in lower || "eviocgrab" in lower -> "CubeReactor Core gagal: akses touchscreen ditolak sistem."
+            "shizuku" in lower || "app_process" in lower -> "CubeReactor Core gagal: proses Shizuku tidak berjalan."
+            "library" in lower || "native" in lower || "jni" in lower -> "CubeReactor Core gagal: mesin native tidak dapat dimuat."
+            else -> "CubeReactor Core gagal: ${detail.replace('\n', ' ').take(72)}"
         }
     }
 
@@ -803,7 +803,7 @@ class OverlayService : Service() {
             val style = lastCrosshairStyle ?: currentProfileCrosshairStyle()
             crosshairOn = crosshairOverlay.show(style, editable = false)
             lastCrosshairStyle = style
-            if (!crosshairOn) android.widget.Toast.makeText(this, "Izin overlay ARKCUBE tidak tersedia", android.widget.Toast.LENGTH_SHORT).show()
+            if (!crosshairOn) android.widget.Toast.makeText(this, "Izin overlay CUBEREACTOR tidak tersedia", android.widget.Toast.LENGTH_SHORT).show()
         }
     }
 
