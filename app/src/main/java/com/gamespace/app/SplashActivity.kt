@@ -29,7 +29,7 @@ class SplashActivity : GameSuiteActivity() {
         ArkCubeBootSequence.reset()
         setContentView(R.layout.activity_splash)
         applyFullscreenLayout()
-        GameLaunchSfx.play(this, INTRO_DURATION_MS)
+        CubeReactorSfx.playStartup(this)
         continueRunnable = Runnable { continueToDestination() }.also {
             handler.postDelayed(it, INTRO_DURATION_MS + 260L)
         }
@@ -77,11 +77,11 @@ class SplashActivity : GameSuiteActivity() {
     override fun onDestroy() {
         continueRunnable?.let(handler::removeCallbacks)
         continueRunnable = null
-        GameLaunchSfx.stop()
+        CubeReactorSfx.stop()
         super.onDestroy()
     }
 
     companion object {
-        private const val INTRO_DURATION_MS = 7_800L
+        private const val INTRO_DURATION_MS = 4_000L
     }
 }
