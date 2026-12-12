@@ -183,12 +183,26 @@ object MusicLibraryStore {
         val cleanName = name.trim().take(40)
         val available = tracks(context).mapTo(hashSetOf()) { it.id }
         val validIds = trackIds.distinct().filter { it in available }
-        if (cleanName.isBlank() || validIds.isEmpty()) return null
+        if (cleanName.isBlank()) return null
         val playlist = LocalMusicPlaylist(
             UUID.randomUUID().toString(), cleanName, validIds, profile.take(24), accentColor
         )
         savePlaylists(context, playlists(context) + playlist)
         return playlist
+    }
+
+    @Synchronized
+    fun addTracksToPlaylist(context: Context, id: String, trackIds: List<String>): Int {
+        val available = tracks(context).mapTo(hashSetOf()) { it.id }
+        val current = playlists(context)
+        val target = current.firstOrNull { it.id == id } ?: return 0
+        val additions = trackIds.distinct().filter { it in available && it !in target.trackIds }
+        if (additions.isEmpty()) return 0
+        savePlaylists(context, current.map { playlist ->
+            if (playlist.id == id) playlist.copy(trackIds = playlist.trackIds + additions)
+            else playlist
+        })
+        return additions.size
     }
 
     @Synchronized

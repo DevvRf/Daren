@@ -52,7 +52,7 @@ object GameSuiteTheme {
         val current = prefs.getString(KEY, "#FF1744")
         val selected = accents.indexOfFirst { it.hex.equals(current, true) }.coerceAtLeast(0)
         AlertDialog.Builder(activity)
-            .setTitle("LIBRARY & GAME ACCENT")
+            .setTitle("ARKCUBE  /  THEME STUDIO")
             .setSingleChoiceItems(accents.map { "●  ${it.name}" }.toTypedArray(), selected) { dialog, which ->
                 prefs.edit().putString(KEY, accents[which].hex).apply()
                 dialog.dismiss()
@@ -74,6 +74,10 @@ object GameSuiteTheme {
         when (view) {
             is Button -> styleButton(view, accent)
             is TextView -> {
+                if (view.textSize >= 16f && view.tag != "hud-label") {
+                    view.typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+                    view.letterSpacing = maxOf(view.letterSpacing, 0.025f)
+                }
                 if (view.tag == "gs-accent") {
                     view.setTextColor(accent)
                     view.setShadowLayer(3f, 0f, 0f, withAlpha(accent, 72))
