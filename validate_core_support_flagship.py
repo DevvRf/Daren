@@ -70,9 +70,12 @@ check("Network monitor stops probes, closes in-flight socket and clears telemetr
 
 check("Core Engine marks incomplete transitions with a pending destination",
       all(x in CORE for x in ["PENDING_MODE", "fun pendingMode(context: Context)", "putString(PENDING_MODE, target.name)"]))
+balanced_failure_start = CORE.index("Balanced menunggu pemulihan penuh")
+balanced_failure_block = CORE[max(0, balanced_failure_start - 360):balanced_failure_start + 260]
 check("Balanced cannot report success when its baseline is only partially restored",
-      "Balanced menunggu pemulihan penuh" in CORE
-      and "success = false" in CORE[CORE.index("if (target == Mode.BALANCED)"):CORE.index("if (!prefs.getBoolean(SNAPSHOT_READY, false))", CORE.index("if (target == Mode.BALANCED)")+20)])
+      "Balanced menunggu pemulihan penuh" in balanced_failure_block
+      and "success = false" in balanced_failure_block
+      and "return restored.copy(" in balanced_failure_block)
 check("Singularity and Saver verify PowerManager state and restore baseline on mismatch",
       "applyLowPowerMode(context, lowPowerValue)" in CORE
       and "PowerManager.isPowerSaveMode tidak cocok" in CORE
