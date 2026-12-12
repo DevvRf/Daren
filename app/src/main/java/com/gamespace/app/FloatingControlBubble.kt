@@ -440,13 +440,13 @@ class FloatingControlBubble(
         windows.keys.toList().forEach { removeWindow(it) }
     }
 
-    /** Closed state is only a 2dp crimson edge line; the surrounding frame is touch-only. */
+    /** Closed state uses a slim Blade Energy grip; its larger frame remains the touch target. */
     private fun showEdgeIndicator() {
         val side = prefs.getString("edge_side", "right") ?: "right"
         val dm = context.resources.displayMetrics
         val screenHeightDp = (dm.heightPixels / dm.density).toInt()
         val savedYDp = prefs.getInt("edge_y_dp", screenHeightDp / 2)
-        val y = dp(savedYDp.coerceIn(72, (screenHeightDp - 72).coerceAtLeast(72)))
+        val y = dp(savedYDp.coerceIn(56, (screenHeightDp - 112).coerceAtLeast(56)))
 
         val touchFrame = FrameLayout(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
