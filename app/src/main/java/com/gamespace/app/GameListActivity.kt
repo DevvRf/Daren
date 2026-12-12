@@ -17,8 +17,6 @@ import android.view.View
 import android.widget.FrameLayout
 import android.animation.ValueAnimator
 import android.view.animation.DecelerateInterpolator
-import android.media.SoundPool
-import android.media.AudioAttributes
 import androidx.recyclerview.widget.LinearLayoutManager
 import androidx.recyclerview.widget.RecyclerView
 
@@ -32,11 +30,8 @@ class GameListActivity : GameSuiteActivity() {
     private val uiHandler = Handler(Looper.getMainLooper())
     private var pingUpdatesActive = false
     private var thermalListener: PowerManager.OnThermalStatusChangedListener? = null
-    private var cardSoundPool: SoundPool? = null
-    private var cardMoveSoundId: Int = 0
-    private var cardMoveSoundReady = false
-    private var pendingCardTapSound = false
-    private var galaxyTransitionView: GalaxyTransitionView? = null
+    private var cardActivationView: CubeReactorScanView? = null
+    private var cardActivationAnimator: ValueAnimator? = null
     private var galaxyTransitionHost: FrameLayout? = null
     private var transitionInProgress = false
     private var lastCenteredPosition = RecyclerView.NO_POSITION
@@ -126,23 +121,6 @@ class GameListActivity : GameSuiteActivity() {
         setContentView(R.layout.activity_game_list)
 
         store = GameProfileStore(this)
-        cardSoundPool = SoundPool.Builder().setMaxStreams(2).setAudioAttributes(
-            AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
-                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
-        ).build().also { pool ->
-            // Register before load(): otherwise a very fast decoder could finish before the listener.
-            pool.setOnLoadCompleteListener { _, sampleId, status ->
-                if (status == 0) {
-                    if (sampleId == cardMoveSoundId) {
-                        cardMoveSoundReady = true
-                        if (pendingCardTapSound) playCardTapSfx()
-                    }
-                } else {
-                    android.util.Log.w("GameSuiteCardIntro", "SoundPool sample $sampleId failed to load ($status)")
-                }
-            }
-        }
-        cardMoveSoundId = cardSoundPool?.load(this, R.raw.game_card_retro, 1) ?: 0
         findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
             tag = "gs-line-button"
             setOnClickListener { GameSuiteTheme.showPicker(this@GameListActivity) { applyLibraryAccent() } }
@@ -161,10 +139,6 @@ class GameListActivity : GameSuiteActivity() {
         snapHelper.attachToRecyclerView(recycler)
         fun recordCardMove(position: Int) {
             if (position == RecyclerView.NO_POSITION) return
-            if (lastCenteredPosition != RecyclerView.NO_POSITION && lastCenteredPosition != position &&
-                cardMoveSoundReady && cardMoveSoundId != 0) {
-                cardSoundPool?.play(cardMoveSoundId, 0.18f, 0.18f, 1, 0, 1.0f)
-            }
             lastCenteredPosition = position
         }
         fun updateCenteredSelection() {
@@ -188,7 +162,7 @@ class GameListActivity : GameSuiteActivity() {
         adapter = GameListAdapter(
             store.loadAll(),
             packageManager,
-            onCardTap = { playCardTapSfx() }
+            onCardTap = { }
         ) { profile ->
             launchWithGalaxyTransition(profile)
         }
@@ -299,8 +273,8 @@ class GameListActivity : GameSuiteActivity() {
             setBackgroundColor(android.graphics.Color.BLACK)
             alpha = 0f
         }
-        val scene = GalaxyTransitionView(this, profile.displayName)
-        galaxyTransitionView = scene
+        val scene = CubeReactorScanView(this, profile.displayName, "GAME PROFILE ACTIVATION")
+        cardActivationView = scene
         host.addView(scene, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT
@@ -310,18 +284,26 @@ class GameListActivity : GameSuiteActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
         galaxyTransitionHost = host
-        host.animate().alpha(1f).setDuration(220L)
+        host.animate().alpha(1f).setDuration(140L)
             .setInterpolator(DecelerateInterpolator(1.4f)).start()
-        scene.start { finishGameCardTransition(profile) }
-    }
 
-    private fun playCardTapSfx() {
-        if (!cardMoveSoundReady || cardMoveSoundId == 0) {
-            pendingCardTapSound = true
-            return
+        CubeReactorSfx.playScan(this)
+        var cancelled = false
+        cardActivationAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = CubeReactorScanView.DURATION_MS
+            interpolator = DecelerateInterpolator(1.05f)
+            addUpdateListener { scene.progress = it.animatedValue as Float }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationCancel(animation: android.animation.Animator) {
+                    cancelled = true
+                }
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    cardActivationAnimator = null
+                    if (!cancelled) finishGameCardTransition(profile)
+                }
+            })
+            start()
         }
-        pendingCardTapSound = false
-        cardSoundPool?.play(cardMoveSoundId, 0.30f, 0.30f, 3, 0, 1.06f)
     }
 
     private fun finishGameCardTransition(profile: GameProfile) {
@@ -333,13 +315,16 @@ class GameListActivity : GameSuiteActivity() {
             putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
             putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
         }
-        // The restored four-second black-hole transition has completed; open the selected game profile.
+        // The four-second AI scan has completed; open the selected game profile.
         startActivityWithoutDefaultTransition(intent)
     }
 
     private fun removeGalaxyTransition() {
-        galaxyTransitionView?.stop()
-        galaxyTransitionView = null
+        cardActivationAnimator?.removeAllUpdateListeners()
+        cardActivationAnimator?.cancel()
+        cardActivationAnimator = null
+        cardActivationView = null
+        CubeReactorSfx.stop()
         val host = galaxyTransitionHost
         if (host != null) {
             (host.parent as? ViewGroup)?.removeView(host)
@@ -390,8 +375,6 @@ class GameListActivity : GameSuiteActivity() {
     }
 
     override fun onDestroy() {
-        try { cardSoundPool?.release() } catch (_: Exception) { }
-        cardSoundPool = null
         statsExecutor.shutdownNow()
         super.onDestroy()
     }
