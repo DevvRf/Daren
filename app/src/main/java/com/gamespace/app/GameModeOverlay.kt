@@ -55,6 +55,7 @@ class GameModeOverlay(
         detailsText?.text = "Menerapkan tweak saat game tetap berjalan, lalu memeriksa hasil aktual melalui Shizuku…"
         renderCards()
         radar?.setMode(mode)
+        radar?.setDormant()
     }
 
     fun setResult(mode: GameModeProfileController.Mode, result: GameModeProfileController.ApplyResult) {
@@ -77,6 +78,7 @@ class GameModeOverlay(
         }
         renderCards()
         radar?.setMode(shownMode)
+        radar?.activateSmooth()
         if (result.success && wasPending && mode == GameModeProfileController.Mode.PERFORMANCE) {
             radar?.playSingularityActivation()
         } else if (!result.success && wasPending && mode == GameModeProfileController.Mode.PERFORMANCE) {
@@ -369,6 +371,9 @@ private class GameModeRadarView(
     private var singularityProgress = 0f
     private var singularitySpin = 0f
     private var singularityLoop = false
+    private var applying = false
+    private var revealProgress = 1f
+    private var revealAnimator: ValueAnimator? = null
 
     init {
         updateDynamicPaints()
@@ -428,6 +433,46 @@ private class GameModeRadarView(
         }
     }
 
+    fun setDormant() {
+        applying = true
+        revealAnimator?.cancel()
+        revealAnimator = null
+        revealProgress = 0f
+        pulseAnimator?.cancel()
+        pulseAnimator = null
+        singularityAnimator?.cancel()
+        singularityAnimator = null
+        singularityProgress = 0f
+        singularitySpin = 0f
+        singularityLoop = false
+        breath = 0f
+        updateDynamicPaints()
+        invalidate()
+    }
+
+    fun activateSmooth() {
+        applying = false
+        revealAnimator?.cancel()
+        revealProgress = 0f
+        startPulseLoop()
+        revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2_050L
+            interpolator = DecelerateInterpolator(1.25f)
+            addUpdateListener {
+                revealProgress = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    revealProgress = 1f
+                    revealAnimator = null
+                    invalidate()
+                }
+            })
+            start()
+        }
+    }
+
     fun playSingularityActivation() {
         if (mode != GameModeProfileController.Mode.PERFORMANCE) return
         singularityAnimator?.cancel()
@@ -454,7 +499,11 @@ private class GameModeRadarView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (pulseAnimator?.isRunning == true) return
+        if (!applying) startPulseLoop()
+    }
+
+    private fun startPulseLoop() {
+        if (applying || pulseAnimator?.isRunning == true) return
         pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 2800L
             repeatCount = ValueAnimator.INFINITE
@@ -464,6 +513,8 @@ private class GameModeRadarView(
                 breath = it.animatedValue as Float
                 if (mode == GameModeProfileController.Mode.PERFORMANCE && (singularityLoop || singularityProgress > 0f)) {
                     singularitySpin = (singularitySpin + 2.2f + singularityProgress * 8.5f) % 360f
+                } else if (mode != GameModeProfileController.Mode.PERFORMANCE) {
+                    singularitySpin = (singularitySpin + 0.8f) % 360f
                 }
                 updateDynamicPaints()
                 invalidate()
@@ -476,6 +527,8 @@ private class GameModeRadarView(
         pulseAnimator?.cancel()
         morphAnimator?.cancel()
         singularityAnimator?.cancel()
+        revealAnimator?.cancel()
+        revealAnimator = null
         pulseAnimator = null
         morphAnimator = null
         singularityAnimator = null
@@ -574,6 +627,49 @@ private class GameModeRadarView(
     private fun drawEnergyCore(canvas: Canvas, cx: Float, cy: Float) {
         val singularity = mode == GameModeProfileController.Mode.PERFORMANCE
         val r = dp(if (singularity) 14.5f else 8.8f)
+        // The dormant reactor remains a dark, still metal sphere throughout APPLYING.
+        energyCorePaint.style = Paint.Style.FILL
+        energyCorePaint.shader = android.graphics.RadialGradient(
+            cx - r * 0.22f, cy - r * 0.30f, r * 1.5f,
+            intArrayOf(0xFF343A44.toInt(), 0xFF191E27.toInt(), Color.BLACK),
+            floatArrayOf(0f, 0.48f, 1f), android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r, energyCorePaint)
+        energyCorePaint.shader = null
+        if (applying || revealProgress <= 0.001f) return
+
+        // Stage 1: the core illuminates first.
+        val coreAlpha = ((revealProgress / 0.38f).coerceIn(0f, 1f) * 255f).toInt()
+        val layerBounds = RectF(cx - r * 5.4f, cy - r * 5.4f, cx + r * 5.4f, cy + r * 5.4f)
+        val layer = canvas.saveLayerAlpha(layerBounds, coreAlpha)
+        drawEnergyCoreActive(canvas, cx, cy)
+        canvas.restoreToCount(layer)
+
+        // Stage 2: the mode-colored orbit rings fade in after the core body.
+        val ringProgress = ((revealProgress - 0.24f) / 0.34f).coerceIn(0f, 1f)
+        if (ringProgress > 0f) {
+            orbitPaint.style = Paint.Style.STROKE
+            orbitPaint.strokeWidth = dp(0.9f + ringProgress * 0.55f)
+            orbitPaint.color = alphaColor(displayedColor, (210f * ringProgress).toInt())
+            val orbit = RectF(cx - r * 2.2f, cy - r * 1.05f, cx + r * 2.2f, cy + r * 1.05f)
+            canvas.save()
+            canvas.rotate(singularitySpin * 0.55f, cx, cy)
+            canvas.drawArc(orbit, 16f, 138f, false, orbitPaint)
+            canvas.restore()
+        }
+
+        // Stage 3: plasma filaments and particles appear last and then loop.
+        val plasmaProgress = ((revealProgress - 0.56f) / 0.44f).coerceIn(0f, 1f)
+        if (plasmaProgress > 0f && !singularity) {
+            val alphaLayer = canvas.saveLayerAlpha(layerBounds, (255f * plasmaProgress).toInt())
+            drawPlasmaOrbit(canvas, cx, cy, r)
+            canvas.restoreToCount(alphaLayer)
+        }
+    }
+
+
+        val singularity = mode == GameModeProfileController.Mode.PERFORMANCE
+        val r = dp(if (singularity) 14.5f else 8.8f)
         val highlightX = cx - r * 0.25f
         val highlightY = cy - r * 0.3f
         energyCorePaint.shader = android.graphics.RadialGradient(
@@ -642,7 +738,7 @@ private class GameModeRadarView(
                 val y = cy + sin(angle).toFloat() * orbitY
                 val particleRadius = dp(0.85f + (index % 3) * 0.22f)
                 val alpha = 120 + ((index * 17 + ringIndex * 29) % 110)
-                plasmaTrailPaint.color = Color.argb((alpha * 0.34f).toInt(), 226, 238, 255)
+                plasmaTrailPaint.color = alphaColor(displayedColor, (alpha * 0.34f).toInt())
                 plasmaTrailPaint.strokeWidth = particleRadius * 3.4f
                 val tail = angle - 0.13
                 canvas.drawLine(
@@ -650,9 +746,9 @@ private class GameModeRadarView(
                     y - sin(tail).toFloat() * particleRadius * (2.2f + ringIndex),
                     x, y, plasmaTrailPaint
                 )
-                plasmaParticlePaint.color = Color.argb(alpha.coerceIn(0, 255), 240, 246, 255)
+                plasmaParticlePaint.color = alphaColor(displayedColor, alpha)
                 canvas.drawCircle(x, y, particleRadius, plasmaParticlePaint)
-                plasmaParticlePaint.color = Color.argb((alpha * 0.32f).toInt(), 255, 255, 255)
+                plasmaParticlePaint.color = alphaColor(displayedColor, (alpha * 0.32f).toInt())
                 canvas.drawCircle(x, y, particleRadius * 2.25f, plasmaParticlePaint)
             }
         }
@@ -664,7 +760,7 @@ private class GameModeRadarView(
             val orbit = plasmaOrbitRects[index].apply {
                 set(cx - horizontal, cy - vertical, cx + horizontal, cy + vertical)
             }
-            plasmaTrailPaint.color = Color.argb(42 + index * 12, 223, 233, 248)
+            plasmaTrailPaint.color = alphaColor(displayedColor, 42 + index * 12)
             plasmaTrailPaint.strokeWidth = dp(0.85f)
             canvas.save()
             canvas.rotate(singularitySpin * (index + 1), cx, cy)

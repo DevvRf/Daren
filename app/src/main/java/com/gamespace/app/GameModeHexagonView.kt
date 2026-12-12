@@ -43,6 +43,9 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     private var toColor = colorFor(initialMode)
     private var rotationAnimator: ValueAnimator? = null
     private var morphAnimator: ValueAnimator? = null
+    private var applying = false
+    private var energyReveal = 1f
+    private var revealAnimator: ValueAnimator? = null
 
     private fun valuesFor(value: GameModeProfileController.Mode): FloatArray = when (value) {
         GameModeProfileController.Mode.PERFORMANCE -> floatArrayOf(.94f, .88f, .98f, .91f, 1.00f, .93f)
@@ -54,6 +57,43 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252) // silver-white
         GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)    // blue plasma
         GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106) // green plasma
+    }
+
+    fun setDormant() {
+        applying = true
+        revealAnimator?.cancel()
+        revealAnimator = null
+        energyReveal = 0f
+        rotationAnimator?.cancel()
+        rotationAnimator = null
+        phase = 0f
+        activationAnimator?.cancel()
+        activationAnimator = null
+        activationProgress = 0f
+        invalidate()
+    }
+
+    fun activateSmooth() {
+        applying = false
+        revealAnimator?.cancel()
+        energyReveal = 0f
+        startRotationLoop()
+        revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 2_050L
+            interpolator = android.view.animation.DecelerateInterpolator(1.25f)
+            addUpdateListener {
+                energyReveal = it.animatedValue as Float
+                invalidate()
+            }
+            addListener(object : android.animation.AnimatorListenerAdapter() {
+                override fun onAnimationEnd(animation: android.animation.Animator) {
+                    energyReveal = 1f
+                    revealAnimator = null
+                    invalidate()
+                }
+            })
+            start()
+        }
     }
 
     fun setMode(next: GameModeProfileController.Mode, animate: Boolean) {
@@ -113,7 +153,11 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (rotationAnimator?.isRunning == true) return
+        if (!applying) startRotationLoop()
+    }
+
+    private fun startRotationLoop() {
+        if (applying || rotationAnimator?.isRunning == true) return
         rotationAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
             duration = 5200L
             repeatCount = ValueAnimator.INFINITE
@@ -132,6 +176,8 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         morphAnimator?.cancel()
         activationAnimator?.cancel()
         activationAnimator = null
+        revealAnimator?.cancel()
+        revealAnimator = null
         super.onDetachedFromWindow()
     }
 
@@ -208,6 +254,51 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     }
 
     private fun drawEnergyCore(canvas: Canvas, cx: Float, cy: Float, r: Float, accent: Int) {
+        // Dormant state is intentionally still and dark, with no glowing orbit.
+        paint.style = Paint.Style.FILL
+        paint.shader = RadialGradient(
+            cx - r * 0.22f, cy - r * 0.28f, r * 1.5f,
+            intArrayOf(0xFF353B45.toInt(), 0xFF171B23.toInt(), Color.BLACK),
+            floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(cx, cy, r * 1.12f, paint)
+        paint.shader = null
+        if (applying || energyReveal <= 0.001f) return
+
+        // First illuminate the sphere. The old mode-specific rendering is kept intact.
+        val coreAlpha = ((energyReveal / 0.40f).coerceIn(0f, 1f) * 255f).toInt()
+        val bounds = RectF(cx - r * 5.5f, cy - r * 5.5f, cx + r * 5.5f, cy + r * 5.5f)
+        val layer = canvas.saveLayerAlpha(bounds, coreAlpha)
+        drawEnergyCoreActive(canvas, cx, cy, r, accent)
+        canvas.restoreToCount(layer)
+
+        // Then draw the mode-colored orbital ring.
+        val ringProgress = ((energyReveal - 0.23f) / 0.33f).coerceIn(0f, 1f)
+        if (ringProgress > 0f) {
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = (0.85f + ringProgress * 0.55f) * density
+            paint.color = withAlpha(accent, (220f * ringProgress).toInt())
+            val orbit = RectF(cx - r * 2.2f, cy - r * 0.95f, cx + r * 2.2f, cy + r * 0.95f)
+            canvas.save()
+            canvas.rotate(phase * 0.55f, cx, cy)
+            canvas.drawArc(orbit, 16f, 142f, false, paint)
+            canvas.restore()
+        }
+
+        // Finally release the moving plasma layer for all three profiles.
+        val plasmaProgress = ((energyReveal - 0.56f) / 0.44f).coerceIn(0f, 1f)
+        if (plasmaProgress > 0f) {
+            val plasmaLayer = canvas.saveLayerAlpha(bounds, (255f * plasmaProgress).toInt())
+            when (displayedMode) {
+                GameModeProfileController.Mode.PERFORMANCE -> drawPlasmaOrbit(canvas, cx, cy, r)
+                GameModeProfileController.Mode.BALANCED -> drawBalancedPlasma(canvas, cx, cy, r)
+                GameModeProfileController.Mode.BATTERY_SAVER -> drawSaverPlasma(canvas, cx, cy, r)
+            }
+            canvas.restoreToCount(plasmaLayer)
+        }
+    }
+
+    private fun drawEnergyCoreActive(canvas: Canvas, cx: Float, cy: Float, r: Float, accent: Int) {
         val singularity = displayedMode == GameModeProfileController.Mode.PERFORMANCE
         val orbColor = when (displayedMode) {
             GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(245, 248, 255)
@@ -268,7 +359,6 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
             // Multi-layer plasma filaments. Integer angular speeds make every orbit
             // land on its exact starting pose when phase wraps from 360° to 0°.
-            drawPlasmaOrbit(canvas, cx, cy, r)
 
             if (activationProgress > 0f) {
                 val p = activationProgress.coerceIn(0f, 1f)
@@ -333,11 +423,6 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         canvas.drawCircle(highlightX, highlightY, 1.65f * density, paint)
-        when (displayedMode) {
-            GameModeProfileController.Mode.BALANCED -> drawBalancedPlasma(canvas, cx, cy, r)
-            GameModeProfileController.Mode.BATTERY_SAVER -> drawSaverPlasma(canvas, cx, cy, r)
-            GameModeProfileController.Mode.PERFORMANCE -> Unit
-        }
     }
 
     /** Blue plasma halo and a few particles orbiting the Balanced core. */

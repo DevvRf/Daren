@@ -1511,6 +1511,7 @@ class FloatingControlBubble(
         modeStatusText?.setTextColor(modeDisplayColor(mode))
         modeDetailText?.text = "Menerapkan profil ke Android dan memverifikasi perubahan melalui Shizuku…"
         modeHexagonView?.setMode(mode, animate = true)
+        modeHexagonView?.setDormant()
         refreshModeChoiceButtons(previous)
         refreshLeftModeButtons(previous)
         ioExecutor.execute {
@@ -1525,6 +1526,7 @@ class FloatingControlBubble(
                 modeApplyPending = false
                 val shownMode = if (trulyActive) mode else actualMode
                 modeHexagonView?.setMode(shownMode, animate = true)
+                modeHexagonView?.activateSmooth()
                 modeStatusText?.text = if (trulyActive) {
                     "ACTIVE  ·  " + mode.title.uppercase(Locale.getDefault())
                 } else {
