@@ -30,7 +30,6 @@ required_activity_markers = (
     "PingMonitor.measure()",
     "TouchTestActivity::class.java",
     "CrosshairEditorActivity::class.java",
-    "VoiceChangerActivity::class.java",
     "AmbientSpaceActivity::class.java",
     "AccessManagerActivity::class.java",
     "NetworkDetailsActivity::class.java",
@@ -43,6 +42,9 @@ required_activity_markers = (
 for marker in required_activity_markers:
     if marker not in activity:
         raise SystemExit(f"FAIL: Game Lab missing integration: {marker}")
+
+if "VoiceChangerActivity" in activity or "VoiceChangerActivity" in manifest or "RECORD_AUDIO" in manifest:
+    raise SystemExit("FAIL: Voice Changer or microphone permission remains in ARKCUBE")
 
 if "GameLabActivity::class.java" not in game_list:
     raise SystemExit("FAIL: Library GAME LAB button does not open GameLabActivity")
