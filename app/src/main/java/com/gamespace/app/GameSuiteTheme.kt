@@ -165,7 +165,7 @@ object GameSuiteTheme {
                 if (index > 0) topMargin = dp(8)
             })
         }
-        scroll.addView(options, ScrollView.LayoutParams(-1, -2))
+        scroll.addView(options, FrameLayout.LayoutParams(-1, -2))
         content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         panel.addView(content, FrameLayout.LayoutParams(-1, -1))
