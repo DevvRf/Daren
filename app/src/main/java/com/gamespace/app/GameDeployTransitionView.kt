@@ -8,7 +8,7 @@ import android.graphics.Typeface
 import android.view.View
 import kotlin.math.min
 
-/** Full-screen ArcCube reactor sequence shown while a game card is deploying. */
+/** Full-screen CubeReactor reactor sequence shown while a game card is deploying. */
 class GameDeployTransitionView(context: Context, private val gameName: String) : View(context) {
     var progress: Float = 0f
         set(value) { field = value.coerceIn(0f, 1f); invalidate() }
@@ -57,7 +57,7 @@ class GameDeployTransitionView(context: Context, private val gameName: String) :
         val cx = w * .5f
         val base = min(w, h)
         val textY = h * .79f
-        canvas.drawText("ARKCUBE  /  GAME DEPLOYMENT", cx, textY - 30f * density, subtitle)
+        canvas.drawText("CUBEREACTOR  /  GAME DEPLOYMENT", cx, textY - 30f * density, subtitle)
         canvas.drawText(gameName.take(48), cx, textY, title)
         val stage = when {
             p < .18f -> "LOCKING GAME PROFILE"
