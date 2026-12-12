@@ -30,6 +30,8 @@ data class NetworkReading(
 class NetworkMonitor {
 
     private val running = AtomicBoolean(false)
+    @Volatile private var generation = 0L
+    @Volatile private var activeSocket: Socket? = null
     private var thread: Thread? = null
 
     private val history = ArrayDeque<Long?>() // null = failed sample
@@ -38,30 +40,52 @@ class NetworkMonitor {
     @Volatile
     private var latestReading = NetworkReading(null, null, 0, PingMonitor.PingQuality.UNKNOWN)
 
+    @Synchronized
     fun start(intervalMs: Long = 2000L) {
-        if (running.get()) return
+        if (running.get() && thread?.isAlive == true) return
+        val token = ++generation
         running.set(true)
-        thread = Thread {
-            while (running.get()) {
-                val sample = measureOnce()
-                synchronized(history) {
-                    if (history.size >= windowSize) history.removeFirst()
-                    history.addLast(sample)
+        thread = Thread({
+            try {
+                while (running.get() && token == generation) {
+                    val sample = measureOnce()
+                    if (!running.get() || token != generation) break
+                    synchronized(history) {
+                        if (!running.get() || token != generation) return@synchronized
+                        if (history.size >= windowSize) history.removeFirst()
+                        history.addLast(sample)
+                    }
+                    if (running.get() && token == generation) latestReading = computeReading()
+                    try {
+                        Thread.sleep(intervalMs.coerceAtLeast(700L))
+                    } catch (_: InterruptedException) {
+                        break
+                    }
                 }
-                latestReading = computeReading()
-                try {
-                    Thread.sleep(intervalMs)
-                } catch (e: InterruptedException) {
-                    break
+            } finally {
+                if (token == generation) {
+                    running.set(false)
+                    thread = null
                 }
             }
-        }.apply { isDaemon = true; start() }
+        }, "GameSuite-NetworkTelemetry").apply {
+            isDaemon = true
+            thread = this
+            start()
+        }
     }
 
+    @Synchronized
     fun stop() {
         running.set(false)
-        thread?.interrupt()
+        generation++
+        val worker = thread
         thread = null
+        try { activeSocket?.close() } catch (_: Exception) { }
+        activeSocket = null
+        worker?.interrupt()
+        synchronized(history) { history.clear() }
+        latestReading = NetworkReading(null, null, 0, PingMonitor.PingQuality.UNKNOWN)
     }
 
     fun latest(): NetworkReading = latestReading
@@ -70,12 +94,16 @@ class NetworkMonitor {
     fun history(): List<Long> = synchronized(history) { history.filterNotNull() }
 
     private fun measureOnce(): Long? {
+        val socket = Socket()
+        activeSocket = socket
         return try {
             val start = System.currentTimeMillis()
-            Socket().use { it.connect(InetSocketAddress("8.8.8.8", 53), 1500) }
+            socket.use { it.connect(InetSocketAddress("8.8.8.8", 53), 1500) }
             System.currentTimeMillis() - start
-        } catch (e: Exception) {
+        } catch (_: Exception) {
             null
+        } finally {
+            if (activeSocket === socket) activeSocket = null
         }
     }
 
