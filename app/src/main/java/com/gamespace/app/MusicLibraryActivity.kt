@@ -73,7 +73,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
         }
         val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         brand.addView(TextView(this).apply {
-            text = "ARKCUBE MUSIC  /  LIBRARY"
+            text = "CUBEREACTOR MUSIC  /  LIBRARY"
             textSize = 19f
             letterSpacing = 0.16f
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
