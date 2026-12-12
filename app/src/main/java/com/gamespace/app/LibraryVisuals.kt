@@ -172,8 +172,8 @@ class GsHologramView @JvmOverloads constructor(context: Context, attrs: Attribut
         paint.strokeWidth = 1.6f
         paint.color = Color.argb((145 * pulse).toInt(), Color.red(amber), Color.green(amber), Color.blue(amber))
         val sweep = 12f + phase * 360f
-        canvas.drawArc(RectF(4f, 1f, 108f, 75f), sweep, 28f, false, paint)
-        canvas.drawArc(RectF(4f, 1f, 108f, 75f), sweep + 180f, 18f, false, paint)
+        canvas.drawArc(4f, 1f, 108f, 75f, sweep, 28f, false, paint)
+        canvas.drawArc(4f, 1f, 108f, 75f, sweep + 180f, 18f, false, paint)
 
         val scanY = 8f + phase * 60f
         paint.color = Color.argb((70 * pulse).toInt(), 255, 210, 115)
