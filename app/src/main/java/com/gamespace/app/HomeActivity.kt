@@ -27,6 +27,7 @@ import android.view.ViewGroup
 import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.GridLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -291,52 +292,138 @@ class HomeActivity : GameSuiteActivity() {
 
     private fun controlPage(): View = ScrollView(this).apply {
         overScrollMode = View.OVER_SCROLL_NEVER
+        isFillViewport = false
         addView(LinearLayout(this@HomeActivity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(10), dp(2), dp(14))
-            addView(heading("CORE & SUPPORT", "SHIZUKU  /  PERMISSIONS"))
-            addView(action("SUPPORT THE DEVELOPER  ↗", false).apply {
+            setPadding(dp(2), dp(8), dp(2), dp(16))
+            val accent = GameSuiteTheme.color(this@HomeActivity)
+
+            val hero = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(13), dp(14), dp(12))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(35, 15, 24), Color.rgb(12, 16, 25), Color.rgb(7, 10, 16))).apply {
+                    cornerRadius = dp(17).toFloat()
+                    setStroke(dp(1), Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                }
+                elevation = dp(5).toFloat()
+            }
+            val heroTop = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+            val mark = FrameLayout(this@HomeActivity).apply {
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.argb(35, Color.red(accent), Color.green(accent), Color.blue(accent))); setStroke(dp(1), Color.argb(180, Color.red(accent), Color.green(accent), Color.blue(accent))) }
+                addView(HudLineIconView(this@HomeActivity, "layers", accent), FrameLayout.LayoutParams(dp(29), dp(29), Gravity.CENTER))
+            }
+            heroTop.addView(mark, LinearLayout.LayoutParams(dp(48), dp(48)).apply { rightMargin = dp(11) })
+            val heroTitle = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("SYSTEM AUTHORITY", 7.2f, Color.rgb(255, 130, 151), true, 0.16f))
+                addView(label("CORE & SUPPORT", 18f, Color.WHITE, true, 0.035f).apply { setPadding(0, dp(2), 0, 0) })
+                addView(label("SHIZUKU  /  ACCESS CONTROL", 7f, Color.rgb(150, 166, 185), true, 0.10f).apply { setPadding(0, dp(3), 0, 0) })
+            }
+            heroTop.addView(heroTitle, LinearLayout.LayoutParams(0, -2, 1f))
+            heroTop.addView(label("CORE 01", 7f, accent, true, 0.10f).apply { background = stroke(accent, 7, 0.18f); setPadding(dp(8), dp(6), dp(8), dp(6)) })
+            hero.addView(heroTop)
+            hero.addView(View(this@HomeActivity).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(accent, Color.argb(20, Color.red(accent), Color.green(accent), Color.blue(accent)), Color.TRANSPARENT))
+            }, LinearLayout.LayoutParams(-1, dp(2)).apply { topMargin = dp(12); bottomMargin = dp(9) })
+            hero.addView(label("Device privileges, runtime bridge, and system permissions.", 8f, Color.rgb(172, 184, 202)))
+            addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
+
+            val support = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(12), dp(9), dp(10), dp(9))
+                background = rounded(Color.rgb(15, 20, 29), Color.argb(100, 122, 142, 164), 0.8f, 13)
+                isClickable = true
+                isFocusable = true
                 setOnClickListener { safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
-            }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(7) })
+            }
+            val supportIcon = FrameLayout(this@HomeActivity).apply {
+                background = stroke(Color.rgb(235, 190, 114), 9, 0.16f)
+                addView(HudLineIconView(this@HomeActivity, "support", Color.rgb(240, 197, 119)), FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER))
+            }
+            support.addView(supportIcon, LinearLayout.LayoutParams(dp(39), dp(39)).apply { rightMargin = dp(10) })
+            val supportCopy = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("SUPPORT THE DEVELOPER", 8.4f, Color.WHITE, true, 0.08f))
+                addView(label("Project updates · open source · community", 6.8f, MUTED).apply { setPadding(0, dp(3), 0, 0) })
+            }
+            support.addView(supportCopy, LinearLayout.LayoutParams(0, -2, 1f))
+            support.addView(HudLineIconView(this@HomeActivity, "chevron-right", Color.rgb(240, 197, 119)), LinearLayout.LayoutParams(dp(19), dp(19)))
+            addView(support, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(9) })
+
             val shizuku = LinearLayout(this@HomeActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(dp(11), dp(11), dp(11), dp(11))
-                background = rounded(CARD, BORDER, 0.8f, 14)
-                addView(label("SHIZUKU SERVICE", 8.5f, Color.WHITE, true, 0.08f))
-                shizukuStatus = label("STATUS / CHECKING", 7.5f, MUTED, true).apply { setPadding(0, dp(7), 0, dp(8)) }
+                setPadding(dp(12), dp(11), dp(12), dp(11))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(19, 25, 36), Color.rgb(10, 14, 22))).apply {
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.argb(105, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                }
+                val top = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                top.addView(label("SHIZUKU SERVICE", 10f, Color.WHITE, true, 0.09f), LinearLayout.LayoutParams(0, -2, 1f))
+                top.addView(label("ADB SHELL BRIDGE", 6.5f, MUTED, true, 0.06f))
+                addView(label("PRIVILEGED RUNTIME", 7f, accent, true, 0.15f))
+                addView(top, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
+                shizukuStatus = label("STATUS / CHECKING", 7.3f, MUTED, true, 0.08f).apply { setPadding(0, dp(7), 0, dp(9)) }
                 addView(shizukuStatus)
-                shizukuButton = action("ACTIVATE SHIZUKU", true).apply { setOnClickListener { handleShizuku() } }
-                addView(shizukuButton, LinearLayout.LayoutParams(-1, dp(38)))
+                shizukuButton = action("INITIALIZE SHIZUKU", true).apply { setOnClickListener { handleShizuku() } }
+                addView(shizukuButton, LinearLayout.LayoutParams(-1, dp(37)))
             }
-            addView(shizuku, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-            addView(label("APP PERMISSIONS", 9f, Color.WHITE, true, 0.09f).apply {
-                setPadding(dp(3), dp(16), 0, dp(7))
-            })
-            permissionRow(this, "overlay", "DISPLAY OVER OTHER APPS", "Floating Panel and in-game controls") {
+            addView(shizuku, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
+
+            val accessHeader = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(label("ACCESS MATRIX", 9f, Color.WHITE, true, 0.13f), LinearLayout.LayoutParams(0, dp(25), 1f))
+                addView(label("05 SYSTEM GATES", 6.7f, MUTED, true, 0.08f))
+            }
+            addView(accessHeader)
+            val permissionGrid = GridLayout(this@HomeActivity).apply { columnCount = 2; useDefaultMargins = false; alignmentMode = GridLayout.ALIGN_BOUNDS }
+            permissionRow(permissionGrid, "overlay", "DISPLAY OVERLAY", "Floating Panel and controls", "layers") {
                 safeOpen(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
             }
-            permissionRow(this, "usage", "USAGE ACCESS", "Detect the active game and session") {
-                safeOpen(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-            }
-            permissionRow(this, "dnd", "DO NOT DISTURB ACCESS", "In-game DND control") {
-                safeOpen(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
-            }
-            permissionRow(this, "write", "MODIFY SYSTEM SETTINGS", "Brightness and supported controls") {
+            permissionRow(permissionGrid, "usage", "USAGE ACCESS", "Detect active game sessions", "activity") { safeOpen(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+            permissionRow(permissionGrid, "dnd", "DND ACCESS", "In-game focus control", "moon") { safeOpen(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)) }
+            permissionRow(permissionGrid, "write", "SYSTEM SETTINGS", "Brightness and display", "sliders") {
                 safeOpen(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$packageName")))
             }
-            permissionRow(this, "notifications", "NOTIFICATIONS", "Service status and alerts") {
-                if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@HomeActivity,
-                        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            permissionRow(permissionGrid, "notifications", "NOTIFICATIONS", "Service status and alerts", "bell") {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@HomeActivity, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
                     ActivityCompat.requestPermissions(this@HomeActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
-                } else {
-                    safeOpen(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-                }
+                } else safeOpen(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
             }
+            addView(permissionGrid, LinearLayout.LayoutParams(-1, -2))
         })
     }
 
-    private fun permissionRow(parent: LinearLayout, key: String, title: String, hint: String, open: () -> Unit) {
+    private fun permissionRow(parent: GridLayout, key: String, title: String, hint: String, iconKind: String, open: () -> Unit) {
+        val accent = GameSuiteTheme.color(this)
+        val tile = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(9), dp(9), dp(8), dp(8))
+            background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.rgb(14, 19, 28)); setStroke(dp(1), Color.argb(74, 132, 148, 170)) }
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { open() }
+        }
+        val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        val iconFrame = FrameLayout(this).apply {
+            background = stroke(accent, 7, 0.14f)
+            addView(HudLineIconView(this@HomeActivity, iconKind, accent), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+        }
+        top.addView(iconFrame, LinearLayout.LayoutParams(dp(31), dp(31)).apply { rightMargin = dp(6) })
+        top.addView(label(title, 7f, Color.rgb(232, 238, 247), true, 0.015f), LinearLayout.LayoutParams(0, -2, 1f))
+        top.addView(HudLineIconView(this, "chevron-right", MUTED), LinearLayout.LayoutParams(dp(14), dp(14)))
+        tile.addView(top)
+        tile.addView(label(hint, 6.3f, MUTED).apply { maxLines = 2; setPadding(0, dp(5), 0, dp(5)) })
+        val status = label("CHECKING", 6.5f, Color.rgb(255, 175, 111), true, 0.045f)
+        permissionViews[key] = status
+        tile.addView(status)
+        parent.addView(tile, GridLayout.LayoutParams(GridLayout.spec(GridLayout.UNDEFINED, 1f), GridLayout.spec(GridLayout.UNDEFINED, 1f)).apply {
+            width = 0
+            height = dp(83)
+            setMargins(dp(3), dp(3), dp(3), dp(3))
+        })
+    }    private fun permissionRow(parent: LinearLayout, key: String, title: String, hint: String, open: () -> Unit) {
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
