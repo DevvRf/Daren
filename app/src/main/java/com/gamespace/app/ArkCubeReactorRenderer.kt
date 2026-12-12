@@ -261,7 +261,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
 
             if (ignition < .999f) {
                 val travelled = length * ignition
-                drawPulseSegment(canvas, measure, length, travelled, dp(2.6f), dp(7f), ignition, 255, 65, 102)
+                drawPulseSegment(canvas, measure, length, travelled, dp(2.6f), dp(7f), ignition, 255, 255, 65, 102)
                 return@forEachIndexed
             }
 
@@ -305,7 +305,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
         canvas.drawPath(pulseSegment, line)
         line.strokeWidth = coreWidth
         line.color = Color.argb((alpha * .74f * strength).toInt().coerceIn(0, 255), red, green, blue)
-        canvas.drawPath(segment, line)
+        canvas.drawPath(pulseSegment, line)
         line.strokeWidth = dp(.85f)
         line.color = Color.argb((alpha * strength).toInt().coerceIn(0, 255), 255, 193, 208)
         canvas.drawPath(segment, line)
