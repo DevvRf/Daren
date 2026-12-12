@@ -320,11 +320,13 @@ class GameListActivity : GameSuiteActivity() {
     }
 
     private fun removeGalaxyTransition(stopAudio: Boolean = true) {
+        val transitionWasActive = cardActivationAnimator != null ||
+            cardActivationView != null || galaxyTransitionHost != null
         cardActivationAnimator?.removeAllUpdateListeners()
         cardActivationAnimator?.cancel()
         cardActivationAnimator = null
         cardActivationView = null
-        if (stopAudio) CubeReactorSfx.stop()
+        if (stopAudio && transitionWasActive) CubeReactorSfx.stop()
         val host = galaxyTransitionHost
         if (host != null) {
             (host.parent as? ViewGroup)?.removeView(host)
