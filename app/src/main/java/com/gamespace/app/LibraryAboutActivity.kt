@@ -319,7 +319,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 }
             }
         }
-        touchSoundId = touchSoundPool?.load(this, R.raw.game_card_retro, 1) ?: 0
+        touchSoundId = touchSoundPool?.load(this, R.raw.codex_touch, 1) ?: 0
     }
 
     private fun playCodexTouch() {

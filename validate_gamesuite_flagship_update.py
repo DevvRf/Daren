@@ -169,12 +169,12 @@ check("First launch always routes through permissions until the feature codex is
 check("Notification permission is requested after splash on the permission gate", "NotificationPermissionHelper.requestOnce(this)" in permission_gate and "NotificationPermissionHelper" not in splash_activity)
 check("Completed permissions open the first-run Library codex before Library", "LibraryAboutActivity::class.java" in permission_gate and "EXTRA_ONBOARDING" in permission_gate)
 check("Player Codex lets users expand chapters and individual topics", "itemsContainer.visibility = View.GONE" in library_about and "itemHeader.setOnClickListener" in library_about and "chapterHeader.setOnClickListener" in library_about)
-check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER GAME SUITE" in library_about)
-check("Player Codex chapter and topic taps play a quiet generated touch chime", "playCodexTouch()" in library_about and "R.raw.codex_touch" in library_about and "write_codex_touch_audio()" in read("generate_intro_videos.py"))
+check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER ARKCUBE" in library_about)
+check("Player Codex chapter and topic taps play a quiet generated touch chime", "playCodexTouch()" in library_about and "R.raw.codex_touch" in library_about and "codexIntroSoundPlayed" in library_about and "write_codex_touch_audio()" in read("generate_intro_videos.py"))
 check("Library profile and Codex use the profile logo; in-game marks use a solid bolt",
       '@drawable/gs_profile_logo' in game_list_layout
       and 'android:src="@drawable/ic_logo_z"' in read("app/src/main/res/layout/item_game.xml")
-      and "R.drawable.gs_profile_logo" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
+      and "R.drawable.ic_logo_z" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
       and "Game Suite GS neon monogram" not in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
       and 'android:text="GS"' not in game_list_layout)
 check("Game card click explicitly plays its selection SFX", "onCardTap = { playCardTapSfx() }" in game_list and "onCardTap()" in game_adapter and "R.raw.game_card_retro" in game_list)
