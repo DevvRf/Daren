@@ -102,7 +102,8 @@ check("Dock active state retains the underline and outline icon treatment",
       'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B
       and 'HudLineIconView(context, iconKind, HUD_MUTED)' in B)
 check("Theme Studio recolors panel accents and CPU gauge only; it never modifies the mode hexagon",
-      'GameSuiteTheme.accents.forEach' in B and 'coreEngineGaugeView?.setAccent(NEON)' in B
+      'GameSuiteTheme.accents.groupBy { it.family }' in B and 'GridLayout(context)' in B
+      and 'coreEngineGaugeView?.setAccent(NEON)' in B
       and 'fun withAccent(accent: Int)' in HUD and 'view is HudCpuGaugeView' in B
       and 'modeHexagonView?.setThemeAccent' not in B and 'view is GameModeHexagonView' not in B
       and 'fun setThemeAccent' not in HEX)
