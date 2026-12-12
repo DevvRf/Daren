@@ -13,7 +13,7 @@ import android.view.animation.LinearInterpolator
 
 /** Full-screen ArcCube industrial titanium scene with a shared first-boot charge sequence. */
 internal object ArkCubeBootSequence {
-    private const val DURATION_MS = 7_800L
+    private const val DURATION_MS = 4_000L
     private var startedAt = 0L
     private var completed = false
 
@@ -72,7 +72,7 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
         }
         updateFromClock()
         if (ignition < 1f && bootAnimator == null) {
-            val remaining = ((1f - ArkCubeBootSequence.progress()) * 7_800L).toLong().coerceAtLeast(1L)
+            val remaining = ((1f - ArkCubeBootSequence.progress()) * 4_000L).toLong().coerceAtLeast(1L)
             bootAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
                 duration = remaining
                 interpolator = LinearInterpolator()
@@ -103,8 +103,8 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
 
     private fun updateFromClock() {
         val p = ArkCubeBootSequence.progress()
-        charge = (p / .69f).coerceIn(0f, 1f)
-        ignition = ((p - .64f) / .36f).coerceIn(0f, 1f)
+        charge = (p / .72f).coerceIn(0f, 1f)
+        ignition = ((p - .70f) / .30f).coerceIn(0f, 1f)
         requestDecorativeFrame()
     }
 
@@ -139,8 +139,8 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
         super.onDraw(canvas)
         val p = ArkCubeBootSequence.progress()
         if (p > 0f && (charge == 0f || p > .0f)) {
-            charge = (p / .69f).coerceIn(0f, 1f)
-            ignition = ((p - .64f) / .36f).coerceIn(0f, 1f)
+            charge = (p / .72f).coerceIn(0f, 1f)
+            ignition = ((p - .70f) / .30f).coerceIn(0f, 1f)
         }
         renderer.draw(canvas, width.toFloat(), height.toFloat(), charge, ignition, phase)
     }
