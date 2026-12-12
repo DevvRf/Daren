@@ -36,7 +36,7 @@ check("Core Engine replaces System Radar and the old CPU text label",
       and 'HudSixAxisRadarView(context' not in B and 'systemRadarView' not in B)
 check("Core Engine CPU dial is driven by actual system CPU metrics",
       'HudCpuGaugeView(context)' in B and 'coreEngineGaugeView?.setUsage(snap.cpuUsagePercent)' in B
-      and 'BEBAN CPU' in GAUGE and 'usagePercent' in GAUGE)
+      and 'CPU CORE LOAD' in GAUGE and 'ENERGY TELEMETRY  /  LIVE' in GAUGE and 'cometAngle' in GAUGE and 'usagePercent' in GAUGE)
 check("Reference stat row retains temperature, FPS and session without BAT/CPU source prefix",
       all(x in B for x in ['stat("SUHU"', 'stat("FPS"', 'stat("SESI"'])
       and '"BAT " + ' not in B and '"CPU " + ' not in B)
