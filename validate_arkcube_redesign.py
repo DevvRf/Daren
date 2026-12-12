@@ -29,18 +29,32 @@ checks = {
     "reactor animation pauses and resumes with Activity lifecycle":
         "arkCubeReactorBackground?.resumeAnimation()" in shell and
         "arkCubeReactorBackground?.pauseAnimation()" in shell,
+    "shared reactor caches static titanium geometry and throttles decorative redraw to 30 fps":
+        "platePaths" in renderer and "buildPlatePaths(w, h)" in renderer and
+        "clampX" in renderer and "FRAME_INTERVAL_MS = 33L" in
+        read("app/src/main/java/com/gamespace/app/ArkCubePlasmaOverlayView.kt"),
     "Ambient Space remains on its original separate scene":
         "override val useArkCubeBackground: Boolean = false" in ambient,
     "industrial renderer draws irregular travelling channels":
         "buildRoutes" in renderer and "PathMeasure" in renderer and "edgeEase" in renderer,
-    "reactor uses a three-dimensional multi-face cube":
-        "drawFace(canvas" in renderer and "bottomLeft" in renderer and "bottomRight" in renderer,
+    "reactor rotates a projected six-face 3D cube with a recessed core and no orbiting plasma":
+        "cubeVertices" in renderer and "cubeProjected" in renderer and "cubeFaces" in renderer and
+        "canvas.clipPath(cubeFrontPath)" in renderer and "drawCorePlasma" not in renderer and
+        "PathMeasure" in renderer,
     "first-run splash is full-screen and no longer uses the old video":
         "ArkCubeBootSequence.reset()" in splash and "VideoView" not in splash and
         "ArkCubePlasmaOverlayView" in splash_xml,
-    "new common reactor sound is used by splash and game-card deployment":
+    "splash starts with a synchronized 7.8-second reactor ignition":
         "GameLaunchSfx.play(this, INTRO_DURATION_MS)" in splash and
-        "GameLaunchSfx.play(this, 6_000L)" in card,
+        "INTRO_DURATION_MS = 7_800L" in splash,
+    "automatic game detection uses a synchronized 4.5-second reactor ignition":
+        "ARRIVAL_DURATION_MS = 4_500L" in launch_intro and
+        "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in launch_intro and
+        "duration = ARRIVAL_DURATION_MS" in launch_intro,
+    "game-card selection restores the earlier four-second black-hole transition":
+        "GalaxyTransitionView(this, profile.displayName)" in card and
+        "scene.start { finishGameCardTransition(profile) }" in card and
+        "TRANSITION_DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/GalaxyTransitionView.kt"),
     "game deployment and detected-game intro use the industrial renderer":
         "ArkCubeReactorRenderer" in deploy and "ArkCubeReactorRenderer" in launch_intro,
     "legacy splash sound/video generation is removed":

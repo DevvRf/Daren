@@ -99,24 +99,29 @@ transition = read("app/src/main/java/com/gamespace/app/GalaxyTransitionView.kt")
 customize = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
 floating = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
 transition_canvas = read("app/src/main/java/com/gamespace/app/GameDeployTransitionView.kt")
-check("Game card transition is a six-second procedural canvas sequence with no black VideoView fallback", "GameDeployTransitionView(this, profile.displayName)" in game_list and "duration = 6_000L" in game_list and "VideoView(this)" not in game_list and "class GameDeployTransitionView" in transition_canvas)
-check("Game-card deployment names the selected game and shows the reactor charge phase",
-      "gameName.take(48)" in transition_canvas and "CHARGING REACTOR CORE" in transition_canvas
-      and "SYNCHRONIZING ENERGY GRID" in transition_canvas and "SYSTEM PREPARATION" not in transition_canvas)
-check("Game-card deployment plays the new procedural ArcCube reactor cue",
-      "GameLaunchSfx.play(this, 6_000L)" in game_list and "GameLaunchSfx.stop()" in game_list
-      and "R.raw.game_card_wrap_power" not in game_list)
-check("Game-card movement feedback is retained while deployment uses the new ArcCube cue",
-      'R.raw.game_card_retro' in game_list and 'GameLaunchSfx.play(this, 6_000L)' in game_list
-      and 'R.raw.game_card_wrap_power' not in game_list)
+check("Game-card handoff restores the earlier four-second GLSurfaceView black-hole transition",
+      "GalaxyTransitionView(this, profile.displayName)" in game_list
+      and "scene.start { finishGameCardTransition(profile) }" in game_list
+      and "TRANSITION_DURATION_MS = 4_000L" in transition
+      and "SURFACE_SCALE = 0.80f" in transition
+      and "GameDeployTransitionView(this, profile.displayName)" not in game_list)
+check("Card movement and tap SFX remain separate from the game-deployment intro",
+      "R.raw.game_card_retro" in game_list
+      and "onCardTap = { playCardTapSfx() }" in game_list
+      and "SoundPool" in game_list
+      and "GameLaunchSfx.play(this, 6_000L)" not in game_list)
+check("Automatic game-launch overlay is a four-and-a-half-second synchronized core ignition",
+      "ARRIVAL_DURATION_MS = 4_500L" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "GameLaunchSfx.play(context, ARRIVAL_DURATION_MS)" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt")
+      and "duration = ARRIVAL_DURATION_MS" in read("app/src/main/java/com/gamespace/app/GameLaunchIntroOverlay.kt"))
 check("Game Card click opens the selected game's Swipe to Deploy page", 'Intent(this, RunDashboardActivity::class.java)' in game_list and 'RunDashboardActivity.EXTRA_GAME_ID, profile.id' in game_list and 'RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY' in game_list)
 check("Swipe to Deploy appears immediately after the single MP4 transition", 'finishGameCardTransition(profile)' in game_list and 'startActivityWithoutDefaultTransition(intent)' in game_list and '.setDuration(300L)' not in read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt"))
 check("The destination layout visibly identifies Swipe to Deploy", 'SWIPE TO DEPLOY' in read("app/src/main/res/layout/activity_run_dashboard.xml"))
 check("Black-hole transition targets 60 FPS with lightweight 80 percent SurfaceView", 'GLSurfaceView.Renderer' in transition and 'setEGLContextClientVersion(2)' in transition and 'SURFACE_SCALE = 0.80f' in transition and 'FRAME_INTERVAL_MS = 16L' in transition and 'setFrameRate(60f' in transition)
 check("Procedural shader contains a rotating accretion disk, lens ring and inward approach", 'ringRadius' in read("app/src/main/res/raw/blackhole_transition.frag") and 'float zoom = 1.0 + approach * 2.25' in read("app/src/main/res/raw/blackhole_transition.frag") and 'fadeOut' in read("app/src/main/res/raw/blackhole_transition.frag"))
-check("Canvas transition uses a centred ArcCube industrial reactor lockup",
-      'ArkCubeReactorRenderer' in transition_canvas and 'canvas.drawText("ARKCUBE' in transition_canvas
-      and "Paint.Align.CENTER" in transition_canvas)
+check("Restored card transition uses the existing procedural black-hole shader",
+      "GLSurfaceView.Renderer" in transition and "R.raw.blackhole_transition" in transition
+      and "setEGLContextClientVersion(2)" in transition)
 splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 splash_layout = read("app/src/main/res/layout/activity_splash.xml")
 splash_mp4 = ROOT / "app/src/main/res/raw/gamesuite_splash_ship.mp4"
@@ -199,14 +204,44 @@ check("Completed permissions open the first-run Library codex before Library", "
 check("Player Codex lets users expand chapters and individual topics", "itemsContainer.visibility = View.GONE" in library_about and "itemHeader.setOnClickListener" in library_about and "chapterHeader.setOnClickListener" in library_about)
 check("Player Codex can be skipped or completed and persists first-run completion", "SKIP GUIDE" in library_about and "library_codex_complete" in library_about and "ENTER ArkCube" in library_about)
 check("Player Codex chapter and topic taps play a quiet generated touch chime", "playCodexTouch()" in library_about and "R.raw.codex_touch" in library_about and "codexIntroSoundPlayed" in library_about and "write_codex_touch_audio()" in read("generate_intro_videos.py"))
-check("Library profile and Codex use the supplied ArkCube cube logo; in-game marks use a solid bolt",
-      '@drawable/gs_profile_logo' in game_list_layout
-      and 'android:src="@drawable/gs_profile_logo"' in read("app/src/main/res/layout/item_game.xml")
-      and "R.drawable.gs_profile_logo" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
-      and (RES / "drawable-nodpi/gs_profile_logo.png").exists()
-      and "Game Suite GS neon monogram" not in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
+check("Library, game cards and Codex use the new titanium-and-crimson cube identity",
+      '@drawable/ic_logo_z' in game_list_layout
+      and 'android:src="@drawable/ic_logo_z"' in read("app/src/main/res/layout/item_game.xml")
+      and "R.drawable.ic_logo_z" in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
       and 'android:text="GS"' not in game_list_layout
-      and "setImageResource(R.drawable.ic_logo_z)" in bubble)
+      and "setImageResource(R.drawable.ic_logo_z)" in bubble
+      and "gs_profile_logo" not in game_list_layout
+      and "gs_profile_logo" not in read("app/src/main/res/layout/item_game.xml")
+      and "gs_profile_logo" not in read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt"))
+check("Legacy GS and lightning drawable graphics have been replaced by cube marks",
+      "M54,17 L83,34 L54,51 L25,34 Z" in read("app/src/main/res/drawable/ic_logo_z.xml")
+      and "M12,2 L21,7.2 L12,12.4" in read("app/src/main/res/drawable/ic_lightning.xml")
+      and "M140,140m-116" in read("app/src/main/res/drawable/watermark_gs.xml"))
+
+check("Nexus Tap Points and Slide Tracks use distinct editable shapes and conditional controls",
+      "Nexus Slide Track" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
+      and "Nexus Tap Point" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
+      and "if (target.actionType == NexusTarget.ACTION_SLIDE)" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt")
+      and "SINGLE PRESS" in read("app/src/main/java/com/gamespace/app/NexusOverlay.kt"))
+check("Sensitivity Touch Core presents the focus workspace before tuning controls",
+      "ARKCUBE  /  TOUCH CORE" in read("app/src/main/java/com/gamespace/app/SensitivityAdvancedOverlay.kt"))
+check("Library Monitor uses lifecycle-bound live TCP, jitter, loss, history and thermal metrics",
+      all(x in read("app/src/main/java/com/gamespace/app/LibraryDetailsActivity.kt") for x in [
+          "NetworkMonitor()", "LATENCY HISTORY", "reading.jitterMs", "reading.packetLossPercent",
+          "NetworkCapabilities.TRANSPORT_WIFI", "thermalStatus()"])
+      and "TCP connect ke 8.8.8.8:53" in read("app/src/main/java/com/gamespace/app/LibraryDetailsActivity.kt"))
+check("Shared reactor renders a perspective cube with a recessed front-face core and culls hidden edges",
+      all(x in read("app/src/main/java/com/gamespace/app/ArkCubeReactorRenderer.kt") for x in [
+          "cubeVertices", "cubeFaceOrder", "cubeProjected", "cubeFaceVisible",
+          "canvas.clipPath(cubeFrontPath)", "if (!belongsToVisibleFace) continue"])
+      and "drawCorePlasma" not in read("app/src/main/java/com/gamespace/app/ArkCubeReactorRenderer.kt"))
+check("Static reactor architecture is cached and redraw is throttled to 30 fps",
+      "buildPlatePaths(w, h)" in read("app/src/main/java/com/gamespace/app/ArkCubeReactorRenderer.kt")
+      and "platePaths.forEachIndexed" in read("app/src/main/java/com/gamespace/app/ArkCubeReactorRenderer.kt")
+      and "FRAME_INTERVAL_MS = 33L" in read("app/src/main/java/com/gamespace/app/ArkCubePlasmaOverlayView.kt"))
+check("Standard screens retain the energized shared reactor after the startup ignition",
+      "ArkCubeBootSequence.finish()" in splash_activity
+      and "ArkCubePlasmaOverlayView(this)" in read("app/src/main/java/com/gamespace/app/GameSuiteActivity.kt"))
 check("Game card click explicitly plays its selection SFX", "onCardTap = { playCardTapSfx() }" in game_list and "onCardTap()" in game_adapter and "R.raw.game_card_retro" in game_list)
 check("Singularity cue is played on selection and uses a packaged four-second sound", "SingularityActivationSfx.play(context.applicationContext)" in mode_overlay and "R.raw.singularity_activation" in singularity_sfx and 'write_audio("singularity_activation.wav",4' in read("generate_intro_videos.py"))
 check("Per-game additional settings open directly without a cinematic animation", "Intent(this, GameSettingsActivity::class.java)" in run_dashboard and "startActivityWithoutDefaultTransition(intent)" in run_dashboard and "gamesuite_settings_transition" not in run_dashboard and "finishSettingsTransition()" not in run_dashboard)

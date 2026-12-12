@@ -108,10 +108,10 @@ class NexusOverlay(
             gravity = Gravity.CENTER_VERTICAL
         }
         val dragHandle = TextView(context).apply {
-            text = "⠿  NEXUS EDITOR"
-            textSize = 13f
+            text = "⠿  NEXUS  /  SEQUENCE LAB"
+            textSize = 12f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            letterSpacing = 0.07f
+            letterSpacing = 0.075f
             setTextColor(Color.WHITE)
             setPadding(dp(4), dp(8), dp(4), dp(8))
         }
@@ -157,7 +157,7 @@ class NexusOverlay(
         root.addView(header)
 
         val hint = TextView(context).apply {
-            text = "Geser bubble Trigger dan Target langsung di layar. Hanya bar editor ini yang menggeser panel."
+            text = "TRIGGER CORE → TARGET SEQUENCE     TAP = POINT  /  SLIDE = DIRECTIONAL TRACK"
             textSize = 10f
             setTextColor(Color.rgb(163, 185, 205))
             setPadding(dp(3), dp(2), dp(3), dp(8))
@@ -221,7 +221,7 @@ class NexusOverlay(
         body.addView(triggerOpacity.first)
         body.addView(triggerOpacity.second)
         triggerSizeLabel = TextView(context).apply {
-            text = "Ukuran Trigger · ${draft.triggerSizeDp} dp"
+            text = "Trigger Core Size · ${draft.triggerSizeDp} dp"
             textSize = 9f
             setTextColor(Color.rgb(211, 225, 238))
             setPadding(dp(1), dp(5), dp(1), 0)
@@ -229,8 +229,8 @@ class NexusOverlay(
         triggerSizeSeek = SeekBar(context).apply {
             max = 44 // 32–76 dp, represented as an offset to keep the minimum exact.
             progress = draft.triggerSizeDp.coerceIn(32, 76) - 32
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(84, 196, 238))
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(139, 225, 255))
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                     val sizeDp = progress + 32
@@ -271,7 +271,7 @@ class NexusOverlay(
             text = if (settingsExpanded) "TUTUP SETTING UNTUK MELIHAT AREA GAME" else "GESER BUBBLE · SET UNTUK PENGATURAN"
             textSize = 8f
             letterSpacing = 0.08f
-            setTextColor(Color.rgb(112, 198, 232))
+            setTextColor(accent)
             setPadding(dp(2), dp(7), dp(2), 0)
         })
 
@@ -307,17 +307,17 @@ class NexusOverlay(
             val card = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
                 setPadding(dp(9), dp(7), dp(9), dp(8))
-                background = rounded(Color.rgb(21, 34, 50), Color.rgb(48, 84, 112), dp(10))
+                background = rounded(Color.rgb(19, 20, 27), Color.argb(125, Color.red(accent), Color.green(accent), Color.blue(accent)), dp(11))
             }
             val top = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
             }
             top.addView(TextView(context).apply {
-                text = "TARGET ${index + 1}"
+                text = "TARGET ${index + 1}  /  ${if (target.actionType == NexusTarget.ACTION_SLIDE) "SLIDE TRACK" else "TAP POINT"}"
                 textSize = 10f
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(Color.rgb(119, 211, 245))
+                setTextColor(accent)
             }, LinearLayout.LayoutParams(0, dp(30), 1f))
             top.addView(editorButton("REMOVE", Color.rgb(67, 38, 48)) { removeTarget(target.id) }, LinearLayout.LayoutParams(dp(70), dp(30)))
             card.addView(top)
@@ -350,22 +350,26 @@ class NexusOverlay(
                 setPadding(dp(1), dp(7), 0, dp(2))
             })
             val actionSpinner = Spinner(context)
-            val actionAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, listOf("Tap · sentuh satu titik", "Slide · geser dari titik awal"))
+            val actionAdapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, listOf("Tap · titik tekan singkat", "Slide · jalur geser berarah"))
             actionAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
             actionSpinner.adapter = actionAdapter
             actionSpinner.setSelection(if (target.actionType == NexusTarget.ACTION_SLIDE) 1 else 0)
             actionSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
                 override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
-                    updateTarget(target.id) { it.copy(actionType = if (position == 1) NexusTarget.ACTION_SLIDE else NexusTarget.ACTION_TAP) }
-                    val bubble = bubbleWindows[target.id]?.first
-                    bubble?.text = if (position == 1) "${index + 1}↕" else (index + 1).toString()
+                    val selectedAction = if (position == 1) NexusTarget.ACTION_SLIDE else NexusTarget.ACTION_TAP
+                    // Ignore Spinner's initial callback; only rebuild when the user changes Tap/Slide.
+                    if (selectedAction == target.actionType) return
+                    updateTarget(target.id) { it.copy(actionType = selectedAction) }
+                    renderTargetRows()
+                    renderEditBubbles()
                 }
             }
             card.addView(actionSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)))
 
+            if (target.actionType == NexusTarget.ACTION_SLIDE) {
             card.addView(TextView(context).apply {
-                text = "PENGATURAN SLIDE · dipakai jika jenis aksi Slide"
+                text = "SLIDE TRACK  /  DIRECTION + DISTANCE + DURATION"
                 textSize = 8f
                 setTextColor(Color.rgb(112, 198, 232))
                 setPadding(dp(1), dp(7), 0, dp(2))
@@ -381,6 +385,7 @@ class NexusOverlay(
                 override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                     val direction = listOf(NexusTarget.DIRECTION_UP, NexusTarget.DIRECTION_DOWN, NexusTarget.DIRECTION_LEFT, NexusTarget.DIRECTION_RIGHT)[position]
                     updateTarget(target.id) { it.copy(slideDirection = direction) }
+                    renderEditBubbles()
                 }
             }
             card.addView(directionSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(38)))
@@ -395,6 +400,15 @@ class NexusOverlay(
             card.addView(duration.first)
             card.addView(duration.second)
 
+            } else {
+                card.addView(section("TAP POINT"))
+                card.addView(TextView(context).apply {
+                    text = "SINGLE PRESS  ·  satu titik sentuh, lalu release otomatis. Tidak memakai jarak atau durasi slide."
+                    textSize = 9f
+                    setTextColor(Color.rgb(183, 190, 202))
+                    setPadding(dp(3), dp(6), dp(3), dp(9))
+                })
+            }
             val delay = seekLine("Delay sebelum Target ${index + 1}", target.delayBeforeMs, NexusLimits.MAX_DELAY_MS, " ms") { value ->
                 updateTarget(target.id) { it.copy(delayBeforeMs = value) }
             }
@@ -406,7 +420,7 @@ class NexusOverlay(
             card.addView(opacity.first)
             card.addView(opacity.second)
             card.addView(TextView(context).apply {
-                text = "Posisi di layar diatur dengan menggeser bubble nomor ${index + 1}."
+                text = "Drag marker ${index + 1} pada layar untuk mengatur titik awal target."
                 textSize = 8f
                 setTextColor(Color.rgb(145, 164, 183))
                 setPadding(0, dp(2), 0, 0)
@@ -445,8 +459,8 @@ class NexusOverlay(
         val seek = SeekBar(context).apply {
             this.max = max
             progress = value.coerceIn(0, max)
-            progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(84, 196, 238))
-            thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(139, 225, 255))
+            progressTintList = android.content.res.ColorStateList.valueOf(accent)
+            thumbTintList = android.content.res.ColorStateList.valueOf(accent)
         }
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
@@ -585,7 +599,9 @@ class NexusOverlay(
                 sizeDp = target.sizeDp,
                 opacity = 100,
                 edit = true,
-                targetIndex = index
+                targetIndex = index,
+                targetAction = target.actionType,
+                slideDirection = target.slideDirection
             )
         }
     }
@@ -611,7 +627,9 @@ class NexusOverlay(
                 sizeDp = target.sizeDp,
                 opacity = target.opacityPercent,
                 edit = false,
-                targetIndex = index
+                targetIndex = index,
+                targetAction = target.actionType,
+                slideDirection = target.slideDirection
             )
         }
     }
@@ -624,46 +642,85 @@ class NexusOverlay(
         sizeDp: Int,
         opacity: Int,
         edit: Boolean,
-        targetIndex: Int?
+        targetIndex: Int?,
+        targetAction: String = NexusTarget.ACTION_TAP,
+        slideDirection: String = NexusTarget.DIRECTION_UP
     ) {
-        val size = dp(sizeDp)
+        val baseSize = dp(sizeDp)
         val isTrigger = key == TRIGGER_KEY
+        val isSlide = !isTrigger && targetAction == NexusTarget.ACTION_SLIDE
+        val horizontalSlide = isSlide &&
+            (slideDirection == NexusTarget.DIRECTION_LEFT || slideDirection == NexusTarget.DIRECTION_RIGHT)
+        val markerWidth = if (horizontalSlide) maxOf(dp(68), baseSize * 2) else baseSize
+        val markerHeight = if (isSlide && !horizontalSlide) maxOf(dp(68), baseSize * 2) else baseSize
+        val indexLabel = ((targetIndex ?: 0) + 1).toString().padStart(2, '0')
+        val slideGlyph = when (slideDirection) {
+            NexusTarget.DIRECTION_DOWN -> "↓"
+            NexusTarget.DIRECTION_LEFT -> "←"
+            NexusTarget.DIRECTION_RIGHT -> "→"
+            else -> "↑"
+        }
         val bubble = TextView(context).apply {
-            text = if (isTrigger) "NX" else label
-            textSize = if (isTrigger) 17f else 13f
-            typeface = if (isTrigger) {
-                android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD)
-            } else {
-                android.graphics.Typeface.DEFAULT_BOLD
+            text = when {
+                isTrigger -> "NX"
+                isSlide -> if (horizontalSlide) "$slideGlyph  $indexLabel" else "$slideGlyph\n$indexLabel"
+                else -> "◎\n$indexLabel"
             }
-            letterSpacing = if (isTrigger) 0.04f else 0f
+            textSize = if (isTrigger) 15f else if (isSlide) 12f else 10f
+            typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
+            letterSpacing = if (isTrigger) 0.08f else 0.015f
             gravity = Gravity.CENTER
+            includeFontPadding = false
             setTextColor(Color.WHITE)
-            contentDescription = if (isTrigger) "Nexus premium trigger" else "Nexus Target ${(targetIndex ?: 0) + 1}"
-            background = if (isTrigger) {
-                val halo = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.argb(46, 255, 148, 106))
-                    setStroke(dp(1), Color.rgb(255, 191, 143))
+            contentDescription = when {
+                isTrigger -> "Nexus trigger"
+                isSlide -> "Nexus Slide Track $indexLabel, arah $slideDirection"
+                else -> "Nexus Tap Point $indexLabel"
+            }
+            background = when {
+                isTrigger -> {
+                    val halo = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.argb(32, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                        setStroke(dp(1), Color.argb(170, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    }
+                    val core = GradientDrawable(
+                        GradientDrawable.Orientation.TL_BR,
+                        intArrayOf(accent, Color.rgb(55, 19, 35), Color.rgb(15, 16, 22))
+                    ).apply {
+                        shape = GradientDrawable.OVAL
+                        setStroke(dp(2), Color.WHITE)
+                    }
+                    android.graphics.drawable.LayerDrawable(arrayOf(halo, core)).apply {
+                        setLayerInset(1, dp(4), dp(4), dp(4), dp(4))
+                    }
                 }
-                val core = GradientDrawable(
+                isSlide -> GradientDrawable(
                     GradientDrawable.Orientation.TL_BR,
-                    intArrayOf(Color.rgb(255, 126, 77), Color.rgb(220, 47, 91), Color.rgb(83, 39, 104))
+                    intArrayOf(Color.rgb(45, 21, 35), Color.rgb(13, 17, 25))
                 ).apply {
-                    shape = GradientDrawable.OVAL
-                    setStroke(dp(2), Color.rgb(255, 221, 177))
+                    shape = GradientDrawable.RECTANGLE
+                    cornerRadius = dp(11).toFloat()
+                    setStroke(dp(if (edit) 2 else 1), accent)
                 }
-                android.graphics.drawable.LayerDrawable(arrayOf(halo, core)).apply {
-                    setLayerInset(1, dp(4), dp(4), dp(4), dp(4))
-                }
-            } else {
-                GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.rgb(20, 75, 105))
-                    setStroke(dp(if (edit) 2 else 1), Color.rgb(93, 210, 246))
+                else -> {
+                    val outer = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.rgb(23, 23, 31))
+                        setStroke(dp(if (edit) 2 else 1), accent)
+                    }
+                    val inner = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.argb(22, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                        setStroke(dp(1), Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)))
+                    }
+                    android.graphics.drawable.LayerDrawable(arrayOf(outer, inner)).apply {
+                        setLayerInset(1, dp(6), dp(6), dp(6), dp(6))
+                    }
                 }
             }
-            if (isTrigger) setShadowLayer(dp(5).toFloat(), 0f, dp(2).toFloat(), Color.argb(180, 255, 93, 83))
+            setShadowLayer(dp(if (isTrigger) 7 else 4).toFloat(), 0f, dp(2).toFloat(),
+                Color.argb(if (isTrigger) 185 else 125, Color.red(accent), Color.green(accent), Color.blue(accent)))
             alpha = if (edit) 0.98f else opacity.coerceIn(0, 100) / 100f
             elevation = dp(if (isTrigger) 18 else 10).toFloat()
             if (isTrigger) {
@@ -676,12 +733,16 @@ class NexusOverlay(
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
             (if (!edit && key != TRIGGER_KEY) WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE else 0)
         val params = WindowManager.LayoutParams(
-            size, size, overlayWindowType(), flags, PixelFormat.TRANSLUCENT
+            markerWidth, markerHeight, overlayWindowType(), flags, PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.LEFT
-            this.x = (x * (screen.x - size).coerceAtLeast(0)).roundToInt()
-            this.y = (y * (screen.y - size).coerceAtLeast(0)).roundToInt()
-            setTitle(if (key == TRIGGER_KEY) "Nexus Trigger Bubble" else "Nexus Target Bubble")
+            this.x = (x * (screen.x - markerWidth).coerceAtLeast(0)).roundToInt()
+            this.y = (y * (screen.y - markerHeight).coerceAtLeast(0)).roundToInt()
+            setTitle(when {
+                isTrigger -> "Nexus Trigger Core"
+                isSlide -> "Nexus Slide Track"
+                else -> "Nexus Tap Point"
+            })
         }
         if (edit) {
             var startRawX = 0f
@@ -703,10 +764,10 @@ class NexusOverlay(
                         val dx = event.rawX - startRawX
                         val dy = event.rawY - startRawY
                         if (abs(dx) + abs(dy) > dp(4)) moved = true
-                        params.x = (startX + dx.roundToInt()).coerceIn(0, (screen.x - size).coerceAtLeast(0))
-                        params.y = (startY + dy.roundToInt()).coerceIn(0, (screen.y - size).coerceAtLeast(0))
+                        params.x = (startX + dx.roundToInt()).coerceIn(0, (screen.x - markerWidth).coerceAtLeast(0))
+                        params.y = (startY + dy.roundToInt()).coerceIn(0, (screen.y - markerHeight).coerceAtLeast(0))
                         runCatching { wm.updateViewLayout(bubble, params) }
-                        updateDraftPosition(key, params.x, params.y, size)
+                        updateDraftPosition(key, params.x, params.y, markerWidth, markerHeight)
                         true
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -725,9 +786,9 @@ class NexusOverlay(
         } catch (_: Throwable) { }
     }
 
-    private fun updateDraftPosition(key: String, x: Int, y: Int, size: Int) {
-        val nx = (x.toFloat() / (screen.x - size).coerceAtLeast(1)).coerceIn(0f, 1f)
-        val ny = (y.toFloat() / (screen.y - size).coerceAtLeast(1)).coerceIn(0f, 1f)
+    private fun updateDraftPosition(key: String, x: Int, y: Int, width: Int, height: Int) {
+        val nx = (x.toFloat() / (screen.x - width).coerceAtLeast(1)).coerceIn(0f, 1f)
+        val ny = (y.toFloat() / (screen.y - height).coerceAtLeast(1)).coerceIn(0f, 1f)
         if (key == TRIGGER_KEY) {
             draft = draft.copy(triggerX = nx, triggerY = ny)
         } else {
@@ -768,13 +829,14 @@ class NexusOverlay(
 
     private fun panelDrawable() = GradientDrawable(
         GradientDrawable.Orientation.TOP_BOTTOM,
-        intArrayOf(Color.rgb(15, 25, 38), Color.rgb(9, 15, 25))
+        intArrayOf(Color.rgb(22, 18, 26), Color.rgb(8, 11, 17))
     ).apply {
         cornerRadius = dp(17).toFloat()
-        setStroke(dp(1), Color.rgb(49, 91, 123))
+        setStroke(dp(1), Color.argb(175, Color.red(accent), Color.green(accent), Color.blue(accent)))
     }
 
-    private fun inputDrawable() = rounded(Color.rgb(25, 38, 53), Color.rgb(48, 78, 101), dp(7))
+    private fun inputDrawable() = rounded(Color.rgb(17, 20, 28),
+        Color.argb(145, Color.red(accent), Color.green(accent), Color.blue(accent)), dp(8))
 
     private fun rounded(fill: Int, stroke: Int, radius: Int) = GradientDrawable().apply {
         cornerRadius = radius.toFloat()
@@ -784,11 +846,16 @@ class NexusOverlay(
 
     private fun section(value: String) = TextView(context).apply {
         text = value
-        textSize = 9f
-        letterSpacing = 0.13f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
-        setTextColor(Color.rgb(108, 201, 237))
-        setPadding(dp(2), dp(5), dp(2), dp(3))
+        textSize = 8f
+        letterSpacing = 0.15f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+        setTextColor(accent)
+        setPadding(dp(8), dp(7), dp(8), dp(6))
+        background = GradientDrawable().apply {
+            cornerRadius = dp(6).toFloat()
+            setColor(Color.argb(18, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            setStroke(dp(1), Color.argb(42, Color.red(accent), Color.green(accent), Color.blue(accent)))
+        }
     }
 
     private fun editorButton(
@@ -799,12 +866,24 @@ class NexusOverlay(
     ) = TextView(context).apply {
         text = title
         textSize = 9f
-        letterSpacing = 0.05f
-        typeface = android.graphics.Typeface.DEFAULT_BOLD
+        letterSpacing = 0.065f
+        typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         gravity = Gravity.CENTER
-        setTextColor(if (darkText) Color.rgb(7, 22, 32) else Color.WHITE)
-        background = rounded(fill, if (darkText) fill else Color.rgb(56, 100, 128), dp(8))
+        setTextColor(if (darkText) Color.rgb(7, 12, 18) else Color.WHITE)
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TOP_BOTTOM,
+            intArrayOf(fill, Color.rgb(
+                (Color.red(fill) * .58f).toInt(),
+                (Color.green(fill) * .58f).toInt(),
+                (Color.blue(fill) * .58f).toInt()
+            ))
+        ).apply {
+            cornerRadius = dp(8).toFloat()
+            setStroke(dp(1), if (darkText) Color.argb(180, 238, 243, 250)
+                else Color.argb(165, Color.red(accent), Color.green(accent), Color.blue(accent)))
+        }
         isClickable = true
+        isFocusable = true
         setOnClickListener { action() }
     }
 

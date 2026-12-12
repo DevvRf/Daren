@@ -85,10 +85,17 @@ class HudLineIconView(
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = tint
         style = Paint.Style.STROKE
-        strokeWidth = 2.05f * density
+        strokeWidth = 1.9f * density
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val plateLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = .65f * density
+    }
+    private val iconPath = Path()
+    private val iconRect = RectF()
 
     fun setTint(color: Int) {
         paint.color = color
@@ -102,7 +109,12 @@ class HudLineIconView(
         val save = canvas.save()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
         canvas.scale(scale, scale)
-        val path = Path()
+        platePaint.color = Color.argb(17, Color.red(paint.color), Color.green(paint.color), Color.blue(paint.color))
+        plateLinePaint.color = Color.argb(64, Color.red(paint.color), Color.green(paint.color), Color.blue(paint.color))
+        canvas.drawRoundRect(2.2f, 2.2f, 21.8f, 21.8f, 5.2f, 5.2f, platePaint)
+        canvas.drawRoundRect(2.2f, 2.2f, 21.8f, 21.8f, 5.2f, 5.2f, plateLinePaint)
+        val path = iconPath
+        path.reset()
         when (kind) {
             "aim" -> {
                 canvas.drawCircle(12f, 12f, 7.2f, paint)
@@ -111,6 +123,26 @@ class HudLineIconView(
                 path.moveTo(12f, 19f); path.lineTo(12f, 22.5f)
                 path.moveTo(1.5f, 12f); path.lineTo(5f, 12f)
                 path.moveTo(19f, 12f); path.lineTo(22.5f, 12f)
+            }
+            "sensitivity" -> {
+                canvas.drawCircle(12f, 12f, 7.3f, paint)
+                canvas.drawCircle(12f, 12f, 4.1f, paint)
+                path.moveTo(12f, 1.5f); path.lineTo(12f, 4f)
+                path.moveTo(12f, 20f); path.lineTo(12f, 22.5f)
+                path.moveTo(1.5f, 12f); path.lineTo(4f, 12f)
+                path.moveTo(20f, 12f); path.lineTo(22.5f, 12f)
+                path.moveTo(15f, 9f); path.lineTo(20f, 4f)
+                path.lineTo(20f, 7f)
+                path.moveTo(20f, 4f); path.lineTo(17f, 4f)
+            }
+            "crosshair" -> {
+                path.moveTo(4f, 9f); path.lineTo(4f, 4f); path.lineTo(9f, 4f)
+                path.moveTo(15f, 4f); path.lineTo(20f, 4f); path.lineTo(20f, 9f)
+                path.moveTo(20f, 15f); path.lineTo(20f, 20f); path.lineTo(15f, 20f)
+                path.moveTo(9f, 20f); path.lineTo(4f, 20f); path.lineTo(4f, 15f)
+                path.moveTo(12f, 6f); path.lineTo(12f, 18f)
+                path.moveTo(6f, 12f); path.lineTo(18f, 12f)
+                canvas.drawCircle(12f, 12f, 2f, paint)
             }
             "net" -> {
                 path.moveTo(2f, 9f); path.cubicTo(7f, 4f, 17f, 4f, 22f, 9f)
@@ -147,13 +179,13 @@ class HudLineIconView(
                 path.moveTo(4f, 4f); path.lineTo(2f, 2f); path.moveTo(19f, 4f); path.lineTo(21f, 2f)
             }
             "thermal" -> {
-                canvas.drawRoundRect(RectF(9f, 3f, 15f, 17f), 3f, 3f, paint)
+                iconRect.set(9f, 3f, 15f, 17f); canvas.drawRoundRect(iconRect, 3f, 3f, paint)
                 canvas.drawCircle(12f, 18f, 4f, paint)
                 path.moveTo(12f, 7f); path.lineTo(12f, 18f)
                 path.moveTo(15f, 7f); path.lineTo(17f, 7f); path.moveTo(15f, 11f); path.lineTo(17f, 11f)
             }
             "device" -> {
-                canvas.drawRoundRect(RectF(6f, 2.5f, 18f, 21.5f), 2.8f, 2.8f, paint)
+                iconRect.set(6f, 2.5f, 18f, 21.5f); canvas.drawRoundRect(iconRect, 2.8f, 2.8f, paint)
                 path.moveTo(9f, 5.5f); path.lineTo(15f, 5.5f)
                 path.moveTo(10f, 18.5f); path.lineTo(14f, 18.5f)
             }
@@ -209,17 +241,27 @@ class HudLineIconView(
                 canvas.drawCircle(12f, 12f, 2f, paint)
             }
             "nexus" -> {
-                path.moveTo(12f, 2.5f); path.lineTo(21f, 7.5f); path.lineTo(21f, 17f)
-                path.lineTo(12f, 22f); path.lineTo(3f, 17f); path.lineTo(3f, 7.5f); path.close()
-                path.moveTo(12f, 2.5f); path.lineTo(12f, 12f); path.lineTo(21f, 7.5f)
-                path.moveTo(12f, 12f); path.lineTo(3f, 7.5f)
+                path.moveTo(12f, 2f); path.lineTo(20.5f, 7f); path.lineTo(20.5f, 17f)
+                path.lineTo(12f, 22f); path.lineTo(3.5f, 17f); path.lineTo(3.5f, 7f); path.close()
+                path.moveTo(12f, 2f); path.lineTo(12f, 12f); path.lineTo(20.5f, 7f)
+                path.moveTo(12f, 12f); path.lineTo(3.5f, 7f)
                 path.moveTo(12f, 12f); path.lineTo(12f, 22f)
+                path.moveTo(3.5f, 17f); path.lineTo(12f, 12f); path.lineTo(20.5f, 17f)
+                canvas.drawCircle(12f, 12f, 2f, paint)
             }
             "macro" -> {
-                canvas.drawRoundRect(RectF(3f, 3f, 21f, 21f), 3.5f, 3.5f, paint)
-                path.moveTo(9f, 7.5f); path.lineTo(16f, 12f); path.lineTo(9f, 16.5f); path.close()
-                path.moveTo(6f, 2f); path.lineTo(6f, 4f)
-                path.moveTo(18f, 2f); path.lineTo(18f, 4f)
+                iconRect.set(4f, 4f, 20f, 20f)
+                canvas.drawRoundRect(iconRect, 4f, 4f, paint)
+                path.moveTo(2f, 8f); path.lineTo(4f, 8f)
+                path.moveTo(2f, 16f); path.lineTo(4f, 16f)
+                path.moveTo(20f, 8f); path.lineTo(22f, 8f)
+                path.moveTo(20f, 16f); path.lineTo(22f, 16f)
+                path.moveTo(8f, 2f); path.lineTo(8f, 4f)
+                path.moveTo(16f, 2f); path.lineTo(16f, 4f)
+                path.moveTo(8f, 20f); path.lineTo(8f, 22f)
+                path.moveTo(16f, 20f); path.lineTo(16f, 22f)
+                path.moveTo(7f, 12f); path.lineTo(10f, 12f); path.lineTo(12f, 8f)
+                path.lineTo(14f, 16f); path.lineTo(17f, 12f)
             }
             "add" -> {
                 path.moveTo(12f, 5f); path.lineTo(12f, 19f)
@@ -253,9 +295,13 @@ class HudLineIconView(
                 path.moveTo(8f, 12f); path.lineTo(16f, 12f)
             }
             "monitor" -> {
-                canvas.drawRect(3f, 4f, 21f, 17f, paint)
-                path.moveTo(8f, 21f); path.lineTo(16f, 21f)
-                path.moveTo(12f, 17f); path.lineTo(12f, 21f)
+                iconRect.set(3f, 3.5f, 21f, 17.5f)
+                canvas.drawRoundRect(iconRect, 2.5f, 2.5f, paint)
+                path.moveTo(7f, 21f); path.lineTo(17f, 21f)
+                path.moveTo(12f, 17.5f); path.lineTo(12f, 21f)
+                path.moveTo(5.5f, 12f); path.lineTo(8.5f, 12f)
+                path.lineTo(10.5f, 8.5f); path.lineTo(13.5f, 14.5f)
+                path.lineTo(15.5f, 11f); path.lineTo(18.5f, 11f)
             }
             "volume" -> {
                 path.moveTo(3f, 9f); path.lineTo(7f, 9f); path.lineTo(12f, 5f)

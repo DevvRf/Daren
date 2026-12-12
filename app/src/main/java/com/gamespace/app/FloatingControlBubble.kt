@@ -2345,8 +2345,8 @@ class FloatingControlBubble(
                     view.animate().cancel()
                     view.animate()
                         .alpha(1f).scaleX(1f).scaleY(1f).translationY(0f)
-                        .setDuration(280L)
-                        .setInterpolator(DecelerateInterpolator(1.45f))
+                        .setDuration(420L)
+                        .setInterpolator(DecelerateInterpolator(1.55f))
                         .start()
                 }
             }
@@ -3256,10 +3256,10 @@ class FloatingControlBubble(
             visibility = if (compact) View.GONE else View.VISIBLE
         }
         val iconKind = when (title) {
-            "Sensitivity" -> "aim"
+            "Sensitivity" -> "sensitivity"
                 "Nexus" -> "nexus"
             "Macro" -> "macro"
-            "Crosshair" -> "aim"
+            "Crosshair" -> "crosshair"
             "Monitor HUD" -> "monitor"
             "Do Not Disturb" -> "moon"
             "Auto Brightness" -> "sun"
@@ -3855,7 +3855,7 @@ class FloatingControlBubble(
                 refreshToggleStates()
                 refreshNetworkPanel()
                 requestFpsUpdate()
-                handler.postDelayed(this, 1500L)
+                handler.postDelayed(this, 2000L)
             }
         }
         updateRunnable = runnable

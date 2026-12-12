@@ -27,7 +27,7 @@ object GameLaunchIntroOverlay {
     private const val KEY_LAST_DETECTED_AT = "last_detected_at"
     private const val MAX_AGE_MS = 25_000L
     private const val DETECTION_DEDUP_MS = 7_500L
-    private const val ARRIVAL_DURATION_MS = 6_000L
+    private const val ARRIVAL_DURATION_MS = 4_500L
     private val mainHandler = Handler(Looper.getMainLooper())
     private var activeView: IntroView? = null
     private var activeAnimator: ValueAnimator? = null
@@ -166,9 +166,9 @@ object GameLaunchIntroOverlay {
                 else -> 1f
             }.coerceIn(0f, 1f)
             renderer.draw(canvas, width.toFloat(), height.toFloat(),
-                (p / .74f).coerceIn(0f, 1f),
-                ((p - .67f) / .33f).coerceIn(0f, 1f),
-                (p * 1.45f) % 1f
+                (p / .70f).coerceIn(0f, 1f),
+                ((p - .62f) / .38f).coerceIn(0f, 1f),
+                (p * 1.18f) % 1f
             )
             title.alpha = (255f * fade).toInt()
             small.alpha = (240f * fade).toInt()
@@ -179,10 +179,10 @@ object GameLaunchIntroOverlay {
             canvas.drawText(gameName.take(48), cx, top + 27f * resources.displayMetrics.density, title)
             canvas.drawText(
                 when {
-                    p < .23f -> "SECURING GAME SESSION"
-                    p < .48f -> "CHARGING REACTOR CORE"
-                    p < .76f -> "ENERGY GRID SYNCHRONIZING"
-                    else -> "FULL POWER  /  DEPLOYING"
+                    p < .17f -> "LOCKING GAME PROFILE"
+                    p < .43f -> "POWERING REACTOR CORE"
+                    p < .73f -> "ENERGY GRID SYNCHRONIZING"
+                    else -> "CORE ONLINE  /  DEPLOYING"
                 }, cx, top + 47f * resources.displayMetrics.density, game
             )
             if (isAttachedToWindow && p < 1f) postInvalidateOnAnimation()

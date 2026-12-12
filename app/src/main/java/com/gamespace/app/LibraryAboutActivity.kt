@@ -52,7 +52,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
         }
         top.addView(back, LinearLayout.LayoutParams(dp(104), dp(38)))
         top.addView(ImageView(this).apply {
-            setImageResource(R.drawable.gs_profile_logo)
+            setImageResource(R.drawable.ic_logo_z)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "Logo ArkCube"
         }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(12) })
@@ -133,7 +133,7 @@ class LibraryAboutActivity : GameSuiteActivity() {
                 InfoItem("Reset & Device Limits", "Tuner menyediakan reset downscale dan refresh rate. Downscale Game Mode memerlukan Android 12 atau lebih baru serta dukungan perangkat. Renderer HWUI, composition, dan refresh rate dapat berlaku global; ANGLE dipilih per package. Perubahan bisa ditolak sistem atau OEM.")
             )),
             GuideSection("03", "FLOATING PANEL", "Kontrol saat game berjalan", listOf(
-                InfoItem("Live Session Header", "Header menampilkan identitas GS / ArkCube, CPU, temperatur, FPS, dan waktu lokal. Metrik yang tidak tersedia ditampilkan sebagai N/A. Panel dapat diciutkan atau ditutup dari tombol header."),
+                InfoItem("Live Session Header", "Header menampilkan ikon inti ArkCube, CPU, temperatur, FPS, dan waktu lokal. Metrik yang tidak tersedia ditampilkan sebagai N/A. Panel dapat diciutkan atau ditutup dari tombol header."),
                 InfoItem("Control Deck", "Pusat akses ke Quick System, Monitor Settings, Refresh Rate, Crosshair Live Editor, Macro Trigger, Sensitivity, Device Info, Theme Studio."),
                 InfoItem("Quick Switches", "Panel cepat berisi toggle Sensitivity dan Macro. Indikator ON/OFF menunjukkan status fitur yang dibaca dari engine atau penyimpanan konfigurasi."),
                 InfoItem("Brightness & Volume", "Kontrol vertikal di sisi panel mengatur kecerahan layar Android dan volume media. Kecerahan membutuhkan izin WRITE_SETTINGS; volume mengikuti kontrol stream media perangkat."),

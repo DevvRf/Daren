@@ -36,10 +36,8 @@ class GameListActivity : GameSuiteActivity() {
     private var cardMoveSoundId: Int = 0
     private var cardMoveSoundReady = false
     private var pendingCardTapSound = false
-    private var galaxyTransitionView: GameDeployTransitionView? = null
-    private var galaxyTransitionAnimator: ValueAnimator? = null
+    private var galaxyTransitionView: GalaxyTransitionView? = null
     private var galaxyTransitionHost: FrameLayout? = null
-    private var transitionFallback: Runnable? = null
     private var transitionInProgress = false
     private var lastCenteredPosition = RecyclerView.NO_POSITION
 
@@ -298,10 +296,10 @@ class GameListActivity : GameSuiteActivity() {
 
         val root = findViewById<FrameLayout>(android.R.id.content)
         val host = FrameLayout(this).apply {
-            setBackgroundColor(android.graphics.Color.rgb(4, 6, 12))
+            setBackgroundColor(android.graphics.Color.BLACK)
             alpha = 0f
         }
-        val scene = GameDeployTransitionView(this, profile.displayName)
+        val scene = GalaxyTransitionView(this, profile.displayName)
         galaxyTransitionView = scene
         host.addView(scene, FrameLayout.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -312,31 +310,9 @@ class GameListActivity : GameSuiteActivity() {
             ViewGroup.LayoutParams.MATCH_PARENT
         ))
         galaxyTransitionHost = host
-        host.animate().alpha(1f).setDuration(260L)
+        host.animate().alpha(1f).setDuration(220L)
             .setInterpolator(DecelerateInterpolator(1.4f)).start()
-        GameLaunchSfx.play(this, 6_000L)
-
-        galaxyTransitionAnimator?.cancel()
-        galaxyTransitionAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 6_000L
-            interpolator = DecelerateInterpolator(0.8f)
-            addUpdateListener {
-                scene.progress = it.animatedValue as Float
-                scene.invalidate()
-            }
-            addListener(object : android.animation.AnimatorListenerAdapter() {
-                override fun onAnimationEnd(animation: android.animation.Animator) {
-                    if (galaxyTransitionAnimator === animation) {
-                        galaxyTransitionAnimator = null
-                        finishGameCardTransition(profile)
-                    }
-                }
-            })
-            start()
-        }
-        transitionFallback = Runnable { finishGameCardTransition(profile) }.also {
-            uiHandler.postDelayed(it, 6_700L)
-        }
+        scene.start { finishGameCardTransition(profile) }
     }
 
     private fun playCardTapSfx() {
@@ -357,17 +333,13 @@ class GameListActivity : GameSuiteActivity() {
             putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
             putExtra(RunDashboardActivity.EXTRA_REVEAL_FROM_GALAXY, true)
         }
-        // The six-second deployment sequence has completed; open the selected game profile.
+        // The restored four-second black-hole transition has completed; open the selected game profile.
         startActivityWithoutDefaultTransition(intent)
     }
 
     private fun removeGalaxyTransition() {
-        transitionFallback?.let(uiHandler::removeCallbacks)
-        transitionFallback = null
-        galaxyTransitionAnimator?.cancel()
-        galaxyTransitionAnimator = null
+        galaxyTransitionView?.stop()
         galaxyTransitionView = null
-        GameLaunchSfx.stop()
         val host = galaxyTransitionHost
         if (host != null) {
             (host.parent as? ViewGroup)?.removeView(host)

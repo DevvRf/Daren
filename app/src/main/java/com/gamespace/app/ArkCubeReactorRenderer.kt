@@ -44,6 +44,41 @@ internal class ArkCubeReactorRenderer(context: Context) {
         .045f,.075f, .955f,.075f, .045f,.925f, .955f,.925f,
         .18f,.19f, .82f,.19f, .18f,.81f, .82f,.81f
     )
+    private val cubeVertices = floatArrayOf(
+        -1f,-1f,-1f,  1f,-1f,-1f,  1f,1f,-1f,  -1f,1f,-1f,
+        -1f,-1f, 1f,  1f,-1f, 1f,  1f,1f, 1f,  -1f,1f, 1f
+    )
+    private val cubeProjected = FloatArray(16)
+    private val cubeDepth = FloatArray(8)
+    private val cubeFaceDepth = FloatArray(6)
+    private val cubeFaceVisible = BooleanArray(6)
+    private val cubeFaceOrder = IntArray(6)
+    private val cubeFaces = arrayOf(
+        intArrayOf(0, 1, 5, 4), // top
+        intArrayOf(1, 2, 6, 5), // right
+        intArrayOf(3, 2, 6, 7), // bottom
+        intArrayOf(0, 3, 7, 4), // left
+        intArrayOf(4, 5, 6, 7), // front
+        intArrayOf(0, 1, 2, 3)  // rear
+    )
+    private val cubeEdges = intArrayOf(
+        0,1, 1,2, 2,3, 3,0, 4,5, 5,6, 6,7, 7,4, 0,4, 1,5, 2,6, 3,7
+    )
+    private val cubeFacePath = Path()
+    private val cubeFrontPath = Path()
+    private val cubeFaceColors = intArrayOf(
+        0xFF535D69.toInt(), 0xFF303943.toInt(), 0xFF141A22.toInt(),
+        0xFF202832.toInt(), 0xFF39434F.toInt(), 0xFF0A0E14.toInt()
+    )
+    private val plateCoordinates = arrayOf(
+        floatArrayOf(0f,0f, .31f,0f, .36f,.055f, .27f,.15f, .20f,.19f, .13f,.125f, 0f,.17f),
+        floatArrayOf(1f,0f, .69f,0f, .64f,.055f, .73f,.15f, .80f,.19f, .87f,.125f, 1f,.17f),
+        floatArrayOf(0f,1f, .31f,1f, .36f,.945f, .27f,.85f, .20f,.81f, .13f,.875f, 0f,.83f),
+        floatArrayOf(1f,1f, .69f,1f, .64f,.945f, .73f,.85f, .80f,.81f, .87f,.875f, 1f,.83f)
+    )
+    private val platePaths = ArrayList<Path>(4)
+    private val clampX = floatArrayOf(-.94f, .94f, -.94f, .94f)
+    private val clampY = floatArrayOf(-.72f, -.72f, .72f, .72f)
 
     fun draw(canvas: Canvas, w: Float, h: Float, charge: Float, ignition: Float, phase: Float) {
         if (w <= 0f || h <= 0f) return
@@ -92,8 +127,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
         paint.style = Paint.Style.FILL
 
         drawClamps(canvas, cx, cy, housing)
-        drawReactorCube(canvas, cx, cy, short * .142f, q, lit, t)
-        drawCorePlasma(canvas, cx, cy, short * .142f, q, t)
+        drawReactorCube(canvas, cx, cy, short * .158f, q, lit, t)
         drawCornerBolts(canvas, w, h, lit)
         drawVignette(canvas, w, h)
     }
@@ -123,6 +157,22 @@ internal class ArkCubeReactorRenderer(context: Context) {
             null, Shader.TileMode.CLAMP
         )
         buildRoutes(w, h)
+        buildPlatePaths(w, h)
+    }
+
+    private fun buildPlatePaths(w: Float, h: Float) {
+        platePaths.clear()
+        plateCoordinates.forEach { values ->
+            val path = Path()
+            path.moveTo(values[0] * w, values[1] * h)
+            var i = 2
+            while (i + 1 < values.size) {
+                path.lineTo(values[i] * w, values[i + 1] * h)
+                i += 2
+            }
+            path.close()
+            platePaths += path
+        }
     }
 
     private fun buildRoutes(w: Float, h: Float) {
@@ -151,21 +201,8 @@ internal class ArkCubeReactorRenderer(context: Context) {
     }
 
     private fun drawMetalArchitecture(canvas: Canvas, w: Float, h: Float, lit: Float, phase: Float) {
-        val plates = arrayOf(
-            floatArrayOf(0f,0f, .31f,0f, .36f,.055f, .27f,.15f, .20f,.19f, .13f,.125f, 0f,.17f),
-            floatArrayOf(1f,0f, .69f,0f, .64f,.055f, .73f,.15f, .80f,.19f, .87f,.125f, 1f,.17f),
-            floatArrayOf(0f,1f, .31f,1f, .36f,.945f, .27f,.85f, .20f,.81f, .13f,.875f, 0f,.83f),
-            floatArrayOf(1f,1f, .69f,1f, .64f,.945f, .73f,.85f, .80f,.81f, .87f,.875f, 1f,.83f)
-        )
-        plates.forEachIndexed { index, values ->
-            val path = Path()
-            path.moveTo(values[0] * w, values[1] * h)
-            var i = 2
-            while (i + 1 < values.size) {
-                path.lineTo(values[i] * w, values[i + 1] * h)
-                i += 2
-            }
-            path.close()
+        // Four cached titanium plate paths are rebuilt only when the display size changes.
+        platePaths.forEachIndexed { index, path ->
             paint.shader = if (index % 2 == 0) metal else warmMetal
             canvas.drawPath(path, paint)
             paint.shader = null
@@ -313,16 +350,9 @@ internal class ArkCubeReactorRenderer(context: Context) {
 
     private fun drawClamps(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
         paint.shader = null
-        paint.color = 0xFF11151B.toInt()
-        val positions = arrayOf(
-            floatArrayOf(cx - radius * .94f, cy - radius * .72f),
-            floatArrayOf(cx + radius * .94f, cy - radius * .72f),
-            floatArrayOf(cx - radius * .94f, cy + radius * .72f),
-            floatArrayOf(cx + radius * .94f, cy + radius * .72f)
-        )
-        positions.forEachIndexed { index, point ->
-            val cx0 = point[0]
-            val cy0 = point[1]
+        for (index in clampX.indices) {
+            val cx0 = cx + radius * clampX[index]
+            val cy0 = cy + radius * clampY[index]
             paint.color = 0xFF0A0D12.toInt()
             canvas.drawRoundRect(cx0 - dp(7f), cy0 - dp(16f), cx0 + dp(7f), cy0 + dp(16f), dp(3f), dp(3f), paint)
             paint.style = Paint.Style.STROKE
@@ -335,145 +365,149 @@ internal class ArkCubeReactorRenderer(context: Context) {
         }
     }
 
-    private fun drawReactorCube(canvas: Canvas, cx: Float, cy: Float, size: Float, charge: Float, ignition: Float, phase: Float) {
-        val glow = (charge * 145f + ignition * 65f).toInt().coerceIn(0, 210)
-        paint.shader = RadialGradient(
-            cx, cy, size * 2.55f,
-            intArrayOf(Color.argb(glow, 255, 12, 52), Color.argb((glow * .38f).toInt(), 132, 0, 28), Color.TRANSPARENT),
-            floatArrayOf(0f, .46f, 1f), Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, size * 2.55f, paint)
-        paint.shader = null
-
-        val top = floatArrayOf(cx, cy - size * .78f)
-        val left = floatArrayOf(cx - size * .72f, cy - size * .34f)
-        val middle = floatArrayOf(cx, cy + size * .10f)
-        val right = floatArrayOf(cx + size * .72f, cy - size * .34f)
-        val bottomLeft = floatArrayOf(cx - size * .72f, cy + size * .58f)
-        val bottom = floatArrayOf(cx, cy + size * 1.02f)
-        val bottomRight = floatArrayOf(cx + size * .72f, cy + size * .58f)
-
-        // Dark outer shadow and titanium shell.
-        drawPolygon(canvas, floatArrayOf(
-            cx,cy-size*.94f, cx+size*.88f,cy-size*.40f, cx+size*.88f,cy+size*.65f,
-            cx,cy+size*1.20f, cx-size*.88f,cy+size*.65f, cx-size*.88f,cy-size*.40f
-        ), 0xFF05070A.toInt(), 0xFF78818D.toInt(), dp(2.8f))
-        drawFace(canvas, top, right, middle, left, 0xFF59616B.toInt(), 0xFFE1E5E9.toInt())
-        drawFace(canvas, left, middle, bottom, bottomLeft, 0xFF151A21.toInt(), 0xFF8A929D.toInt())
-        drawFace(canvas, middle, right, bottomRight, bottom, 0xFF242A33.toInt(), 0xFF7D8792.toInt())
-
-        // Recessed glass core set into the centre of the cube.
-        paint.shader = RadialGradient(
-            cx - size * .08f, cy - size * .11f, size * .64f,
-            intArrayOf(
-                Color.argb((220 * charge).toInt(), 255, 148, 167),
-                Color.argb((205 * charge).toInt(), 189, 8, 43),
-                Color.argb((150 * charge).toInt(), 34, 0, 10),
-                0xFF07090D.toInt()
-            ),
-            floatArrayOf(0f, .28f, .72f, 1f), Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy + size * .03f, size * .48f, paint)
-        paint.shader = null
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(2.1f)
-        paint.color = Color.argb((90 + charge * 145f).toInt(), 255, 34, 76)
-        canvas.drawCircle(cx, cy + size * .03f, size * .48f, paint)
-        paint.strokeWidth = dp(.75f)
-        paint.color = 0x99F5A8B7.toInt()
-        canvas.drawCircle(cx, cy + size * .03f, size * .39f, paint)
-        paint.style = Paint.Style.FILL
-
-        // Fine beveled edge highlights make the cube read as a solid mechanical object.
-        line.strokeWidth = dp(1.2f)
-        line.color = 0xC4D2D9E1.toInt()
-        canvas.drawLine(top[0], top[1], right[0], right[1], line)
-        canvas.drawLine(top[0], top[1], left[0], left[1], line)
-        line.color = 0xFF07090D.toInt()
-        line.strokeWidth = dp(2f)
-        canvas.drawLine(left[0], left[1], bottomLeft[0], bottomLeft[1], line)
-        canvas.drawLine(right[0], right[1], bottomRight[0], bottomRight[1], line)
-
-        if (charge >= .92f) {
-            val pulse = .5f + .5f * sin(phase * 2f * PI.toFloat())
-            paint.color = Color.argb((45f + pulse * 100f).toInt(), 255, 34, 79)
-            canvas.drawCircle(cx, cy, size * (.64f + pulse * .07f), paint)
-        }
-    }
-
-    private fun drawFace(
+    private fun drawReactorCube(
         canvas: Canvas,
-        a: FloatArray,
-        b: FloatArray,
-        c: FloatArray,
-        d: FloatArray,
-        fill: Int,
-        edge: Int
+        cx: Float,
+        cy: Float,
+        size: Float,
+        charge: Float,
+        ignition: Float,
+        phase: Float
     ) {
-        val path = Path().apply {
-            moveTo(a[0],a[1]); lineTo(b[0],b[1]); lineTo(c[0],c[1]); lineTo(d[0],d[1]); close()
+        val yaw = phase * 2f * PI.toFloat()
+        val pitch = -.48f
+        val cyaw = cos(yaw)
+        val syaw = sin(yaw)
+        val cp = cos(pitch)
+        val sp = sin(pitch)
+
+        // Rotate and perspective-project the eight vertices of an actual solid cube.
+        for (vertex in 0 until 8) {
+            val offset = vertex * 3
+            val x = cubeVertices[offset]
+            val y = cubeVertices[offset + 1]
+            val z = cubeVertices[offset + 2]
+            val rx = x * cyaw + z * syaw
+            val rz = -x * syaw + z * cyaw
+            val ry = y * cp - rz * sp
+            val depth = y * sp + rz * cp
+            cubeDepth[vertex] = depth
+            val perspective = 3.25f / (3.75f - depth * .34f)
+            cubeProjected[vertex * 2] = cx + rx * size * 1.04f * perspective
+            cubeProjected[vertex * 2 + 1] = cy + ry * size * 1.04f * perspective
         }
-        paint.color = fill
-        canvas.drawPath(path, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = dp(1.35f)
-        paint.color = edge
-        canvas.drawPath(path, paint)
-        paint.style = Paint.Style.FILL
-    }
 
-    private fun drawPolygon(canvas: Canvas, points: FloatArray, fill: Int, edge: Int, edgeWidth: Float) {
-        val path = Path()
-        path.moveTo(points[0], points[1])
-        var i = 2
-        while (i + 1 < points.size) { path.lineTo(points[i], points[i + 1]); i += 2 }
-        path.close()
-        paint.color = fill
-        canvas.drawPath(path, paint)
-        paint.style = Paint.Style.STROKE
-        paint.strokeWidth = edgeWidth
-        paint.color = edge
-        canvas.drawPath(path, paint)
-        paint.style = Paint.Style.FILL
-    }
-
-    private fun drawCorePlasma(canvas: Canvas, cx: Float, cy: Float, size: Float, charge: Float, phase: Float) {
-        if (charge < .995f) return
-        val angle = phase * 2f * PI.toFloat()
-        for (strand in 0..2) {
-            val path = Path()
-            val steps = 72
-            for (step in 0..steps) {
-                val t = step * (2f * PI.toFloat() / steps)
-                val wobble = 1f + .095f * sin(t * (strand + 2) + angle * (strand + 1))
-                val a = t + angle * (strand + 1)
-                val x = cx + cos(a) * size * (.78f + strand * .16f) * wobble
-                val y = cy + sin(a) * size * (.57f + strand * .12f) * wobble
-                if (step == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        // Sort faces back-to-front so the cube reads as a volume instead of a flat badge.
+        for (face in 0 until 6) {
+            cubeFaceOrder[face] = face
+            val indices = cubeFaces[face]
+            cubeFaceDepth[face] = (
+                cubeDepth[indices[0]] + cubeDepth[indices[1]] +
+                    cubeDepth[indices[2]] + cubeDepth[indices[3]]
+                ) * .25f
+            cubeFaceVisible[face] = cubeFaceDepth[face] > 0f
+        }
+        for (i in 1 until 6) {
+            val key = cubeFaceOrder[i]
+            var j = i - 1
+            while (j >= 0 && cubeFaceDepth[cubeFaceOrder[j]] > cubeFaceDepth[key]) {
+                cubeFaceOrder[j + 1] = cubeFaceOrder[j]
+                j--
             }
-            path.close()
-            line.strokeWidth = dp(if (strand == 0) 2.2f else 1.25f)
-            line.color = Color.argb(115 + strand * 35, 255, 26 + strand * 9, 75 + strand * 12)
-            canvas.drawPath(path, line)
+            cubeFaceOrder[j + 1] = key
+        }
+
+        var frontFace = cubeFaceOrder[5]
+        for (orderIndex in 0 until 6) {
+            val faceIndex = cubeFaceOrder[orderIndex]
+            val vertices = cubeFaces[faceIndex]
+            cubeFacePath.reset()
+            for (corner in 0 until 4) {
+                val vertex = vertices[corner]
+                val px = cubeProjected[vertex * 2]
+                val py = cubeProjected[vertex * 2 + 1]
+                if (corner == 0) cubeFacePath.moveTo(px, py) else cubeFacePath.lineTo(px, py)
+            }
+            cubeFacePath.close()
+            paint.style = Paint.Style.FILL
+            paint.color = cubeFaceColors[faceIndex]
+            canvas.drawPath(cubeFacePath, paint)
+            line.strokeWidth = dp(1.1f + ignition * .55f)
+            line.color = Color.argb(
+                (105f + ignition * 125f).toInt().coerceIn(0, 230),
+                174, 188, 204
+            )
+            canvas.drawPath(cubeFacePath, line)
+            if (orderIndex == 5) {
+                frontFace = faceIndex
+                cubeFrontPath.set(cubeFacePath)
+            }
+        }
+
+        // Recessed energy cell is clipped to the front-most physical face: nothing orbits above it.
+        val front = cubeFaces[frontFace]
+        var coreX = 0f
+        var coreY = 0f
+        for (corner in 0 until 4) {
+            val vertex = front[corner]
+            coreX += cubeProjected[vertex * 2] * .25f
+            coreY += cubeProjected[vertex * 2 + 1] * .25f
+        }
+        val clipSave = canvas.save()
+        canvas.clipPath(cubeFrontPath)
+        val coreRadius = size * .34f
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFF070A10.toInt()
+        canvas.drawCircle(coreX, coreY, coreRadius * 1.16f, paint)
+        val chargeAlpha = (charge * 220f).toInt().coerceIn(0, 220)
+        paint.color = Color.argb(chargeAlpha, 150, 4, 28)
+        canvas.drawCircle(coreX, coreY, coreRadius * .98f, paint)
+        paint.color = Color.argb((charge * 200f).toInt(), 255, 28, 68)
+        canvas.drawCircle(coreX, coreY, coreRadius * (.54f + .08f * sin(phase * 2f * PI.toFloat())), paint)
+        paint.color = Color.argb((charge * 245f).toInt(), 255, 157, 177)
+        canvas.drawCircle(coreX, coreY, coreRadius * .17f, paint)
+        line.strokeWidth = dp(1.8f)
+        line.color = Color.argb((55f + charge * 185f).toInt(), 255, 50, 85)
+        canvas.drawCircle(coreX, coreY, coreRadius * 1.08f, line)
+        line.strokeWidth = dp(.8f)
+        line.color = Color.argb((45f + charge * 130f).toInt(), 255, 207, 215)
+        canvas.drawCircle(coreX, coreY, coreRadius * .77f, line)
+        canvas.restoreToCount(clipSave)
+
+        // Edge rails and small machined corner joints reveal the cube's depth and rotation.
+        line.strokeWidth = dp(1.7f)
+        line.color = Color.argb((150f + ignition * 100f).toInt().coerceIn(0, 250), 208, 217, 226)
+        for (edge in 0 until cubeEdges.size step 2) {
+            val a = cubeEdges[edge]
+            val b = cubeEdges[edge + 1]
+            var belongsToVisibleFace = false
+            for (faceIndex in 0 until 6) {
+                if (!cubeFaceVisible[faceIndex]) continue
+                val face = cubeFaces[faceIndex]
+                var hasA = false
+                var hasB = false
+                for (corner in 0 until 4) {
+                    if (face[corner] == a) hasA = true
+                    if (face[corner] == b) hasB = true
+                }
+                if (hasA && hasB) {
+                    belongsToVisibleFace = true
+                    break
+                }
+            }
+            if (!belongsToVisibleFace) continue
+            canvas.drawLine(
+                cubeProjected[a * 2], cubeProjected[a * 2 + 1],
+                cubeProjected[b * 2], cubeProjected[b * 2 + 1], line
+            )
         }
         paint.style = Paint.Style.FILL
-        for (i in 0 until 12) {
-            val a = angle * (1 + i % 3) + i * (PI.toFloat() / 6f)
-            val px = cx + cos(a) * size * (1.18f + (i % 2) * .16f)
-            val py = cy + sin(a) * size * (.78f + (i % 3) * .09f)
-            val alpha = (120f + 100f * (.5f + .5f * sin(angle + i))).toInt().coerceIn(0, 220)
-            paint.color = Color.argb(alpha, 255, 90 + i * 7, 120 + i * 5)
-            canvas.drawCircle(px, py, dp(1.0f + (i % 3) * .35f), paint)
+        for (vertex in 0 until 8) {
+            if (cubeDepth[vertex] <= 0f) continue
+            val alpha = (92f + ignition * 125f).toInt().coerceIn(0, 220)
+            paint.color = Color.argb(alpha, 194, 205, 216)
+            canvas.drawCircle(cubeProjected[vertex * 2], cubeProjected[vertex * 2 + 1], dp(1.35f), paint)
         }
-        // A soft, cyclic plasma halo remains around the containment cage at full charge.
-        val breath = .5f + .5f * sin(angle)
-        paint.shader = RadialGradient(
-            cx, cy, size * (2.05f + breath * .10f),
-            intArrayOf(Color.argb((45 + breath * 38).toInt(), 255, 12, 55), Color.TRANSPARENT),
-            null, Shader.TileMode.CLAMP
-        )
-        canvas.drawCircle(cx, cy, size * 2.05f, paint)
-        paint.shader = null
     }
 
     private fun drawCornerBolts(canvas: Canvas, w: Float, h: Float, ignition: Float) {

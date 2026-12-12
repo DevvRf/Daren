@@ -44,6 +44,16 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
     private var phase = 0f
     private var bootAnimator: ValueAnimator? = null
     private var loopAnimator: ValueAnimator? = null
+    private var lastFrameRequestAt = 0L
+
+    // The shared background is decorative: redraw at 30 fps rather than spending
+    // a full frame budget on every 60/90/120 Hz panel refresh.
+    private fun requestDecorativeFrame() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastFrameRequestAt < FRAME_INTERVAL_MS) return
+        lastFrameRequestAt = now
+        postInvalidateOnAnimation()
+    }
 
     init {
         isClickable = false
@@ -95,7 +105,7 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
         val p = ArkCubeBootSequence.progress()
         charge = (p / .69f).coerceIn(0f, 1f)
         ignition = ((p - .64f) / .36f).coerceIn(0f, 1f)
-        invalidate()
+        requestDecorativeFrame()
     }
 
     private fun ensureLoop() {
@@ -106,7 +116,7 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
             interpolator = LinearInterpolator()
             addUpdateListener {
                 phase = (it.animatedValue as Float) % 1f
-                invalidate()
+                requestDecorativeFrame()
             }
             start()
         }
@@ -133,5 +143,9 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
             ignition = ((p - .64f) / .36f).coerceIn(0f, 1f)
         }
         renderer.draw(canvas, width.toFloat(), height.toFloat(), charge, ignition, phase)
+    }
+
+    companion object {
+        private const val FRAME_INTERVAL_MS = 33L
     }
 }

@@ -355,7 +355,7 @@ object GameModeProfileController {
                 applyGameStandbyPolicies(prefs, gamePackage, applied, warnings)
                 // One conservative automatic pass whenever Singularity is activated.
                 // Only cached third-party apps are candidates; the active game, launcher,
-                // Game Suite and Android system packages are protected by RamCleaner.
+                // ArkCube and Android system packages are protected by RamCleaner.
                 // RAM cleanup is a launch-time action, never repeated by the watchdog.
                 if (!recoveryPass) {
                     val cleaned = runCatching { RamCleaner.cleanAllForGameMode(context, gamePackage) }.getOrNull()
@@ -973,7 +973,7 @@ object GameModeProfileController {
             Regex("""(?i)IsStatusOverride\s*:\s*true""").containsMatchIn(state.output)
         if (reset.ok && state.ok && !stillOverridden) {
             prefs.edit().remove(THERMAL_OVERRIDE_OWNED).apply()
-            return "Override thermal lama milik Game Suite dibersihkan; proteksi thermal OEM kembali memegang kendali."
+            return "Override thermal lama milik ArkCube dibersihkan; proteksi thermal OEM kembali memegang kendali."
         }
         return "Override thermal lama belum dapat diverifikasi pulih; proteksi suhu tidak akan ditimpa tweak baru."
     }

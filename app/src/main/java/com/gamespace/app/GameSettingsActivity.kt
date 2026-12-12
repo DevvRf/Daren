@@ -89,15 +89,12 @@ class GameSettingsActivity : GameSuiteActivity() {
                 GameSuiteTheme.color(this@GameSettingsActivity), dp(14).toFloat(), 0xE8101118.toInt(), 0.36f
             )
         }
-        sidebar.addView(TextView(this).apply {
-            text = "GS"
-            textSize = 27f
-            gravity = Gravity.CENTER
-            typeface = android.graphics.Typeface.create("sans-serif-black", android.graphics.Typeface.BOLD_ITALIC)
-            setTextColor(0xFFFF315F.toInt())
-            setPadding(0, dp(10), 0, dp(16))
-            contentDescription = "ARKCUBE cube mark"
-        }, LinearLayout.LayoutParams(-1, dp(64)))
+        sidebar.addView(android.widget.ImageView(this).apply {
+            setImageResource(R.drawable.ic_logo_z)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(7), dp(7), dp(7), dp(14))
+            contentDescription = "ArkCube reactor core"
+        }, LinearLayout.LayoutParams(-1, dp(70)))
         listOf(
             Triple("▥", "GRAFIS", Page.GRAPHICS),
             Triple("◉", "PERFORMA", Page.PERFORMANCE),

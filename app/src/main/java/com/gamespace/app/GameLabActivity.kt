@@ -102,16 +102,14 @@ class GameLabActivity : GameSuiteActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        val monogram = TextView(this).apply {
-            text = "GS"
-            textSize = 21f
-            typeface = Typeface.create("serif", Typeface.BOLD_ITALIC)
-            letterSpacing = -0.04f
-            gravity = Gravity.CENTER
-            setTextColor(accent)
+        val reactorMark = ImageView(this).apply {
+            setImageResource(R.drawable.ic_logo_z)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "ArkCube reactor core"
             background = GameSuiteLineDrawable(accent, dp(9).toFloat(), 0xE9161720.toInt(), 0.9f)
+            setPadding(dp(4), dp(4), dp(4), dp(4))
         }
-        header.addView(monogram, LinearLayout.LayoutParams(dp(43), dp(39)))
+        header.addView(reactorMark, LinearLayout.LayoutParams(dp(43), dp(39)))
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(10), 0, 0, 0)

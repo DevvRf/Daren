@@ -105,7 +105,7 @@ class SensitivityAdvancedOverlay(
             setPadding(dp(12), dp(8), dp(12), dp(10))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.rgb(22, 13, 20), Color.rgb(7, 8, 13))
+                intArrayOf(mix(Color.rgb(23, 17, 25), cyan, .18f), mix(Color.rgb(7, 8, 13), cyan, .08f))
             ).apply {
                 cornerRadius = dp(20).toFloat()
                 setStroke(dp(1), withAlpha(cyan, 220))
@@ -132,10 +132,10 @@ class SensitivityAdvancedOverlay(
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        heading.addView(label("SENSITIVITY LAB", 15f, white, true).apply {
+        heading.addView(label("ARKCUBE  /  TOUCH CORE", 15f, white, true).apply {
             letterSpacing = 0.09f
         })
-        heading.addView(label("TOUCH RESPONSE  /  PROFILE SETTINGS", 8f, muted, true).apply {
+        heading.addView(label("PRECISION RESPONSE  /  GAME PROFILE", 8f, muted, true).apply {
             letterSpacing = 0.09f
             setPadding(0, dp(2), 0, 0)
         })
@@ -167,10 +167,10 @@ class SensitivityAdvancedOverlay(
                 gravity = Gravity.CENTER_VERTICAL
                 val previewDeck = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(buildLeftColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                    addView(buildMiddleColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply {
                         bottomMargin = dp(8)
                     })
-                    addView(buildMiddleColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f))
+                    addView(buildLeftColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                 }
                 val tuningDeck = buildRightColumn()
                 addView(previewDeck, LinearLayout.LayoutParams(0, LayoutParams.MATCH_PARENT, 1.02f).apply {
@@ -184,8 +184,8 @@ class SensitivityAdvancedOverlay(
                 isVerticalScrollBarEnabled = true
                 val stack = LinearLayout(context).apply {
                     orientation = LinearLayout.VERTICAL
-                    addView(buildLeftColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
                     addView(buildMiddleColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+                    addView(buildLeftColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
                     addView(buildRightColumn(), LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
                 }
                 addView(stack)

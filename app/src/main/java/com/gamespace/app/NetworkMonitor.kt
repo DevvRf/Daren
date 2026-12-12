@@ -66,6 +66,9 @@ class NetworkMonitor {
 
     fun latest(): NetworkReading = latestReading
 
+    /** Recent successful TCP connect-time samples; failures remain reflected in packet loss. */
+    fun history(): List<Long> = synchronized(history) { history.filterNotNull() }
+
     private fun measureOnce(): Long? {
         return try {
             val start = System.currentTimeMillis()

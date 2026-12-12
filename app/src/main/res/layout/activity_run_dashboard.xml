@@ -99,7 +99,7 @@
                         android:background="@drawable/card_game_bg"
                         android:padding="5dp"
                         android:scaleType="fitCenter"
-                        tools:src="@drawable/gs_icon" />
+                        tools:src="@drawable/ic_logo_z" />
 
                     <LinearLayout
                         android:layout_width="0dp"
@@ -205,7 +205,7 @@
                     android:layout_height="218dp"
                     android:contentDescription="ArkCube cube profile artwork"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/gs_profile_logo" />
+                    android:src="@drawable/ic_logo_z" />
 
                 <TextView
                     android:layout_width="wrap_content"

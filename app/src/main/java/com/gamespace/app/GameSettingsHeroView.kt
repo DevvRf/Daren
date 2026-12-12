@@ -17,6 +17,9 @@ import kotlin.math.sin
 /** Lightweight animated emblem used as the per-game settings hero illustration. */
 class GameSettingsHeroView @JvmOverloads constructor(context: Context, attrs: AttributeSet? = null) : View(context, attrs) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val topFace = Path()
+    private val leftFace = Path()
+    private val rightFace = Path()
     private var phase = 0f
     private var animator: ValueAnimator? = null
     private val density = resources.displayMetrics.density
@@ -43,67 +46,71 @@ class GameSettingsHeroView @JvmOverloads constructor(context: Context, attrs: At
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
-        val cx = width * 0.5f
-        val cy = height * 0.5f
-        val r = min(width * 0.31f, height * 0.39f).coerceAtLeast(12f)
+        val cx = width * .5f
+        val cy = height * .46f
+        val r = min(width * .31f, height * .37f).coerceAtLeast(12f)
+        val pulse = .5f + .5f * sin(phase * PI / 180.0)
+
+        // Static machined containment ring; motion stays inside the core.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = 1.1f * density
         paint.color = 0x447C91AB
-        canvas.drawCircle(cx, cy, r * 1.52f, paint)
-        paint.color = 0x33FF315F
-        canvas.drawCircle(cx, cy, r * 1.25f, paint)
+        canvas.drawCircle(cx, cy, r * 1.30f, paint)
+        paint.color = 0x557D91AA
+        paint.strokeWidth = .75f * density
+        canvas.drawCircle(cx, cy, r * 1.12f, paint)
 
-        for (ring in 0..2) {
-            val rr = r * (0.72f + ring * 0.24f)
-            paint.color = if (ring == 2) 0x88EAF1FA.toInt() else 0x557D91AA
-            paint.strokeWidth = if (ring == 2) 1.6f * density else 0.9f * density
-            canvas.drawArc(cx - rr, cy - rr * 0.66f, cx + rr, cy + rr * 0.66f,
-                phase * (if (ring == 1) -0.65f else 0.42f) + ring * 92f, 218f, false, paint)
-        }
+        topFace.reset()
+        topFace.moveTo(cx, cy - r * .83f)
+        topFace.lineTo(cx + r * .73f, cy - r * .42f)
+        topFace.lineTo(cx, cy)
+        topFace.lineTo(cx - r * .73f, cy - r * .42f)
+        topFace.close()
 
-        val hex = Path()
-        for (i in 0 until 6) {
-            val a = -PI / 2.0 + i * PI / 3.0
-            val x = cx + cos(a).toFloat() * r
-            val y = cy + sin(a).toFloat() * r
-            if (i == 0) hex.moveTo(x, y) else hex.lineTo(x, y)
-        }
-        hex.close()
-        paint.color = 0x22FF315F
+        leftFace.reset()
+        leftFace.moveTo(cx - r * .73f, cy - r * .42f)
+        leftFace.lineTo(cx, cy)
+        leftFace.lineTo(cx, cy + r * .82f)
+        leftFace.lineTo(cx - r * .73f, cy + r * .40f)
+        leftFace.close()
+
+        rightFace.reset()
+        rightFace.moveTo(cx, cy)
+        rightFace.lineTo(cx + r * .73f, cy - r * .42f)
+        rightFace.lineTo(cx + r * .73f, cy + r * .40f)
+        rightFace.lineTo(cx, cy + r * .82f)
+        rightFace.close()
         paint.style = Paint.Style.FILL
-        canvas.drawPath(hex, paint)
+        paint.color = 0xFF606B78.toInt()
+        canvas.drawPath(topFace, paint)
+        paint.color = 0xFF202934.toInt()
+        canvas.drawPath(leftFace, paint)
+        paint.color = 0xFF343E4A.toInt()
+        canvas.drawPath(rightFace, paint)
+
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.8f * density
-        paint.color = 0xCCF0F4FC.toInt()
-        canvas.drawPath(hex, paint)
+        paint.strokeWidth = 1.7f * density
+        paint.color = 0xFFD5DDE6.toInt()
+        canvas.drawPath(top, paint)
+        paint.color = 0xFF8794A3.toInt()
+        canvas.drawPath(left, paint)
+        canvas.drawPath(right, paint)
 
-        for (i in 0 until 6) {
-            val a = -PI / 2.0 + i * PI / 3.0
-            val x = cx + cos(a).toFloat() * r
-            val y = cy + sin(a).toFloat() * r
-            paint.style = Paint.Style.FILL
-            paint.color = if (i % 2 == 0) 0xFFFF426B.toInt() else 0xFF9DDCF5.toInt()
-            canvas.drawCircle(x, y, 2.2f * density, paint)
-        }
-
-        val orbitAngle = phase * PI / 180.0
-        val ox = cx + cos(orbitAngle).toFloat() * r * 1.48f
-        val oy = cy + sin(orbitAngle).toFloat() * r * 0.64f
-        paint.color = Color.WHITE
-        paint.setShadowLayer(7f * density, 0f, 0f, 0xAAFF315F.toInt())
-        canvas.drawCircle(ox, oy, 2.6f * density, paint)
-        paint.clearShadowLayer()
+        // The energy cell is recessed into the joined faces, not orbiting outside the cube.
+        paint.style = Paint.Style.FILL
+        paint.color = 0xFF080B11.toInt()
+        canvas.drawCircle(cx, cy + r * .18f, r * .30f, paint)
+        paint.color = Color.argb((55f + pulse * 95f).toInt(), 255, 20, 58)
+        canvas.drawCircle(cx, cy + r * .18f, r * .25f, paint)
+        paint.color = Color.argb((90f + pulse * 130f).toInt(), 255, 48, 86)
+        canvas.drawCircle(cx, cy + r * .18f, r * .13f, paint)
+        paint.color = Color.argb((160f + pulse * 95f).toInt().coerceIn(0, 255), 255, 205, 218)
+        canvas.drawCircle(cx, cy + r * .18f, r * .045f, paint)
 
         paint.style = Paint.Style.FILL
-        paint.color = Color.WHITE
         paint.textAlign = Paint.Align.CENTER
-        paint.typeface = android.graphics.Typeface.create("serif", android.graphics.Typeface.BOLD_ITALIC)
-        paint.textSize = 18f * density
-        paint.setShadowLayer(6f * density, 0f, 0f, 0xAAFF315F.toInt())
-        canvas.drawText("GS", cx, cy + 6f * density, paint)
-        paint.clearShadowLayer()
-        paint.textSize = 6.5f * density
         paint.typeface = android.graphics.Typeface.DEFAULT_BOLD
+        paint.textSize = 6.5f * density
         paint.color = 0xFF9EADBF.toInt()
         canvas.drawText("PER-GAME PROFILE", cx, height - 8f * density, paint)
     }
