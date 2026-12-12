@@ -55,7 +55,7 @@
                 android:layout_height="wrap_content"
                 android:layout_marginStart="12dp"
                 android:layout_weight="1"
-                android:text="GAME SUITE  /  GAME PROFILE"
+                android:text="ARKCUBE  /  GAME PROFILE"
                 android:textColor="@color/text_primary"
                 android:textSize="13sp"
                 android:textStyle="bold" />
@@ -215,7 +215,7 @@
                     android:id="@+id/profileNeonX"
                     android:layout_width="190dp"
                     android:layout_height="150dp"
-                    android:contentDescription="Game Suite animated X emblem" />
+                    android:contentDescription="ARKCUBE animated X emblem" />
 
                 <TextView
                     android:layout_width="wrap_content"
