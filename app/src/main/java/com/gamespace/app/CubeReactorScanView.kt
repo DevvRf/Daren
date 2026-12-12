@@ -96,7 +96,7 @@ class CubeReactorScanView(
         val scanY = cy - coreSize * 1.25f + coreSize * 2.5f * p
         fill.shader = android.graphics.LinearGradient(
             0f, scanY - dp(15f), 0f, scanY + dp(15f),
-            intArrayOf(Color.TRANSPARENT, 0x66FF3159, 0xAAFFC4D0, 0x66FF3159, Color.TRANSPARENT),
+            intArrayOf(Color.TRANSPARENT, 0x66FF3159.toInt(), 0xAAFFC4D0.toInt(), 0x66FF3159.toInt(), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
         canvas.drawRect(cx - coreSize * 1.35f, scanY - dp(15f), cx + coreSize * 1.35f, scanY + dp(15f), fill)

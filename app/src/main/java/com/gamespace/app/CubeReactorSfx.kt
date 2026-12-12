@@ -65,7 +65,7 @@ object CubeReactorSfx {
                 track.play()
                 var frame = 0
                 while (frame < totalFrames && generation == runId && !Thread.currentThread().isInterrupted) {
-                    val count = min(CHUNK_FRAMES, totalFrames - frame)
+                    val count = minOf(CHUNK_FRAMES, totalFrames - frame)
                     for (i in 0 until count) {
                         val index = frame + i
                         val t = index.toDouble() / SAMPLE_RATE
