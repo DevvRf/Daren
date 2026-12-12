@@ -22,7 +22,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="ARKCUBE"
+            android:text="CUBEREACTOR"
             android:textColor="#F6F7F9"
             android:textSize="21sp"
             android:textStyle="bold"
@@ -34,7 +34,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="5dp"
-            android:text="INDUSTRIAL ENERGY SYSTEM"
+            android:text="PLASMA ENERGY SYSTEM"
             android:textColor="#A9AFB9"
             android:textSize="8sp"
             android:letterSpacing="0.24" />
@@ -51,7 +51,7 @@
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="REACTOR INITIALIZATION"
+            android:text="CORE IGNITION SEQUENCE"
             android:textColor="#FF5976"
             android:textSize="9sp"
             android:textStyle="bold"
@@ -61,7 +61,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="6dp"
-            android:text="CHARGING CORE  /  SYNCHRONIZING ENERGY GRID"
+            android:text="ENGINE STARTUP  /  ENERGY CHARGE  /  PEAK OUTPUT"
             android:textColor="#929BA8"
             android:textSize="7sp"
             android:letterSpacing="0.11" />
