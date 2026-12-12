@@ -11,6 +11,7 @@ import android.widget.TextView
 
 /** Full-screen ambient experience: only the return-to-Library button remains visible. */
 class AmbientSpaceActivity : GameSuiteActivity() {
+    override val useArkCubeBackground: Boolean = false
 
     private data class AmbientTrack(val resourceId: Int, val label: String)
 

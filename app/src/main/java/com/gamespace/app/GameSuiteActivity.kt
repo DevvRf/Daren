@@ -7,6 +7,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -16,6 +17,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 abstract class GameSuiteActivity : AppCompatActivity() {
     /** Set false only for the original splash/intro scene, which must remain untouched. */
     protected open val repeatAmbientBackground: Boolean = true
+    protected open val useArkCubeBackground: Boolean = true
     private var wrappedContent = false
     private var ambientBackground: SpaceshipBackgroundView? = null
 
@@ -104,8 +106,16 @@ abstract class GameSuiteActivity : AppCompatActivity() {
                 ViewGroup.LayoutParams.MATCH_PARENT
             )
         }
-        val backgroundView = SpaceshipBackgroundView(this)
-        ambientBackground = backgroundView
+        val backgroundView: View = if (useArkCubeBackground) {
+            ImageView(this).apply {
+                setImageResource(R.drawable.arkcube_background)
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                contentDescription = "ARKCUBE plasma interface background"
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            }
+        } else {
+            SpaceshipBackgroundView(this).also { ambientBackground = it }
+        }
         shell.addView(
             backgroundView,
             FrameLayout.LayoutParams(
