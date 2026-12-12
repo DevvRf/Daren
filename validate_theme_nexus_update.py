@@ -53,7 +53,8 @@ checks = {
     ),
     "Nexus gives each injected touch a release-settling gap": (
         "INTER_TARGET_GAP_MS" in engine
-        and "TAP_HOLD_MS = 52" in engine
+        and "TAP_HOLD_MS = 52" in (JAVA / "NexusModels.kt").read_text()
+        and "INTER_TARGET_GAP_MS = 48" in (JAVA / "NexusModels.kt").read_text()
     ),
 }
 failed = [name for name, ok in checks.items() if not ok]

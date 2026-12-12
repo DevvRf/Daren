@@ -131,7 +131,8 @@ data class NexusTemplate(
 object NexusLimits {
     const val MAX_TARGETS = 32
     const val MAX_DELAY_MS = 10_000
-    const val TAP_HOLD_MS = 38
+    const val TAP_HOLD_MS = 52
+    const val INTER_TARGET_GAP_MS = 48
 }
 
 /** Independent preferences namespace. Nexus never reads or writes Macro settings. */
