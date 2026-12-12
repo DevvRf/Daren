@@ -54,6 +54,19 @@ class BladeEnergyHandleView(
     }
     private val pulsePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private var breathe = 0.42f
+    private var themeAccent: Int = GameSuiteTheme.color(context)
+
+    fun setThemeAccent(color: Int) {
+        themeAccent = color
+        invalidate()
+    }
+
+    private fun accent(alpha: Int, scale: Float = 1f): Int = Color.argb(
+        alpha.coerceIn(0, 255),
+        (Color.red(themeAccent) * scale).toInt().coerceIn(0, 255),
+        (Color.green(themeAccent) * scale).toInt().coerceIn(0, 255),
+        (Color.blue(themeAccent) * scale).toInt().coerceIn(0, 255)
+    )
     private var idleAnimator: ValueAnimator? = null
 
     init {
@@ -124,10 +137,10 @@ class BladeEnergyHandleView(
         val intensity = if (isPressed) 1f else breathe
         // Wide bloom is drawn first, under the glass body.
         glowPaint.strokeWidth = dp(if (isPressed) 9.5f else 7.5f)
-        glowPaint.color = Color.argb((34 + intensity * 56).toInt(), 255, 18, 58)
+        glowPaint.color = accent((34 + intensity * 56).toInt(), 0.72f)
         canvas.drawPath(shell, glowPaint)
         glowPaint.strokeWidth = dp(4.1f)
-        glowPaint.color = Color.argb((82 + intensity * 82).toInt(), 255, 28, 67)
+        glowPaint.color = accent((82 + intensity * 82).toInt(), 0.90f)
         canvas.drawPath(shell, glowPaint)
 
         fillPaint.shader = LinearGradient(
@@ -135,8 +148,8 @@ class BladeEnergyHandleView(
             cx + inward * dp(6f), cy,
             intArrayOf(
                 Color.argb(235, 17, 9, 15),
-                Color.argb(248, 70, 5, 19),
-                Color.argb(248, 132, 8, 31),
+                accent(248, 0.27f),
+                accent(248, 0.52f),
                 Color.argb(238, 19, 8, 16)
             ),
             floatArrayOf(0f, 0.34f, 0.62f, 1f),
@@ -145,7 +158,7 @@ class BladeEnergyHandleView(
         canvas.drawPath(shell, fillPaint)
         fillPaint.shader = null
 
-        rimPaint.color = Color.argb((150 + intensity * 90).toInt().coerceIn(0, 255), 255, 40, 76)
+        rimPaint.color = accent((150 + intensity * 90).toInt())
         canvas.drawPath(shell, rimPaint)
 
         // A narrow glass reflection runs along the outward bevel.
@@ -162,10 +175,10 @@ class BladeEnergyHandleView(
         corePaint.shader = LinearGradient(
             cx, yTop + dp(17f), cx, yBottom - dp(17f),
             intArrayOf(
-                Color.argb(80, 255, 36, 76),
-                Color.argb((190 + intensity * 65).toInt().coerceIn(0, 255), 255, 111, 135),
+                accent(80, 0.85f),
+                accent((190 + intensity * 65).toInt().coerceIn(0, 255), 1.10f),
                 Color.WHITE,
-                Color.argb(210, 255, 34, 75)
+                accent(210)
             ),
             null, Shader.TileMode.CLAMP
         )
@@ -174,7 +187,7 @@ class BladeEnergyHandleView(
 
         pulsePaint.shader = RadialGradient(
             cx + inward * dp(1.5f), cy, dp(if (isPressed) 10f else 7f),
-            intArrayOf(Color.argb((42 + intensity * 55).toInt(), 255, 44, 83), Color.TRANSPARENT),
+            intArrayOf(accent((42 + intensity * 55).toInt()), Color.TRANSPARENT),
             null, Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx + inward * dp(1.5f), cy, dp(if (isPressed) 10f else 7f), pulsePaint)
@@ -186,12 +199,12 @@ class BladeEnergyHandleView(
             lineTo(cx + inward * dp(5.6f), cy)
             lineTo(cx + inward * dp(1.4f), cy + dp(3.4f))
         }
-        fillPaint.color = Color.argb((170 + intensity * 85).toInt().coerceIn(0, 255), 255, 54, 91)
+        fillPaint.color = accent((170 + intensity * 85).toInt())
         canvas.drawPath(arrow, fillPaint)
 
         // Three micro-cut facets distinguish the blade from an ordinary glowing pill.
         val tickPaint = facetPaint
-        tickPaint.color = Color.argb((70 + intensity * 80).toInt().coerceIn(0, 255), 255, 115, 133)
+        tickPaint.color = accent((70 + intensity * 80).toInt(), 1.08f)
         for (i in 0..2) {
             val yy = yTop + dp(17f + i * 4.2f)
             canvas.drawLine(

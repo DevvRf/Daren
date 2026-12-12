@@ -127,6 +127,66 @@ class HudLineIconView(
                 canvas.drawRect(3f, 14f, 10f, 21f, paint)
                 canvas.drawRect(14f, 14f, 21f, 21f, paint)
             }
+            "wrench" -> {
+                path.moveTo(14f, 3f)
+                path.cubicTo(18.5f, 1f, 22f, 4.2f, 21f, 8.5f)
+                path.cubicTo(20.7f, 10f, 19.8f, 11.1f, 18.5f, 12f)
+                path.lineTo(15.5f, 9.2f); path.lineTo(10.6f, 14.1f)
+                path.lineTo(13.3f, 16.8f); path.lineTo(10.1f, 20f)
+                path.lineTo(2.5f, 12.4f); path.lineTo(5.7f, 9.2f)
+                path.lineTo(8.5f, 12f); path.lineTo(13.4f, 7.1f); path.lineTo(10.7f, 4.4f)
+                path.quadTo(12f, 3.2f, 14f, 3f)
+            }
+            "touch" -> {
+                path.moveTo(9f, 21f); path.lineTo(6f, 16f)
+                path.quadTo(4.5f, 13.5f, 6.5f, 12.5f); path.quadTo(8f, 12f, 9f, 14f)
+                path.lineTo(9f, 5.5f); path.quadTo(9f, 3f, 11f, 3f); path.quadTo(13f, 3f, 13f, 5.5f)
+                path.lineTo(13f, 12f); path.quadTo(15f, 10f, 17f, 12f); path.quadTo(19f, 11f, 20f, 14f)
+                path.lineTo(20f, 17f); path.quadTo(19f, 21f, 15f, 21f); path.close()
+                path.moveTo(4f, 4f); path.lineTo(2f, 2f); path.moveTo(19f, 4f); path.lineTo(21f, 2f)
+            }
+            "thermal" -> {
+                canvas.drawRoundRect(RectF(9f, 3f, 15f, 17f), 3f, 3f, paint)
+                canvas.drawCircle(12f, 18f, 4f, paint)
+                path.moveTo(12f, 7f); path.lineTo(12f, 18f)
+                path.moveTo(15f, 7f); path.lineTo(17f, 7f); path.moveTo(15f, 11f); path.lineTo(17f, 11f)
+            }
+            "device" -> {
+                canvas.drawRoundRect(RectF(3f, 3f, 21f, 21f), 3f, 3f, paint)
+                canvas.drawRect(7f, 7f, 17f, 17f, paint)
+                path.moveTo(8f, 1f); path.lineTo(8f, 3f); path.moveTo(16f, 1f); path.lineTo(16f, 3f)
+                path.moveTo(8f, 21f); path.lineTo(8f, 23f); path.moveTo(16f, 21f); path.lineTo(16f, 23f)
+            }
+            "ram" -> {
+                canvas.drawRect(6f, 6f, 18f, 18f, paint); canvas.drawRect(9f, 9f, 15f, 15f, paint)
+                for (i in 0..2) {
+                    val p = 8f + i * 4f
+                    path.moveTo(p, 2f); path.lineTo(p, 6f); path.moveTo(p, 18f); path.lineTo(p, 22f)
+                    path.moveTo(2f, p); path.lineTo(6f, p); path.moveTo(18f, p); path.lineTo(22f, p)
+                }
+            }
+            "ambient" -> {
+                canvas.drawCircle(10f, 10f, 6f, paint)
+                path.moveTo(15f, 4f); path.quadTo(20f, 12f, 15f, 19f); path.quadTo(22f, 16f, 22f, 11f); path.quadTo(21f, 5f, 15f, 4f)
+                path.moveTo(4f, 20f); path.lineTo(4f, 21f); path.moveTo(22f, 2f); path.lineTo(22f, 3f)
+            }
+            "palette" -> {
+                canvas.drawCircle(12f, 12f, 9f, paint)
+                paint.style = Paint.Style.FILL
+                canvas.drawCircle(8f, 8f, 1.25f, paint); canvas.drawCircle(15f, 7f, 1.25f, paint); canvas.drawCircle(17f, 14f, 1.25f, paint)
+                paint.style = Paint.Style.STROKE
+                canvas.drawCircle(10f, 16f, 1.2f, paint)
+            }
+            "refresh" -> {
+                path.moveTo(19f, 8f); path.lineTo(19f, 3f); path.lineTo(14f, 3f)
+                path.moveTo(19f, 3f); path.quadTo(22f, 7f, 20f, 12f)
+                path.moveTo(5f, 16f); path.lineTo(5f, 21f); path.lineTo(10f, 21f)
+                path.moveTo(5f, 21f); path.quadTo(2f, 17f, 4f, 12f)
+            }
+            "music" -> {
+                path.moveTo(14f, 4f); path.lineTo(14f, 17f); path.lineTo(21f, 15f); path.lineTo(21f, 2f); path.close()
+                canvas.drawCircle(9f, 18f, 3f, paint); canvas.drawCircle(18f, 16f, 3f, paint)
+            }
             "info" -> {
                 canvas.drawCircle(12f, 12f, 9f, paint)
                 path.moveTo(12f, 11f); path.lineTo(12f, 17f)

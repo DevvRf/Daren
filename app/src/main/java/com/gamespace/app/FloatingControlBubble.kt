@@ -2100,15 +2100,18 @@ class FloatingControlBubble(
         val upper = title.uppercase(Locale.getDefault())
         val spec = when {
             "CROSSHAIR" in upper || "AIM" in upper -> Triple("aim", "AIM / VISUAL TARGET", Color.rgb(74, 204, 255))
-            "NETWORK" in upper || "NEXUS" in upper -> Triple("net", "LINK / CONNECTION", Color.rgb(79, 213, 190))
+            "NEXUS" in upper -> Triple("nexus", "SEQUENTIAL TARGET CONTROL", Color.rgb(118, 201, 255))
+            "NETWORK" in upper -> Triple("net", "LINK / CONNECTION", Color.rgb(79, 213, 190))
             "MONITOR" in upper -> Triple("monitor", "LIVE TELEMETRY", Color.rgb(91, 225, 173))
-            "REFRESH" in upper || "DISPLAY" in upper -> Triple("display", "DISPLAY / FRAME CONTROL", Color.rgb(124, 166, 255))
-            "MUSIC" in upper -> Triple("volume", "AUDIO / SOUND LAB", Color.rgb(206, 151, 255))
-            "DEVICE" in upper -> Triple("info", "HARDWARE / DEVICE DATA", Color.rgb(255, 190, 105))
-            "THEME" in upper -> Triple("tools", "VISUAL / PERSONALIZATION", Color.rgb(255, 126, 161))
-            "QUICK SYSTEM" in upper -> Triple("display", "ANDROID / SYSTEM ACTIONS", Color.rgb(255, 174, 92))
-            "MACRO" in upper -> Triple("tools", "INPUT / SEQUENCE CONTROL", Color.rgb(255, 115, 145))
-            else -> Triple("tools", "ARKCUBE / UTILITY", HUD_CYAN)
+            "REFRESH" in upper -> Triple("refresh", "DISPLAY / FRAME RATE", Color.rgb(124, 166, 255))
+            "DISPLAY" in upper -> Triple("display", "DISPLAY / FRAME CONTROL", Color.rgb(124, 166, 255))
+            "MUSIC" in upper -> Triple("music", "AUDIO / LOCAL PLAYBACK", Color.rgb(206, 151, 255))
+            "DEVICE" in upper -> Triple("device", "HARDWARE / DEVICE DATA", Color.rgb(255, 190, 105))
+            "THEME" in upper -> Triple("palette", "VISUAL / PERSONALIZATION", Color.rgb(255, 126, 161))
+            "QUICK SYSTEM" in upper -> Triple("gear", "ANDROID / SYSTEM ACTIONS", Color.rgb(255, 174, 92))
+            "MACRO" in upper -> Triple("macro", "INPUT / SEQUENCE CONTROL", Color.rgb(255, 115, 145))
+            "SENSITIVITY" in upper -> Triple("touch", "TOUCH / RESPONSE CONTROL", Color.rgb(110, 199, 255))
+            else -> Triple("wrench", "ARKCUBE / UTILITY", HUD_CYAN)
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -3114,6 +3117,7 @@ class FloatingControlBubble(
             view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(54, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
         if (view is HudLineIconView) view.setTint(accent)
+        if (view is BladeEnergyHandleView) view.setThemeAccent(accent)
         if (view is HudCpuGaugeView) view.setAccent(accent)
         if (view is NeonVerticalSliderView) view.setAccent(accent)
         if (view is android.view.ViewGroup) {
