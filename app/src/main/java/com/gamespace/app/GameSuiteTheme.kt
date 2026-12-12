@@ -1,6 +1,12 @@
 package com.gamespace.app
 
 import android.app.Activity
+import android.app.Dialog
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.Typeface
+import android.graphics.drawable.ColorDrawable
 import android.content.Context
 import android.graphics.Color
 import android.graphics.drawable.Drawable
@@ -8,7 +14,12 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.Button
 import android.widget.TextView
-import androidx.appcompat.app.AlertDialog
+import android.view.Gravity
+import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 import java.util.WeakHashMap
 
 /** Shared graphite-first visual system for Library, settings and game controls. */
@@ -48,18 +59,222 @@ object GameSuiteTheme {
     )
 
     fun showPicker(activity: Activity, onApplied: (() -> Unit)? = null) {
+        val dialog = Dialog(activity)
+        val density = activity.resources.displayMetrics.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
         val prefs = activity.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        val current = prefs.getString(KEY, "#FF1744")
-        val selected = accents.indexOfFirst { it.hex.equals(current, true) }.coerceAtLeast(0)
-        AlertDialog.Builder(activity)
-            .setTitle("CubeReactor  /  THEME STUDIO")
-            .setSingleChoiceItems(accents.map { "●  ${it.name}" }.toTypedArray(), selected) { dialog, which ->
-                prefs.edit().putString(KEY, accents[which].hex).apply()
-                dialog.dismiss()
-                onApplied?.invoke()
+        val current = prefs.getString(KEY, "#FF1744") ?: "#FF1744"
+        val selectedAccent = accents.firstOrNull { it.hex.equals(current, true) } ?: accents.first()
+
+        val root = FrameLayout(activity).apply {
+            setBackgroundColor(Color.rgb(5, 6, 8))
+        }
+        val panel = ThemeStudioSurface(activity).apply {
+            setPadding(dp(18), dp(18), dp(18), dp(16))
+            clipChildren = true
+        }
+        val content = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.TOP
+        }
+
+        val header = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        header.addView(ThemeCubeMark(activity), LinearLayout.LayoutParams(dp(76), dp(76)))
+        val heading = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), 0, 0, 0)
+        }
+        heading.addView(TextView(activity).apply {
+            text = "ArkCube"
+            textSize = 15f
+            setTextColor(Color.rgb(166, 168, 181))
+            includeFontPadding = false
+            typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+        })
+        heading.addView(TextView(activity).apply {
+            text = "THEME STUDIO"
+            textSize = 31f
+            setTextColor(Color.rgb(248, 246, 249))
+            includeFontPadding = false
+            letterSpacing = -0.025f
+            typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD_ITALIC)
+            setShadowLayer(dp(13).toFloat(), 0f, dp(1).toFloat(), Color.argb(190, 255, 28, 70))
+        }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(5) })
+        header.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        content.addView(header, LinearLayout.LayoutParams(-1, dp(78)))
+
+        content.addView(ThemeSpectrumBar(activity), LinearLayout.LayoutParams(-1, dp(7)).apply {
+            topMargin = dp(18)
+            bottomMargin = dp(22)
+        })
+
+        val scroll = ScrollView(activity).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            setVerticalScrollBarEnabled(false)
+        }
+        val options = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+        val ordered = ArrayList<Accent>().apply {
+            add(selectedAccent)
+            accents.firstOrNull { it.name.equals("VIOLET", true) && it != selectedAccent }?.let { add(it) }
+            accents.filterNot { it in this }.forEach { add(it) }
+        }
+        ordered.forEachIndexed { index, accent ->
+            val active = accent.hex.equals(current, true)
+            val row = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(18), 0, dp(18), 0)
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    shape = android.graphics.drawable.GradientDrawable.RECTANGLE
+                    setColor(if (active) Color.rgb(29, 31, 40) else Color.rgb(24, 26, 33))
+                    if (active) setStroke(dp(2), Color.rgb(255, 43, 82))
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    prefs.edit().putString(KEY, accent.hex).apply()
+                    dialog.dismiss()
+                    onApplied?.invoke()
+                }
             }
-            .setNegativeButton("CLOSE", null)
-            .show()
+            row.addView(TextView(activity).apply {
+                text = accent.name
+                textSize = 23f
+                setTextColor(if (active) Color.rgb(246, 246, 250) else Color.rgb(197, 200, 209))
+                includeFontPadding = false
+                letterSpacing = -0.015f
+                typeface = Typeface.create("sans-serif-condensed", Typeface.NORMAL)
+            }, LinearLayout.LayoutParams(0, -1, 1f))
+            if (active) {
+                row.addView(TextView(activity).apply {
+                    text = "Aktif"
+                    textSize = 16f
+                    setTextColor(Color.rgb(166, 168, 181))
+                    includeFontPadding = false
+                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                })
+            }
+            options.addView(row, LinearLayout.LayoutParams(-1, dp(64)).apply {
+                if (index > 0) topMargin = dp(8)
+            })
+        }
+        scroll.addView(options, ScrollView.LayoutParams(-1, -2))
+        content.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        panel.addView(content, FrameLayout.LayoutParams(-1, -1))
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1).apply {
+            setMargins(dp(12), dp(12), dp(12), dp(12))
+        })
+        dialog.setContentView(root)
+        dialog.setCancelable(true)
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            attributes = attributes.apply { dimAmount = 0.86f }
+            setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT)
+            statusBarColor = Color.rgb(5, 6, 8)
+            navigationBarColor = Color.rgb(5, 6, 8)
+        }
+    }
+
+    private class ThemeStudioSurface(context: Context) : FrameLayout(context) {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(17, 19, 24) }
+        init { setWillNotDraw(false) }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val cut = 20f * resources.displayMetrics.density
+            val path = Path().apply {
+                moveTo(cut, 0f)
+                lineTo(width.toFloat(), 0f)
+                lineTo(width.toFloat(), height - cut)
+                lineTo(width - cut, height.toFloat())
+                lineTo(0f, height.toFloat())
+                lineTo(0f, cut)
+                close()
+            }
+            canvas.drawPath(path, fill)
+        }
+    }
+
+    private class ThemeCubeMark(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.rgb(255, 43, 82)
+            style = Paint.Style.STROKE
+            strokeWidth = 4.2f * density
+            strokeJoin = Paint.Join.ROUND
+            strokeCap = Paint.Cap.SQUARE
+        }
+        init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            val path = Path().apply {
+                moveTo(w * 0.50f, h * 0.06f)
+                lineTo(w * 0.91f, h * 0.28f)
+                lineTo(w * 0.91f, h * 0.73f)
+                lineTo(w * 0.50f, h * 0.96f)
+                lineTo(w * 0.09f, h * 0.73f)
+                lineTo(w * 0.09f, h * 0.28f)
+                close()
+                moveTo(w * 0.09f, h * 0.28f)
+                lineTo(w * 0.50f, h * 0.50f)
+                lineTo(w * 0.91f, h * 0.28f)
+                moveTo(w * 0.50f, h * 0.50f)
+                lineTo(w * 0.50f, h * 0.96f)
+            }
+            paint.setShadowLayer(8f * density, 0f, 0f, Color.argb(95, 255, 35, 76))
+            canvas.drawPath(path, paint)
+            paint.clearShadowLayer()
+        }
+    }
+
+    private class ThemeSpectrumBar(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val colors = intArrayOf(
+            Color.rgb(255, 43, 82),
+            Color.rgb(133, 79, 246),
+            Color.rgb(248, 183, 37),
+            Color.rgb(226, 45, 192),
+            Color.rgb(20, 202, 226)
+        )
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        init { setLayerType(View.LAYER_TYPE_SOFTWARE, null) }
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            val gap = 5f * density
+            val skew = 8f * density
+            val weights = floatArrayOf(0.46f, 0.15f, 0.15f, 0.15f, 0.15f)
+            val totalWeight = weights.sum()
+            val usable = width - gap * (colors.size - 1)
+            var x = 0f
+            colors.forEachIndexed { index, color ->
+                val segmentWidth = usable * weights[index] / totalWeight
+                val path = Path().apply {
+                    moveTo(x + skew, 0f)
+                    lineTo(x + segmentWidth, 0f)
+                    lineTo(x + segmentWidth - skew, height.toFloat())
+                    lineTo(x, height.toFloat())
+                    close()
+                }
+                paint.color = color
+                if (index == 0) paint.setShadowLayer(12f * density, 0f, 0f, Color.argb(210, 255, 34, 75))
+                else paint.clearShadowLayer()
+                canvas.drawPath(path, paint)
+                x += segmentWidth + gap
+            }
+            paint.clearShadowLayer()
+        }
     }
 
     /** Install once per Activity root and style later-added dynamic controls too. */
