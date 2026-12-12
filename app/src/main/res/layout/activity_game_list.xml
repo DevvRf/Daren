@@ -29,7 +29,7 @@
         <View android:layout_width="1dp" android:layout_height="28dp"
             android:layout_marginStart="17dp" android:layout_marginEnd="14dp" android:background="#4B535E" />
         <TextView android:id="@+id/txtLibraryBrand" android:layout_width="0dp" android:layout_height="wrap_content"
-            android:layout_weight="1" android:text="GAME LIBRARY  /  SESSION CONTROL"
+            android:layout_weight="1" android:text="SESSION CONTROL"
             android:textColor="#FF526F" android:textSize="10sp" android:textStyle="bold"
             android:letterSpacing="0.13" android:shadowColor="#66FF1744" android:shadowRadius="3" />
         <TextView android:id="@+id/btnLibraryThemeStudio" android:layout_width="92dp" android:layout_height="35dp"

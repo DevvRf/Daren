@@ -159,15 +159,21 @@ class GameListActivity : GameSuiteActivity() {
                 else adapter.setSelectedPosition(RecyclerView.NO_POSITION)
             }
         })
+        val sessionProfiles = store.loadAll()
         adapter = GameListAdapter(
-            store.loadAll(),
+            sessionProfiles,
             packageManager,
             onCardTap = { }
         ) { profile ->
             launchWithGalaxyTransition(profile)
         }
         recycler.adapter = adapter
-        recycler.post { updateCenteredSelection() }
+        val preselectedGameId = intent.getStringExtra(EXTRA_PRESELECTED_GAME_ID)
+        recycler.post {
+            val selectedPosition = sessionProfiles.indexOfFirst { it.id == preselectedGameId }
+            if (selectedPosition >= 0) recycler.scrollToPosition(selectedPosition)
+            recycler.post { updateCenteredSelection() }
+        }
 
         findViewById<Button>(R.id.btnGameLab).apply {
             tag = "gs-line-button"
@@ -386,4 +392,7 @@ class GameListActivity : GameSuiteActivity() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)
     }
 
+    companion object {
+        const val EXTRA_PRESELECTED_GAME_ID = "com.gamespace.app.extra.PRESELECTED_GAME_ID"
+    }
 }

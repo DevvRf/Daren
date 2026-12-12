@@ -52,16 +52,20 @@ class SplashActivity : GameSuiteActivity() {
         continueRunnable?.let(handler::removeCallbacks)
         continueRunnable = null
         ArkCubeBootSequence.finish()
-        val setupPrefs = getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
-        val setupAlreadyCompleted = setupPrefs.getBoolean("access_setup_complete", false)
-        val guideCompleted = setupPrefs.getBoolean("library_codex_complete", false)
-        val accessReadyNow = hasAllFirstRunAccess()
-        if (accessReadyNow && !setupAlreadyCompleted) {
-            setupPrefs.edit().putBoolean("access_setup_complete", true).apply()
+
+        // Use the original ignition splash only for a selected game-session handoff.
+        if (intent.getBooleanExtra(EXTRA_SESSION_HANDOFF, false)) {
+            val selectedGameId = intent.getStringExtra(EXTRA_SELECTED_GAME_ID)
+            startActivity(Intent(this, GameListActivity::class.java).apply {
+                putExtra(GameListActivity.EXTRA_PRESELECTED_GAME_ID, selectedGameId)
+            })
+            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+            finish()
+            return
         }
-        val destination = if (accessReadyNow && setupAlreadyCompleted && guideCompleted)
-            GameListActivity::class.java else PermissionGateActivity::class.java
-        startActivity(Intent(this, destination))
+
+        // Any legacy direct entry returns to the new portrait home.
+        startActivity(Intent(this, HomeActivity::class.java))
         overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
         finish()
     }
@@ -82,6 +86,8 @@ class SplashActivity : GameSuiteActivity() {
     }
 
     companion object {
+        const val EXTRA_SESSION_HANDOFF = "com.gamespace.app.extra.SESSION_HANDOFF"
+        const val EXTRA_SELECTED_GAME_ID = "com.gamespace.app.extra.SELECTED_GAME_ID"
         private const val INTRO_DURATION_MS = 4_000L
     }
 }

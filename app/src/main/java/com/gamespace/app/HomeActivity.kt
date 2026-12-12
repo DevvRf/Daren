@@ -1,0 +1,668 @@
+package com.gamespace.app
+
+import android.Manifest
+import android.app.ActivityManager
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.Drawable
+import android.graphics.drawable.GradientDrawable
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.TrafficStats
+import android.os.Bundle
+import android.os.Environment
+import android.os.Handler
+import android.os.Looper
+import android.os.StatFs
+import android.os.SystemClock
+import android.provider.Settings
+import android.view.Gravity
+import android.view.View
+import android.view.ViewGroup
+import android.view.animation.DecelerateInterpolator
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import java.util.Locale
+import kotlin.math.max
+
+/** Portrait app shell. Existing plasma splash is reserved for the game-session handoff. */
+class HomeActivity : GameSuiteActivity() {
+    override val repeatAmbientBackground = false
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var root: FrameLayout
+    private lateinit var backdrop: CubeReactorHomeBackdropView
+    private lateinit var gameList: LinearLayout
+    private lateinit var startButton: Button
+    private lateinit var connection: TextView
+    private lateinit var rxValue: TextView
+    private lateinit var txValue: TextView
+    private lateinit var ramValue: TextView
+    private lateinit var ramDetail: TextView
+    private lateinit var romValue: TextView
+    private lateinit var romDetail: TextView
+    private lateinit var shizukuStatus: TextView
+    private lateinit var shizukuButton: Button
+    private val permissionViews = linkedMapOf<String, TextView>()
+    private var selected: GameProfile? = null
+    private var previousRx = -1L
+    private var previousTx = -1L
+    private var previousSample = 0L
+    private var intro: View? = null
+
+    private val shizukuListener: (ShizukuManager.ConnectionStatus) -> Unit = {
+        if (!isFinishing && !isDestroyed) handler.post { refreshShizuku() }
+    }
+    private val pulse = object : Runnable {
+        override fun run() {
+            if (isFinishing || isDestroyed) return
+            refreshTelemetry()
+            handler.postDelayed(this, 1500L)
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+        window.statusBarColor = Color.TRANSPARENT
+        window.navigationBarColor = Color.rgb(5, 7, 12)
+        root = FrameLayout(this)
+        backdrop = CubeReactorHomeBackdropView(this)
+        root.addView(backdrop, FrameLayout.LayoutParams(-1, -1))
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(15), dp(8), dp(15), dp(8))
+        }
+        root.addView(shell, FrameLayout.LayoutParams(-1, -1))
+        shell.addView(header(), LinearLayout.LayoutParams(-1, dp(64)))
+        val pages = FrameLayout(this)
+        shell.addView(pages, LinearLayout.LayoutParams(-1, 0, 1f))
+        pages.addView(networkPage(), FrameLayout.LayoutParams(-1, -1))
+        pages.addView(libraryPage(), FrameLayout.LayoutParams(-1, -1))
+        pages.addView(controlPage(), FrameLayout.LayoutParams(-1, -1))
+        shell.addView(navigation(), LinearLayout.LayoutParams(-1, dp(68)))
+        setContentView(root)
+        ShizukuManager.addStatusListener(shizukuListener)
+        ShizukuManager.refreshStatus(this, autoBind = true)
+        renderGames()
+        selectTab(TAB_LIBRARY)
+        refreshPermissions()
+        refreshShizuku()
+        showStartup()
+    }
+
+    private fun header(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        addView(ImageView(this@HomeActivity).apply {
+            setImageResource(R.drawable.cube_reactor_profile)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "CubeReactor logo"
+        }, LinearLayout.LayoutParams(dp(47), dp(47)))
+        addView(LinearLayout(this@HomeActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), 0, 0, 0)
+            addView(label("CUBEREACTOR", 15f, Color.WHITE, true, 0.13f))
+            addView(label("PLASMA GAMING SYSTEM", 7f, MUTED, true, 0.12f))
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        addView(label("● ONLINE", 7f, ACCENT_LIGHT, true, 0.05f).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(8), dp(9), dp(8))
+            background = stroke(ACCENT, 18, 0.20f)
+        })
+    }
+
+    private fun networkPage(): View = ScrollView(this).apply {
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(LinearLayout(this@HomeActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(10), dp(2), dp(14))
+            addView(heading("NETWORK CORE", "LIVE TRAFFIC  /  RAM  /  INTERNAL STORAGE"))
+            val state = metric("CONNECTION STATE", "CHECKING", "ACTIVE NETWORK TRANSPORT")
+            connection = state.second
+            addView(state.first, fullMetric())
+            val row = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.HORIZONTAL }
+            val down = metric("DOWNLOAD", "—", "LIVE RX RATE")
+            val up = metric("UPLOAD", "—", "LIVE TX RATE")
+            rxValue = down.second
+            txValue = up.second
+            row.addView(down.first, LinearLayout.LayoutParams(0, dp(100), 1f))
+            row.addView(space(dp(8)), LinearLayout.LayoutParams(dp(8), 1))
+            row.addView(up.first, LinearLayout.LayoutParams(0, dp(100), 1f))
+            addView(row, LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(9) })
+            val ram = metric("RAM USAGE", "—", "SYSTEM MEMORY")
+            ramValue = ram.second
+            ramDetail = label("USED / TOTAL", 7f, MUTED)
+            (ram.first as LinearLayout).addView(ramDetail)
+            addView(ram.first, fullMetric())
+            val rom = metric("ROM / INTERNAL STORAGE", "—", "DEVICE DATA PARTITION")
+            romValue = rom.second
+            romDetail = label("USED / TOTAL", 7f, MUTED)
+            (rom.first as LinearLayout).addView(romDetail)
+            addView(rom.first, fullMetric())
+            addView(label("Traffic uses Android network counters. Storage reports the internal data partition.", 7.5f, MUTED)
+                .apply { setPadding(dp(4), dp(13), dp(4), 0) })
+        })
+    }
+
+    private fun libraryPage(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        setPadding(dp(2), dp(10), dp(2), dp(7))
+        addView(heading("GAME LIBRARY", "SELECT A TITLE  /  PREPARE YOUR SESSION"))
+        addView(action("＋  ADD GAME TO LIBRARY", false).apply {
+            setOnClickListener { startActivity(Intent(this@HomeActivity, AddGameActivity::class.java)) }
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10); bottomMargin = dp(9) })
+        val scroll = ScrollView(this@HomeActivity).apply { overScrollMode = View.OVER_SCROLL_NEVER }
+        gameList = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.VERTICAL }
+        scroll.addView(gameList, ScrollView.LayoutParams(-1, -2))
+        addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        startButton = action("START GAME SESSION  ›", true).apply {
+            isEnabled = false
+            alpha = 0.48f
+            setOnClickListener { beginSession() }
+        }
+        addView(startButton, LinearLayout.LayoutParams(-1, dp(49)).apply { topMargin = dp(7) })
+    }
+
+    private fun renderGames() {
+        if (!::gameList.isInitialized) return
+        gameList.removeAllViews()
+        val profiles = GameProfileStore(this).loadAll()
+        if (selected == null || profiles.none { it.id == selected?.id }) {
+            selected = profiles.firstOrNull { p -> p.packageName?.let(packageManager::getLaunchIntentForPackage) != null }
+                ?: profiles.firstOrNull()
+        }
+        if (profiles.isEmpty()) gameList.addView(emptyState("NO GAME IN YOUR HANGAR", "Add an installed game to begin."))
+        profiles.forEach { profile ->
+            gameList.addView(gameCard(profile), LinearLayout.LayoutParams(-1, dp(118)).apply { bottomMargin = dp(8) })
+        }
+        startButton.isEnabled = selected != null
+        startButton.alpha = if (selected == null) 0.48f else 1f
+        startButton.text = selected?.let { "START ${it.displayName.uppercase(Locale.getDefault()).take(17)}  ›" }
+            ?: "SELECT A GAME FIRST"
+    }
+
+    private fun gameCard(profile: GameProfile): View {
+        val active = selected?.id == profile.id
+        val accent = GameSuiteTheme.color(this)
+        val card = FrameLayout(this).apply {
+            background = rounded(Color.argb(216, 9, 13, 20), if (active) accent else BORDER, if (active) 1.4f else 0.7f, 15)
+            clipToOutline = true
+            isClickable = true
+            isFocusable = true
+        }
+        val info = profile.packageName?.let { runCatching { packageManager.getApplicationInfo(it, 0) }.getOrNull() }
+        val art: Drawable? = info?.let {
+            runCatching { it.loadBanner(packageManager) }.getOrNull()
+                ?: runCatching { it.loadIcon(packageManager) }.getOrNull()
+        }
+        card.addView(ImageView(this).apply {
+            if (art != null) setImageDrawable(art) else setImageResource(R.drawable.cube_reactor_profile)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            alpha = 0.20f
+        }, FrameLayout.LayoutParams(-1, -1))
+        card.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.argb(232, 3, 6, 11), Color.argb(86, 5, 8, 13), Color.argb(220, 3, 6, 11)))
+        }, FrameLayout.LayoutParams(-1, -1))
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(9), dp(8))
+        }
+        row.addView(ImageView(this).apply {
+            val icon = profile.packageName?.let { runCatching { packageManager.getApplicationIcon(it) }.getOrNull() }
+            if (icon != null) setImageDrawable(icon) else setImageResource(R.drawable.cube_reactor_profile)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(dp(5), dp(5), dp(5), dp(5))
+            background = rounded(Color.argb(220, 7, 10, 16), accent, 0.8f, 12)
+        }, LinearLayout.LayoutParams(dp(59), dp(59)))
+        val detail = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), 0, 0, 0)
+            addView(label(profile.displayName, 12f, Color.WHITE, true))
+            addView(label(profile.packageName ?: "PACKAGE NOT SET", 7f, MUTED).apply { setPadding(0, dp(4), 0, dp(5)) })
+            val installed = profile.packageName?.let { packageManager.getLaunchIntentForPackage(it) != null } == true
+            addView(label(if (installed) "● INSTALLED / READY" else "○ NOT INSTALLED", 7f,
+                if (installed) Color.rgb(102, 229, 173) else Color.rgb(246, 174, 104), true))
+        }
+        row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label(if (active) "✓" else "＋", 17f, if (active) accent else MUTED, true))
+        card.addView(row, FrameLayout.LayoutParams(-1, -1))
+        card.setOnClickListener { selected = profile; renderGames() }
+        return card
+    }
+
+    private fun beginSession() {
+        val profile = selected ?: return
+        val canLaunch = profile.packageName?.let { packageManager.getLaunchIntentForPackage(it) != null } == true
+        if (!canLaunch) {
+            Toast.makeText(this, "Game belum terpasang atau launcher tidak tersedia.", Toast.LENGTH_LONG).show()
+            return
+        }
+        startActivity(Intent(this, SplashActivity::class.java).apply {
+            putExtra(SplashActivity.EXTRA_SESSION_HANDOFF, true)
+            putExtra(SplashActivity.EXTRA_SELECTED_GAME_ID, profile.id)
+        })
+        overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
+    }
+
+    private fun controlPage(): View = ScrollView(this).apply {
+        overScrollMode = View.OVER_SCROLL_NEVER
+        addView(LinearLayout(this@HomeActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(2), dp(10), dp(2), dp(14))
+            addView(heading("CORE & SUPPORT", "PREMIUM  /  SHIZUKU  /  PERMISSIONS"))
+            val prime = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = rounded(Color.argb(226, 17, 18, 26), Color.argb(180, 221, 71, 99), 1.1f, 16)
+                addView(ImageView(this@HomeActivity).apply {
+                    setImageResource(R.drawable.cube_reactor_profile)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                }, LinearLayout.LayoutParams(dp(58), dp(58)))
+                addView(LinearLayout(this@HomeActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(9), 0, 0, 0)
+                    addView(label("CUBEREACTOR PRIME", 11f, Color.WHITE, true, 0.04f))
+                    addView(label("PREMIUM GAMING ENVIRONMENT", 7f, ACCENT_LIGHT, true).apply { setPadding(0, dp(4), 0, dp(4)) })
+                    addView(label("Built for control, clarity and performance.", 7f, MUTED))
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+            }
+            addView(prime, LinearLayout.LayoutParams(-1, dp(82)).apply { topMargin = dp(9) })
+            addView(action("SUPPORT THE DEVELOPER  ↗", false).apply {
+                setOnClickListener { safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
+            }, LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(7) })
+            val shizuku = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(11), dp(11), dp(11), dp(11))
+                background = rounded(CARD, BORDER, 0.8f, 14)
+                addView(label("SHIZUKU SERVICE", 8.5f, Color.WHITE, true, 0.08f))
+                shizukuStatus = label("STATUS / CHECKING", 7.5f, MUTED, true).apply { setPadding(0, dp(7), 0, dp(8)) }
+                addView(shizukuStatus)
+                shizukuButton = action("ACTIVATE SHIZUKU", true).apply { setOnClickListener { handleShizuku() } }
+                addView(shizukuButton, LinearLayout.LayoutParams(-1, dp(38)))
+            }
+            addView(shizuku, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+            addView(label("APP PERMISSIONS", 9f, Color.WHITE, true, 0.09f).apply {
+                setPadding(dp(3), dp(16), 0, dp(7))
+            })
+            permissionRow(this@HomeActivity, "overlay", "DISPLAY OVER OTHER APPS", "Floating Panel and in-game controls") {
+                safeOpen(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, android.net.Uri.parse("package:$packageName")))
+            }
+            permissionRow(this@HomeActivity, "usage", "USAGE ACCESS", "Detect the active game and session") {
+                safeOpen(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+            }
+            permissionRow(this@HomeActivity, "dnd", "DO NOT DISTURB ACCESS", "In-game DND control") {
+                safeOpen(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            }
+            permissionRow(this@HomeActivity, "write", "MODIFY SYSTEM SETTINGS", "Brightness and supported controls") {
+                safeOpen(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, android.net.Uri.parse("package:$packageName")))
+            }
+            permissionRow(this@HomeActivity, "notifications", "NOTIFICATIONS", "Service status and alerts") {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@HomeActivity,
+                        Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                    ActivityCompat.requestPermissions(this@HomeActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+                } else {
+                    safeOpen(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                        .putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+                }
+            }
+        })
+    }
+
+    private fun permissionRow(parent: LinearLayout, key: String, title: String, hint: String, open: () -> Unit) {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9), dp(7), dp(8), dp(7))
+            background = rounded(CARD, BORDER, 0.65f, 11)
+        }
+        val text = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        text.addView(label(title, 8f, Color.rgb(232, 236, 243), true))
+        text.addView(label(hint, 6.7f, MUTED).apply { setPadding(0, dp(3), 0, dp(3)) })
+        val status = label("CHECKING", 6.8f, Color.rgb(255, 175, 111), true)
+        permissionViews[key] = status
+        text.addView(status)
+        row.addView(text, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("OPEN", 7f, Color.WHITE, true).apply {
+            gravity = Gravity.CENTER
+            setPadding(dp(10), dp(8), dp(10), dp(8))
+            background = stroke(GameSuiteTheme.color(this@HomeActivity), 8, 0.22f)
+            setOnClickListener { open() }
+        })
+        parent.addView(row, LinearLayout.LayoutParams(-1, dp(66)).apply { bottomMargin = dp(6) })
+    }
+
+    private fun navigation(): View = LinearLayout(this).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPadding(dp(4), dp(5), dp(4), dp(4))
+        background = rounded(Color.argb(226, 7, 10, 16), BORDER, 0.7f, 18)
+        addView(navItem("⌁", "NETWORK", TAB_NETWORK), LinearLayout.LayoutParams(0, -1, 1f))
+        addView(navItem("◈", "LIBRARY", TAB_LIBRARY), LinearLayout.LayoutParams(0, -1, 1f))
+        addView(navItem("⬡", "CORE / SUPPORT", TAB_CONTROL), LinearLayout.LayoutParams(0, -1, 1f))
+    }
+
+    private fun navItem(symbol: String, title: String, tab: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        isClickable = true
+        isFocusable = true
+        tag = tab
+        setOnClickListener { selectTab(tab) }
+        addView(label(symbol, 17f, MUTED, true).apply { gravity = Gravity.CENTER })
+        addView(label(title, 6.7f, MUTED, true, 0.05f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(3), 0, 0)
+        })
+    }
+
+    private fun selectTab(tab: Int) {
+        val shell = root.getChildAt(1) as? LinearLayout ?: return
+        val pages = shell.getChildAt(1) as? FrameLayout ?: return
+        for (i in 0 until pages.childCount) pages.getChildAt(i).visibility = if (i == tab) View.VISIBLE else View.GONE
+        val nav = shell.getChildAt(2) as? LinearLayout ?: return
+        for (i in 0 until nav.childCount) {
+            val item = nav.getChildAt(i) as? LinearLayout ?: continue
+            val active = i == tab
+            item.background = if (active) rounded(Color.argb(55, 255, 42, 86), GameSuiteTheme.color(this), 1f, 12) else null
+            for (j in 0 until item.childCount) (item.getChildAt(j) as? TextView)?.setTextColor(if (active) Color.WHITE else MUTED)
+        }
+        if (tab == TAB_NETWORK) refreshTelemetry()
+        if (tab == TAB_CONTROL) { refreshPermissions(); refreshShizuku() }
+    }
+
+    private fun showStartup() {
+        val overlay = FrameLayout(this).apply { setBackgroundColor(Color.argb(224, 3, 5, 10)) }
+        val content = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
+        val ring = View(this).apply {
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.TRANSPARENT)
+                setStroke(dp(1), ACCENT)
+            }
+            alpha = 0.16f
+        }
+        val emblem = FrameLayout(this)
+        emblem.addView(ring, FrameLayout.LayoutParams(dp(188), dp(188), Gravity.CENTER))
+        val logo = ImageView(this).apply {
+            setImageResource(R.drawable.cube_reactor_profile)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            alpha = 0f
+            scaleX = 0.76f
+            scaleY = 0.76f
+        }
+        emblem.addView(logo, FrameLayout.LayoutParams(dp(142), dp(142), Gravity.CENTER))
+        content.addView(emblem, LinearLayout.LayoutParams(dp(218), dp(218)))
+        content.addView(label("CUBEREACTOR", 19f, Color.WHITE, true, 0.18f).apply { gravity = Gravity.CENTER })
+        content.addView(label("PLASMA GAMING SYSTEM", 7.5f, ACCENT_LIGHT, true, 0.16f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(17))
+        })
+        val bar = View(this).apply {
+            background = rounded(ACCENT, Color.TRANSPARENT, 0f, 3)
+            scaleX = 0f
+            pivotX = 0f
+        }
+        content.addView(bar, LinearLayout.LayoutParams(dp(128), dp(2)))
+        content.addView(label("REACTOR CORE  /  POWERING UP", 6.7f, MUTED, true, 0.1f).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(12), 0, 0)
+        })
+        overlay.addView(content, FrameLayout.LayoutParams(-1, -1))
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
+        intro = overlay
+        overlay.alpha = 0f
+        overlay.animate().alpha(1f).setDuration(220L).start()
+        logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(850L)
+            .setInterpolator(DecelerateInterpolator(1.4f)).start()
+        bar.animate().scaleX(1f).setStartDelay(100L).setDuration(1450L)
+            .setInterpolator(DecelerateInterpolator()).start()
+        ring.animate().alpha(0.82f).scaleX(1.18f).scaleY(1.18f).setDuration(1200L).withEndAction {
+            if (!isFinishing && !isDestroyed) ring.animate().alpha(0.28f).scaleX(1f).scaleY(1f).setDuration(650L).start()
+        }.start()
+        handler.postDelayed({
+            if (!isFinishing && !isDestroyed) overlay.animate().alpha(0f).setDuration(300L).withEndAction {
+                (overlay.parent as? ViewGroup)?.removeView(overlay)
+                intro = null
+            }.start()
+        }, STARTUP_MS)
+    }
+
+    private fun refreshTelemetry() {
+        if (!::connection.isInitialized) return
+        val now = SystemClock.elapsedRealtime()
+        val rx = TrafficStats.getTotalRxBytes()
+        val tx = TrafficStats.getTotalTxBytes()
+        if (rx >= 0 && tx >= 0 && previousRx >= 0 && previousTx >= 0 && previousSample > 0) {
+            val elapsed = max(1L, now - previousSample)
+            rxValue.text = "${bytes(max(0L, rx - previousRx) * 1000L / elapsed)}/s"
+            txValue.text = "${bytes(max(0L, tx - previousTx) * 1000L / elapsed)}/s"
+        } else {
+            rxValue.text = "SAMPLING"
+            txValue.text = "SAMPLING"
+        }
+        previousRx = rx
+        previousTx = tx
+        previousSample = now
+
+        val manager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memory = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memory)
+        val used = max(0L, memory.totalMem - memory.availMem)
+        ramValue.text = if (memory.totalMem > 0) "${used * 100 / memory.totalMem}%" else "N/A"
+        ramDetail.text = "${bytes(used)} USED  /  ${bytes(memory.totalMem)} TOTAL"
+        runCatching {
+            val stat = StatFs(Environment.getDataDirectory().absolutePath)
+            val total = stat.totalBytes
+            val occupied = max(0L, total - stat.availableBytes)
+            romValue.text = if (total > 0) "${occupied * 100 / total}%" else "N/A"
+            romDetail.text = "${bytes(occupied)} USED  /  ${bytes(total)} TOTAL"
+        }.onFailure {
+            romValue.text = "N/A"
+            romDetail.text = "STORAGE DATA UNAVAILABLE"
+        }
+        val managerNetwork = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val caps = managerNetwork.activeNetwork?.let(managerNetwork::getNetworkCapabilities)
+        connection.text = when {
+            caps == null -> "OFFLINE"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "WI-FI CONNECTED"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "MOBILE DATA CONNECTED"
+            caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ETHERNET CONNECTED"
+            else -> "NETWORK CONNECTED"
+        }
+        connection.setTextColor(if (caps == null) Color.rgb(248, 173, 111) else Color.rgb(102, 230, 174))
+    }
+
+    private fun refreshPermissions() {
+        setPermission("overlay", Settings.canDrawOverlays(this))
+        setPermission("usage", ForegroundAppDetector.hasUsageAccess(this))
+        setPermission("dnd", DndController.isGranted(this))
+        setPermission("write", BrightnessController.isGranted(this))
+        val allowed = android.os.Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this,
+            Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        setPermission("notifications", allowed)
+    }
+
+    private fun setPermission(key: String, allowed: Boolean) {
+        permissionViews[key]?.apply {
+            text = if (allowed) "● ACCESS GRANTED" else "○ ACCESS REQUIRED"
+            setTextColor(if (allowed) Color.rgb(102, 230, 172) else Color.rgb(255, 171, 111))
+        }
+    }
+
+    private fun refreshShizuku() {
+        if (!::shizukuStatus.isInitialized) return
+        val status = ShizukuManager.refreshStatus(this, autoBind = true)
+        shizukuStatus.text = "STATUS  /  ${status.message.uppercase(Locale.getDefault())}"
+        shizukuStatus.setTextColor(if (status.state == ShizukuManager.ConnectionState.READY)
+            Color.rgb(100, 230, 172) else Color.rgb(255, 173, 111))
+        shizukuButton.text = when (status.state) {
+            ShizukuManager.ConnectionState.READY -> "SHIZUKU ACTIVE  ✓"
+            ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> "GRANT CUBEREACTOR ACCESS"
+            ShizukuManager.ConnectionState.NOT_RUNNING -> "START SHIZUKU SERVICE"
+            ShizukuManager.ConnectionState.NOT_INSTALLED -> "OPEN SHIZUKU SETUP"
+            else -> "RETRY CONNECTION"
+        }
+    }
+
+    private fun handleShizuku() {
+        when (ShizukuManager.refreshStatus(this, autoBind = false).state) {
+            ShizukuManager.ConnectionState.NOT_INSTALLED -> toast("Shizuku belum terpasang.")
+            ShizukuManager.ConnectionState.NOT_RUNNING -> {
+                val opened = ShizukuManager.openShizukuApp(this)
+                toast(if (opened) "Mulai layanan Shizuku lalu kembali ke CubeReactor." else "Buka Shizuku melalui Wireless debugging atau root.")
+            }
+            ShizukuManager.ConnectionState.PERMISSION_REQUIRED -> {
+                val sent = ShizukuManager.requestPermission()
+                if (!sent && !ShizukuManager.hasPermission()) toast(ShizukuManager.permissionErrorDetail() ?: "Permintaan izin Shizuku gagal.")
+            }
+            ShizukuManager.ConnectionState.CONNECTING -> toast("Menunggu konfirmasi Shizuku…")
+            ShizukuManager.ConnectionState.READY -> toast("Shizuku siap digunakan.")
+            ShizukuManager.ConnectionState.ERROR -> {
+                if (ShizukuManager.hasPermission() && !ShizukuManager.areRuntimeProcessesReady()) ShizukuManager.retryRuntimePrewarm(this)
+                else toast(ShizukuManager.lastError() ?: "Koneksi Shizuku perlu diperiksa.")
+            }
+        }
+        handler.postDelayed({ refreshShizuku() }, 550L)
+    }
+
+    private fun safeOpen(intent: Intent) {
+        runCatching { startActivity(intent) }.onFailure { toast("Halaman pengaturan tidak tersedia.") }
+    }
+
+    private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+
+    private fun metric(title: String, value: String, hint: String): Pair<View, TextView> {
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11), dp(10), dp(11), dp(9))
+            background = rounded(CARD, BORDER, 0.7f, 13)
+        }
+        box.addView(label(title, 7f, MUTED, true, 0.07f))
+        val amount = label(value, 18f, Color.WHITE, true, 0.02f).apply { setPadding(0, dp(4), 0, 0) }
+        box.addView(amount)
+        box.addView(label(hint, 6.7f, MUTED, true, 0.03f).apply { setPadding(0, dp(3), 0, 0) })
+        return box to amount
+    }
+
+    private fun heading(title: String, hint: String): View = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(label(title, 18f, Color.WHITE, true, 0.10f))
+        addView(label(hint, 6.8f, MUTED, true, 0.07f).apply { setPadding(0, dp(5), 0, 0) })
+        addView(View(this@HomeActivity).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(GameSuiteTheme.color(this@HomeActivity), Color.TRANSPARENT))
+        }, LinearLayout.LayoutParams(dp(86), dp(2)).apply { topMargin = dp(10) })
+    }
+
+    private fun emptyState(title: String, hint: String) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(dp(16), dp(25), dp(16), dp(25))
+        addView(label("◈", 25f, GameSuiteTheme.color(this@HomeActivity), true).apply { gravity = Gravity.CENTER })
+        addView(label(title, 8.5f, Color.WHITE, true).apply { gravity = Gravity.CENTER; setPadding(0, dp(9), 0, dp(5)) })
+        addView(label(hint, 7f, MUTED).apply { gravity = Gravity.CENTER })
+    }
+
+    private fun action(title: String, primary: Boolean) = Button(this).apply {
+        text = title
+        isAllCaps = false
+        textSize = 8f
+        letterSpacing = 0.07f
+        setTypeface(typeface, Typeface.BOLD)
+        setTextColor(Color.WHITE)
+        stateListAnimator = null
+        minHeight = 0
+        minimumHeight = 0
+        setPadding(dp(9), dp(5), dp(9), dp(5))
+        background = if (primary) rounded(GameSuiteTheme.color(this@HomeActivity), GameSuiteTheme.color(this@HomeActivity), 1f, 11)
+            else stroke(GameSuiteTheme.color(this@HomeActivity), 11, 0.18f)
+    }
+
+    private fun label(textValue: String, size: Float, color: Int, bold: Boolean = false, spacing: Float = 0f) =
+        TextView(this).apply {
+            text = textValue
+            textSize = size
+            letterSpacing = spacing
+            setTextColor(color)
+            includeFontPadding = false
+            if (bold) setTypeface(typeface, Typeface.BOLD)
+        }
+
+    private fun rounded(fill: Int, line: Int, lineDp: Float, radius: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.RECTANGLE
+        cornerRadius = dp(radius).toFloat()
+        setColor(fill)
+        if (line != Color.TRANSPARENT && lineDp > 0) setStroke(dp(lineDp.toInt().coerceAtLeast(1)), line)
+    }
+
+    private fun stroke(color: Int, radius: Int, alpha: Float) = rounded(
+        Color.argb((255 * alpha).toInt().coerceIn(0, 255), Color.red(color), Color.green(color), Color.blue(color)),
+        color, 1f, radius
+    )
+
+    private fun permissionRowSpacer() = View(this)
+    private fun fullMetric() = LinearLayout.LayoutParams(-1, dp(80)).apply { topMargin = dp(9) }
+    private fun space(width: Int) = View(this).apply { layoutParams = LinearLayout.LayoutParams(width, 1) }
+    private fun bytes(value: Long): String {
+        if (value < 1024L) return "${value} B"
+        val units = arrayOf("KB", "MB", "GB", "TB")
+        var size = value.toDouble()
+        var index = -1
+        do { size /= 1024.0; index++ } while (size >= 1024.0 && index < units.lastIndex)
+        return String.format(Locale.US, "%.1f %s", size, units[index])
+    }
+    private fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
+    private fun dp(value: Float) = (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    override fun onResume() {
+        super.onResume()
+        backdrop.start()
+        handler.removeCallbacks(pulse)
+        handler.post(pulse)
+        if (::gameList.isInitialized) renderGames()
+        refreshPermissions()
+        refreshShizuku()
+    }
+
+    override fun onPause() {
+        handler.removeCallbacks(pulse)
+        if (::backdrop.isInitialized) backdrop.stop()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        handler.removeCallbacksAndMessages(null)
+        ShizukuManager.removeStatusListener(shizukuListener)
+        intro?.let { (it.parent as? ViewGroup)?.removeView(it) }
+        super.onDestroy()
+    }
+
+    companion object {
+        private const val TAB_NETWORK = 0
+        private const val TAB_LIBRARY = 1
+        private const val TAB_CONTROL = 2
+        private const val STARTUP_MS = 2300L
+        private const val REQUEST_NOTIFICATIONS = 631
+        private val ACCENT = Color.rgb(255, 47, 86)
+        private val ACCENT_LIGHT = Color.rgb(255, 112, 139)
+        private val CARD = Color.argb(220, 12, 16, 23)
+        private val BORDER = Color.argb(88, 132, 148, 170)
+        private val MUTED = Color.rgb(137, 150, 168)
+    }
+}
