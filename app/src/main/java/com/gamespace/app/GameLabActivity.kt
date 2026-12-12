@@ -33,6 +33,7 @@ class GameLabActivity : GameSuiteActivity() {
         val index: String,
         val title: String,
         val detail: String,
+        val iconKind: String,
         val launch: () -> Unit
     )
 
@@ -331,21 +332,26 @@ class GameLabActivity : GameSuiteActivity() {
 
     private fun buildToolsPanel(): View {
         val card = panel(16, 0xEC0D121C.toInt(), 0.48f)
-        card.addView(text("FIELD TOOLS", 9f, Color.WHITE, true, 0.12f))
+        val toolsHeading = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        toolsHeading.addView(HudLineIconView(this, "wrench", accent), LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(7) })
+        toolsHeading.addView(text("FIELD TOOLS", 9f, Color.WHITE, true, 0.12f))
+        card.addView(toolsHeading)
         card.addView(text("DIAGNOSTICS  /  CONTROL MODULES", 7f, 0xFF8E9AAC.toInt(), true, 0.10f),
             margin(top = 2, bottom = 8))
 
         val tools = listOf(
-            LabTool("01", "TOUCH LAB", "Multitouch & response sample") { launchModule(TouchTestActivity::class.java) },
-            LabTool("02", "NETWORK INTEL", "Latency & connection details") { launchModule(NetworkDetailsActivity::class.java) },
-            LabTool("03", "THERMAL GUARD", "Android thermal state & sensors") { launchModule(ThermalDetailsActivity::class.java) },
-            LabTool("04", "DISPLAY CONTROL", "Actual refresh mode & settings") { launchModule(DisplayControllerActivity::class.java) },
-            LabTool("05", "DEVICE PASSPORT", "Hardware & Android details") { launchModule(DeviceInfoActivity::class.java) },
-            LabTool("06", "RAM MANAGER", "Memory overview & cleanup") { launchModule(RamCleanerActivity::class.java) },
-            LabTool("07", "CROSSHAIR STUDIO", "Shape, color & size editor") { launchModule(CrosshairEditorActivity::class.java) },
-            LabTool("08", "VOICE PREVIEW", "Local microphone effect preview") { launchModule(VoiceChangerActivity::class.java) },
-            LabTool("09", "AMBIENT SPACE", "Offline ambience & sound") { launchModule(AmbientSpaceActivity::class.java) },
-            LabTool("10", "ACCESS MANAGER", "Shizuku & Root access status") { launchModule(AccessManagerActivity::class.java) }
+            LabTool("01", "TOUCH LAB", "Multitouch & response sample", "touch") { launchModule(TouchTestActivity::class.java) },
+            LabTool("02", "NETWORK INTEL", "Latency & connection details", "net") { launchModule(NetworkDetailsActivity::class.java) },
+            LabTool("03", "THERMAL GUARD", "Android thermal state & sensors", "thermal") { launchModule(ThermalDetailsActivity::class.java) },
+            LabTool("04", "DISPLAY CONTROL", "Actual refresh mode & settings", "display") { launchModule(DisplayControllerActivity::class.java) },
+            LabTool("05", "DEVICE PASSPORT", "Hardware & Android details", "device") { launchModule(DeviceInfoActivity::class.java) },
+            LabTool("06", "RAM MANAGER", "Memory overview & cleanup", "ram") { launchModule(RamCleanerActivity::class.java) },
+            LabTool("07", "CROSSHAIR STUDIO", "Shape, color & size editor", "aim") { launchModule(CrosshairEditorActivity::class.java) },
+            LabTool("08", "AMBIENT SPACE", "Offline ambience & sound", "ambient") { launchModule(AmbientSpaceActivity::class.java) },
+            LabTool("09", "ACCESS MANAGER", "Shizuku & Root access status", "gear") { launchModule(AccessManagerActivity::class.java) }
         )
         tools.chunked(2).forEachIndexed { rowIndex, pair ->
             val line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
@@ -395,6 +401,7 @@ class GameLabActivity : GameSuiteActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
+        top.addView(HudLineIconView(this, tool.iconKind, accent), LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(6) })
         top.addView(text(tool.index, 7f, accent, true, 0.12f),
             LinearLayout.LayoutParams(0, -2, 1f))
         top.addView(text("OPEN  ↗", 6.5f, 0xFF8591A2.toInt(), true, 0.07f))
@@ -491,7 +498,7 @@ class GameLabActivity : GameSuiteActivity() {
         if (!PrivilegedExec.isAvailable()) {
             AlertDialog.Builder(this)
                 .setTitle("SYSTEM ACCESS REQUIRED")
-                .setMessage("Izinkan Game Suite melalui Shizuku atau Root untuk mengubah preferensi refresh rate sistem.")
+                .setMessage("Izinkan ARKCUBE melalui Shizuku atau Root untuk mengubah preferensi refresh rate sistem.")
                 .setNegativeButton("TUTUP", null)
                 .setPositiveButton("ACCESS MANAGER") { _, _ ->
                     startActivity(Intent(this, AccessManagerActivity::class.java))

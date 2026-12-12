@@ -58,8 +58,8 @@ import java.util.Date
 import java.util.concurrent.Executors
 
 /**
- * Game Suite dual-sidebar in-game HUD. All Floating Panel destinations are
- * rendered as overlay subpanels; no panel action starts a Game Suite Activity.
+ * ARKCUBE dual-sidebar in-game HUD. All Floating Panel destinations are
+ * rendered as overlay subpanels; no panel action starts a ARKCUBE Activity.
  */
 class FloatingControlBubble(
     private val context: Context,
@@ -157,8 +157,6 @@ class FloatingControlBubble(
     private var macroRestoreExpandedPanel = false
     private var nexusEditTemporarilyHidden = false
     private var nexusRestoreExpandedPanel = false
-    private var voiceStatusText: TextView? = null
-    private var voiceRecordedPcm: ShortArray? = null
     private var sensitivityDraft: SensitivitySettings? = null
     private var sensitivityOverlayActive = false
     private var sensitivityRestoreExpandedPanel = false
@@ -198,7 +196,6 @@ class FloatingControlBubble(
     private var codexSoundPool: SoundPool? = null
     private var codexSoundId: Int = 0
     private var codexSoundReady: Boolean = false
-    private var voiceEffect: String = "NORMAL"
     private val ioExecutor = Executors.newSingleThreadExecutor { task ->
         Thread(task, "gamesuite-floating-tools").apply { isDaemon = true }
     }
@@ -348,8 +345,6 @@ class FloatingControlBubble(
         quickSystemStatusViews.clear()
         refreshRateStatusText = null
         quickSystemBusy = false
-        voiceStatusText = null
-        voiceRecordedPcm = null
         sensitivityDraft = null
         leftFooterControl = null
         navigationButtons.clear()
@@ -450,10 +445,10 @@ class FloatingControlBubble(
 
         val touchFrame = FrameLayout(context).apply {
             setBackgroundColor(Color.TRANSPARENT)
-            contentDescription = "Game Suite edge handle. Swipe inward or tap to open the Floating Panel."
+            contentDescription = "ARKCUBE edge handle. Swipe inward or tap to open the Floating Panel."
         }
         val blade = BladeEnergyHandleView(context, side).apply {
-            contentDescription = "Open Game Suite Floating Panel"
+            contentDescription = "Open ARKCUBE Floating Panel"
             isFocusable = false
         }
         touchFrame.addView(blade, FrameLayout.LayoutParams(dp(28), dp(104), Gravity.CENTER))
@@ -624,16 +619,16 @@ class FloatingControlBubble(
         identity.addView(ImageView(context).apply {
             setImageResource(R.drawable.ic_logo_z)
             scaleType = ImageView.ScaleType.FIT_CENTER
-            contentDescription = "Game Suite bolt mark"
+            contentDescription = "ARKCUBE bolt mark"
         }, LinearLayout.LayoutParams(dp(25), dp(25)).apply { rightMargin = dp(8) })
         identity.addView(TextView(context).apply {
-            text = "GAME SUITE"
+            text = "ARKCUBE"
             textSize = 16f
             letterSpacing = 0.14f
             typeface = rajdhaniBold
             setTextColor(HUD_TEXT)
             tag = "hud-heading"
-            contentDescription = "Game Suite"
+            contentDescription = "ARKCUBE"
         }, LinearLayout.LayoutParams(-2, dp(36)))
         val live = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1188,7 +1183,7 @@ class FloatingControlBubble(
         val items = listOf(
             Triple("crosshair", "aim", "AIM"),
             Triple("network", "net", "NET"),
-            Triple("tools", "tools", "TOOLS"),
+            Triple("tools", "wrench", "TOOLS"),
             Triple("information", "info", "INFO")
         )
         items.forEach { (key, kind, caption) ->
@@ -1272,7 +1267,7 @@ class FloatingControlBubble(
         val tabs = listOf(
             Triple("crosshair", "AIM", "aim"),
             Triple("network", "NET", "net"),
-            Triple("tools", "TOOLS", "tools"),
+            Triple("tools", "TOOLS", "wrench"),
             Triple("information", "INFO", "info")
         )
         tabs.forEach { (key, label, iconKind) ->
@@ -1347,7 +1342,7 @@ class FloatingControlBubble(
             "crosshair" -> "CROSSHAIR SYSTEM"
             "network" -> "NETWORK INTELLIGENCE"
             "tools" -> "ADVANCED TOOLS"
-            else -> "GAME SUITE CODEX"
+            else -> "ARKCUBE CODEX"
         }
         when(page) {
             "crosshair" -> renderCrosshairHome(content)
@@ -1441,7 +1436,7 @@ class FloatingControlBubble(
         modeDetailText = TextView(context).apply {
             text = when (active) {
                 GameModeProfileController.Mode.PERFORMANCE -> "Killer frame profile · Power HAL, GameManager, refresh-rate, ART, dan optimasi sesi sesuai dukungan perangkat."
-                GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh Game Suite dipulihkan ke baseline."
+                GameModeProfileController.Mode.BALANCED -> "Kinerja dan konsumsi daya seimbang. Nilai yang diubah oleh ARKCUBE dipulihkan ke baseline."
                 GameModeProfileController.Mode.BATTERY_SAVER -> "Profil hemat daya untuk sesi lebih ringan. Hasil bergantung pada Android dan dukungan ROM."
             }
             textSize = 11f
@@ -1882,7 +1877,7 @@ class FloatingControlBubble(
     private fun renderInformationIndex(content:LinearLayout) {
         stopCodexTyping()
         content.removeAllViews()
-        advancedTitle?.text="ⓘ  GAME SUITE CODEX"
+        advancedTitle?.text="ⓘ  ARKCUBE CODEX"
         content.addView(sectionLabel("FIELD ARCHIVE  ·  SELECT A CHAPTER"))
         content.addView(smallLabel("Pilih topik yang ingin dibaca. Teks berjalan seperti dialog game; sentuh area teks atau tombol SKIP untuk menampilkan seluruh isi sekaligus."))
         codexEntries().forEachIndexed { i,entry ->
@@ -1911,7 +1906,7 @@ class FloatingControlBubble(
             background=HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         chapter.addView(TextView(context).apply {
-            text="GAME SUITE  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
+            text="ARKCUBE  ·  FIELD ARCHIVE";textSize=7.5f;letterSpacing=0.14f
             typeface=android.graphics.Typeface.DEFAULT_BOLD;setTextColor(Color.rgb(154,165,190))
         })
         chapter.addView(TextView(context).apply {
@@ -2019,7 +2014,6 @@ class FloatingControlBubble(
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", "X/Y scale · acceleration · smoothing · focus area") { renderSensitivityPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
-        content.addView(toolRow("♫", "Voice Preview", "Rekam sampel mic dan dengarkan efek") { renderVoicePreviewPanel() })
         content.addView(toolRow("◉", "Offline Music", "Local tracks · Playlists · Repeat controls") { renderMusicPanel() })
         content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
 
@@ -2109,12 +2103,12 @@ class FloatingControlBubble(
             "NETWORK" in upper || "NEXUS" in upper -> Triple("net", "LINK / CONNECTION", Color.rgb(79, 213, 190))
             "MONITOR" in upper -> Triple("monitor", "LIVE TELEMETRY", Color.rgb(91, 225, 173))
             "REFRESH" in upper || "DISPLAY" in upper -> Triple("display", "DISPLAY / FRAME CONTROL", Color.rgb(124, 166, 255))
-            "VOICE" in upper || "MUSIC" in upper -> Triple("volume", "AUDIO / SOUND LAB", Color.rgb(206, 151, 255))
+            "MUSIC" in upper -> Triple("volume", "AUDIO / SOUND LAB", Color.rgb(206, 151, 255))
             "DEVICE" in upper -> Triple("info", "HARDWARE / DEVICE DATA", Color.rgb(255, 190, 105))
             "THEME" in upper -> Triple("tools", "VISUAL / PERSONALIZATION", Color.rgb(255, 126, 161))
             "QUICK SYSTEM" in upper -> Triple("display", "ANDROID / SYSTEM ACTIONS", Color.rgb(255, 174, 92))
             "MACRO" in upper -> Triple("tools", "INPUT / SEQUENCE CONTROL", Color.rgb(255, 115, 145))
-            else -> Triple("tools", "GAME SUITE / UTILITY", HUD_CYAN)
+            else -> Triple("tools", "ARKCUBE / UTILITY", HUD_CYAN)
         }
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -2154,14 +2148,13 @@ class FloatingControlBubble(
                 "NETWORK" in upper -> "Connection quality and latency diagnostics"
                 "MONITOR" in upper -> "Choose the live indicators shown in the HUD"
                 "REFRESH" in upper -> "Display refresh modes reported by Android"
-                "VOICE" in upper -> "Preview voice effects and input levels"
                 "MUSIC" in upper -> "Local audio library and playback controls"
                 "DEVICE" in upper -> "Hardware, display and Android information"
                 "THEME" in upper -> "Accent palette and panel appearance"
                 "QUICK SYSTEM" in upper -> "Fast access to supported system controls"
                 "MACRO" in upper -> "Configure user-defined input sequences"
                 "NEXUS" in upper -> "Sequential trigger and target configuration"
-                else -> "Dedicated Game Suite utility"
+                else -> "Dedicated ARKCUBE utility"
             }
             textSize = 8.2f
             setTextColor(HUD_MUTED)
@@ -2797,7 +2790,7 @@ class FloatingControlBubble(
             clearPanelReferences()
         }
         // WindowManager can briefly reject an addView while the game changes orientation/activity.
-        // Retry the compact edge handle so the user never has to reopen Game Suite manually.
+        // Retry the compact edge handle so the user never has to reopen ARKCUBE manually.
         handler.postDelayed({
             if (!disposed && !isIntentionalOverlayHide() && windows.isEmpty()) {
                 try {
@@ -3095,49 +3088,6 @@ class FloatingControlBubble(
         ).forEach { content.addView(smallLabel(it)) }
     }
 
-    private fun renderVoicePreviewPanel(): Unit = prepareAdvancedSubpanel("VOICE PREVIEW") { content ->
-        content.addView(sectionLabel("MIC SAMPLE · 3 SECONDS"))
-        voiceStatusText = smallLabel(if (voiceRecordedPcm == null) "Belum ada rekaman" else "Rekaman siap diputar")
-        content.addView(voiceStatusText)
-        content.addView(smallActionButton("●  RECORD 3 SEC") {
-            if (Build.VERSION.SDK_INT >= 23 && context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-                showMessage("Izin mikrofon belum diberikan. Aktifkan sebelum bermain.")
-            } else {
-                voiceStatusText?.text = "Merekam mikrofon…"
-                ioExecutor.execute {
-                    val result = try { VoicePreviewEngine.record(3000) } catch (e: Exception) { null }
-                    handler.post {
-                        voiceRecordedPcm = result
-                        voiceStatusText?.text = if (result != null) "Rekaman selesai · ${result.size / 16} ms" else "Rekaman gagal · cek izin atau mikrofon sedang dipakai"
-                        showMessage(if (result != null) "Rekaman mic selesai" else "Tidak bisa merekam mic")
-                    }
-                }
-            }
-        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(40)).apply { bottomMargin = dp(8) })
-        content.addView(sectionLabel("EFFECT"))
-        listOf("NORMAL", "PITCH UP", "PITCH DOWN", "ROBOT", "DEEP").forEach { effect ->
-            content.addView(smallActionButton(if (voiceEffect == effect) "✓  $effect" else effect) {
-                voiceEffect = effect
-                renderVoicePreviewPanel()
-            }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(34)).apply { bottomMargin = dp(5) })
-        }
-        content.addView(smallActionButton("▶  PLAY PREVIEW") {
-            val sample = voiceRecordedPcm
-            if (sample == null) showMessage("Rekam suara terlebih dahulu")
-            else {
-                voiceStatusText?.text = "Memutar $voiceEffect…"
-                ioExecutor.execute {
-                    val ok = try { VoicePreviewEngine.play(sample, voiceEffect); true } catch (_: Exception) { false }
-                    handler.post {
-                        voiceStatusText?.text = if (ok) "Preview selesai" else "Playback gagal"
-                        showMessage(if (ok) "Preview selesai" else "Gagal memutar preview")
-                    }
-                }
-            }
-        }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(40)).apply { topMargin = dp(8) })
-        content.addView(smallLabel("Catatan: efek hanya untuk rekaman dan pemutaran preview di Game Suite. Android tidak mengizinkan aplikasi mengganti input mic game lain secara universal."))
-    }
-
     private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
         content.addView(smallLabel("Pilih aksen untuk Floating Panel. Permukaan graphite tetap gelap; garis, meter, indikator, dan kontrol mengikuti pilihan tema."))
         GameSuiteTheme.accents.forEach { accent ->
@@ -3244,7 +3194,7 @@ class FloatingControlBubble(
                     showMessage("Jalankan Shizuku terlebih dahulu untuk mengaktifkan Nexus")
                 } else if (next && !ShizukuManager.hasPermission()) {
                     ShizukuManager.requestPermission()
-                    showMessage("Berikan izin Shizuku kepada Game Suite, lalu aktifkan Nexus kembali")
+                    showMessage("Berikan izin Shizuku kepada ARKCUBE, lalu aktifkan Nexus kembali")
                 } else {
                     nexusStore.setEnabled(packageName, next)
                     refreshNexusRuntime()
@@ -3551,7 +3501,7 @@ class FloatingControlBubble(
         finishNotesEditing()
         val candidate = currentCrosshairStyle()
         if (!onBeginCrosshairEdit(candidate)) {
-            showMessage("Crosshair tidak bisa ditampilkan. Periksa izin overlay Game Suite.")
+            showMessage("Crosshair tidak bisa ditampilkan. Periksa izin overlay ARKCUBE.")
             return
         }
 
@@ -3857,7 +3807,7 @@ class FloatingControlBubble(
             try {
                 context.startActivity(BrightnessController.requestAccessIntent(context).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             } catch (_: Exception) {
-                showMessage("Buka Setelan Android → Aplikasi → Game Suite → Modify system settings")
+                showMessage("Buka Setelan Android → Aplikasi → ARKCUBE → Modify system settings")
             }
         }
     }
