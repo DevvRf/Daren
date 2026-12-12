@@ -66,9 +66,12 @@ internal class ArkCubeReactorRenderer(context: Context) {
     )
     private val cubeFacePath = Path()
     private val cubeFrontPath = Path()
+    private val plasmaTopPath = Path()
+    private val plasmaLeftPath = Path()
+    private val plasmaRightPath = Path()
     private val cubeFaceColors = intArrayOf(
-        0xFF535D69.toInt(), 0xFF303943.toInt(), 0xFF141A22.toInt(),
-        0xFF202832.toInt(), 0xFF39434F.toInt(), 0xFF0A0E14.toInt()
+        0x963B0714.toInt(), 0xA12B0611.toInt(), 0x7615050B.toInt(),
+        0x8C310713.toInt(), 0xB33A0818.toInt(), 0x6614050B.toInt()
     )
     private val plateCoordinates = arrayOf(
         floatArrayOf(0f,0f, .31f,0f, .36f,.055f, .27f,.15f, .20f,.19f, .13f,.125f, 0f,.17f),
@@ -127,7 +130,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
         paint.style = Paint.Style.FILL
 
         drawClamps(canvas, cx, cy, housing)
-        drawReactorCube(canvas, cx, cy, short * .158f, q, lit, t)
+        drawReactorCube(canvas, cx, cy, short * .136f, q, lit, t)
         drawCornerBolts(canvas, w, h, lit)
         drawVignette(canvas, w, h)
     }
@@ -374,7 +377,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
         ignition: Float,
         phase: Float
     ) {
-        val yaw = phase * 2f * PI.toFloat()
+        val yaw = 0.28f // Fixed orientation: plasma cube never rotates.
         val pitch = -.48f
         val cyaw = cos(yaw)
         val syaw = sin(yaw)
@@ -466,6 +469,37 @@ internal class ArkCubeReactorRenderer(context: Context) {
         canvas.drawCircle(coreX, coreY, coreRadius * (.54f + .08f * sin(phase * 2f * PI.toFloat())), paint)
         paint.color = Color.argb((charge * 245f).toInt(), 255, 157, 177)
         canvas.drawCircle(coreX, coreY, coreRadius * .17f, paint)
+        // Nested 3D plasma prism; its geometry is fixed while its brightness follows charge.
+        val cell = coreRadius * .82f
+        plasmaTopPath.reset()
+        plasmaTopPath.moveTo(coreX, coreY - cell * .78f)
+        plasmaTopPath.lineTo(coreX + cell * .82f, coreY - cell * .38f)
+        plasmaTopPath.lineTo(coreX, coreY)
+        plasmaTopPath.lineTo(coreX - cell * .82f, coreY - cell * .38f)
+        plasmaTopPath.close()
+        plasmaLeftPath.reset()
+        plasmaLeftPath.moveTo(coreX - cell * .82f, coreY - cell * .38f)
+        plasmaLeftPath.lineTo(coreX, coreY)
+        plasmaLeftPath.lineTo(coreX, coreY + cell * .78f)
+        plasmaLeftPath.lineTo(coreX - cell * .82f, coreY + cell * .38f)
+        plasmaLeftPath.close()
+        plasmaRightPath.reset()
+        plasmaRightPath.moveTo(coreX + cell * .82f, coreY - cell * .38f)
+        plasmaRightPath.lineTo(coreX, coreY)
+        plasmaRightPath.lineTo(coreX, coreY + cell * .78f)
+        plasmaRightPath.lineTo(coreX + cell * .82f, coreY + cell * .38f)
+        plasmaRightPath.close()
+        paint.color = Color.argb(chargeAlpha, 255, 191, 201)
+        canvas.drawPath(plasmaTopPath, paint)
+        paint.color = Color.argb(chargeAlpha, 255, 46, 79)
+        canvas.drawPath(plasmaLeftPath, paint)
+        paint.color = Color.argb(chargeAlpha, 184, 0, 35)
+        canvas.drawPath(plasmaRightPath, paint)
+        line.strokeWidth = dp(.85f)
+        line.color = Color.argb(chargeAlpha, 255, 214, 221)
+        canvas.drawPath(plasmaTopPath, line)
+        canvas.drawPath(plasmaLeftPath, line)
+        canvas.drawPath(plasmaRightPath, line)
         line.strokeWidth = dp(1.8f)
         line.color = Color.argb((55f + charge * 185f).toInt(), 255, 50, 85)
         canvas.drawCircle(coreX, coreY, coreRadius * 1.08f, line)
@@ -476,7 +510,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
 
         // Edge rails and small machined corner joints reveal the cube's depth and rotation.
         line.strokeWidth = dp(1.7f)
-        line.color = Color.argb((150f + ignition * 100f).toInt().coerceIn(0, 250), 208, 217, 226)
+        line.color = Color.argb((105f + ignition * 145f).toInt().coerceIn(0, 250), 255, 54, 91)
         for (edge in 0 until cubeEdges.size step 2) {
             val a = cubeEdges[edge]
             val b = cubeEdges[edge + 1]
@@ -505,7 +539,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
         for (vertex in 0 until 8) {
             if (cubeDepth[vertex] <= 0f) continue
             val alpha = (92f + ignition * 125f).toInt().coerceIn(0, 220)
-            paint.color = Color.argb(alpha, 194, 205, 216)
+            paint.color = Color.argb(alpha, 255, 104, 129)
             canvas.drawCircle(cubeProjected[vertex * 2], cubeProjected[vertex * 2 + 1], dp(1.35f), paint)
         }
     }
