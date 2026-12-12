@@ -99,6 +99,7 @@ class HudLineIconView(
         strokeCap = Paint.Cap.ROUND
         strokeJoin = Paint.Join.ROUND
     }
+    private val haloPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val platePath = Path()
     private val iconPath = Path()
     private val iconRect = RectF()
