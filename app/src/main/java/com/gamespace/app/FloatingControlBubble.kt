@@ -3042,7 +3042,8 @@ class FloatingControlBubble(
         ).forEach { content.addView(smallLabel(it)) }
     }
 
-    private fun renderThemePanel() = prepareAdvancedSubpanel("THEME STUDIO") { content ->
+    private fun renderThemePanel() {
+        prepareAdvancedSubpanel("THEME STUDIO") { content ->
         val currentHex = prefs.getString("theme_accent", "#FF1744") ?: "#FF1744"
         val selected = GameSuiteTheme.accents.firstOrNull { it.hex.equals(currentHex, true) }
             ?: GameSuiteTheme.accents.first()
@@ -3166,6 +3167,7 @@ class FloatingControlBubble(
             })
         }
         content.addView(smallLabel("Pilihan disimpan otomatis dan diterapkan ke Floating Panel tanpa mengubah warna Game Mode hexagon."))
+        }
     }
 
     private fun applyThemeToTree(view: View) {

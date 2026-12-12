@@ -706,7 +706,7 @@ class NexusOverlay(
         }
         header.addView(TextView(context).apply {
             text = if (isTrigger) "NX CORE  /  TRIGGER SETTINGS"
-                else "TARGET  /  ${selectedTarget.label.uppercase()}"
+                else "TARGET  /  ${selectedTarget?.label?.uppercase().orEmpty()}"
             textSize = 10f
             letterSpacing = 0.055f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
