@@ -15,7 +15,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 
-/** Shared premium lock screen for every feature that requires a READY Shizuku runtime. */
+/** Shared access gate for every feature that requires a READY Shizuku runtime. */
 object ShizukuFeatureGate {
     @Volatile private var activeDialog: Dialog? = null
     private val dialogLock = Any()
