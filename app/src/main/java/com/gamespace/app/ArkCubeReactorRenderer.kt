@@ -308,7 +308,7 @@ internal class ArkCubeReactorRenderer(context: Context) {
         canvas.drawPath(pulseSegment, line)
         line.strokeWidth = dp(.85f)
         line.color = Color.argb((alpha * strength).toInt().coerceIn(0, 255), 255, 193, 208)
-        canvas.drawPath(segment, line)
+        canvas.drawPath(pulseSegment, line)
     }
 
     private fun drawClamps(canvas: Canvas, cx: Float, cy: Float, radius: Float) {
