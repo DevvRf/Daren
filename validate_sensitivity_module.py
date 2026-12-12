@@ -55,6 +55,8 @@ check("Removed touch-profile source files and old combined native engine are abs
       and not (CPP / "gscore_touch_engine.cpp").exists())
 check("Native build uses the standalone Sensitivity source",
       "sensitivity_engine_v2.cpp" in cmake and "gscore_touch_engine.cpp" not in cmake)
+check("Native engine hard-caps X/Y at 2.00x and always selects Focus mode",
+      ".5f, 2.f" in native and "next.mode = 3;" in native and "next.mode = 0;" not in native and "next.mode = 1;" not in native)
 check("Native engine keeps the Sensitivity X/Y, acceleration, smoothing and focus paths",
       all(x in native for x in [
           "inSensitivityArea", "slot.config.enabled", "slot.config.accel",

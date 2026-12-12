@@ -53,12 +53,16 @@ checks = {
         "CubeReactorSfx.playScan(context)" in launch_intro and
         "CubeReactorScanView(context, gameName" in launch_intro and
         "duration = ARRIVAL_DURATION_MS" in launch_intro,
-    "game-card selection uses the four-second CubeReactor AI scanning transition":
+    "game-card selection keeps its four-second scan while the new cue ends at 3.35 seconds":
         "CubeReactorScanView(this, profile.displayName" in card and
-        "CubeReactorSfx.playScan(this)" in card and
+        "CubeReactorSfx.playCardSelect(this)" in card and
+        "CARD_SELECT_DURATION_MS = 3_350L" in sfx and
         "duration = CubeReactorScanView.DURATION_MS" in card and
         "DURATION_MS = 4_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorScanView.kt")
         and "GalaxyTransitionView(this, profile.displayName)" not in card,
+    "Home Library has its own three-second premium game handoff":
+        "CubeReactorLibraryLaunchView(this, profile.displayName)" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt") and
+        "DURATION_MS = 3_000L" in read("app/src/main/java/com/gamespace/app/CubeReactorLibraryLaunchView.kt"),
     "deployment keeps the shared reactor renderer while automatic game-launch uses the AI scan renderer":
         "ArkCubeReactorRenderer" in deploy and "CubeReactorScanView(context, gameName" in launch_intro,
     "legacy splash sound/video generation is removed":

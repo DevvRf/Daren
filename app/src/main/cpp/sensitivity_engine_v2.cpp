@@ -116,18 +116,15 @@ bool loadConfig(const char* path, Config& output) {
     Config next;
     next.enabled = boolVal(source, "enabled", false);
     next.accel = boolVal(source, "accel", false);
-    next.sx = std::clamp(static_cast<float>(numVal(source, "sx", 1.0)), .5f, 5.f);
-    next.sy = std::clamp(static_cast<float>(numVal(source, "sy", 1.0)), .5f, 5.f);
+    next.sx = std::clamp(static_cast<float>(numVal(source, "sx", 1.0)), .5f, 2.f);
+    next.sy = std::clamp(static_cast<float>(numVal(source, "sy", 1.0)), .5f, 2.f);
     next.gain = std::clamp(static_cast<float>(numVal(source, "accelGain", 1.0)), 0.f, 3.f);
     next.vmax = std::clamp(static_cast<float>(numVal(source, "accelVMax", 3.0)), .1f, 20.f);
     next.smoothing = std::clamp(static_cast<float>(numVal(source, "smoothing", 0.0)) / 100.f, 0.f, 1.f);
 
-    const std::string mode = strVal(source, "mode", "all");
-    if (mode == "left") next.mode = 0;
-    else if (mode == "right") next.mode = 1;
-    else if (mode == "all") next.mode = 2;
-    else if (mode == "focus") next.mode = 3;
-    else return false;
+    const std::string mode = strVal(source, "mode", "focus");
+    if (mode != "focus") return false;
+    next.mode = 3;
 
     next.cx = static_cast<float>(numVal(source, "cx", 540.0));
     next.cy = static_cast<float>(numVal(source, "cy", 1200.0));

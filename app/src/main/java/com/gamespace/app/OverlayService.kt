@@ -95,6 +95,21 @@ class OverlayService : Service() {
     private val sensitivityExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-TouchControl").apply { isDaemon = true } }
     @Volatile private var touchRuntimeActive = false
     private val macroMainHandler = Handler(Looper.getMainLooper())
+    private val shizukuStatusListener: (ShizukuManager.ConnectionStatus) -> Unit = { status ->
+        macroMainHandler.post {
+            if (!isRunning) return@post
+            if (status.state == ShizukuManager.ConnectionState.READY && ShizukuFeatureGate.isReady()) {
+                refreshMacroTriggerOverlay()
+                refreshNexusOverlay()
+                refreshTouchRuntime()
+            } else {
+                refreshMacroTriggerOverlay()
+                refreshNexusOverlay()
+                touchRuntimeActive = false
+                if (::controlBubble.isInitialized) controlBubble.refreshAll()
+            }
+        }
+    }
     private var macroOverlay: MacroTriggerOverlay? = null
     private var nexusOverlay: NexusOverlay? = null
     @Volatile private var nexusEditorOpen = false
@@ -146,7 +161,7 @@ class OverlayService : Service() {
             },
             onEditMacroTriggers = { openMacroTriggerEditor() },
             onEditNexus = { templateId -> openNexusEditor(templateId) },
-            isSensitivityOn = { SensitivitySettingsStore.load(this).enabled },
+            isSensitivityOn = { SensitivitySettingsStore.load(this).enabled && ShizukuFeatureGate.isReady() },
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it }
@@ -162,6 +177,7 @@ class OverlayService : Service() {
         startForeground(NOTIF_ID, buildNotification())
         controlBubble.show()
         activeInstance = this
+        ShizukuManager.addStatusListener(shizukuStatusListener)
         macroMainHandler.post {
             refreshMacroTriggerOverlay()
             refreshTouchRuntime()
@@ -867,6 +883,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        ShizukuManager.removeStatusListener(shizukuStatusListener)
         GameSessionManager.endNexusAutomation()
         macroEditorOpen = false
         macroEditorProfileId = null

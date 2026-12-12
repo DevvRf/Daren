@@ -3134,10 +3134,11 @@ class FloatingControlBubble(
         }
         content.addView(quickToggleGrid, LinearLayout.LayoutParams(-1, -2))
         addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) {
-            if (!isSensitivityOn() && !ShizukuFeatureGate.requireReady(context, "Sensitivity")) return@addToggle
+            if (!SensitivitySettingsStore.load(context).enabled &&
+                !ShizukuFeatureGate.requireReady(context, "Sensitivity")) return@addToggle
             onToggleSensitivity()
         }
-        addToggle(content, "Nexus", { activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false }, compact = true) {
+        addToggle(content, "Nexus", { ShizukuFeatureGate.isReady() && (activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false) }, compact = true) {
             val packageName = activeNexusPackage()
             if (packageName == null) {
                 showMessage("Mulai sesi game dari Library sebelum mengaktifkan Nexus")
@@ -3158,7 +3159,7 @@ class FloatingControlBubble(
                 }
             }
         }
-        addToggle(content, "Macro", { macroStore.isEnabled(GameSessionManager.currentProfileId) }, compact = true) {
+        addToggle(content, "Macro", { ShizukuFeatureGate.isReady() && macroStore.isEnabled(GameSessionManager.currentProfileId) }, compact = true) {
             val profileId = GameSessionManager.currentProfileId
             val next = !macroStore.isEnabled(profileId)
             if (next && !ShizukuFeatureGate.requireReady(context, "Macro")) return@addToggle
