@@ -36,6 +36,12 @@ class SystemStatsReader(private val context: Context) {
     private var lastIdle = 0L
 
     @Synchronized
+    fun resetCpuBaseline() {
+        lastTotal = 0L
+        lastIdle = 0L
+    }
+
+    @Synchronized
     private fun readCpuDelta(procStatLine: String? = null): Float? {
         return try {
             val line = procStatLine?.lineSequence()?.firstOrNull()
