@@ -32,9 +32,9 @@
             <ImageView
                 android:layout_width="18dp"
                 android:layout_height="18dp"
-                android:src="@drawable/ic_logo_z"
+                android:src="@drawable/cube_reactor_profile"
                 android:scaleType="fitCenter"
-                android:contentDescription="ARKCUBE cube mark" />
+                android:contentDescription="CubeReactor logo" />
         </LinearLayout>
 
         <FrameLayout
@@ -48,7 +48,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="match_parent"
                 android:scaleType="fitCenter"
-                android:src="@drawable/ic_logo_z"
+                android:src="@drawable/cube_reactor_profile"
                 tools:ignore="ContentDescription" />
         </FrameLayout>
 
