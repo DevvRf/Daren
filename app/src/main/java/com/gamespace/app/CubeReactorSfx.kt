@@ -7,7 +7,6 @@ import android.media.AudioTrack
 import kotlin.math.PI
 import kotlin.math.exp
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.sin
 import kotlin.math.tanh
 
@@ -32,7 +31,7 @@ object CubeReactorSfx {
     private fun play(context: Context, cue: Cue) {
         stop()
         val runId = synchronized(lock) { generation }
-        val totalFrames = SAMPLE_RATE * DURATION_MS / 1_000
+        val totalFrames = (SAMPLE_RATE.toLong() * DURATION_MS / 1_000L).toInt()
         val track = try {
             AudioTrack.Builder()
                 .setAudioAttributes(
