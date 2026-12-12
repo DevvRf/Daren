@@ -92,8 +92,14 @@ class HudLineIconView(
     private val platePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val plateLinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
-        strokeWidth = .65f * density
+        strokeWidth = .8f * density
     }
+    private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    private val platePath = Path()
     private val iconPath = Path()
     private val iconRect = RectF()
 
@@ -109,10 +115,41 @@ class HudLineIconView(
         val save = canvas.save()
         canvas.translate((width - side) / 2f, (height - side) / 2f)
         canvas.scale(scale, scale)
-        platePaint.color = Color.argb(17, Color.red(paint.color), Color.green(paint.color), Color.blue(paint.color))
-        plateLinePaint.color = Color.argb(64, Color.red(paint.color), Color.green(paint.color), Color.blue(paint.color))
-        canvas.drawRoundRect(2.2f, 2.2f, 21.8f, 21.8f, 5.2f, 5.2f, platePaint)
-        canvas.drawRoundRect(2.2f, 2.2f, 21.8f, 21.8f, 5.2f, 5.2f, plateLinePaint)
+        val tint = paint.color
+        val red = Color.red(tint)
+        val green = Color.green(tint)
+        val blue = Color.blue(tint)
+        haloPaint.shader = android.graphics.RadialGradient(
+            12f, 12f, 15f,
+            intArrayOf(Color.argb(55, red, green, blue), Color.argb(0, red, green, blue)),
+            floatArrayOf(0f, 1f), android.graphics.Shader.TileMode.CLAMP
+        )
+        canvas.drawCircle(12f, 12f, 14.5f, haloPaint)
+        haloPaint.shader = null
+
+        platePath.reset()
+        platePath.moveTo(6f, 1.8f)
+        platePath.lineTo(18f, 1.8f)
+        platePath.lineTo(22.2f, 6f)
+        platePath.lineTo(22.2f, 18f)
+        platePath.lineTo(18f, 22.2f)
+        platePath.lineTo(6f, 22.2f)
+        platePath.lineTo(1.8f, 18f)
+        platePath.lineTo(1.8f, 6f)
+        platePath.close()
+        platePaint.color = Color.rgb(13, 19, 28)
+        plateLinePaint.color = Color.argb(116, red, green, blue)
+        canvas.drawPath(platePath, platePaint)
+        canvas.drawPath(platePath, plateLinePaint)
+
+        // Machined micro-accents and corner slashes make the icon family feel like one reactor system.
+        plateLinePaint.color = Color.argb(160, red, green, blue)
+        plateLinePaint.strokeWidth = .9f
+        canvas.drawLine(5f, 1.8f, 9f, 1.8f, plateLinePaint)
+        canvas.drawLine(15f, 22.2f, 19f, 22.2f, plateLinePaint)
+        platePaint.color = tint
+        canvas.drawCircle(19.1f, 4.9f, .65f, platePaint)
+
         val path = iconPath
         path.reset()
         when (kind) {
@@ -326,8 +363,37 @@ class HudLineIconView(
                 canvas.drawArc(4f, 4f, 20f, 20f, 40f, 280f, false, paint)
                 path.moveTo(17f, 4f); path.lineTo(20f, 4f); path.lineTo(20f, 7f)
             }
+            "layers" -> {
+                path.moveTo(12f, 3f); path.lineTo(21f, 8f); path.lineTo(12f, 13f); path.lineTo(3f, 8f); path.close()
+                path.moveTo(3f, 12f); path.lineTo(12f, 17f); path.lineTo(21f, 12f)
+                path.moveTo(3f, 16f); path.lineTo(12f, 21f); path.lineTo(21f, 16f)
+            }
+            "activity" -> {
+                path.moveTo(2f, 13f); path.lineTo(6f, 13f); path.lineTo(9f, 7f)
+                path.lineTo(13f, 18f); path.lineTo(16f, 11f); path.lineTo(18f, 13f); path.lineTo(22f, 13f)
+            }
+            "bell" -> {
+                path.moveTo(5f, 17f); path.lineTo(7f, 14f); path.lineTo(7f, 10f)
+                path.cubicTo(7f, 3f, 17f, 3f, 17f, 10f)
+                path.lineTo(17f, 14f); path.lineTo(19f, 17f); path.close()
+                canvas.drawCircle(12f, 20f, 1.2f, paint)
+            }
+            "sliders" -> {
+                path.moveTo(3f, 7f); path.lineTo(21f, 7f)
+                path.moveTo(3f, 17f); path.lineTo(21f, 17f)
+                canvas.drawCircle(9f, 7f, 2.5f, paint)
+                canvas.drawCircle(16f, 17f, 2.5f, paint)
+            }
+            "support" -> {
+                path.moveTo(12f, 3f); path.lineTo(20f, 6f); path.lineTo(19f, 15f)
+                path.lineTo(12f, 21f); path.lineTo(5f, 15f); path.lineTo(4f, 6f); path.close()
+                path.moveTo(8f, 12f); path.lineTo(11f, 15f); path.lineTo(16f, 9f)
+            }
             else -> canvas.drawCircle(12f, 12f, 7f, paint)
         }
+        glowPaint.color = Color.argb(84, red, green, blue)
+        glowPaint.strokeWidth = 4.2f
+        canvas.drawPath(path, glowPaint)
         canvas.drawPath(path, paint)
         canvas.restoreToCount(save)
     }
