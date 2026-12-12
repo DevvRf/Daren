@@ -1438,7 +1438,8 @@ class FloatingControlBubble(
         content.addView(choices, LinearLayout.LayoutParams(-1, dp(38)))
         refreshModeChoiceButtons(active)
 
-        val core = GameModeHexagonView(context, active)
+        val core = GameModeHexagonView(context, pending ?: active)
+        if (pending != null) core.setDormant()
         modeHexagonView = core
         content.addView(core, LinearLayout.LayoutParams(-1, dp(158)).apply {
             topMargin = dp(2)
@@ -3944,7 +3945,7 @@ class FloatingControlBubble(
         stopPeriodicUpdates()
         val runnable = object : Runnable {
             override fun run() {
-                if (!expanded) return
+                if (!expanded || !panelMonitoringActive) return
                 updateMetrics()
                 stopwatchText?.text = "Stopwatch ${stopwatch.formatted()}"
                 gameTimerText?.text = "Play time ${gameTimer.formatted()}"
@@ -4042,7 +4043,7 @@ class FloatingControlBubble(
 
     private fun requestFpsUpdate() {
         val now = System.currentTimeMillis()
-        if (fpsReadInProgress || !expanded || now - lastFpsReadAt < 2500L) return
+        if (fpsReadInProgress || !expanded || !panelMonitoringActive || now - lastFpsReadAt < 2500L) return
         lastFpsReadAt = now
         fpsReadInProgress = true
         val generation = telemetryGeneration
@@ -4069,7 +4070,7 @@ class FloatingControlBubble(
     }
 
     fun refreshAll() {
-        if (!expanded) return
+        if (!expanded || !panelMonitoringActive) return
         refreshToggleStates()
         updateMetrics()
         refreshNetworkPanel()
