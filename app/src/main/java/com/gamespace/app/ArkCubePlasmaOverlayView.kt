@@ -100,7 +100,10 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
     }
 
     override fun onDetachedFromWindow() {
-        pauseAnimation()
+        chargeAnimator?.cancel()
+        chargeAnimator = null
+        loopAnimator?.cancel()
+        loopAnimator = null
         super.onDetachedFromWindow()
     }
 
@@ -115,6 +118,13 @@ internal class ArkCubePlasmaOverlayView @JvmOverloads constructor(
         val cy = h * 0.49f
         val r = min(w * 0.084f, h * 0.155f).coerceAtLeast(dp(24f))
         val active = charge.coerceIn(0f, 1f)
+
+        // The red rails and neon in the wallpaper are optically powered down too.
+        // This scrim sits below the app UI and fades away as the reactor charges.
+        paint.style = Paint.Style.FILL
+        paint.shader = null
+        paint.color = Color.argb(((1f - active) * 218f).toInt().coerceIn(0, 218), 0, 0, 0)
+        canvas.drawRect(0f, 0f, w, h, paint)
 
         // Dormant, unlit central sphere.
         paint.style = Paint.Style.FILL
