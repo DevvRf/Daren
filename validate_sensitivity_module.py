@@ -29,8 +29,8 @@ check("Sensitivity remains available from Quick Toggles",
       'addToggle(content, "Sensitivity"' in ui and "toggleSensitivityFromBubble" in service)
 check("Sensitivity opens its dedicated editor",
       "SensitivityAdvancedOverlay(" in ui and "openSensitivityAdvanced(initial)" in ui)
-check("ArkCube Touch Core puts the live focus workspace ahead of the tuning controls",
-      all(x in advanced for x in ["previewDeck", "tuningDeck", "buildLeftColumn()", "buildMiddleColumn()", "buildRightColumn()", "FocusPreviewView", "ARKCUBE  /  TOUCH CORE", "statusBadge"])
+check("CubeReactor Touch Core puts the live focus workspace ahead of the tuning controls",
+      all(x in advanced for x in ["previewDeck", "tuningDeck", "buildLeftColumn()", "buildMiddleColumn()", "buildRightColumn()", "FocusPreviewView", "CUBEREACTOR  /  TOUCH CORE", "statusBadge"])
       and advanced.index("addView(buildMiddleColumn()") < advanced.index("addView(buildLeftColumn()"))
 check("X/Y scales remain adjustable from 0.50x through 5.00x",
       "max = 450" in advanced and "0.5f + progress / 100f" in advanced)
