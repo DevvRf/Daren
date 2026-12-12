@@ -27,8 +27,8 @@ object GameModeProfileController {
     private const val PREFS = "gamesuite_instant_game_modes"
     private const val SNAPSHOT_READY = "snapshot_ready"
     private const val ACTIVE_MODE = "active_mode"
-    private const val POWER_VERIFY_ATTEMPTS = 9
-    private const val POWER_VERIFY_DELAY_MS = 220L
+    private const val POWER_VERIFY_ATTEMPTS = 16
+    private const val POWER_VERIFY_DELAY_MS = 250L
     private const val SNAPSHOT_GAME_PACKAGE = "snapshot_game_package"
     private const val SNAPSHOT_GAME_OVERLAY = "snapshot_game_overlay"
     private const val SNAPSHOT_GAME_OVERLAY_READY = "snapshot_game_overlay_ready"
@@ -682,14 +682,19 @@ object GameModeProfileController {
      * is not enough: some ROMs accept the write without switching the system Battery Saver.
      */
     private fun applyLowPowerMode(context: Context, value: String): Boolean {
-        // OEM power services differ. Issue both supported controls back-to-back so
-        // neither full verification timeout delays the other, then verify PowerManager.
+        if (value != "0" && value != "1") return false
+        val enabled = value == "1"
+        val booleanArg = if (enabled) "true" else "false"
+
+        // ROMs differ: Settings.Global is watched by most PowerManager services,
+        // while newer builds expose the matching shell command with a boolean argument.
         ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
+        ShizukuOnlyExecutor.execute("cmd power set-mode ${booleanArg}")
         ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
         if (waitForPowerSaveMode(context, value)) return true
 
-        // Retry in reverse order for ROMs that only react to one control path.
-        ShizukuOnlyExecutor.execute("cmd power set-mode ${value}")
+        // Retry both interfaces in reverse order, then trust only PowerManager's live state.
+        ShizukuOnlyExecutor.execute("cmd power set-mode ${booleanArg}")
         ShizukuOnlyExecutor.execute("settings put global low_power ${value}")
         return waitForPowerSaveMode(context, value)
     }

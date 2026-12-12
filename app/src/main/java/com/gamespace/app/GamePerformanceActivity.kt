@@ -133,7 +133,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
         addSection("COMPILER", "Kompilasi Android Runtime untuk package game yang dipilih.")
         addFeatureHeader("Runtime Compiler", "Menjalankan cmd package compile. Speed mengoptimalkan kompilasi AOT dengan penggunaan penyimpanan lebih besar; Speed Profile memakai profil penggunaan; Verify memverifikasi bytecode. Hasil bergantung versi Android dan ART.")
         content.addView(optionGrid(listOf("Verify" to "verify", "Speed Profile" to "speed-profile", "Speed" to "speed", "Everything" to "everything"), prefs.getString("compiler", "") ?: "") { mode -> applyCompiler(mode) })
-        addFeatureHeader("Trim Caches", "Menjalankan cmd package trim-caches 999999999999 sesuai referensi. Android akan menghapus cache paket sesuai kebijakan sistem; ini bukan tombol peningkat FPS instan.")
+        addFeatureHeader("Trim Caches", "Meminta Android membersihkan cache aplikasi yang dipilih. Hasil dan jumlah cache yang dibersihkan ditentukan oleh sistem.")
         content.addView(actionButton("TRIM PACKAGE CACHES", false) {
             runWithLoading("Trimming Caches", "Android sedang membersihkan cache paket…") {
                 val result = ShizukuOnlyExecutor.execute("cmd package trim-caches 999999999999")
@@ -141,7 +141,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
             }
         })
 
-        addSection("RENDERING", "Pilihan berikut mengikuti properti dan setting Android yang lu berikan.")
+        addSection("RENDERING", "Renderer yang tersedia ditentukan oleh versi Android dan dukungan GPU perangkat.")
         addFeatureHeader("HWUI Renderer", "Mengatur debug.hwui.renderer (skiagl, skiavk, vulkan, opengles). Ini memengaruhi jalur rendering HWUI sistem, bukan otomatis engine grafis internal game. Sifatnya global pada perangkat.")
         content.addView(optionGrid(listOf("Default" to "", "SkiaGL" to "skiagl", "SkiaVK" to "skiavk", "Vulkan" to "vulkan", "OpenGLES" to "opengles"), prefs.getString("hwui_renderer", "") ?: "") { value -> applyHwuiRenderer(value) })
         addFeatureHeader("ANGLE Driver", "Memilih ANGLE untuk package game melalui angle_gl_driver_selection_pkgs/values dan game_driver_opt_in_apps. Ini adalah konfigurasi driver per-package; dukungan dan efektivitas bergantung perangkat.")
@@ -155,9 +155,9 @@ class GamePerformanceActivity : GameSuiteActivity() {
         if (rates.isEmpty()) content.addView(info("Refresh rate perangkat tidak dapat dibaca."))
         else content.addView(optionGrid(listOf("Default" to "default") + rates.map { "${it} Hz" to it.toString() }, prefs.getString("refresh_rate", "default") ?: "default") { value -> if (value == "default") resetRefreshRate() else applyRefreshRate(value.toInt()) })
 
-        addSection("ADVANCED", "Hanya key dan nilai yang disebut dalam referensi yang ditampilkan. Properti tanpa nilai eksplisit tidak akan ditebak.")
-        addFeatureHeader("Advanced Tweaks", "Properti debug. Sebagian tidak tersedia pada semua perangkat dan mungkin ditolak SELinux. Tuner tidak mengarang nilai untuk debug.egl.force_msaa, debug.egl.swapinterval, debug.hwui.fps_divisor, debug.sf.latch_unsignaled, atau debug.performance.tuning.")
-        content.addView(info("Key tanpa nilai yang ditentukan di referensi hanya dijelaskan, tidak dieksekusi. Tidak ada tweak tersembunyi yang dijalankan."))
+        addSection("ADVANCED", "Pengaturan lanjutan untuk properti Android. Dukungan berbeda menurut versi sistem dan ROM.")
+        addFeatureHeader("Advanced Tweaks", "Properti debug tingkat lanjut. ROM dapat menolak atau mengabaikan sebagian pengaturan; hasilnya selalu diperiksa setelah diterapkan.")
+        content.addView(info("Pengaturan yang tidak memiliki nilai yang bisa diterapkan hanya ditampilkan sebagai informasi."))
         content.addView(actionButton("RESET KONFIGURASI GAME MODE", false) { resetDownscale() }, margin(top = 8))
         content.addView(label("Eksekusi selalu melalui Shizuku UID shell (2000). Tidak ada fallback root/libsu.", textMuted, 10f), margin(top = 16))
     }
@@ -249,12 +249,12 @@ class GamePerformanceActivity : GameSuiteActivity() {
      * Android reads interventions on game launch, so a restart is required after changing it.
      */
     private fun addGameFpsCapSection() {
-        addSection("GAME MODE · FPS CAP", "FPS cap per game through cmd game set. Separate from Downscale Factor above.")
+        addSection("FPS CAP", "Atur batas frame rate untuk game yang dipilih.")
         addFeatureHeader(
-            "FPS Throttling",
-            "Sets only the FPS intervention for this package. It does not alter downscale. Android applies Game Mode interventions when the game starts; restart this game after changing the cap."
+            "Batas Frame Rate",
+            "Pilih angka yang sesuai dengan layar dan kemampuan game. Pengaturan berlaku saat game dibuka kembali."
         )
-        fpsCapStatusText = label("Checking cmd game --fps support…", textMuted, 11f)
+        fpsCapStatusText = label("Memeriksa dukungan perangkat…", textMuted, 11f)
         content.addView(fpsCapStatusText, margin(top = 4, bottom = 6))
         fpsCapOptionsContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -269,12 +269,13 @@ class GamePerformanceActivity : GameSuiteActivity() {
     private fun checkGameFpsCapSupport() {
         if (fpsCapCheckInProgress || isFinishing || isDestroyed) return
         fpsCapCheckInProgress = true
-        fpsCapStatusText?.text = "Checking Android Game Manager…"
+        fpsCapStatusText?.text = "Memeriksa dukungan Game Mode…"
         thread(name = "game-fps-cap-probe") {
-            val help = ShizukuOnlyExecutor.execute("cmd game help")
-            val supported = help.ok && help.output.contains("--fps", ignoreCase = true)
-            val legacySyntax = help.output.contains("set --mode", ignoreCase = true)
-            val listConfigSupported = help.output.contains("list-configs", ignoreCase = true)
+            val pkg = safePackage()
+            val sdkSupported = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+            val overlay = if (pkg != null && sdkSupported) {
+                ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
+            } else null
             val rates = DisplayController.supportedRefreshRates(this)
                 .filter { it > 0f }
                 .maxOrNull()
@@ -284,130 +285,117 @@ class GamePerformanceActivity : GameSuiteActivity() {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 val options = fpsCapOptionsContainer ?: return@runOnUiThread
                 options.removeAllViews()
-                if (!help.ok) {
-                    fpsCapStatusText?.text = help.reason ?: "Shizuku belum siap untuk memeriksa cmd game."
-                    options.addView(info("Berikan izin Shizuku UID 2000 lalu tekan RECHECK DEVICE SUPPORT."))
-                    return@runOnUiThread
+                when {
+                    pkg == null -> {
+                        fpsCapStatusText?.text = "Pilih game dari Library terlebih dahulu."
+                        options.addView(info("FPS Cap memerlukan package game yang terdaftar."))
+                        return@runOnUiThread
+                    }
+                    !sdkSupported -> {
+                        fpsCapStatusText?.text = "Tidak tersedia pada versi Android ini."
+                        options.addView(info("FPS Cap melalui Game Mode memerlukan Android 13 atau lebih baru."))
+                        return@runOnUiThread
+                    }
+                    overlay == null || !overlay.ok -> {
+                        fpsCapStatusText?.text = "Game Mode tidak dapat diakses."
+                        options.addView(info("Periksa izin Shizuku dan dukungan Game Mode pada ROM perangkat."))
+                        return@runOnUiThread
+                    }
+                    rates == null -> {
+                        fpsCapStatusText?.text = "Refresh rate layar tidak terbaca."
+                        options.addView(info("FPS Cap tidak diubah karena batas layar belum dapat dipastikan."))
+                        return@runOnUiThread
+                    }
                 }
-                if (!supported) {
-                    fpsCapStatusText?.text = "UNSUPPORTED · Perintah --fps tidak ditemukan pada build Android ini."
-                    options.addView(info("Tidak ada perintah yang dijalankan. Game dan downscale yang sudah ada tetap tidak diubah."))
-                    return@runOnUiThread
-                }
-                if (rates == null) {
-                    fpsCapStatusText?.text = "FPS CAP AVAILABLE · refresh rate perangkat tidak terbaca."
-                    options.addView(info("Tidak bisa menyusun opsi FPS yang aman tanpa informasi refresh rate aktual."))
-                    return@runOnUiThread
-                }
-                // AOSP GameManager FPS interventions document these caps only.
                 val allowed = when {
-                    rates >= 120 -> listOf(120, 60, 40, 30)
+                    rates!! >= 120 -> listOf(120, 60, 40, 30)
                     rates >= 90 -> listOf(90, 45, 30)
                     else -> listOf(60, 30)
                 }
-                val disableValue = if (help.output.contains("0 to disable", ignoreCase = true)) "0" else "disable"
                 val saved = prefs.getString("game_fps_cap", "default") ?: "default"
-                val optionsList = listOf("Device Default" to "default") +
-                    allowed.map { "${it} FPS" to it.toString() } +
-                    listOf("Disable FPS Cap" to disableValue)
-                fpsCapStatusText?.text =
-                    "SUPPORTED · ${rates} Hz display · ${if (legacySyntax) "legacy mode syntax" else "custom intervention syntax"}" +
-                        if (listConfigSupported) " · read-back available" else " · shell acceptance only"
+                val optionsList = listOf("Default perangkat" to "default") +
+                    allowed.map { "${it} FPS" to it.toString() }
+                fpsCapStatusText?.text = "SIAP · layar ${rates} Hz"
                 options.addView(optionGrid(optionsList, saved) { value ->
                     applyGameFpsCap(value)
                 })
-                options.addView(info("FPS cap membatasi frame rate; tidak bisa menaikkan FPS game melebihi kemampuan engine. Restart game diperlukan setelah perubahan."))
+                options.addView(info("Cap membatasi FPS maksimum. Game perlu dibuka ulang agar perubahan dibaca Android."))
             }
         }
     }
 
+    /** Merge only the FPS value in Game Mode performance config; keep downscale and other keys. */
+    private fun mergeGameOverlayFps(existingRaw: String, fps: String?): String {
+        val segments = existingRaw.trim().takeUnless { it.isBlank() || it.equals("null", true) }
+            ?.split(':')?.filter { it.isNotBlank() }?.toMutableList() ?: mutableListOf()
+        val index = segments.indexOfFirst { segment ->
+            segment.split(',').any { token ->
+                token.substringBefore('=').trim() == "mode" &&
+                    token.substringAfter('=', "").trim() == "2"
+            }
+        }
+        val values = linkedMapOf<String, String>()
+        if (index >= 0) {
+            segments[index].split(',').forEach { token ->
+                val key = token.substringBefore('=').trim()
+                val value = token.substringAfter('=', "").trim()
+                if (key.isNotBlank() && value.isNotBlank()) values[key] = value
+            }
+        }
+        values["mode"] = "2"
+        if (fps == null) values.remove("fps") else values["fps"] = fps
+        val replacement = if (values.size <= 1) null else
+            values.entries.joinToString(",") { "${it.key}=${it.value}" }
+        if (index >= 0) {
+            if (replacement == null) segments.removeAt(index) else segments[index] = replacement
+        } else if (replacement != null) {
+            segments.add(replacement)
+        }
+        return segments.joinToString(":")
+    }
+
     private fun applyGameFpsCap(value: String) {
-        runWithLoading("Applying Game FPS Cap", "Mengirim cmd game set --fps ke package ini…") {
+        runWithLoading("Menerapkan FPS Cap", "Menyimpan batas frame rate untuk game ini…") {
             val pkg = safePackage()
                 ?: return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "Package game tidak valid.")
-            val help = ShizukuOnlyExecutor.execute("cmd game help")
-            if (!help.ok || !help.output.contains("--fps", ignoreCase = true)) {
-                return@runWithLoading ShizukuOnlyExecutor.Result(false, help.output, help.reason ?: "Build Android tidak mendukung cmd game set --fps.")
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "FPS Cap Game Mode memerlukan Android 13 atau lebih baru.")
             }
-            val configuredDownscale = prefs.getString("downscale", null)?.toFloatOrNull()
-                ?.takeIf { it < 0.999f }
-            val overlayConfig = ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
-            if (!overlayConfig.ok) {
-                return@runWithLoading ShizukuOnlyExecutor.Result(
-                    false,
-                    overlayConfig.output,
-                    "Konfigurasi overlay tidak bisa dibaca. FPS-only cmd game set dibatalkan supaya downscale yang ada tidak berubah."
-                )
+            val requested = when (value) {
+                "default", "disable", "0" -> null
+                else -> value.toIntOrNull()?.takeIf { it in listOf(30, 40, 45, 60, 90, 120) }?.toString()
+                    ?: return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "Nilai FPS tidak valid.")
             }
-            val overlayDownscale = Regex("(?i)downscaleFactor\\s*=\\s*([0-9.]+)")
-                .find(overlayConfig.output)?.groupValues?.getOrNull(1)?.toFloatOrNull()
-                ?.takeIf { it < 0.999f }
-            if (configuredDownscale != null || overlayDownscale != null) {
-                return@runWithLoading ShizukuOnlyExecutor.Result(
-                    false,
-                    "Saved downscale: ${configuredDownscale ?: "not recorded"}\nDevice overlay downscale: ${overlayDownscale ?: "not detected"}",
-                    "FPS-only cmd game set would reset this Game Mode's existing scaling factor on this Android implementation. Downscale dibiarkan utuh; FPS cap tidak dijalankan."
-                )
+            val readBefore = ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
+            if (!readBefore.ok) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(false, readBefore.output,
+                    readBefore.reason ?: "Konfigurasi Game Mode tidak dapat dibaca.")
             }
-
-            val fpsArg = when (value) {
-                "default" -> if (help.output.contains("0 to disable", true)) "0" else "disable"
-                else -> value.toIntOrNull()?.takeIf { it in listOf(30, 45, 60, 90, 120) }?.toString()
-                    ?: return@runWithLoading ShizukuOnlyExecutor.Result(false, "", "FPS cap tidak valid.")
-            }
-            val command = if (help.output.contains("set --mode", ignoreCase = true)) {
-                "cmd game set --mode performance --fps ${fpsArg} ${pkg}"
+            val original = readBefore.output.trim().ifBlank { "null" }
+            val updated = mergeGameOverlayFps(original, requested)
+            val write = if (updated.isBlank()) {
+                ShizukuOnlyExecutor.execute("device_config delete game_overlay ${pkg}")
             } else {
-                "cmd game set --fps ${fpsArg} ${pkg}"
+                ShizukuOnlyExecutor.execute("device_config put game_overlay ${pkg} '${updated}'")
             }
-            val set = ShizukuOnlyExecutor.execute(command)
-            if (!set.ok || set.output.contains("not supported", ignoreCase = true) ||
-                set.output.contains("invalid", ignoreCase = true) ||
-                set.output.startsWith("Error:", ignoreCase = true)
-            ) {
-                return@runWithLoading ShizukuOnlyExecutor.Result(
-                    false,
-                    set.output,
-                    set.reason ?: "Game Manager menolak intervensi FPS untuk package ini."
-                )
+            if (!write.ok) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(false, write.output,
+                    write.reason ?: "Android menolak perubahan FPS Cap.")
             }
-
-            // Android 14+ exposes list-configs. Earlier builds expose merged
-            // device and user configuration via cmd game list <package>.
-            val listConfigsSupported = help.output.contains("list-configs", ignoreCase = true)
-            val verify = if (listConfigsSupported) {
-                ShizukuOnlyExecutor.execute("cmd game list-configs ${pkg}")
-            } else {
-                ShizukuOnlyExecutor.execute("cmd game list ${pkg}")
+            val readBack = ShizukuOnlyExecutor.execute("device_config get game_overlay ${pkg}")
+            val actual = readBack.output.trim().ifBlank { "null" }
+            val expected = updated.ifBlank { "null" }
+            if (!readBack.ok || actual != expected) {
+                return@runWithLoading ShizukuOnlyExecutor.Result(false,
+                    "Nilai sebelum: ${original}\nNilai setelah: ${actual}",
+                    "FPS Cap belum dapat diverifikasi. Tidak ada status aktif yang disimpan.")
             }
-            val fpsConfigText = Regex("(?i)fps(?:-override)?\\s*[=:]\\s*(disable|-?\\d+)")
-                .find(verify.output)?.groupValues?.getOrNull(1)
-            val numericConfig = when {
-                fpsConfigText.equals("disable", ignoreCase = true) -> 0
-                else -> fpsConfigText?.toIntOrNull()
-            }
-            if (!verify.ok || numericConfig == null) {
-                return@runWithLoading ShizukuOnlyExecutor.Result(
-                    false,
-                    "Command: ${command}\nRead-back: ${verify.output}",
-                    "FPS cap belum bisa diverifikasi dari Game Manager. Status tidak disimpan sebagai aktif."
-                )
-            }
-            val expected = fpsArg.toIntOrNull() ?: 0
-            if (numericConfig != expected) {
-                return@runWithLoading ShizukuOnlyExecutor.Result(
-                    false,
-                    "Command: ${command}\nRead-back: ${verify.output}",
-                    "Nilai FPS aktual (${numericConfig}) tidak cocok dengan target (${expected}). Status tidak disimpan sebagai aktif."
-                )
-            }
-
-            prefs.edit().putString("game_fps_cap", value).apply()
+            if (value == "default") prefs.edit().remove("game_fps_cap").apply()
+            else prefs.edit().putString("game_fps_cap", value).apply()
             ShizukuOnlyExecutor.Result(
                 true,
-                "FPS override ${numericConfig} berhasil dibaca kembali dari Game Manager.\n" +
-                    (if (value == "default") "FPS cap dikembalikan ke default." else "FPS cap disetel ke ${value} FPS.") +
-                    "\nRestart game diperlukan agar intervensi dibaca."
+                if (requested == null) "Batas FPS dikembalikan ke pengaturan Game Mode perangkat."
+                else "Batas FPS disimpan pada ${requested} FPS. Downscale dan pengaturan Game Mode lain tetap dipertahankan. Buka ulang game untuk menerapkannya."
             )
         }
     }
@@ -420,7 +408,7 @@ class GamePerformanceActivity : GameSuiteActivity() {
         val set = ShizukuOnlyExecutor.execute("cmd game set --downscale $factor $pkg")
         val normalized = normalizeDownscaleFactor(factor)
         // The source reference also uses the game_overlay DeviceConfig key. Use it
-        // when the cmd game setter is unavailable or its read-back is not updated.
+        // Use the Game Overlay value when the command-line setter is unavailable.
         var read = ShizukuOnlyExecutor.execute("device_config get game_overlay $pkg")
         var overlayWriteOk = false
         if (!set.ok || !read.output.contains("downscaleFactor=$normalized")) {

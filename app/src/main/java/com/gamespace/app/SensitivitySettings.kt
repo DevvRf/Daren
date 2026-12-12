@@ -2,7 +2,7 @@ package com.gamespace.app
 
 import android.content.Context
 
-/** Sensitivity-only settings. Drag and Stable Aim have their own models and stores. */
+/** Settings used by the standalone Sensitivity editor and input engine. */
 data class SensitivitySettings(
     val enabled: Boolean = false,
     val sx: Float = 1f,
@@ -44,8 +44,7 @@ object SensitivitySettingsStore {
     private fun preferences(context: Context): android.content.SharedPreferences {
         val current = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (!current.getBoolean(MIGRATED, false)) {
-            // Copy only Sensitivity keys from the previous combined store.
-            // Drag and Stable Aim migrate independently into their own stores.
+            // Bring forward the player's saved Sensitivity values. Other legacy touch settings are not read.
             val previous = context.getSharedPreferences("gamesuite_gscore_touch", Context.MODE_PRIVATE)
             val older = context.getSharedPreferences("gamesuite_sensitivity", Context.MODE_PRIVATE)
             fun intValue(key: String, fallback: Int) =

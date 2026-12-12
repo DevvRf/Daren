@@ -14,26 +14,23 @@ import android.provider.Settings
 import android.util.Log
 
 /**
- * Polls the foreground app every 3 seconds (via ForegroundAppDetector —
- * usage-stats first, privileged shell as fallback) and auto-applies a
- * GameProfile's settings when that profile has autoApply=true and its
- * package comes to the foreground, reverting when it leaves. This is
- * what makes Game Suite behave like a real game suite instead of something
- * you have to remember to turn on/off by hand.
+ * Checks the foreground app through UsageStats, with a privileged-shell
+ * fallback when available. Registered games receive the Floating Panel;
+ * autoApply controls whether their saved profile tweaks are applied.
  *
- * 3-second polling is a deliberate trade-off: fast enough to feel
- * responsive, slow enough not to meaningfully drain battery or spam
- * UsageStatsManager/dumpsys calls.
+ * The monitor checks every 1.5 seconds and waits for several missed checks
+ * before ending a session, reducing flicker when Android briefly switches
+ * to system UI.
  */
 class GameMonitorService : Service() {
 
     companion object {
         const val CHANNEL_ID = "gs_monitor"
         const val NOTIF_ID = 3001
-        private const val POLL_INTERVAL_MS = 3000L
+        private const val POLL_INTERVAL_MS = 1_500L
 
-        /** Polls in a row the game must be absent before we tear the overlay down (6 s). */
-        private const val LEAVE_POLLS = 2
+        /** Consecutive missed checks before the game session is closed (about 4.5 s). */
+        private const val LEAVE_POLLS = 3
 
         /** Apps that come to the foreground briefly while the user is still "in" the game. */
         private val TRANSIENT_PACKAGES = setOf("com.android.systemui")
@@ -64,10 +61,11 @@ class GameMonitorService : Service() {
     private val pollRunnable = object : Runnable {
         override fun run() {
             val pkg = ForegroundAppDetector.detect(this@GameMonitorService).packageName
-            if (pkg != null) {
-                GameLaunchIntroOverlay.consumeIfTarget(this@GameMonitorService, pkg)?.let { gameName ->
-                    GameLaunchIntroOverlay.show(this@GameMonitorService, gameName)
-                }
+            val armedIntroName = pkg?.let {
+                GameLaunchIntroOverlay.consumeIfTarget(this@GameMonitorService, it)
+            }
+            if (armedIntroName != null) {
+                GameLaunchIntroOverlay.show(this@GameMonitorService, armedIntroName)
             }
             // Nexus may temporarily launch its configured Target Software. Keep the
             // trigger game's session alive until that single sequence completes.
@@ -80,34 +78,47 @@ class GameMonitorService : Service() {
 
             when {
                 game != null -> {
-                    // One of the user's games is in front.
                     gameSeen = true
                     missCount = 0
-                    if (game.autoApply) {
-                        if (currentAppliedProfileId != game.id) {
-                            OverlayRecoveryStore.beginGame(this@GameMonitorService, game.id)
-                            currentAppliedProfileId = game.id
-                            lastOverlayRecoveryAttemptAt = SystemClock.elapsedRealtime()
-                            overlayRecoveryBackoffMs = 3_000L
-                            val panelAllowed = OverlayRecoveryStore.shouldRecover(this@GameMonitorService, game.id)
+                    if (currentAppliedProfileId != game.id) {
+                        // Close the previous session before assigning a new game.
+                        if (currentAppliedProfileId != null) {
+                            GameSessionManager.revertAll(this@GameMonitorService)
+                        }
+                        OverlayRecoveryStore.beginGame(this@GameMonitorService, game.id)
+                        currentAppliedProfileId = game.id
+                        lastOverlayRecoveryAttemptAt = SystemClock.elapsedRealtime()
+                        overlayRecoveryBackoffMs = 3_000L
+                        val panelAllowed = OverlayRecoveryStore.shouldRecover(this@GameMonitorService, game.id)
+
+                        if (armedIntroName == null) {
+                            GameLaunchIntroOverlay.showDetectedOnce(
+                                this@GameMonitorService,
+                                pkg ?: game.packageName.orEmpty(),
+                                game.displayName
+                            )
+                        }
+
+                        // The panel belongs to every registered game. autoApply controls
+                        // the saved crosshair/colour profile, not whether the panel appears.
+                        if (game.autoApply) {
                             GameSessionManager.applyProfile(
                                 this@GameMonitorService,
                                 game,
-                                launchOverlay = panelAllowed,
+                                launchOverlay = panelAllowed
                             )
-                            if (!panelAllowed) {
-                                Log.i("GameSuiteOverlayRecovery", "Panel restore suppressed because the user closed it for profile=${game.id}")
-                            }
                         } else {
-                            recoverOverlayIfNeeded(game)
+                            GameSessionManager.startPanelForProfile(
+                                this@GameMonitorService,
+                                game,
+                                launchOverlay = panelAllowed
+                            )
+                        }
+                        if (!panelAllowed) {
+                            Log.i("GameSuiteOverlayRecovery", "Panel restore suppressed for profile=${game.id}")
                         }
                     } else {
-                        if (currentAppliedProfileId != null) {
-                            GameSessionManager.revertAll(this@GameMonitorService)
-                            currentAppliedProfileId = null
-                            stopService(Intent(this@GameMonitorService, OverlayService::class.java))
-                        }
-                        OverlayRecoveryStore.endGame(this@GameMonitorService)
+                        recoverOverlayIfNeeded(game)
                     }
                 }
                 pkg == null ||
@@ -175,7 +186,8 @@ class GameMonitorService : Service() {
         }
         if (now - lastOverlayRecoveryAttemptAt < overlayRecoveryBackoffMs) return
         val intent = Intent(this, OverlayService::class.java).apply {
-            action = OverlayService.ACTION_RECOVERY_RESTORE
+            action = if (game.autoApply) OverlayService.ACTION_RECOVERY_RESTORE
+                else OverlayService.ACTION_START_GAME_PANEL
         }
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent) else startService(intent)

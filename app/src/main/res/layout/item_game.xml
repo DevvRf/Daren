@@ -29,12 +29,12 @@
                 android:textSize="9sp"
                 android:letterSpacing="0.08"
                 android:textStyle="bold" />
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="GS / PROFILE"
-                android:textColor="#778394"
-                android:textSize="8sp" />
+            <ImageView
+                android:layout_width="18dp"
+                android:layout_height="18dp"
+                android:src="@drawable/ic_logo_z"
+                android:scaleType="fitCenter"
+                android:contentDescription="Game Suite bolt mark" />
         </LinearLayout>
 
         <FrameLayout

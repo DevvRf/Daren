@@ -100,7 +100,7 @@ class GameListAdapter(
         val pkg = profile.packageName
         val realIcon = if (pkg != null) runCatching { packageManager.getApplicationIcon(pkg) }.getOrNull() else null
         if (realIcon != null) holder.icon.setImageDrawable(realIcon)
-        else holder.icon.setImageResource(R.drawable.gs_icon)
+        else holder.icon.setImageResource(R.drawable.ic_logo_z)
     }
 
     override fun getItemCount(): Int = items.size

@@ -25,8 +25,14 @@ object GameSuiteTheme {
     private val attachedGroups = WeakHashMap<ViewGroup, Boolean>()
 
     fun color(context: Context): Int {
-        val hex = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, "#22D3EE") ?: "#22D3EE"
-        return runCatching { Color.parseColor(hex) }.getOrDefault(Color.rgb(34, 211, 238))
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val stored = prefs.getString(KEY, null)
+        // New installs use crimson unless the player has already chosen an accent.
+        val hex = if (stored.isNullOrBlank()) {
+            prefs.edit().putString(KEY, "#FF1744").apply()
+            "#FF1744"
+        } else stored
+        return runCatching { Color.parseColor(hex) }.getOrDefault(Color.rgb(255, 23, 68))
     }
 
     fun buttonBackground(

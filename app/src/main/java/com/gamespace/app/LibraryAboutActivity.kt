@@ -50,16 +50,11 @@ class LibraryAboutActivity : GameSuiteActivity() {
             }
         }
         top.addView(back, LinearLayout.LayoutParams(dp(104), dp(38)))
-        top.addView(TextView(this).apply {
-            text = "GS"
-            textSize = 24f
-            typeface = Typeface.create("serif", Typeface.BOLD_ITALIC)
-            setTextColor(0xFFFF315F.toInt())
-            letterSpacing = -0.06f
-            setShadowLayer(dp(8).toFloat(), 0f, 0f, 0xAAFF1744.toInt())
-            gravity = Gravity.CENTER
-            contentDescription = "Game Suite GS neon monogram"
-        }, LinearLayout.LayoutParams(dp(42), dp(37)).apply { leftMargin = dp(12) })
+        top.addView(ImageView(this).apply {
+            setImageResource(R.drawable.gs_profile_logo)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo Game Suite"
+        }, LinearLayout.LayoutParams(dp(42), dp(42)).apply { leftMargin = dp(12) })
         val brand = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
