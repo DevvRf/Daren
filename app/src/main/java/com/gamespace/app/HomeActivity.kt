@@ -296,6 +296,78 @@ class HomeActivity : GameSuiteActivity() {
         animator.start()
     }
 
+    /**
+     * Premium identity panel shown only by the Developer product flavor.
+     * The Public Edition keeps its own support card and layout.
+     */
+    private fun developerVerifiedCard(): View = FrameLayout(this).apply {
+        val platinum = Color.rgb(220, 206, 174)
+        val cyan = Color.rgb(133, 220, 224)
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(27, 31, 42), Color.rgb(12, 18, 28), Color.rgb(7, 12, 20))
+        ).apply {
+            cornerRadius = dp(21).toFloat()
+            setStroke(dp(1), Color.argb(190, Color.red(platinum), Color.green(platinum), Color.blue(platinum)))
+        }
+        elevation = dp(6).toFloat()
+        contentDescription = "CubeReactor Developer Edition. Developer Verified."
+        val content = LinearLayout(this@HomeActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            addView(label("CUBEREACTOR  /  SIGNATURE BUILD", 6.4f, platinum, true, 0.17f).apply {
+                gravity = Gravity.CENTER
+            })
+            val emblem = FrameLayout(this@HomeActivity).apply {
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(42, Color.red(cyan), Color.green(cyan), Color.blue(cyan)))
+                    setStroke(dp(1), Color.argb(190, Color.red(cyan), Color.green(cyan), Color.blue(cyan)))
+                }
+                elevation = dp(3).toFloat()
+                addView(ImageView(this@HomeActivity).apply {
+                    setImageResource(R.drawable.cube_reactor_profile)
+                    scaleType = ImageView.ScaleType.FIT_CENTER
+                    contentDescription = "CubeReactor emblem"
+                }, FrameLayout.LayoutParams(dp(49), dp(49), Gravity.CENTER))
+            }
+            addView(emblem, LinearLayout.LayoutParams(dp(64), dp(64)).apply {
+                topMargin = dp(9)
+                bottomMargin = dp(7)
+            })
+            addView(label("CUBE REACTOR", 17f, Color.WHITE, true, 0.18f).apply {
+                gravity = Gravity.CENTER
+            })
+            addView(label("DEVELOPER EDITION", 7f, platinum, true, 0.19f).apply {
+                gravity = Gravity.CENTER
+                setPadding(0, dp(3), 0, dp(8))
+            })
+            val verified = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                setPadding(dp(11), dp(7), dp(11), dp(7))
+                background = rounded(
+                    Color.argb(38, Color.red(cyan), Color.green(cyan), Color.blue(cyan)),
+                    Color.argb(170, Color.red(cyan), Color.green(cyan), Color.blue(cyan)),
+                    1f,
+                    14
+                )
+                addView(label("✓", 10f, cyan, true).apply {
+                    setPadding(0, 0, dp(5), 0)
+                })
+                addView(label("DEVELOPER VERIFIED", 6.8f, Color.rgb(196, 245, 239), true, 0.13f))
+            }
+            addView(verified, LinearLayout.LayoutParams(-2, -2).apply {
+                bottomMargin = dp(8)
+            })
+            addView(label("NO ADS   •   FULL ACCESS   •   DIRECT BUILD", 6.1f, Color.rgb(153, 169, 186), true, 0.07f).apply {
+                gravity = Gravity.CENTER
+            })
+        }
+        addView(content, FrameLayout.LayoutParams(-1, -2, Gravity.CENTER))
+    }
+
     private fun controlPage(): View = ScrollView(this).apply {
         overScrollMode = View.OVER_SCROLL_NEVER
         isFillViewport = false
@@ -334,28 +406,34 @@ class HomeActivity : GameSuiteActivity() {
             hero.addView(label("Device privileges, runtime bridge, and system permissions.", 8f, Color.rgb(172, 184, 202)))
             addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
 
-            val support = LinearLayout(this@HomeActivity).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(12), dp(9), dp(10), dp(9))
-                background = rounded(Color.rgb(15, 20, 29), Color.argb(100, 122, 142, 164), 0.8f, 13)
-                isClickable = true
-                isFocusable = true
-                setOnClickListener { playHomeTouchSfx(); safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
+            if (BuildConfig.IS_DEVELOPER_EDITION) {
+                addView(developerVerifiedCard(), LinearLayout.LayoutParams(-1, -2).apply {
+                    bottomMargin = dp(9)
+                })
+            } else {
+                val support = LinearLayout(this@HomeActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dp(12), dp(9), dp(10), dp(9))
+                    background = rounded(Color.rgb(15, 20, 29), Color.argb(100, 122, 142, 164), 0.8f, 13)
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener { playHomeTouchSfx(); safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
+                }
+                val supportIcon = FrameLayout(this@HomeActivity).apply {
+                    background = stroke(Color.rgb(235, 190, 114), 9, 0.16f)
+                    addView(HudLineIconView(this@HomeActivity, "support", Color.rgb(240, 197, 119)), FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER))
+                }
+                support.addView(supportIcon, LinearLayout.LayoutParams(dp(39), dp(39)).apply { rightMargin = dp(10) })
+                val supportCopy = LinearLayout(this@HomeActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    addView(label("SUPPORT THE DEVELOPER", 8.4f, Color.WHITE, true, 0.08f))
+                    addView(label("Project updates · open source · community", 6.8f, MUTED).apply { setPadding(0, dp(3), 0, 0) })
+                }
+                support.addView(supportCopy, LinearLayout.LayoutParams(0, -2, 1f))
+                support.addView(HudLineIconView(this@HomeActivity, "chevron-right", Color.rgb(240, 197, 119)), LinearLayout.LayoutParams(dp(19), dp(19)))
+                addView(support, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(9) })
             }
-            val supportIcon = FrameLayout(this@HomeActivity).apply {
-                background = stroke(Color.rgb(235, 190, 114), 9, 0.16f)
-                addView(HudLineIconView(this@HomeActivity, "support", Color.rgb(240, 197, 119)), FrameLayout.LayoutParams(dp(23), dp(23), Gravity.CENTER))
-            }
-            support.addView(supportIcon, LinearLayout.LayoutParams(dp(39), dp(39)).apply { rightMargin = dp(10) })
-            val supportCopy = LinearLayout(this@HomeActivity).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label("SUPPORT THE DEVELOPER", 8.4f, Color.WHITE, true, 0.08f))
-                addView(label("Project updates · open source · community", 6.8f, MUTED).apply { setPadding(0, dp(3), 0, 0) })
-            }
-            support.addView(supportCopy, LinearLayout.LayoutParams(0, -2, 1f))
-            support.addView(HudLineIconView(this@HomeActivity, "chevron-right", Color.rgb(240, 197, 119)), LinearLayout.LayoutParams(dp(19), dp(19)))
-            addView(support, LinearLayout.LayoutParams(-1, dp(58)).apply { bottomMargin = dp(9) })
 
             val shizuku = LinearLayout(this@HomeActivity).apply {
                 orientation = LinearLayout.VERTICAL

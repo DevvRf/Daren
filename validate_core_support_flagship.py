@@ -23,6 +23,17 @@ check("Home Core & Support uses the flagship compact system hero",
       all(x in HOME for x in ['"SYSTEM AUTHORITY"', '"CORE & SUPPORT"', '"CORE 01"', 'GradientDrawable.Orientation.TL_BR']))
 check("Home Support card is prominent and opens the project support destination",
       all(x in HOME for x in ['"SUPPORT THE DEVELOPER"', '"https://github.com/DevvRf/Daren"', '"support"']))
+check("Developer Edition uses the centered CubeReactor identity panel",
+      'if (BuildConfig.IS_DEVELOPER_EDITION)' in HOME
+      and "developerVerifiedCard()" in HOME
+      and "private fun developerVerifiedCard()" in HOME
+      and "R.drawable.cube_reactor_profile" in HOME
+      and '"DEVELOPER VERIFIED"' in HOME
+      and "Gravity.CENTER" in HOME)
+check("Public Edition retains the support card in the non-developer branch",
+      'if (BuildConfig.IS_DEVELOPER_EDITION)' in HOME
+      and '"SUPPORT THE DEVELOPER"' in HOME
+      and 'else {' in HOME[HOME.index("if (BuildConfig.IS_DEVELOPER_EDITION)"):HOME.index("val shizuku = LinearLayout")])
 check("Home access matrix contains five compact permission cards",
       all(x in HOME for x in ['"ACCESS MATRIX"', '"05 SYSTEM GATES"', 'permissionRow(permissionGrid,'])
       and "private fun permissionRow(parent: GridLayout" in HOME
@@ -90,4 +101,4 @@ check("Core Engine recovery is independent of panel telemetry visibility",
 
 if failures:
     raise SystemExit(f"{len(failures)} Core/Support flagship regression checks failed")
-print(f"PASS: all {20} Core/Support flagship regression checks")
+print(f"PASS: all {21} Core/Support flagship regression checks")

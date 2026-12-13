@@ -56,8 +56,11 @@ jobs:
           python3 validate_arkcube_redesign.py
           python3 validate_reactor_core_stopwatch.py
 
-      - name: Build Public and Developer debug APKs
-        run: gradle assemblePublicDebug assembleDeveloperDebug --no-daemon --max-workers=1
+      - name: Build Public debug APK
+        run: gradle assemblePublicDebug --no-daemon --max-workers=1
+
+      - name: Build Developer debug APK
+        run: gradle assembleDeveloperDebug --no-daemon --max-workers=1
 
       - name: Verify Sensitivity native library in both editions
         run: |
