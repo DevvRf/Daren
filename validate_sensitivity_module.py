@@ -80,7 +80,8 @@ check("APK workflow still checks the Sensitivity library for supported ABIs in b
        or "Verify Sensitivity native library in both editions" in workflow)
       and all(x in workflow for x in ["arm64-v8a", "armeabi-v7a", "x86_64", "libgscore_touch.so"])
       and ("assembleDebug --no-daemon" in workflow
-           or "assemblePublicDebug assembleDeveloperDebug --no-daemon" in workflow))
+           or ("gradle assemblePublicDebug --no-daemon --max-workers=1" in workflow
+               and "gradle assembleDeveloperDebug --no-daemon --max-workers=1" in workflow)))
 
 for i, (label, ok) in enumerate(checks, 1):
     print(f"{'PASS' if ok else 'FAIL'} {i:02d}/{len(checks)} {label}")

@@ -154,7 +154,8 @@ check("CI still runs the Floating Panel validators and builds both edition APKs"
       all(x in WF for x in ['validate_floating_panel_flagship.py', 'validate_floating_panel_layout.py',
                        'validate_game_mode_profiles.py'])
       and ('gradle assembleDebug --no-daemon' in WF
-           or 'gradle assemblePublicDebug assembleDeveloperDebug --no-daemon' in WF))
+           or ('gradle assemblePublicDebug --no-daemon --max-workers=1' in WF
+               and 'gradle assembleDeveloperDebug --no-daemon --max-workers=1' in WF)))
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:
