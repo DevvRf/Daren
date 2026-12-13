@@ -64,6 +64,7 @@ jobs:
       - name: Verify native libraries in all four APK variants
         run: |
           python3 - <<'PYCODE'
+          import os
           from pathlib import Path
           from zipfile import ZipFile
 
@@ -87,7 +88,7 @@ jobs:
 
           def verify_application_id(apk, expected):
               import subprocess
-              aapt = Path("$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt")
+              aapt = Path(os.environ["ANDROID_SDK_ROOT"]) / "build-tools/34.0.0/aapt"
               if not aapt.is_file():
                   raise SystemExit(f"Android aapt not found: {aapt}")
               output = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)

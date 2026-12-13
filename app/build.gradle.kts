@@ -22,7 +22,7 @@ android {
     productFlavors {
         create("public") {
             dimension = "edition"
-            applicationId = "com.gamespace.app"
+            applicationId = "com.cubecore.dr"
             buildConfigField("boolean", "DEVELOPER_EDITION", "false")
         }
         create("developer") {
