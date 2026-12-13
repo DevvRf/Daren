@@ -67,6 +67,11 @@ class RunDashboardActivity : GameSuiteActivity() {
             finish()
             return
         }
+        if (!EnergyCoreStore.hasActiveSession(this, profile.id)) {
+            Toast.makeText(this, "Game belum memiliki sesi Energy Core aktif. Mulai dari Home Library.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         statsReader = SystemStatsReader(this)
         swipeSfx = SwipeLaunchSfx(this)
 
