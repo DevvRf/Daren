@@ -4,8 +4,10 @@
 
 The Android build produces two installable variants:
 
-- **Public Edition** keeps the standard package ID. Sensitivity, Nexus, and Theme Studio are optional premium modules. One fully earned rewarded ad unlocks only the selected module for 30 minutes. Closing/skipping an ad or a failed/unavailable ad never unlocks it.
-- **Developer Edition** uses a separate package ID with the `.developer` suffix, skips ads entirely, and opens the app's premium gates. System capabilities still require their real Android permissions and any needed Shizuku runtime.
+- **Public Edition** has the fixed installed package ID `com.cubecore.dr`. Sensitivity, Nexus, and Theme Studio are optional premium modules. One fully earned rewarded ad unlocks only the selected module for 30 minutes. Closing/skipping an ad or a failed/unavailable ad never unlocks it.
+- **Developer Edition** has the fixed installed package ID `com.cubecore.dr.developer`, skips ads entirely, and opens the app's premium gates. System capabilities still require their real Android permissions and any needed Shizuku runtime.
+
+These package IDs are stable project configuration and must not be changed in later feature/UI updates. The Gradle `namespace` intentionally remains `com.gamespace.app` for existing Kotlin, R, and BuildConfig references; it is not the installed package ID. Do not change the namespace unless performing a separate, complete source-package migration.
 
 The Public build defaults to Google's official test AdMob app and rewarded-unit IDs. These are test ads, not live monetization. A release publisher must configure approved IDs and appropriate privacy/consent handling before a production release. No publisher IDs are embedded in source.
 
@@ -140,6 +142,13 @@ Unavailable monitoring values show as —. Quick Toggles provide direct access t
 Sensitivity, Nexus, Macro, Crosshair, and Monitor HUD. System controls and other
 utilities remain under Quick System and Advanced Tools.
 
+App Shortcuts in Quick System list installed launcher apps with their original
+Android labels and icons. Tapping one requests a centered Freeform window through
+the public `ActivityOptions.setLaunchBounds()` API. It does not use Shizuku or
+root, and it does not fall back to a fullscreen launch when the device does not
+report Freeform support. Android/ROM support still determines whether a floating
+window is actually shown.
+
 **Sensitivity:** open **Advanced Tools → Sensitivity** to adjust X/Y scaling
 (0.50×–5.00×), acceleration, smoothing, and the active touch area (Left, All,
 Right, or Focus). The settings are stored separately and applied through the
@@ -162,7 +171,10 @@ reports the reason and leaves the saved settings unchanged.
 3. **Allow color presets (adb/root)** — only needed if you're *not* using
    Shizuku. Either:
    ```
-   adb shell pm grant com.gamespace.app android.permission.WRITE_SECURE_SETTINGS
+   # Public Edition
+   adb shell pm grant com.cubecore.dr android.permission.WRITE_SECURE_SETTINGS
+   # Developer Edition
+   adb shell pm grant com.cubecore.dr.developer android.permission.WRITE_SECURE_SETTINGS
    ```
    or let the app fall back to `su` on a rooted device.
 4. Pick a crosshair style, toggle the stats HUD, pick a color preset, then

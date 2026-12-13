@@ -43,6 +43,7 @@ jobs:
 
       - name: Validate redesigned Floating Panel and core modules
         run: |
+          python3 validate_cubereactor_package_shortcuts.py
           python3 validate_floating_panel_flagship.py
           python3 validate_floating_panel_layout.py
           python3 validate_sensitivity_module.py
@@ -61,6 +62,12 @@ jobs:
 
       - name: Build Developer debug APK
         run: gradle assembleDeveloperDebug --no-daemon --max-workers=1
+
+      - name: Verify stable Public and Developer package IDs
+        run: |
+          AAPT="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging app/build/outputs/apk/public/debug/app-public-debug.apk | grep -F "package: name='com.cubecore.dr'"
+          "$AAPT" dump badging app/build/outputs/apk/developer/debug/app-developer-debug.apk | grep -F "package: name='com.cubecore.dr.developer'"
 
       - name: Verify Sensitivity native library in both editions
         run: |

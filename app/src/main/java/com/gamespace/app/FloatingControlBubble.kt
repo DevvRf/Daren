@@ -1078,7 +1078,21 @@ class FloatingControlBubble(
             showMessage("Aplikasi tidak ditemukan")
             return
         }
-        val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            showMessage("Jendela floating memerlukan Android 7.0 atau lebih baru")
+            return
+        }
+
+        val pm = context.packageManager
+        // ActivityOptions launch bounds are ignored when Android does not expose
+        // freeform window management. Do not silently turn a floating shortcut
+        // into a normal fullscreen launch on unsupported devices.
+        if (!pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)) {
+            showMessage("Freeform tidak didukung oleh fitur sistem perangkat; aplikasi tidak dibuka fullscreen.")
+            return
+        }
+
+        val launchIntent = pm.getLaunchIntentForPackage(packageName)
         if (launchIntent == null) {
             showMessage("Aplikasi tidak punya launcher activity")
             return
@@ -1086,28 +1100,24 @@ class FloatingControlBubble(
 
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         try {
-            // Use public Android launch bounds only. The ROM may honor them as a freeform window.
-            // If freeform is unavailable, Android simply opens the app in its normal window.
+            // Public Android API only: request a smaller freeform window.
+            // The final window mode and placement remain controlled by Android/ROM.
             val metrics = context.resources.displayMetrics
             val screenWidth = metrics.widthPixels.coerceAtLeast(1)
             val screenHeight = metrics.heightPixels.coerceAtLeast(1)
-            val targetWidth = (screenWidth * (if (screenWidth >= screenHeight) 0.58f else 0.88f))
+            val landscape = screenWidth >= screenHeight
+            val targetWidth = (screenWidth * if (landscape) 0.62f else 0.76f)
                 .toInt().coerceIn(1, screenWidth)
-            val targetHeight = (screenHeight * (if (screenWidth >= screenHeight) 0.82f else 0.72f))
+            val targetHeight = (screenHeight * if (landscape) 0.72f else 0.62f)
                 .toInt().coerceIn(1, screenHeight)
             val left = (screenWidth - targetWidth) / 2
             val top = (screenHeight - targetHeight) / 2
             val bounds = Rect(left, top, left + targetWidth, top + targetHeight)
             val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
             context.startActivity(launchIntent, options.toBundle())
-            showMessage("Aplikasi dibuka · jendela kecil jika didukung Android")
-        } catch (_: Exception) {
-            try {
-                context.startActivity(launchIntent)
-                showMessage("Aplikasi dibuka dalam tampilan biasa")
-            } catch (error: Exception) {
-                showMessage("Aplikasi gagal dibuka: ${error.message ?: "periksa izin Android"}")
-            }
+            showMessage("Permintaan floating dikirim · hasil akhir ditentukan Android/ROM")
+        } catch (error: Exception) {
+            showMessage("Gagal meminta jendela floating: ${error.message ?: "perangkat tidak mendukung"}")
         }
     }
 
@@ -1368,7 +1378,7 @@ class FloatingControlBubble(
 
     private fun buildShortcutQuickSection(content: LinearLayout) {
         content.addView(sectionLabel("APP SHORTCUTS"))
-        content.addView(smallLabel("Tap an app to open it. Hold an app icon to enter remove mode."))
+        content.addView(smallLabel("Tap an app to request a floating window. Hold an app icon to enter remove mode."))
         val horizontalScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -1382,7 +1392,7 @@ class FloatingControlBubble(
             WindowManager.LayoutParams.MATCH_PARENT, dp(70)
         ).apply { topMargin = dp(7) })
         refreshShortcutBar()
-        content.addView(smallLabel("ADD APP opens the installed-app list on this device."))
+        content.addView(smallLabel("ADD APP lists installed launcher apps. Fullscreen fallback is disabled."))
     }
 
     private fun buildNavigationRail(): LinearLayout {

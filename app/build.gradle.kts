@@ -4,12 +4,12 @@ plugins {
 }
 
 android {
-    namespace = "com.gamespace.app"
+    namespace = "com.gamespace.app" // Stable Kotlin/R/BuildConfig namespace; installed package IDs are set by applicationId.
     compileSdk = 35
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        applicationId = "com.gamespace.app"
+        applicationId = "com.cubecore.dr"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
