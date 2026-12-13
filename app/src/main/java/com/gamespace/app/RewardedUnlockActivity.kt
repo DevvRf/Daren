@@ -66,7 +66,8 @@ class RewardedUnlockActivity : Activity() {
         return if (BuildConfig.DEBUG) TEST_REWARDED_UNIT_ID else null
     }
 
-    private fun loadRewardedAd(adUnitId: String = resolveAdUnitId() ?: return) {
+    private fun loadRewardedAd(adUnitId: String? = resolveAdUnitId()) {
+        val unitId = adUnitId ?: return
         if (loading) return
         loading = true
         rewardedAd = null
@@ -76,7 +77,7 @@ class RewardedUnlockActivity : Activity() {
         MobileAds.initialize(this) {
             RewardedAd.load(
                 this,
-                adUnitId,
+                unitId,
                 AdRequest.Builder().build(),
                 object : RewardedAdLoadCallback() {
                     override fun onAdLoaded(ad: RewardedAd) {

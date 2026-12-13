@@ -57,7 +57,7 @@ object SensitivityShellMain {
         }
         return try {
             val packageName = args.getOrNull(1)
-            require(packageName in allowedPackages) { "Application ID CubeReactor tidak valid untuk proses Sensitivity" }
+            require(packageName != null && packageName in allowedPackages) { "Application ID CubeReactor tidak valid untuk proses Sensitivity" }
             val apk = File(args[0]).absoluteFile
             val canonicalPath = apk.canonicalPath
             require(
@@ -226,7 +226,7 @@ object SensitivityShellMain {
     @JvmStatic
     fun main(args: Array<String>) {
         val packageName = args.getOrNull(1)
-        if (packageName !in allowedPackages) {
+        if (packageName == null || packageName !in allowedPackages) {
             System.err.println("SENS_INIT_ERROR:Application ID CubeReactor tidak valid")
             return
         }
