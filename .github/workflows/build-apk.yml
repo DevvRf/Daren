@@ -1,8 +1,8 @@
-name: Build CubeReactor debug APK
+name: Build CubeReactor edition variants
 
 on:
   push:
-    branches: [ main, master, gscore-touch-engine-20261209, refactor/separate-touch-tools ]
+    branches: [ main, master, release/cubereactor-flagship, gscore-touch-engine-20261209, refactor/separate-touch-tools ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch: {}
@@ -26,7 +26,7 @@ jobs:
       - name: Accept licenses and install SDK packages
         run: |
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -54,27 +54,74 @@ jobs:
           python3 validate_game_lab.py
           python3 validate_offline_music.py
           python3 validate_arkcube_redesign.py
+          python3 validate_singularity_dnd.py
+          python3 validate_release_variants.py
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build Public and Developer debug + release APKs
+        run: |
+          gradle --no-daemon --max-workers=1 --no-parallel assemblePublicDebug assembleDeveloperDebug assemblePublicRelease assembleDeveloperRelease
 
-      - name: Verify Sensitivity native library is packaged
+      - name: Verify native libraries in all four APK variants
         run: |
           python3 - <<'PYCODE'
+          import os
+          from pathlib import Path
           from zipfile import ZipFile
-          apk = "app/build/outputs/apk/debug/app-debug.apk"
+
+          variants = {
+              "Public debug": Path("app/build/outputs/apk/public/debug/app-public-debug.apk"),
+              "Developer debug": Path("app/build/outputs/apk/developer/debug/app-developer-debug.apk"),
+              "Public release": Path("app/build/outputs/apk/public/release/app-public-release-unsigned.apk"),
+              "Developer release": Path("app/build/outputs/apk/developer/release/app-developer-release-unsigned.apk"),
+          }
           abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
           expected = {f"lib/{abi}/libgscore_touch.so" for abi in abis}
-          with ZipFile(apk) as archive:
-              entries = set(archive.namelist())
-          missing = sorted(expected - entries)
-          if missing:
-              raise SystemExit("APK missing native library entries: " + ", ".join(missing))
-          print("PASS: Sensitivity native library is present for all ABIs")
+          for name, apk in variants.items():
+              if not apk.is_file():
+                  raise SystemExit(f"{name} APK missing: {apk}")
+              with ZipFile(apk) as archive:
+                  entries = set(archive.namelist())
+              missing = sorted(expected - entries)
+              if missing:
+                  raise SystemExit(f"{name} APK missing native libraries: " + ", ".join(missing))
+              print(f"PASS: {name} packages Sensitivity native libraries for all ABIs")
+
+          def verify_application_id(apk, expected):
+              import subprocess
+              aapt = Path(os.environ["ANDROID_SDK_ROOT"]) / "build-tools/35.0.0/aapt"
+              if not aapt.is_file():
+                  raise SystemExit(f"Android aapt not found: {aapt}")
+              output = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+              actual = next((line.split("'", 2)[1] for line in output.splitlines()
+                             if line.startswith("package: name='")), None)
+              if actual != expected:
+                  raise SystemExit(f"{apk}: expected applicationId {expected}, got {actual}")
+              print(f"PASS: {apk.name} applicationId is {expected}")
+
+          verify_application_id(variants["Public debug"], "com.cubecore.dr")
+          verify_application_id(variants["Developer debug"], "com.cubecore.dr.developer")
+          verify_application_id(variants["Public release"], "com.cubecore.dr")
+          verify_application_id(variants["Developer release"], "com.cubecore.dr.developer")
           PYCODE
 
-      - name: Upload APK artifact
+      - name: Verify installable debug APK signatures
+        run: |
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner"
+          "$APKSIGNER" verify --verbose app/build/outputs/apk/public/debug/app-public-debug.apk
+          "$APKSIGNER" verify --verbose app/build/outputs/apk/developer/debug/app-developer-debug.apk
+
+      - name: Upload installable Public APK
         uses: actions/upload-artifact@v4
         with:
-          name: CubeReactor-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: CubeReactor-Public
+          path: app/build/outputs/apk/public/debug/app-public-debug.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload installable Developer APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: CubeReactor-Developer
+          path: app/build/outputs/apk/developer/debug/app-developer-debug.apk
+          if-no-files-found: error
+          retention-days: 90

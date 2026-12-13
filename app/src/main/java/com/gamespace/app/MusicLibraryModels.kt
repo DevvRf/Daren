@@ -284,7 +284,9 @@ data class MusicPlaybackSnapshot(
     val repeatPlaylist: Boolean,
     val queueTitle: String,
     val position: Int,
-    val queueSize: Int
+    val queueSize: Int,
+    val currentPositionMs: Long = 0L,
+    val durationMs: Long = 0L
 )
 
 /**
@@ -317,8 +319,26 @@ object GameSuiteMusicPlayer {
             repeatPlaylist = repeatPlaylist(app),
             queueTitle = currentQueueTitle,
             position = if (queueIds.isEmpty()) 0 else queueIndex + 1,
-            queueSize = queueIds.size
+            queueSize = queueIds.size,
+            currentPositionMs = if (preparing) 0L else runCatching { player?.currentPosition?.toLong() ?: 0L }.getOrDefault(0L),
+            durationMs = currentId?.let { MusicLibraryStore.track(app, it)?.durationMs } ?: 0L
         )
+    }
+
+    /** Seek within the current local track; false when no prepared player exists. */
+    fun seekTo(context: Context, positionMs: Long): Boolean {
+        val media = player ?: return false
+        if (preparing) return false
+        return runCatching {
+            val safePosition = positionMs.coerceIn(0L, media.duration.toLong().coerceAtLeast(0L))
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                media.seekTo(safePosition, MediaPlayer.SEEK_CLOSEST)
+            } else {
+                @Suppress("DEPRECATION")
+                media.seekTo(safePosition.toInt())
+            }
+            true
+        }.getOrDefault(false)
     }
 
     fun playTrack(context: Context, trackId: String, owner: String): Boolean {
