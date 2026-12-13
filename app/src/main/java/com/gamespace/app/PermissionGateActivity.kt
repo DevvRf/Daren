@@ -120,9 +120,12 @@ class PermissionGateActivity : GameSuiteActivity() {
         navigatedToLibrary = true
         val prefs = getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
         val guideComplete = prefs.getBoolean("library_codex_complete", false)
-        val destination = if (guideComplete) GameListActivity::class.java else LibraryAboutActivity::class.java
-        val intent = Intent(this, destination)
-        if (!guideComplete) intent.putExtra(LibraryAboutActivity.EXTRA_ONBOARDING, true)
+        val intent = if (guideComplete) {
+            Intent(this, HomeActivity::class.java).putExtra(HomeActivity.EXTRA_OPEN_LIBRARY, true)
+        } else {
+            Intent(this, LibraryAboutActivity::class.java)
+                .putExtra(LibraryAboutActivity.EXTRA_ONBOARDING, true)
+        }
         startActivity(intent)
         overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
         finish()
