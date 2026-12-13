@@ -92,7 +92,7 @@ launch_start = B.index("private fun launchShortcutPopup")
 launch_end = B.index("private fun buildLeftDeck", launch_start)
 launch = B[launch_start:launch_end]
 check("App shortcuts use public Android launch bounds and do not invoke Shizuku or privileged shell",
-      all(x in launch for ['getLaunchIntentForPackage(packageName)', 'ActivityOptions.makeBasic()',
+      all(x in launch for x in ['getLaunchIntentForPackage(packageName)', 'ActivityOptions.makeBasic()',
                             'setLaunchBounds(bounds)', 'context.startActivity(launchIntent, options.toBundle())'])
       and 'Shizuku' not in launch and 'runPrivilegedCommand' not in launch
       and 'execWhenReady' not in launch)
