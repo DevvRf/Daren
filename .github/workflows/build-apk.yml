@@ -57,7 +57,7 @@ jobs:
           python3 validate_reactor_core_stopwatch.py
 
       - name: Build Public and Developer debug APKs
-        run: gradle assemblePublicDebug assembleDeveloperDebug --no-daemon
+        run: gradle assemblePublicDebug assembleDeveloperDebug --no-daemon --max-workers=1
 
       - name: Verify Sensitivity native library in both editions
         run: |
