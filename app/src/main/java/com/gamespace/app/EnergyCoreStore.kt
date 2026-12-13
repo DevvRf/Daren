@@ -58,6 +58,20 @@ object EnergyCoreStore {
         refreshLocked(app)
     }
 
+    /** Refund only a session charge that has not successfully launched. */
+    fun cancelSession(context: Context, gameId: String) = synchronized(lock) {
+        if (BuildConfig.IS_DEVELOPER_EDITION) return@synchronized
+        val app = context.applicationContext
+        val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val key = sessionKey(gameId)
+        if (prefs.getLong(key, 0L) <= System.currentTimeMillis()) return@synchronized
+        val current = refreshLocked(app)
+        prefs.edit()
+            .putInt(KEY_ENERGY, min(MAX_ENERGY, current.percent + SESSION_COST))
+            .remove(key)
+            .apply()
+    }
+
     private fun refreshLocked(context: Context): EnergyCoreState {
         if (BuildConfig.IS_DEVELOPER_EDITION) return EnergyCoreState(MAX_ENERGY, HOUR_MS)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
