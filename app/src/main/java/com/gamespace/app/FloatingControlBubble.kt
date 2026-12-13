@@ -152,6 +152,7 @@ class FloatingControlBubble(
     private var collapseInProgress = false
     private var advancedContent: LinearLayout? = null
     private var advancedTitle: TextView? = null
+    private var messageDismiss: Runnable? = null
     private var quickTogglesContent: LinearLayout? = null
     private var crosshairEditorActive = false
     private var crosshairEditRestoreExpandedPanel = false
@@ -4146,7 +4147,52 @@ class FloatingControlBubble(
     }
 
     private fun showMessage(message: String) {
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+        handler.post {
+            messageDismiss?.let(handler::removeCallbacks)
+            removeWindow("system_message")
+            val banner = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(11))
+                background = HudCutCornerDrawable(Color.rgb(27, 8, 15), Color.rgb(255, 54, 84), dp(12))
+                elevation = dp(18).toFloat()
+                isClickable = false
+                isFocusable = false
+            }
+            banner.addView(TextView(context).apply {
+                text = "CUBEREACTOR  /  SYSTEM NOTIFICATION"
+                textSize = 9f
+                letterSpacing = .13f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(255, 92, 119))
+                maxLines = 1
+            })
+            banner.addView(TextView(context).apply {
+                text = message
+                textSize = 12f
+                typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.NORMAL)
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(4), 0, 0)
+                maxLines = 3
+                ellipsize = android.text.TextUtils.TruncateAt.END
+            })
+            val safe = safeDisplayBounds()
+            val width = (safe.width() - dp(24)).coerceAtLeast(dp(220))
+            val params = overlayParams(
+                width,
+                WindowManager.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP or Gravity.CENTER_HORIZONTAL,
+                y = dp(14),
+                extraFlags = WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            )
+            if (addWindow("system_message", banner, params)) {
+                banner.animate().alpha(1f).translationY(0f).setDuration(180L).start()
+                val dismiss = Runnable { removeWindow("system_message") }
+                messageDismiss = dismiss
+                handler.postDelayed(dismiss, 3600L)
+            } else {
+                Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     private fun startPeriodicUpdates() {
