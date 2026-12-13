@@ -116,23 +116,9 @@ object GameModeProfileController {
             val headsUp = readSetting("global", "heads_up_notifications_enabled")
             if (headsUp.ok && headsUp.output.trim() != "0") drift = true
         }
-        if (prefs.getBoolean(SNAPSHOT_DND_READY, false) &&
-            prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false) && DndController.isGranted(context)
-        ) {
-            if (DndController.currentInterruptionFilter(context) != android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY) {
-                drift = true
-            }
-            val policy = DndController.currentNotificationPolicy(context)
-            if (policy != null) {
-                val media = android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MEDIA
-                val calls = android.app.NotificationManager.Policy.PRIORITY_CATEGORY_CALLS
-                val messages = android.app.NotificationManager.Policy.PRIORITY_CATEGORY_MESSAGES
-                if ((policy.priorityCategories and media) == 0 ||
-                    (policy.priorityCategories and calls) != 0 ||
-                    (policy.priorityCategories and messages) != 0
-                ) drift = true
-            }
-        }
+        // DND is user-managed while Singularity is active. Manual DND toggles must not
+        // be interpreted as Core Engine drift or trigger a full profile re-apply.
+        // The original DND snapshot is still restored when the user switches to Balanced.
 
         val rates = runCatching { DisplayController.supportedRefreshRates(context) }
             .getOrDefault(emptyList()).filter { it > 0f }
@@ -458,15 +444,19 @@ object GameModeProfileController {
             } else warnings.add("Animasi sistem: ${key} tidak dapat diverifikasi")
         }
 
-        if (prefs.getBoolean(SNAPSHOT_DND_READY, false) &&
-            prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false) && DndController.isGranted(context)
-        ) {
-            if (DndController.setGameDndOn(context, true)) applied.add("Game DND Priority · notifikasi non-media disenyapkan, audio media/game diizinkan")
-            else warnings.add("Game DND ditolak/tidak dapat diverifikasi oleh Android.")
-        } else if (!DndController.isGranted(context)) {
-            warnings.add("Game DND dilewati: Notification Policy Access belum diberikan; heads-up tetap dimatikan lewat setting sistem jika didukung.")
-        } else {
-            warnings.add("Game DND dilewati karena baseline filter/policy notifikasi tidak berhasil dicadangkan.")
+        // Apply Game DND only on an explicit profile activation. Recovery must not
+        // overwrite a DND state that the user has changed manually while gaming.
+        if (!recoveryPass) {
+            if (prefs.getBoolean(SNAPSHOT_DND_READY, false) &&
+                prefs.getBoolean(SNAPSHOT_DND_POLICY_READY, false) && DndController.isGranted(context)
+            ) {
+                if (DndController.setGameDndOn(context, true)) applied.add("Game DND Priority applied on activation")
+                else warnings.add("Game DND ditolak/tidak dapat diverifikasi oleh Android.")
+            } else if (!DndController.isGranted(context)) {
+                warnings.add("Game DND dilewati: Notification Policy Access belum diberikan.")
+            } else {
+                warnings.add("Game DND dilewati karena baseline filter/policy notifikasi tidak berhasil dicadangkan.")
+            }
         }
 
         val originalHeadsUp = snapshotValue(prefs, "global", "heads_up_notifications_enabled")

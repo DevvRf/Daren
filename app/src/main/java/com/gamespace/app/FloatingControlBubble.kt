@@ -178,6 +178,9 @@ class FloatingControlBubble(
     private var musicPanelRepeatPlaylist: TextView? = null
     private var musicPanelVinyl: VinylRecordView? = null
     private var musicPanelTone: MusicToneView? = null
+    private var musicPanelProgress: SeekBar? = null
+    private var musicPanelTimeText: TextView? = null
+    private var musicPanelSeeking = false
     private var leftFooterControl: View? = null
     private var activeNavPage: String = "crosshair"
     private val navigationButtons = linkedMapOf<String, View>()
@@ -2044,12 +2047,12 @@ class FloatingControlBubble(
         content.addView(sectionLabel("ADVANCED SYSTEM TOOLS"))
         content.addView(toolRow("⌘", "Quick System", "Wireless · Display · Focus · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
-        content.addView(toolRow("✧", "Nexus", "Sequential Auto Tap · Trigger → Target") { renderNexusPanel() })
+        content.addView(toolRow("✧", "Nexus", premiumFeatureCopy("Sequential Auto Tap · Trigger → Target")) { renderNexusPanel() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
-        content.addView(toolRow("◌", "Sensitivity", "X/Y scale · acceleration · smoothing · focus area") { renderSensitivityPanel() })
+        content.addView(toolRow("◌", "Sensitivity", premiumFeatureCopy("X/Y scale · acceleration · smoothing · focus area")) { renderSensitivityPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("◉", "Offline Music", "Local tracks · Playlists · Repeat controls") { renderMusicPanel() })
-        content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
+        content.addView(toolRow("✦", "Theme Studio", premiumFeatureCopy("Crimson · Ice · Toxic · Violet")) { renderThemePanel() })
 
         val sessionTitle = TextView(context).apply {
             text = "SESSION TOOLS"
@@ -2130,6 +2133,9 @@ class FloatingControlBubble(
         content.addView(notesEdit)
     }
 
+    private fun premiumFeatureCopy(description: String): String =
+        if (BuildConfig.DEVELOPER_EDITION) description else "WATCH AD TO UNLOCK  ·  " + description
+
     private fun addUtilityIdentity(content: LinearLayout, title: String) {
         val upper = title.uppercase(Locale.getDefault())
         val spec = when {
@@ -2150,7 +2156,7 @@ class FloatingControlBubble(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(11), dp(9), dp(10), dp(9))
+            setPadding(dp(9), dp(7), dp(8), dp(7))
             background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
             contentDescription = title + " utility identity"
         }
@@ -2161,8 +2167,8 @@ class FloatingControlBubble(
             )
         }
         iconFrame.addView(HudLineIconView(context, spec.first, spec.third),
-            FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
-        card.addView(iconFrame, LinearLayout.LayoutParams(dp(43), dp(43)).apply { rightMargin = dp(10) })
+            FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        card.addView(iconFrame, LinearLayout.LayoutParams(dp(38), dp(38)).apply { rightMargin = dp(8) })
         val copy = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         copy.addView(TextView(context).apply {
             text = spec.second
@@ -2198,7 +2204,7 @@ class FloatingControlBubble(
             maxLines = 1
         })
         card.addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
-        content.addView(card, LinearLayout.LayoutParams(-1, dp(61)).apply { bottomMargin = dp(8) })
+        content.addView(card, LinearLayout.LayoutParams(-1, dp(53)).apply { bottomMargin = dp(6) })
     }
 
     private fun prepareAdvancedSubpanel(title: String, builder: (LinearLayout) -> Unit) {
@@ -2208,7 +2214,7 @@ class FloatingControlBubble(
         content.removeAllViews()
         advancedTitle?.text = "‹  $title  ›"
         content.addView(smallActionButton("← BACK TO ${activeNavPage.uppercase(Locale.getDefault())}") { showAdvancedHome() },
-            LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply { bottomMargin = dp(7) })
+            LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(34)).apply { bottomMargin = dp(5) })
         addUtilityIdentity(content, title)
         builder(content)
         content.alpha = 0f
@@ -2516,124 +2522,152 @@ class FloatingControlBubble(
 
     private fun renderMusicPanel() {
         prepareAdvancedSubpanel("OFFLINE MUSIC") { content ->
-            content.addView(sectionLabel("GAME SESSION AUDIO"))
+            content.addView(sectionLabel("YOUR LOCAL MUSIC"))
             val hero = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(9), dp(8), dp(9), dp(8))
-                background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
+                setPadding(dp(10), dp(10), dp(10), dp(10))
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(34, 20, 40), Color.rgb(12, 16, 25))).apply {
+                    cornerRadius = dp(14).toFloat()
+                    setStroke(dp(1), Color.argb(135, Color.rgb(180, 118, 255)))
+                }
             }
-            musicPanelVinyl = VinylRecordView(context).apply { setAccentColor(NEON) }
-            hero.addView(musicPanelVinyl, LinearLayout.LayoutParams(dp(48), dp(48)).apply {
-                marginEnd = dp(9)
+            musicPanelVinyl = VinylRecordView(context).apply { setAccentColor(Color.rgb(191, 137, 255)) }
+            hero.addView(musicPanelVinyl, LinearLayout.LayoutParams(dp(62), dp(62)).apply { marginEnd = dp(10) })
+            val info = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            info.addView(TextView(context).apply {
+                text = "NOW PLAYING  ·  OFFLINE"
+                textSize = 6.7f
+                letterSpacing = 0.12f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.rgb(195, 147, 255))
             })
-            val info = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             musicPanelNowPlaying = TextView(context).apply {
                 text = "Choose a track below"
-                textSize = 11f
-                maxLines = 1
+                textSize = 12.5f
+                maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
                 typeface = android.graphics.Typeface.DEFAULT_BOLD
                 setTextColor(Color.WHITE)
+                setPadding(0, dp(4), 0, dp(2))
             }
             info.addView(musicPanelNowPlaying)
             musicPanelSubText = TextView(context).apply {
-                text = "OFFLINE AUDIO  ·  READY"
-                textSize = 8f
-                setTextColor(Color.rgb(157, 165, 177))
-                setPadding(0, dp(3), 0, dp(4))
+                text = "ON-DEVICE LIBRARY  ·  READY"
+                textSize = 7f
+                setTextColor(Color.rgb(159, 166, 181))
+                maxLines = 1
             }
             info.addView(musicPanelSubText)
             musicPanelTone = MusicToneView(context).apply {
-                setAccentColor(NEON)
-                setFrameInterval(16L)
+                setAccentColor(Color.rgb(191, 137, 255))
+                setFrameInterval(24L)
             }
-            info.addView(musicPanelTone, LinearLayout.LayoutParams(dp(118), dp(15)))
+            info.addView(musicPanelTone, LinearLayout.LayoutParams(dp(112), dp(13)).apply { topMargin = dp(5) })
             hero.addView(info, LinearLayout.LayoutParams(0, WindowManager.LayoutParams.WRAP_CONTENT, 1f))
-            content.addView(hero, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
-            })
+            content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+
+            musicPanelProgress = SeekBar(context).apply {
+                max = 1000
+                progress = 0
+                isEnabled = false
+                progressTintList = android.content.res.ColorStateList.valueOf(Color.rgb(191, 137, 255))
+                thumbTintList = android.content.res.ColorStateList.valueOf(Color.rgb(224, 199, 255))
+                progressBackgroundTintList = android.content.res.ColorStateList.valueOf(HUD_BORDER)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(seekBar: SeekBar?, progress: Int, fromUser: Boolean) = Unit
+                    override fun onStartTrackingTouch(seekBar: SeekBar?) { musicPanelSeeking = true }
+                    override fun onStopTrackingTouch(seekBar: SeekBar?) {
+                        musicPanelSeeking = false
+                        val snapshot = GameSuiteMusicPlayer.snapshot(context)
+                        if (snapshot.durationMs > 0L) {
+                            val targetMs = (snapshot.durationMs * ((seekBar?.progress ?: 0) / 1000f)).toLong()
+                            GameSuiteMusicPlayer.seekTo(context, targetMs)
+                            refreshMusicPanelControls()
+                        }
+                    }
+                })
+            }
+            content.addView(musicPanelProgress, LinearLayout.LayoutParams(-1, dp(26)).apply { topMargin = dp(-3) })
+            musicPanelTimeText = TextView(context).apply {
+                text = "00:00  /  00:00"
+                textSize = 7f
+                letterSpacing = 0.04f
+                gravity = Gravity.END
+                setTextColor(HUD_MUTED)
+            }
+            content.addView(musicPanelTimeText, LinearLayout.LayoutParams(-1, dp(14)).apply { bottomMargin = dp(5) })
 
             val transport = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
             }
-            transport.addView(smallActionButton("PREVIOUS") {
+            transport.addView(smallActionButton("PREV") {
                 GameSuiteMusicPlayer.previous(context)
                 refreshMusicPanelControls()
-            }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginEnd = dp(4) })
+            }, LinearLayout.LayoutParams(0, dp(37), 1f).apply { marginEnd = dp(4) })
             musicPanelPlayPause = smallActionButton("PLAY") {
                 if (!GameSuiteMusicPlayer.toggle(context, GameSuiteMusicPlayer.OWNER_GAME)) {
                     showMessage("Pilih lagu atau playlist terlebih dahulu")
                 }
                 refreshMusicPanelControls()
             }
-            transport.addView(musicPanelPlayPause, LinearLayout.LayoutParams(0, dp(36), 1.1f).apply {
-                marginStart = dp(3)
-                marginEnd = dp(3)
+            transport.addView(musicPanelPlayPause, LinearLayout.LayoutParams(0, dp(39), 1.2f).apply {
+                marginStart = dp(2)
+                marginEnd = dp(2)
             })
             transport.addView(smallActionButton("NEXT") {
                 GameSuiteMusicPlayer.next(context)
                 refreshMusicPanelControls()
-            }, LinearLayout.LayoutParams(0, dp(36), 1f).apply { marginStart = dp(4) })
-            content.addView(transport, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38)).apply {
-                bottomMargin = dp(6)
-            })
+            }, LinearLayout.LayoutParams(0, dp(37), 1f).apply { marginStart = dp(4) })
+            content.addView(transport, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(6) })
 
-            val repeatRow = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-            }
-            musicPanelRepeatTrack = smallActionButton("REPEAT TRACK · OFF") {
+            val repeatRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+            musicPanelRepeatTrack = smallActionButton("REPEAT ONE · OFF") {
                 val state = GameSuiteMusicPlayer.snapshot(context)
                 GameSuiteMusicPlayer.setRepeatTrack(context, !state.repeatTrack)
                 refreshMusicPanelControls()
             }
-            repeatRow.addView(musicPanelRepeatTrack, LinearLayout.LayoutParams(0, dp(35), 1f).apply {
-                marginEnd = dp(4)
-            })
-            musicPanelRepeatPlaylist = smallActionButton("REPEAT PLAYLIST · OFF") {
+            repeatRow.addView(musicPanelRepeatTrack, LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginEnd = dp(4) })
+            musicPanelRepeatPlaylist = smallActionButton("REPEAT LIST · OFF") {
                 val state = GameSuiteMusicPlayer.snapshot(context)
                 GameSuiteMusicPlayer.setRepeatPlaylist(context, !state.repeatPlaylist)
                 refreshMusicPanelControls()
             }
-            repeatRow.addView(musicPanelRepeatPlaylist, LinearLayout.LayoutParams(0, dp(35), 1f).apply {
-                marginStart = dp(4)
-            })
-            content.addView(repeatRow, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(37)).apply {
-                bottomMargin = dp(8)
-            })
+            repeatRow.addView(musicPanelRepeatPlaylist, LinearLayout.LayoutParams(0, dp(32), 1f).apply { marginStart = dp(4) })
+            content.addView(repeatRow, LinearLayout.LayoutParams(-1, dp(34)).apply { bottomMargin = dp(8) })
 
-            content.addView(sectionLabel("SELECT A LOCAL TRACK"))
+            content.addView(sectionLabel("TRACKS  /  LOCAL LIBRARY"))
             val tracks = MusicLibraryStore.tracks(context)
             if (tracks.isEmpty()) {
-                content.addView(smallLabel("Belum ada lagu. Import file audio dari Library → Music Library. Floating Panel tidak menyediakan fitur tambah file."))
+                content.addView(smallLabel("No local tracks yet. Import audio from Library → Music Library."))
             } else {
                 tracks.forEach { track ->
-                    content.addView(smallActionButton("♪  ${track.title}  ·  ${track.artist}") {
+                    content.addView(smallActionButton("♪  " + track.title + "  ·  " + track.artist) {
                         if (!GameSuiteMusicPlayer.playTrack(context, track.id, GameSuiteMusicPlayer.OWNER_GAME)) {
                             showMessage("File audio tidak ditemukan")
                         }
                         refreshMusicPanelControls()
-                    }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(36)).apply {
-                        bottomMargin = dp(4)
-                    })
+                    }, LinearLayout.LayoutParams(-1, dp(35)).apply { bottomMargin = dp(3) })
                 }
             }
 
             content.addView(sectionLabel("PLAYLISTS"))
             val playlists = MusicLibraryStore.playlists(context)
             if (playlists.isEmpty()) {
-                content.addView(smallLabel("Buat playlist dari Library → Music Library."))
+                content.addView(smallLabel("Create playlists in Library → Music Library."))
             } else {
                 playlists.forEach { playlist ->
-                    content.addView(smallActionButton("▶  ${playlist.name}  ·  ${playlist.trackIds.size} tracks") {
+                    content.addView(smallActionButton("▶  " + playlist.name + "  ·  " + playlist.trackIds.size + " tracks") {
                         if (!GameSuiteMusicPlayer.playPlaylist(context, playlist.id, GameSuiteMusicPlayer.OWNER_GAME)) {
                             showMessage("Playlist kosong atau file tidak tersedia")
                         }
                         refreshMusicPanelControls()
-                    }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(36)).apply {
-                        bottomMargin = dp(4)
-                    })
+                    }, LinearLayout.LayoutParams(-1, dp(35)).apply { bottomMargin = dp(3) })
                 }
             }
         }
@@ -2650,21 +2684,37 @@ class FloatingControlBubble(
         refreshMusicPanelControls()
     }
 
+    private fun formatMusicTime(milliseconds: Long): String {
+        val seconds = (milliseconds.coerceAtLeast(0L) / 1000L).toInt()
+        return String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
+    }
+
     private fun refreshMusicPanelControls() {
         val state = GameSuiteMusicPlayer.snapshot(context)
         musicPanelNowPlaying?.text = state.track?.title ?: "Choose a track below"
         musicPanelSubText?.text = when {
-            state.preparing -> "LOADING LOCAL AUDIO…"
-            state.playing -> "${state.position}/${state.queueSize}  ·  ${state.queueTitle}"
-            state.track != null -> "PAUSED  ·  ${state.queueTitle}"
-            else -> "OFFLINE AUDIO  ·  READY"
+            state.preparing -> "PREPARING LOCAL AUDIO…"
+            state.playing -> state.position.toString() + "/" + state.queueSize + "  ·  " + state.queueTitle
+            state.track != null -> "PAUSED  ·  " + state.queueTitle
+            else -> "ON-DEVICE LIBRARY  ·  READY"
         }
-        musicPanelPlayPause?.text = if (state.preparing) "LOADING" else if (state.playing) "PAUSE" else "PLAY"
-        musicPanelRepeatTrack?.text = "REPEAT TRACK  ·  ${if (state.repeatTrack) "ON" else "OFF"}"
-        musicPanelRepeatPlaylist?.text = "REPEAT PLAYLIST  ·  ${if (state.repeatPlaylist) "ON" else "OFF"}"
+        val duration = state.durationMs.coerceAtLeast(0L)
+        val current = state.currentPositionMs.coerceIn(0L, duration)
+        if (!musicPanelSeeking) {
+            musicPanelProgress?.apply {
+                isEnabled = duration > 0L && !state.preparing
+                progress = if (duration > 0L) ((current * 1000L) / duration).toInt().coerceIn(0, 1000) else 0
+            }
+        }
+        musicPanelTimeText?.text = formatMusicTime(current) + "  /  " + formatMusicTime(duration)
+        musicPanelPlayPause?.text = if (state.preparing) "LOADING…" else if (state.playing) "PAUSE" else "PLAY"
+        musicPanelRepeatTrack?.text = "REPEAT ONE · " + if (state.repeatTrack) "ON" else "OFF"
+        musicPanelRepeatPlaylist?.text = "REPEAT LIST · " + if (state.repeatPlaylist) "ON" else "OFF"
         musicPanelVinyl?.active = state.playing
         musicPanelTone?.active = state.playing
     }
+
+
 
     private fun stopMusicPanelRefresh() {
         musicPanelRefreshRunnable?.let(handler::removeCallbacks)
@@ -2679,6 +2729,9 @@ class FloatingControlBubble(
         musicPanelRepeatPlaylist = null
         musicPanelVinyl = null
         musicPanelTone = null
+        musicPanelProgress = null
+        musicPanelTimeText = null
+        musicPanelSeeking = false
     }
 
     private fun activeNexusPackage(): String? {
@@ -3067,18 +3120,97 @@ class FloatingControlBubble(
 
     private fun renderDeviceInfoPanel() = prepareAdvancedSubpanel("DEVICE INFO") { content ->
         val info = DeviceInfoProvider.collect(context)
-        content.addView(sectionLabel("DEVICE"))
+        val accent = NEON
+        val hero = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(11), dp(10), dp(11), dp(10))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(31, 22, 27), Color.rgb(12, 17, 25))).apply {
+                cornerRadius = dp(13).toFloat()
+                setStroke(dp(1), Color.argb(150, accent))
+            }
+            addView(TextView(context).apply {
+                text = "DEVICE PROFILE  /  HARDWARE IDENTITY"
+                textSize = 7f
+                letterSpacing = 0.12f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(accent)
+            })
+            addView(TextView(context).apply {
+                text = info.manufacturer + " " + info.model
+                textSize = 16f
+                maxLines = 2
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                typeface = rajdhaniBold
+                setTextColor(Color.WHITE)
+                setPadding(0, dp(4), 0, dp(2))
+            })
+            addView(TextView(context).apply {
+                text = "ANDROID " + info.androidVersion + "  ·  API " + info.sdkInt
+                textSize = 8f
+                letterSpacing = 0.07f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(HUD_MUTED)
+            })
+        }
+        content.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+
+        fun metricTile(label: String, value: String, detail: String): View =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(7), dp(7), dp(7))
+                background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(10))
+                addView(TextView(context).apply {
+                    text = label
+                    textSize = 6.6f
+                    letterSpacing = 0.09f
+                    typeface = android.graphics.Typeface.DEFAULT_BOLD
+                    setTextColor(HUD_MUTED)
+                })
+                addView(TextView(context).apply {
+                    text = value
+                    textSize = 15f
+                    typeface = rajdhaniBold
+                    setTextColor(Color.WHITE)
+                    setPadding(0, dp(2), 0, dp(1))
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+                addView(TextView(context).apply {
+                    text = detail
+                    textSize = 6.3f
+                    setTextColor(HUD_MUTED)
+                    maxLines = 1
+                })
+            }
+
+        val metrics = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(metricTile("CPU CORES", info.cpuCores.toString(), "LOGICAL"), LinearLayout.LayoutParams(0, dp(67), 1f).apply { marginEnd = dp(4) })
+            addView(metricTile("TOTAL RAM", (info.ramTotalMb / 1024).toString() + " GB", "SYSTEM MEMORY"), LinearLayout.LayoutParams(0, dp(67), 1f).apply { marginEnd = dp(4) })
+            addView(metricTile("REFRESH", info.refreshRateHz.toInt().toString() + " Hz", "CURRENT"), LinearLayout.LayoutParams(0, dp(67), 1f))
+        }
+        content.addView(metrics, LinearLayout.LayoutParams(-1, dp(67)).apply { bottomMargin = dp(8) })
+
+        content.addView(sectionLabel("DISPLAY & GRAPHICS"))
         listOf(
-            "${info.manufacturer} ${info.model}",
-            "Android ${info.androidVersion} · API ${info.sdkInt}",
-            "CPU cores: ${info.cpuCores}",
-            "RAM total: ${info.ramTotalMb} MB",
-            "Display: ${info.screenWidthPx} × ${info.screenHeightPx} px · ${info.densityDpi} dpi",
-            "Refresh: ${info.refreshRateHz} Hz",
-            "GPU/OpenGL ES: ${info.glEsVersion}",
-            "ABIs: ${info.abis.joinToString(", ")}"
+            "Resolution   " + info.screenWidthPx + " × " + info.screenHeightPx + " px",
+            "Density   " + info.densityDpi + " dpi",
+            "OpenGL ES   " + info.glEsVersion
         ).forEach { content.addView(smallLabel(it)) }
+
+        content.addView(sectionLabel("HARDWARE DETAILS"))
+        listOf(
+            "Device   " + info.device,
+            "Board   " + info.board,
+            "Hardware   " + info.hardware,
+            "Supported ABI   " + info.abis.joinToString(" · ")
+        ).forEach { content.addView(smallLabel(it)) }
+        content.addView(smallLabel("Source: Android Build, ActivityManager and Display APIs. Values are reported by the device, not benchmark estimates."))
     }
+
+
 
     private fun renderThemePanel() {
         prepareAdvancedSubpanel("THEME STUDIO") { content ->
@@ -3432,12 +3564,12 @@ class FloatingControlBubble(
 
     private fun sectionLabel(value: String) = TextView(context).apply {
         text = value
-        textSize = 10f
-        letterSpacing = 0.16f
+        textSize = 9f
+        letterSpacing = 0.13f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         setTextColor(HUD_CYAN)
         tag = "hud-label"
-        setPadding(dp(4), dp(7), dp(4), dp(4))
+        setPadding(dp(3), dp(4), dp(3), dp(3))
     }
 
     private fun addMetricToggle(
@@ -3577,30 +3709,30 @@ class FloatingControlBubble(
         return hudShortcutCard(kind, title, subtitle, action).apply {
             layoutParams = LinearLayout.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
-                dp(60)
-            ).apply { bottomMargin = dp(7) }
+                dp(54)
+            ).apply { bottomMargin = dp(5) }
         }
     }
 
     private fun smallLabel(value: String) = TextView(context).apply {
         text = value
-        textSize = 10f
+        textSize = 9f
         typeface = interMedium
         setTextColor(HUD_MUTED)
-        setPadding(dp(4), dp(5), dp(4), dp(5))
+        setPadding(dp(3), dp(3), dp(3), dp(3))
     }
 
     private fun smallActionButton(label: String, action: () -> Unit) = TextView(context).apply {
         text = label
         gravity = Gravity.CENTER
-        textSize = 11f
+        textSize = 10f
         typeface = android.graphics.Typeface.DEFAULT_BOLD
         setTextColor(HUD_TEXT)
-        setPadding(dp(5), dp(6), dp(5), dp(6))
+        setPadding(dp(4), dp(4), dp(4), dp(4))
         background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
         isClickable = true
         isFocusable = true
-        minimumHeight = dp(44)
+        minimumHeight = dp(38)
         setOnClickListener { animateTapFeedback(this); action() }
     }
 
@@ -4097,20 +4229,20 @@ class FloatingControlBubble(
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(8), dp(8), dp(8))
+            setPadding(dp(8), dp(6), dp(7), dp(6))
             background = HudCutCornerDrawable(HUD_TILE, HUD_BORDER, dp(12))
             isClickable = true
             isFocusable = true
             minimumHeight = dp(44)
             setOnClickListener { animateTapFeedback(this); action() }
         }
-        card.addView(HudLineIconView(context, icon, HUD_CYAN), LinearLayout.LayoutParams(dp(23), dp(23)).apply {
-            rightMargin = dp(9)
+        card.addView(HudLineIconView(context, icon, HUD_CYAN), LinearLayout.LayoutParams(dp(20), dp(20)).apply {
+            rightMargin = dp(7)
         })
         val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         text.addView(TextView(context).apply {
             this.text = title
-            textSize = 14f
+            textSize = 12.5f
             typeface = interMedium
             setTextColor(HUD_TEXT)
             maxLines = 1
