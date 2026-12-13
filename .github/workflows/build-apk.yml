@@ -84,6 +84,23 @@ jobs:
               if missing:
                   raise SystemExit(f"{name} APK missing native libraries: " + ", ".join(missing))
               print(f"PASS: {name} packages Sensitivity native libraries for all ABIs")
+
+          def verify_application_id(apk, expected):
+              import subprocess
+              aapt = Path("$ANDROID_SDK_ROOT/build-tools/34.0.0/aapt")
+              if not aapt.is_file():
+                  raise SystemExit(f"Android aapt not found: {aapt}")
+              output = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
+              actual = next((line.split("'", 2)[1] for line in output.splitlines()
+                             if line.startswith("package: name='")), None)
+              if actual != expected:
+                  raise SystemExit(f"{apk}: expected applicationId {expected}, got {actual}")
+              print(f"PASS: {apk.name} applicationId is {expected}")
+
+          verify_application_id(variants["Public debug"], "com.cubecore.dr")
+          verify_application_id(variants["Developer debug"], "com.cubecore.dr.developer")
+          verify_application_id(variants["Public release"], "com.cubecore.dr")
+          verify_application_id(variants["Developer release"], "com.cubecore.dr.developer")
           PYCODE
 
       - name: Upload Public APK artifacts only

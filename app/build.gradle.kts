@@ -9,7 +9,7 @@ android {
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
-        applicationId = "com.gamespace.app"
+        applicationId = "com.cubecore.dr"
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -27,7 +27,7 @@ android {
         }
         create("developer") {
             dimension = "edition"
-            applicationId = "com.gamespace.app.developer"
+            applicationId = "com.cubecore.dr.developer"
             versionNameSuffix = "-developer"
             buildConfigField("boolean", "DEVELOPER_EDITION", "true")
         }

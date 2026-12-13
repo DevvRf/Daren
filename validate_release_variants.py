@@ -9,8 +9,9 @@ WF = (ROOT / ".github/workflows/build-apk.yml").read_text(encoding="utf-8")
 PROGUARD = (ROOT / "app/proguard-rules.pro").read_text(encoding="utf-8")
 
 checks = {
-    "Public flavor retains the existing install ID": 'applicationId = "com.gamespace.app"' in GRADLE,
-    "Developer flavor has a separate install ID": 'applicationId = "com.gamespace.app.developer"' in GRADLE,
+    "Public flavor uses the CubeReactor application ID": 'applicationId = "com.cubecore.dr"' in GRADLE,
+    "Default namespace stays stable for Kotlin/JNI linkage": 'namespace = "com.gamespace.app"' in GRADLE,
+    "Developer flavor has a separate CubeReactor install ID": 'applicationId = "com.cubecore.dr.developer"' in GRADLE,
     "Both flavors expose an explicit edition flag": 'buildConfigField("boolean", "DEVELOPER_EDITION", "false")' in GRADLE and 'buildConfigField("boolean", "DEVELOPER_EDITION", "true")' in GRADLE,
     "Release R8 minification and resource shrinking are enabled": "isMinifyEnabled = true" in GRADLE and "isShrinkResources = true" in GRADLE,
     "Release uses optimized Android R8 defaults and app rules": "proguard-android-optimize.txt" in GRADLE and '"proguard-rules.pro"' in GRADLE,
