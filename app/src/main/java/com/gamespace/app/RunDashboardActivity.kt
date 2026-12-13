@@ -1,6 +1,7 @@
 package com.gamespace.app
 
 import android.content.Intent
+import android.app.AlertDialog
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
@@ -16,6 +17,7 @@ class RunDashboardActivity : GameSuiteActivity() {
     companion object {
         const val EXTRA_GAME_ID = "game_id"
         const val EXTRA_REVEAL_FROM_GALAXY = "reveal_from_galaxy"
+        const val EXTRA_AUTO_LAUNCH = "auto_launch_after_detail_swipe"
     }
 
     private lateinit var store: GameProfileStore
@@ -25,6 +27,8 @@ class RunDashboardActivity : GameSuiteActivity() {
     private val pingTracker = PingTracker()
     private val handler = Handler(Looper.getMainLooper())
     private var launching = false
+    private var energyAdInProgress = false
+    private lateinit var energyCapsule: EnergyCapsuleView
     private var swipeSoundActive = false
     private var dashboardActive = false
     private var statsRefresh: Runnable? = null
@@ -71,6 +75,8 @@ class RunDashboardActivity : GameSuiteActivity() {
         txtPing = findViewById(R.id.txtPing)
         txtGameStatus = findViewById(R.id.txtGameStatus)
         swipeLaunch = findViewById(R.id.swipeLaunch)
+        energyCapsule = findViewById(R.id.energyCapsule)
+        energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, false)
 
         findViewById<ImageView>(R.id.imgGameIcon).setImageDrawable(resolveGameIcon())
         findViewById<TextView>(R.id.btnBack).setOnClickListener { finish() }
@@ -106,10 +112,59 @@ class RunDashboardActivity : GameSuiteActivity() {
                 if (launching) return
                 swipeSoundActive = false
                 swipeSfx.complete()
-                launchGameWithProfile()
+                checkEnergyThenLaunch()
             }
         }
 
+        if (intent.getBooleanExtra(EXTRA_AUTO_LAUNCH, false)) {
+            swipeLaunch.post { checkEnergyThenLaunch() }
+        }
+    }
+
+    private fun checkEnergyThenLaunch() {
+        if (launching || energyAdInProgress || !::profile.isInitialized) return
+        when (EnergyCoreStore.beginSession(this, profile.id)) {
+            EnergyLaunchResult.STARTED, EnergyLaunchResult.SESSION_ACTIVE -> {
+                energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
+                launchGameWithProfile()
+            }
+            EnergyLaunchResult.NEEDS_REFILL -> showEnergyRefillDialog()
+        }
+    }
+
+    private fun showEnergyRefillDialog() {
+        if (energyAdInProgress || isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("ENERGY CORE TIDAK CUKUP")
+            .setMessage("Isi ulang Energy Core untuk memulai sesi dua jam berikutnya.")
+            .setNegativeButton("NANTI", null)
+            .setPositiveButton("WATCH AD  ·  +40%") { _, _ ->
+                energyAdInProgress = true
+                RewardedUnlockManager.showEnergyRefill(this) { success, message ->
+                    runOnUiThread {
+                        energyAdInProgress = false
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (!success) {
+                            swipeLaunch.reset()
+                            Toast.makeText(this, message.ifBlank { "Iklan belum tersedia. Coba lagi nanti." }, Toast.LENGTH_LONG).show()
+                            return@runOnUiThread
+                        }
+                        val charged = EnergyCoreStore.addRewardedEnergy(this)
+                        energyCapsule.setEnergy(charged.percent, true)
+                        handler.postDelayed({
+                            if (isFinishing || isDestroyed) return@postDelayed
+                            when (EnergyCoreStore.beginSession(this, profile.id)) {
+                                EnergyLaunchResult.STARTED, EnergyLaunchResult.SESSION_ACTIVE -> {
+                                    energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
+                                    launchGameWithProfile()
+                                }
+                                EnergyLaunchResult.NEEDS_REFILL -> swipeLaunch.reset()
+                            }
+                        }, 1120L)
+                    }
+                }
+            }
+            .show()
     }
 
     private fun openSettingsWithCinematicTransition() {
@@ -156,6 +211,7 @@ class RunDashboardActivity : GameSuiteActivity() {
 
         launching = true
         swipeLaunch.isEnabledForLaunch = false
+        energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
         txtGameStatus.text = "MENYIAPKAN GAME SESSION..."
         txtGameStatus.setTextColor(android.graphics.Color.rgb(255, 65, 100))
 
@@ -221,6 +277,7 @@ class RunDashboardActivity : GameSuiteActivity() {
     override fun onResume() {
         super.onResume()
         if (::profile.isInitialized) {
+            energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
             dashboardActive = true
             pingTracker.start(intervalMs = 2500L)
             startStatsRefresh()
