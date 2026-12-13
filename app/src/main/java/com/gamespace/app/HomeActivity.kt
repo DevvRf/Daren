@@ -110,7 +110,12 @@ class HomeActivity : GameSuiteActivity() {
         ShizukuManager.addStatusListener(shizukuListener)
         ShizukuManager.refreshStatus(this, autoBind = true)
         renderGames()
-        selectTab(if (intent.getBooleanExtra(EXTRA_OPEN_CORE_SUPPORT, false)) TAB_CONTROL else TAB_NETWORK)
+        val initialTab = when {
+            intent.getBooleanExtra(EXTRA_OPEN_CORE_SUPPORT, false) -> TAB_CONTROL
+            intent.getBooleanExtra(EXTRA_OPEN_LIBRARY, false) -> TAB_LIBRARY
+            else -> TAB_NETWORK
+        }
+        selectTab(initialTab)
         refreshPermissions()
         refreshShizuku()
         showStartup()
@@ -1096,6 +1101,7 @@ class HomeActivity : GameSuiteActivity() {
 
     companion object {
         const val EXTRA_OPEN_CORE_SUPPORT = "com.gamespace.app.extra.OPEN_CORE_SUPPORT"
+        const val EXTRA_OPEN_LIBRARY = "com.gamespace.app.extra.OPEN_LIBRARY"
         private const val TAB_NETWORK = 0
         private const val TAB_LIBRARY = 1
         private const val TAB_CONTROL = 2
