@@ -22,7 +22,7 @@ failures = []
 check("Home Core & Support uses the flagship compact system hero",
       all(x in HOME for x in ['"SYSTEM AUTHORITY"', '"CORE & SUPPORT"', '"CORE 01"', 'GradientDrawable.Orientation.TL_BR']))
 check("Home Support card is prominent and opens the project support destination",
-      all(x in HOME for x in ['"SUPPORT THE DEVELOPER"', '"https://github.com/DevvRf/Daren"', '"support"']))
+      all(x in HOME for x in ['"SUPPORT THE DEVELOPER"', '"https://sociabuzz.com/cubereactor/tribe"', '"support"']))
 check("Home access matrix contains five compact permission cards",
       all(x in HOME for x in ['"ACCESS MATRIX"', '"05 SYSTEM GATES"', 'permissionRow(permissionGrid,'])
       and "private fun permissionRow(parent: GridLayout" in HOME

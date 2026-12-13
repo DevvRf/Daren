@@ -108,76 +108,119 @@ class HomeActivity : GameSuiteActivity() {
     private fun header(): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(10), dp(7), dp(10), dp(7))
+        background = rounded(Color.argb(218, 8, 12, 19), BORDER, 0.8f, 17)
+        elevation = dp(3).toFloat()
         addView(ImageView(this@HomeActivity).apply {
             setImageResource(R.drawable.cube_reactor_profile)
             scaleType = ImageView.ScaleType.FIT_CENTER
             contentDescription = "CubeReactor logo"
-        }, LinearLayout.LayoutParams(dp(47), dp(47)))
+        }, LinearLayout.LayoutParams(dp(43), dp(43)))
         addView(LinearLayout(this@HomeActivity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(9), 0, 0, 0)
-            addView(label("CUBEREACTOR", 15f, Color.WHITE, true, 0.13f))
-            addView(label("PLASMA GAMING SYSTEM", 7f, MUTED, true, 0.12f))
+            setPadding(dp(10), 0, 0, 0)
+            addView(label("CUBEREACTOR", 16f, Color.WHITE, true, 0.12f))
+            addView(label("PLASMA GAMING SYSTEM  /  FLAGSHIP", 6.8f, MUTED, true, 0.10f).apply {
+                setPadding(0, dp(3), 0, 0)
+            })
         }, LinearLayout.LayoutParams(0, -2, 1f))
-        addView(label("● ONLINE", 7f, ACCENT_LIGHT, true, 0.05f).apply {
+        val edition = if (BuildConfig.DEVELOPER_EDITION) "DEV EDITION" else "PUBLIC"
+        addView(label(edition, 6.8f, ACCENT_LIGHT, true, 0.06f).apply {
             gravity = Gravity.CENTER
             setPadding(dp(9), dp(8), dp(9), dp(8))
-            background = stroke(ACCENT, 18, 0.20f)
+            background = stroke(ACCENT, 10, 0.20f)
         })
     }
+
+
 
     private fun networkPage(): View = ScrollView(this).apply {
         overScrollMode = View.OVER_SCROLL_NEVER
         addView(LinearLayout(this@HomeActivity).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(2), dp(10), dp(2), dp(14))
-            addView(heading("NETWORK CORE", "LIVE TRAFFIC  /  RAM  /  INTERNAL STORAGE"))
-            val state = metric("CONNECTION STATE", "CHECKING", "ACTIVE NETWORK TRANSPORT")
+            setPadding(dp(2), dp(12), dp(2), dp(14))
+            addView(heading("SYSTEM OVERVIEW", "LIVE DEVICE TELEMETRY  /  NETWORK & MEMORY"))
+            val state = metric("NETWORK STATUS", "CHECKING", "ACTIVE TRANSPORT")
             connection = state.second
-            addView(state.first, fullMetric())
-            val row = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.HORIZONTAL }
-            val down = metric("DOWNLOAD", "—", "LIVE RX RATE")
-            val up = metric("UPLOAD", "—", "LIVE TX RATE")
+            (state.first as LinearLayout).apply {
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                    intArrayOf(Color.rgb(29, 17, 25), Color.rgb(10, 15, 23))).apply {
+                    cornerRadius = dp(15).toFloat()
+                    setStroke(dp(1), Color.argb(145, ACCENT))
+                }
+                setPadding(dp(13), dp(11), dp(13), dp(10))
+            }
+            addView(state.first, LinearLayout.LayoutParams(-1, dp(82)).apply { topMargin = dp(12) })
+            val traffic = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val down = metric("DOWNLOAD", "—", "LIVE RECEIVED")
+            val up = metric("UPLOAD", "—", "LIVE SENT")
             rxValue = down.second
             txValue = up.second
-            row.addView(down.first, LinearLayout.LayoutParams(0, dp(100), 1f))
-            row.addView(space(dp(8)), LinearLayout.LayoutParams(dp(8), 1))
-            row.addView(up.first, LinearLayout.LayoutParams(0, dp(100), 1f))
-            addView(row, LinearLayout.LayoutParams(-1, dp(100)).apply { topMargin = dp(9) })
+            traffic.addView(down.first, LinearLayout.LayoutParams(0, dp(91), 1f))
+            traffic.addView(space(dp(8)), LinearLayout.LayoutParams(dp(8), 1))
+            traffic.addView(up.first, LinearLayout.LayoutParams(0, dp(91), 1f))
+            addView(traffic, LinearLayout.LayoutParams(-1, dp(91)).apply { topMargin = dp(8) })
+            val storage = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
             val ram = metric("RAM USAGE", "—", "SYSTEM MEMORY")
             ramValue = ram.second
-            ramDetail = label("USED / TOTAL", 7f, MUTED)
+            ramDetail = label("USED / TOTAL", 6.5f, MUTED)
             (ram.first as LinearLayout).addView(ramDetail)
-            addView(ram.first, fullMetric())
-            val rom = metric("ROM / INTERNAL STORAGE", "—", "DEVICE DATA PARTITION")
+            val rom = metric("INTERNAL STORAGE", "—", "DEVICE DATA PARTITION")
             romValue = rom.second
-            romDetail = label("USED / TOTAL", 7f, MUTED)
+            romDetail = label("USED / TOTAL", 6.5f, MUTED)
             (rom.first as LinearLayout).addView(romDetail)
-            addView(rom.first, fullMetric())
-            addView(label("Traffic uses Android network counters. Storage reports the internal data partition.", 7.5f, MUTED)
-                .apply { setPadding(dp(4), dp(13), dp(4), 0) })
+            storage.addView(ram.first, LinearLayout.LayoutParams(0, dp(104), 1f))
+            storage.addView(space(dp(8)), LinearLayout.LayoutParams(dp(8), 1))
+            storage.addView(rom.first, LinearLayout.LayoutParams(0, dp(104), 1f))
+            addView(storage, LinearLayout.LayoutParams(-1, dp(104)).apply { topMargin = dp(8) })
+            addView(label("LIVE READOUT  ·  VALUES PROVIDED BY ANDROID SYSTEM APIs", 6.6f, MUTED, true, 0.08f)
+                .apply { setPadding(dp(4), dp(12), dp(4), 0) })
         })
     }
 
+
+
     private fun libraryPage(): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
-        setPadding(dp(2), dp(10), dp(2), dp(7))
-        addView(heading("GAME LIBRARY", "SELECT A TITLE  /  PREPARE YOUR SESSION"))
+        setPadding(dp(2), dp(11), dp(2), dp(7))
+        val intro = LinearLayout(this@HomeActivity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(13), dp(14), dp(13))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(35, 15, 24), Color.rgb(10, 15, 23))).apply {
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.argb(145, GameSuiteTheme.color(this@HomeActivity)))
+            }
+            addView(label("SESSION DEPLOYMENT", 7f, ACCENT_LIGHT, true, 0.15f))
+            addView(label("GAME LIBRARY", 20f, Color.WHITE, true, 0.045f).apply {
+                setPadding(0, dp(3), 0, dp(2))
+            })
+            addView(label("Select a title, configure your session, and launch.", 7.2f, MUTED))
+        }
+        addView(intro, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         addView(action("＋  ADD GAME TO LIBRARY", false).apply {
             setOnClickListener { startActivity(Intent(this@HomeActivity, AddGameActivity::class.java)) }
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10); bottomMargin = dp(9) })
+        }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
         val scroll = ScrollView(this@HomeActivity).apply { overScrollMode = View.OVER_SCROLL_NEVER }
         gameList = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(gameList, ViewGroup.LayoutParams(-1, -2))
         addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        startButton = action("START GAME SESSION  ›", true).apply {
+        startButton = action("DEPLOY GAME SESSION  ›", true).apply {
             isEnabled = false
             alpha = 0.48f
             setOnClickListener { beginSession() }
         }
-        addView(startButton, LinearLayout.LayoutParams(-1, dp(49)).apply { topMargin = dp(7) })
+        addView(startButton, LinearLayout.LayoutParams(-1, dp(47)).apply { topMargin = dp(7) })
     }
+
+
 
     private fun renderGames() {
         if (!::gameList.isInitialized) return
@@ -189,7 +232,7 @@ class HomeActivity : GameSuiteActivity() {
         }
         if (profiles.isEmpty()) gameList.addView(emptyState("NO GAME IN YOUR HANGAR", "Add an installed game to begin."))
         profiles.forEach { profile ->
-            gameList.addView(gameCard(profile), LinearLayout.LayoutParams(-1, dp(118)).apply { bottomMargin = dp(8) })
+            gameList.addView(gameCard(profile), LinearLayout.LayoutParams(-1, dp(108)).apply { bottomMargin = dp(7) })
         }
         startButton.isEnabled = selected != null
         startButton.alpha = if (selected == null) 0.48f else 1f
@@ -201,53 +244,59 @@ class HomeActivity : GameSuiteActivity() {
         val active = selected?.id == profile.id
         val accent = GameSuiteTheme.color(this)
         val card = FrameLayout(this).apply {
-            background = rounded(Color.argb(216, 9, 13, 20), if (active) accent else BORDER, if (active) 1.4f else 0.7f, 15)
+            background = rounded(Color.argb(226, 8, 12, 19), if (active) accent else BORDER, if (active) 1.35f else 0.7f, 16)
             clipToOutline = true
             isClickable = true
             isFocusable = true
         }
-        val info = profile.packageName?.let { runCatching { packageManager.getApplicationInfo(it, 0) }.getOrNull() }
-        val art: Drawable? = info?.let {
+        val appInfo = profile.packageName?.let { runCatching { packageManager.getApplicationInfo(it, 0) }.getOrNull() }
+        val art: Drawable? = appInfo?.let {
             runCatching { it.loadBanner(packageManager) }.getOrNull()
                 ?: runCatching { it.loadIcon(packageManager) }.getOrNull()
         }
         card.addView(ImageView(this).apply {
             if (art != null) setImageDrawable(art) else setImageResource(R.drawable.cube_reactor_profile)
             scaleType = ImageView.ScaleType.CENTER_CROP
-            alpha = 0.20f
+            alpha = 0.15f
         }, FrameLayout.LayoutParams(-1, -1))
         card.addView(View(this).apply {
             background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.argb(232, 3, 6, 11), Color.argb(86, 5, 8, 13), Color.argb(220, 3, 6, 11)))
+                intArrayOf(Color.argb(244, 3, 6, 11), Color.argb(105, 5, 8, 13), Color.argb(226, 3, 6, 11)))
         }, FrameLayout.LayoutParams(-1, -1))
         val row = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(8), dp(9), dp(8))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
         }
         row.addView(ImageView(this).apply {
             val icon = profile.packageName?.let { runCatching { packageManager.getApplicationIcon(it) }.getOrNull() }
             if (icon != null) setImageDrawable(icon) else setImageResource(R.drawable.cube_reactor_profile)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(5), dp(5), dp(5), dp(5))
-            background = rounded(Color.argb(220, 7, 10, 16), accent, 0.8f, 12)
-        }, LinearLayout.LayoutParams(dp(59), dp(59)))
+            background = rounded(Color.argb(230, 7, 10, 16), accent, 0.9f, 13)
+        }, LinearLayout.LayoutParams(dp(53), dp(53)))
         val detail = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), 0, 0, 0)
-            addView(label(profile.displayName, 12f, Color.WHITE, true))
-            addView(label(profile.packageName ?: "PACKAGE NOT SET", 7f, MUTED).apply { setPadding(0, dp(4), 0, dp(5)) })
+            addView(label(profile.displayName, 12.5f, Color.WHITE, true))
+            addView(label(profile.packageName ?: "PACKAGE NOT SET", 6.7f, MUTED).apply {
+                setPadding(0, dp(3), 0, dp(4))
+                maxLines = 1
+            })
             val installed = profile.packageName?.let { packageManager.getLaunchIntentForPackage(it) != null } == true
-            addView(label(if (installed) "● INSTALLED / READY" else "○ NOT INSTALLED", 7f,
-                if (installed) Color.rgb(102, 229, 173) else Color.rgb(246, 174, 104), true))
+            addView(label(if (installed) "● READY TO DEPLOY" else "○ NOT INSTALLED", 6.8f,
+                if (installed) Color.rgb(102, 229, 173) else Color.rgb(246, 174, 104), true, 0.045f))
         }
         row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
-        row.addView(label(if (active) "✓" else "＋", 17f, if (active) accent else MUTED, true))
+        row.addView(label(if (active) "SELECTED  ✓" else "SELECT  ›", 6.8f,
+            if (active) accent else MUTED, true, 0.04f))
         card.addView(row, FrameLayout.LayoutParams(-1, -1))
         card.setOnClickListener { selected = profile; renderGames() }
         return card
     }
+
+
 
     private fun beginSession() {
         val profile = selected ?: return
@@ -335,7 +384,7 @@ class HomeActivity : GameSuiteActivity() {
                 background = rounded(Color.rgb(15, 20, 29), Color.argb(100, 122, 142, 164), 0.8f, 13)
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
+                setOnClickListener { safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://sociabuzz.com/cubereactor/tribe"))) }
             }
             val supportIcon = FrameLayout(this@HomeActivity).apply {
                 background = stroke(Color.rgb(235, 190, 114), 9, 0.16f)
@@ -345,7 +394,7 @@ class HomeActivity : GameSuiteActivity() {
             val supportCopy = LinearLayout(this@HomeActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(label("SUPPORT THE DEVELOPER", 8.4f, Color.WHITE, true, 0.08f))
-                addView(label("Project updates · open source · community", 6.8f, MUTED).apply { setPadding(0, dp(3), 0, 0) })
+                addView(label("SociaBuzz · support the CubeReactor developer", 6.8f, MUTED).apply { setPadding(0, dp(3), 0, 0) })
             }
             support.addView(supportCopy, LinearLayout.LayoutParams(0, -2, 1f))
             support.addView(HudLineIconView(this@HomeActivity, "chevron-right", Color.rgb(240, 197, 119)), LinearLayout.LayoutParams(dp(19), dp(19)))
@@ -428,26 +477,30 @@ class HomeActivity : GameSuiteActivity() {
     private fun navigation(): View = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
-        setPadding(dp(4), dp(5), dp(4), dp(4))
-        background = rounded(Color.argb(226, 7, 10, 16), BORDER, 0.7f, 18)
-        addView(navItem("⌁", "NETWORK", TAB_NETWORK), LinearLayout.LayoutParams(0, -1, 1f))
-        addView(navItem("◈", "LIBRARY", TAB_LIBRARY), LinearLayout.LayoutParams(0, -1, 1f))
-        addView(navItem("⬡", "CORE / SUPPORT", TAB_CONTROL), LinearLayout.LayoutParams(0, -1, 1f))
+        setPadding(dp(5), dp(5), dp(5), dp(5))
+        background = rounded(Color.argb(235, 7, 10, 16), BORDER, 0.8f, 17)
+        addView(navItem("⌁", "NETWORK", TAB_NETWORK), LinearLayout.LayoutParams(0, dp(48), 1f))
+        addView(navItem("◈", "LIBRARY", TAB_LIBRARY), LinearLayout.LayoutParams(0, dp(48), 1f))
+        addView(navItem("⬡", "CORE / SUPPORT", TAB_CONTROL), LinearLayout.LayoutParams(0, dp(48), 1f))
     }
 
     private fun navItem(symbol: String, title: String, tab: Int) = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
+        orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER
         isClickable = true
         isFocusable = true
         tag = tab
+        setPadding(dp(5), 0, dp(5), 0)
         setOnClickListener { selectTab(tab) }
         addView(label(symbol, 17f, MUTED, true).apply { gravity = Gravity.CENTER })
-        addView(label(title, 6.7f, MUTED, true, 0.05f).apply {
+        addView(label(title, 6.4f, MUTED, true, 0.025f).apply {
             gravity = Gravity.CENTER
-            setPadding(0, dp(3), 0, 0)
+            setPadding(dp(5), 0, 0, 0)
+            maxLines = 1
         })
     }
+
+
 
     private fun selectTab(tab: Int) {
         val shell = root.getChildAt(1) as? LinearLayout ?: return

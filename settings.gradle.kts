@@ -12,5 +12,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "GameSpace"
+rootProject.name = "CubeReactor"
 include(":app")
