@@ -40,7 +40,10 @@ checks = {
     "Stopwatch has its own shared utility icon": '"stopwatch" -> {' in icons and '"Stopwatch HUD" -> "stopwatch"' in panel,
     "About guide explains Reactor Core, Stopwatch and Shizuku access": 'InfoItem("Reactor Core"' in about and "Stopwatch HUD" in about and 'GuideSection("06", "SHIZUKU ACCESS"' in about and "Tidak membutuhkan Shizuku" in about and "Membutuhkan Shizuku READY" in about,
     "Public and Developer flavors are side-by-side installable": 'create("public")' in gradle and 'create("developer")' in gradle and 'applicationIdSuffix = ".developer"' in gradle,
-    "CI builds and uploads both edition APKs": "assemblePublicDebug assembleDeveloperDebug --no-daemon" in workflow and "app-public-debug.apk" in workflow and "app-developer-debug.apk" in workflow,
+    "CI builds each edition in a separate memory-isolated Gradle invocation and uploads both APKs":
+        "gradle assemblePublicDebug --no-daemon --max-workers=1" in workflow and
+        "gradle assembleDeveloperDebug --no-daemon --max-workers=1" in workflow and
+        "app-public-debug.apk" in workflow and "app-developer-debug.apk" in workflow,
     "Ad SDK is scoped to Public Edition source/dependency only": 'add("publicImplementation", "com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")' in gradle and 'developerImplementation("com.google.android.libraries.ads.mobile.sdk' not in gradle,
     "Developer flavor has its own ad-free adapter source set": (ROOT / "app/src/developer/java/com/gamespace/app/RewardedAdsAdapter.kt").is_file(),
     "Public flavor uses the provider rewarded adapter": (ROOT / "app/src/public/java/com/gamespace/app/RewardedAdsAdapter.kt").is_file(),
