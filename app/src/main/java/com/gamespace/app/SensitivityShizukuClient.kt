@@ -57,6 +57,10 @@ object SensitivityShizukuClient {
             // .so even when Android keeps native libraries unextracted inside the APK.
             val apkPath = app.applicationInfo.sourceDir
             val applicationId = app.packageName
+            require(applicationId == BuildConfig.APPLICATION_ID) {
+                "Package terpasang tidak cocok dengan BuildConfig varian ini."
+            }
+            // The class name uses the Kotlin namespace; the second argument is the installed app ID.
             val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.SensitivityShellMain ${shellQuote(apkPath)} ${shellQuote(applicationId)}"
             val started = newProcessMethod.invoke(
                 null,
