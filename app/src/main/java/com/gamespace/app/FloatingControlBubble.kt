@@ -2134,7 +2134,7 @@ class FloatingControlBubble(
     }
 
     private fun premiumFeatureCopy(description: String): String =
-        if (BuildConfig.DEVELOPER_EDITION) description else "WATCH AD TO UNLOCK  ·  " + description
+        if (BuildConfig.DEVELOPER_EDITION) description else "WATCH AD TO UNLOCK"
 
     private fun addUtilityIdentity(content: LinearLayout, title: String) {
         val upper = title.uppercase(Locale.getDefault())

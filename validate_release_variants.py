@@ -1,0 +1,29 @@
+#!/usr/bin/env python3
+"""Static checks for CubeReactor Public/Developer flavors and UI-only ad prompts."""
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
+BUBBLE = (ROOT / "app/src/main/java/com/gamespace/app/FloatingControlBubble.kt").read_text(encoding="utf-8")
+WF = (ROOT / ".github/workflows/build-apk.yml").read_text(encoding="utf-8")
+PROGUARD = (ROOT / "app/proguard-rules.pro").read_text(encoding="utf-8")
+
+checks = {
+    "Public flavor retains the existing install ID": 'applicationId = "com.gamespace.app"' in GRADLE,
+    "Developer flavor has a separate install ID": 'applicationId = "com.gamespace.app.developer"' in GRADLE,
+    "Both flavors expose an explicit edition flag": 'buildConfigField("boolean", "DEVELOPER_EDITION", "false")' in GRADLE and 'buildConfigField("boolean", "DEVELOPER_EDITION", "true")' in GRADLE,
+    "Release R8 minification and resource shrinking are enabled": "isMinifyEnabled = true" in GRADLE and "isShrinkResources = true" in GRADLE,
+    "Release uses optimized Android R8 defaults and app rules": "proguard-android-optimize.txt" in GRADLE and '"proguard-rules.pro"' in GRADLE,
+    "JNI bridge entry points are protected from obfuscation": "SensitivityNative" in PROGUARD and "native <methods>" in PROGUARD,
+    "Public edition displays Watch Ad to Unlock": 'else "WATCH AD TO UNLOCK"' in BUBBLE and "BuildConfig.DEVELOPER_EDITION" in BUBBLE,
+    "Developer edition suppresses ad-prompt copy": "if (BuildConfig.DEVELOPER_EDITION) description" in BUBBLE,
+    "No ad SDK or unlock/timer logic has been added yet": not any(x in GRADLE.lower() for x in ("play-services-ads", "admob", "ironsource", "applovin")) and
+        not any(x in BUBBLE.lower() for x in ("rewardedad", "rewarded_ad", "unlockuntil", "admob", "unlocktimer")),
+    "CI assembles both editions in debug and minified release": all(x in WF for x in ("assemblePublicDebug", "assembleDeveloperDebug", "assemblePublicRelease", "assembleDeveloperRelease")),
+}
+failed = [name for name, ok in checks.items() if not ok]
+for name, ok in checks.items():
+    print(("PASS " if ok else "FAIL ") + name)
+if failed:
+    raise SystemExit(f"{len(failed)} release-variant checks failed")
+print(f"PASS: all {len(checks)} release-variant checks")
