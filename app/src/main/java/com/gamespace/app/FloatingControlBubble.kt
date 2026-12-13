@@ -2530,7 +2530,7 @@ class FloatingControlBubble(
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     intArrayOf(Color.rgb(34, 20, 40), Color.rgb(12, 16, 25))).apply {
                     cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), Color.argb(135, Color.rgb(180, 118, 255)))
+                    setStroke(dp(1), Color.argb(135, 180, 118, 255))
                 }
             }
             musicPanelVinyl = VinylRecordView(context).apply { setAccentColor(Color.rgb(191, 137, 255)) }
@@ -3127,7 +3127,7 @@ class FloatingControlBubble(
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(31, 22, 27), Color.rgb(12, 17, 25))).apply {
                 cornerRadius = dp(13).toFloat()
-                setStroke(dp(1), Color.argb(150, accent))
+                setStroke(dp(1), Color.argb(150, Color.red(accent), Color.green(accent), Color.blue(accent)))
             }
             addView(TextView(context).apply {
                 text = "DEVICE PROFILE  /  HARDWARE IDENTITY"

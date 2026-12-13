@@ -147,7 +147,7 @@ class HomeActivity : GameSuiteActivity() {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                     intArrayOf(Color.rgb(29, 17, 25), Color.rgb(10, 15, 23))).apply {
                     cornerRadius = dp(15).toFloat()
-                    setStroke(dp(1), Color.argb(145, ACCENT))
+                    setStroke(dp(1), Color.argb(145, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT)))
                 }
                 setPadding(dp(13), dp(11), dp(13), dp(10))
             }
@@ -196,7 +196,7 @@ class HomeActivity : GameSuiteActivity() {
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
                 intArrayOf(Color.rgb(35, 15, 24), Color.rgb(10, 15, 23))).apply {
                 cornerRadius = dp(16).toFloat()
-                setStroke(dp(1), Color.argb(145, GameSuiteTheme.color(this@HomeActivity)))
+                setStroke(dp(1), Color.argb(145, Color.red(GameSuiteTheme.color(this@HomeActivity)), Color.green(GameSuiteTheme.color(this@HomeActivity)), Color.blue(GameSuiteTheme.color(this@HomeActivity))))
             }
             addView(label("SESSION DEPLOYMENT", 7f, ACCENT_LIGHT, true, 0.15f))
             addView(label("GAME LIBRARY", 20f, Color.WHITE, true, 0.045f).apply {
