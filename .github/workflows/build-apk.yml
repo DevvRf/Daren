@@ -104,8 +104,18 @@ jobs:
           verify_application_id(variants["Developer release"], "com.cubecore.dr.developer")
           PYCODE
 
-      - name: Upload Public APK artifacts only
+      - name: Upload Public APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CubeReactor-public-release-unsigned
+          name: CubeReactor-Public
           path: app/build/outputs/apk/public/release/app-public-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Upload Developer APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CubeReactor-Developer
+          path: app/build/outputs/apk/developer/release/app-developer-release-unsigned.apk
+          if-no-files-found: error
+          retention-days: 90
