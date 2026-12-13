@@ -153,6 +153,45 @@ internal object RewardedAdsAdapter {
         }
     }
 
+
+    fun showEnergyRefill(
+        activity: Activity,
+        onResult: (Boolean, String) -> Unit
+    ) {
+        if (!sdkReady || initializationFailed) {
+            initialize(activity)
+            onResult(false, "Rewarded ad is not ready yet. Try again when loading is complete.")
+            return
+        }
+        val ad = runCatching { RewardedAdPreloader.pollAd(rewardedUnitId) }.getOrNull()
+        if (ad == null) {
+            onResult(false, "Rewarded ad is unavailable or still loading. No Energy Core was added.")
+            return
+        }
+        var delivered = false
+        fun finish(success: Boolean, message: String) {
+            if (delivered) return
+            delivered = true
+            onResult(success, message)
+        }
+        ad.adEventCallback = object : RewardedAdEventCallback {
+            override fun onAdDismissedFullScreenContent() {
+                finish(false, "Ad closed before reward completion. No Energy Core was added.")
+            }
+            override fun onAdFailedToShowFullScreenContent(fullScreenContentError: FullScreenContentError) {
+                finish(false, "Rewarded ad failed to show: ${fullScreenContentError.message}")
+            }
+        }
+        runCatching {
+            ad.show(activity) { rewardItem ->
+                if (rewardItem.amount > 0) finish(true, "")
+                else finish(false, "The ad provider did not confirm a valid reward.")
+            }
+        }.onFailure {
+            finish(false, "Rewarded ad could not be shown: ${it.message ?: "unknown error"}")
+        }
+    }
+
     private fun currentBootCount(context: Context): Int = runCatching {
         android.provider.Settings.Global.getInt(
             context.contentResolver,
