@@ -254,6 +254,10 @@ check("Developer Edition still requires the two-hour swipe session but pays no E
 check("Swipe to Deploy cannot bypass the active Energy Core session gate",
       "if (!EnergyCoreStore.hasActiveSession(this, profile.id))" in run_dashboard
       and "Game belum memiliki sesi Energy Core aktif" in run_dashboard)
+check("Swipe to Deploy cannot create or refill a new Energy Core session",
+      "EnergyCoreStore.beginSession(this, profile.id)" not in run_dashboard
+      and "showEnergyRefillDialog" not in run_dashboard
+      and "Sesi Energy Core sudah berakhir" in run_dashboard)
 check("Legacy Splash session handoff requires an active Energy Core session",
       "selectedGameId != null && EnergyCoreStore.hasActiveSession(this, selectedGameId)" in splash_activity)
 check("Permission and Codex onboarding cannot bypass the Home Library energy gate",
