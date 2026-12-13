@@ -5,7 +5,7 @@ plugins {
 
 android {
     namespace = "com.gamespace.app"
-    compileSdk = 34
+    compileSdk = 35
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
@@ -18,12 +18,20 @@ android {
         externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
     }
 
+    val sampleAdmobAppId = "ca-app-pub-3940256099942544~3347511713"
+    val sampleRewardedUnitId = "ca-app-pub-3940256099942544/5224354917"
+    // Public defaults are Google test IDs. A release publisher supplies approved IDs at build time.
+    val publicAdmobAppId = providers.gradleProperty("cubereactorAdmobAppId").orElse(sampleAdmobAppId).get()
+    val publicRewardedUnitId = providers.gradleProperty("cubereactorRewardedAdUnitId").orElse(sampleRewardedUnitId).get()
+
     flavorDimensions += "edition"
     productFlavors {
         create("public") {
             dimension = "edition"
             buildConfigField("boolean", "IS_PUBLIC_EDITION", "true")
             buildConfigField("boolean", "IS_DEVELOPER_EDITION", "false")
+            buildConfigField("String", "ADMOB_APP_ID", "\"" + publicAdmobAppId + "\"")
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"" + publicRewardedUnitId + "\"")
             resValue("string", "app_name", "CubeReactor")
         }
         create("developer") {
@@ -32,6 +40,8 @@ android {
             versionNameSuffix = "-developer"
             buildConfigField("boolean", "IS_PUBLIC_EDITION", "false")
             buildConfigField("boolean", "IS_DEVELOPER_EDITION", "true")
+            buildConfigField("String", "ADMOB_APP_ID", "\"\"")
+            buildConfigField("String", "ADMOB_REWARDED_AD_UNIT_ID", "\"\"")
             resValue("string", "app_name", "CubeReactor Developer")
         }
     }
@@ -66,6 +76,8 @@ dependencies {
     implementation("androidx.constraintlayout:constraintlayout:2.1.4")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-service:2.8.3")
+    // GMA Next-Gen SDK; Public defaults use Google test IDs only.
+    publicImplementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
     // Shizuku: run privileged shell commands without full root, via the
     // separate Shizuku app the user installs and starts themselves.
     implementation("dev.rikka.shizuku:api:13.1.5")

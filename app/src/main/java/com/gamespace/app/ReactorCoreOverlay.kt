@@ -29,6 +29,7 @@ import android.widget.LinearLayout
 import android.widget.NumberPicker
 import android.widget.TextView
 import java.util.Locale
+import java.util.concurrent.Executors
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -36,7 +37,7 @@ import kotlin.math.min
  * Small, independent Reactor Core telemetry bubble.
  *
  * It uses only Android overlay permission, battery broadcasts and a real TCP
- * latency sampler. Shizuku is deliberately not part of this component.
+ * latency sampler. No privileged IPC is used by this component.
  */
 class ReactorCoreOverlay(
     private val context: Context,
@@ -46,11 +47,16 @@ class ReactorCoreOverlay(
     private val prefs = context.getSharedPreferences("reactor_core_overlay", Context.MODE_PRIVATE)
     private val handler = Handler(Looper.getMainLooper())
     private val networkMonitor = NetworkMonitor()
+    private val statsReader = SystemStatsReader(context)
+    private val telemetryExecutor = Executors.newSingleThreadExecutor { task ->
+        Thread(task, "CubeReactor-CoreTelemetry").apply { isDaemon = true }
+    }
 
     private var bubble: ReactorCoreBubbleView? = null
     private var params: WindowManager.LayoutParams? = null
     private var batteryReceiverRegistered = false
     private var lastTempC: Float? = null
+    private var temperatureSource = "UNAVAILABLE"
     private var batteryPercent: Int? = null
     private var pingMs: Long? = null
     private var pingQuality = PingMonitor.PingQuality.UNKNOWN
@@ -138,6 +144,11 @@ class ReactorCoreOverlay(
         runCatching { windowManager.updateViewLayout(view, lp) }
     }
 
+    fun dispose() {
+        hide()
+        telemetryExecutor.shutdownNow()
+    }
+
     fun hide() {
         handler.removeCallbacks(sampleRunnable)
         stopAnimationLoop()
@@ -200,7 +211,21 @@ class ReactorCoreOverlay(
         val reading = networkMonitor.latest()
         pingMs = reading.pingMs
         pingQuality = reading.quality
-        renderTelemetry()
+        telemetryExecutor.execute {
+            val snapshot = runCatching { statsReader.snapshot(null) }.getOrNull()
+            handler.post {
+                if (bubble == null) return@post
+                val cpuTemperature = snapshot?.cpuTempC
+                val batteryTemperature = snapshot?.batteryTempC
+                lastTempC = cpuTemperature ?: batteryTemperature
+                temperatureSource = when {
+                    cpuTemperature != null -> "SYSTEM SENSOR"
+                    batteryTemperature != null -> "BATTERY"
+                    else -> "UNAVAILABLE"
+                }
+                renderTelemetry()
+            }
+        }
     }
 
     private fun renderTelemetry() {
@@ -320,7 +345,7 @@ class ReactorCoreOverlay(
         val yellow = prefs.getInt("yellow_threshold", 40).coerceIn(35, 50)
         val red = prefs.getInt("red_threshold", 43).coerceIn(yellow + 1, 55)
         val details = buildString {
-            append("BATTERY TEMPERATURE  ")
+            append("DEVICE TEMPERATURE ($temperatureSource)  ")
             append(lastTempC?.let { String.format(Locale.US, "%.1f°C", it) } ?: "UNAVAILABLE")
             append("\nBATTERY LEVEL  ")
             append(batteryPercent?.let { "$it%" } ?: "UNAVAILABLE")
@@ -520,7 +545,12 @@ private class ReactorCoreBubbleView(
         textPaint.clearShadowLayer()
         textPaint.color = Color.argb(215, 215, 229, 241)
         textPaint.textSize = 5.5f * density
-        canvas.drawText("BATTERY", cx, cy + 13f * density, textPaint)
+        canvas.drawText(
+            battery?.let { "BAT $it%" } ?: "BAT —",
+            cx,
+            cy + 13f * density,
+            textPaint
+        )
         textPaint.color = if (quality == PingMonitor.PingQuality.BAD) Color.rgb(194, 146, 255) else Color.argb(225, 185, 202, 218)
         textPaint.textSize = 6.2f * density
         val pingLabel = ping?.let { "~${it}ms" } ?: "PING —"

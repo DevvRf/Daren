@@ -9,6 +9,7 @@ def read(relative):
         raise SystemExit(f"FAIL: missing {relative}")
     return path.read_text(encoding="utf-8")
 reactor = read("app/src/main/java/com/gamespace/app/ReactorCoreOverlay.kt")
+gradle = read("app/build.gradle.kts")
 stopwatch = read("app/src/main/java/com/gamespace/app/StopwatchOverlay.kt")
 panel = read("app/src/main/java/com/gamespace/app/FloatingControlBubble.kt")
 service = read("app/src/main/java/com/gamespace/app/OverlayService.kt")
@@ -39,11 +40,21 @@ checks = {
     "About guide explains Reactor Core, Stopwatch and Shizuku access": 'InfoItem("Reactor Core"' in about and "Stopwatch HUD" in about and 'GuideSection("06", "SHIZUKU ACCESS"' in about and "Tidak membutuhkan Shizuku" in about and "Membutuhkan Shizuku READY" in about,
     "Public and Developer flavors are side-by-side installable": 'create("public")' in gradle and 'create("developer")' in gradle and 'applicationIdSuffix = ".developer"' in gradle,
     "CI builds and uploads both edition APKs": "assemblePublicDebug assembleDeveloperDebug --no-daemon" in workflow and "app-public-debug.apk" in workflow and "app-developer-debug.apk" in workflow,
+    "Ad SDK is scoped to Public Edition source/dependency only": 'publicImplementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")' in gradle and 'developerImplementation("com.google.android.libraries.ads.mobile.sdk' not in gradle,
+    "Developer flavor has its own ad-free adapter source set": (ROOT / "app/src/developer/java/com/gamespace/app/RewardedAdsAdapter.kt").is_file(),
+    "Public flavor uses the provider rewarded adapter": (ROOT / "app/src/public/java/com/gamespace/app/RewardedAdsAdapter.kt").is_file(),
+    "Common premium API is shared by both flavors": (JAVA / "PremiumFeature.kt").is_file(),
+    "Public unlock expiry and reward grant are checked in adapter": all(x in read("app/src/public/java/com/gamespace/app/RewardedAdsAdapter.kt") for x in ["rewardItem.amount", "UNLOCK_DURATION_MINUTES", "BOOT_COUNT", "RewardedAdPreloader.pollAd"]),
+    "Test ad ID defaults are configured in Public build only": "ca-app-pub-3940256099942544/5224354917" in gradle and "ADMOB_APP_ID" in gradle,
+    "Reward unlock Activity is registered privately in the app manifest": 'android:name=".RewardedUnlockActivity"' in manifest and 'android:exported="false"' in manifest[manifest.find('android:name=".RewardedUnlockActivity"'):manifest.find('android:name=".RewardedUnlockActivity"') + 250],
+    "Voice Changer and audio-recording permission remain removed": "RECORD_AUDIO" not in manifest and
+        not any("VoiceChanger" in p.read_text(encoding="utf-8") or "Voice Changer" in p.read_text(encoding="utf-8")
+                for p in (ROOT / "app/src/main").rglob("*") if p.is_file() and p.suffix in {".kt", ".xml"}),
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
     print(("PASS: " if ok else "FAIL: ") + name)
 if failed:
-    print(f"\\n{len(failed)}/{len(checks)} CubeReactor overlay/access checks failed")
+    print(f"\n{len(failed)}/{len(checks)} CubeReactor overlay/access checks failed")
     sys.exit(1)
-print(f"\\nPASS: all {len(checks)} CubeReactor overlay/access checks")
+print(f"\nPASS: all {len(checks)} CubeReactor overlay/access checks")

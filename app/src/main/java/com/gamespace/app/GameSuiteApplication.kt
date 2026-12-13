@@ -7,6 +7,7 @@ class GameSuiteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ShizukuManager.initialize(this)
+        RewardedUnlockManager.initialize(this)
         val appContext = applicationContext
         Thread({
             runCatching {

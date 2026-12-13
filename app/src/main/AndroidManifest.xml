@@ -229,6 +229,12 @@
         <!-- No longer the launcher — now the "Izin" (permissions) screen,
              opened from the home screen's top-right button. -->
         <activity
+            android:name=".RewardedUnlockActivity"
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:theme="@style/Theme.GameSpace" />
+
+        <activity
             android:name=".MainActivity"
             android:exported="false"
             android:theme="@style/Theme.GameSpace" />

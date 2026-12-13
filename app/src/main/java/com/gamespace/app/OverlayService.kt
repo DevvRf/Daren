@@ -25,6 +25,7 @@ class OverlayService : Service() {
     companion object {
         const val CHANNEL_ID = "game_space_overlay"
         const val NOTIF_ID = 1001
+        private const val PREMIUM_ACCESS_CHECK_INTERVAL_MS = 5_000L
 
         const val ACTION_SET_CROSSHAIR = "com.gamespace.app.SET_CROSSHAIR"
         const val ACTION_CLEAR_CROSSHAIR = "com.gamespace.app.CLEAR_CROSSHAIR"
@@ -52,6 +53,26 @@ class OverlayService : Service() {
         private var panelRecoveryNeeded: Boolean = false
 
         fun panelNeedsRecovery(): Boolean = panelRecoveryNeeded
+
+        /** Temporarily hides the in-game HUD while the opt-in reward screen is foregrounded. */
+        fun hidePanelForPremiumGate() {
+            val service = activeInstance ?: return
+            val action = {
+                if (service::controlBubble.isInitialized) service.controlBubble.hideForPremiumGate()
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) action()
+            else service.macroMainHandler.post(action)
+        }
+
+        /** Restores the HUD to its previous expanded/collapsed state after the reward screen closes. */
+        fun restorePanelAfterPremiumGate() {
+            val service = activeInstance ?: return
+            val action = {
+                if (service::controlBubble.isInitialized) service.controlBubble.restoreAfterPremiumGate()
+            }
+            if (Looper.myLooper() == Looper.getMainLooper()) action()
+            else service.macroMainHandler.post(action)
+        }
 
         /** Called by GameMonitorService; all WindowManager operations are posted to the UI thread. */
         fun recoverDetachedPanel(): Boolean {
@@ -101,6 +122,13 @@ class OverlayService : Service() {
     private val sensitivityExecutor = Executors.newSingleThreadExecutor { task -> Thread(task, "GameSuite-TouchControl").apply { isDaemon = true } }
     @Volatile private var touchRuntimeActive = false
     private val macroMainHandler = Handler(Looper.getMainLooper())
+    private val premiumAccessWatchdog = object : Runnable {
+        override fun run() {
+            if (!isRunning) return
+            enforcePremiumAccessExpirations()
+            macroMainHandler.postDelayed(this, PREMIUM_ACCESS_CHECK_INTERVAL_MS)
+        }
+    }
     private val shizukuStatusListener: (ShizukuManager.ConnectionStatus) -> Unit = { status ->
         macroMainHandler.post {
             if (!isRunning) return@post
@@ -176,7 +204,10 @@ class OverlayService : Service() {
             },
             onEditMacroTriggers = { openMacroTriggerEditor() },
             onEditNexus = { templateId -> openNexusEditor(templateId) },
-            isSensitivityOn = { SensitivitySettingsStore.load(this).enabled && ShizukuFeatureGate.isReady() },
+            isSensitivityOn = {
+                RewardedUnlockManager.isUnlocked(this, PremiumFeature.SENSITIVITY) &&
+                    SensitivitySettingsStore.load(this).enabled && ShizukuFeatureGate.isReady()
+            },
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it },
@@ -201,6 +232,8 @@ class OverlayService : Service() {
             refreshMacroTriggerOverlay()
             refreshTouchRuntime()
             refreshNexusOverlay()
+            removePremiumWatchdog()
+            macroMainHandler.postDelayed(premiumAccessWatchdog, PREMIUM_ACCESS_CHECK_INTERVAL_MS)
         }
     }
 
@@ -370,6 +403,7 @@ class OverlayService : Service() {
      * runtime toggle to be ON; only the overlay permission is needed for positioning.
      */
     private fun openNexusEditor(templateId: String?) {
+        if (!PremiumFeatureAccess.requireUnlocked(this, PremiumFeature.NEXUS)) return
         if (!ShizukuFeatureGate.requireReady(this, "Nexus")) return
         if (nexusEditorOpen) return
         val profileId = GameSessionManager.currentProfileId
@@ -434,6 +468,27 @@ class OverlayService : Service() {
 
     private fun refreshNexusOverlay() {
         if (!::controlBubble.isInitialized) return
+        if (BuildConfig.IS_PUBLIC_EDITION && !RewardedUnlockManager.isUnlocked(this, PremiumFeature.NEXUS)) {
+            val profileId = GameSessionManager.currentProfileId
+            val packageName = profileId?.let { id ->
+                profileStore.loadAll().firstOrNull { it.id == id }?.packageName
+            }
+            if (!packageName.isNullOrBlank() && nexusStore.isEnabled(packageName)) {
+                nexusStore.setEnabled(packageName, false)
+            }
+            if (nexusEditorOpen) {
+                nexusEditorOpen = false
+                nexusEditorPackage = null
+                controlBubble.restoreAfterNexusEdit()
+            }
+            nexusOverlay?.dismiss()
+            nexusOverlay = null
+            activeNexusPackage = null
+            activeNexusTemplateId = null
+            try { nexusExecutor.execute { NexusShizukuClient.stop() } } catch (_: Exception) { }
+            controlBubble.refreshAll()
+            return
+        }
         if (!ShizukuFeatureGate.isReady()) {
             if (nexusEditorOpen) {
                 nexusEditorOpen = false
@@ -687,12 +742,14 @@ class OverlayService : Service() {
     } catch (_: Exception) { null }
 
     private fun toggleSensitivityFromBubble() {
+        if (!PremiumFeatureAccess.requireUnlocked(this, PremiumFeature.SENSITIVITY)) return
         val current = SensitivitySettingsStore.load(this)
         if (!current.enabled && !ShizukuFeatureGate.requireReady(this, "Sensitivity")) return
         applySensitivitySettings(current.copy(enabled = !current.enabled))
     }
 
     private fun applySensitivitySettings(settings: SensitivitySettings) {
+        if (settings.enabled && !PremiumFeatureAccess.requireUnlocked(this, PremiumFeature.SENSITIVITY)) return
         if (settings.enabled && !ShizukuFeatureGate.requireReady(this, "Sensitivity")) return
         SensitivitySettingsStore.save(this, settings.normalized())
         applyTouchRuntime("Sensitivity")
@@ -702,7 +759,26 @@ class OverlayService : Service() {
      * Reconfigure Sensitivity without changing its stored profile.
      */
     private fun applyTouchRuntime(changedFeature: String, showSuccess: Boolean = true) {
-        val settings = TouchRuntimeSettings.load(this)
+        var settings = TouchRuntimeSettings.load(this)
+        if (settings.engineRequired && BuildConfig.IS_PUBLIC_EDITION &&
+            !RewardedUnlockManager.isUnlocked(this, PremiumFeature.SENSITIVITY)) {
+            settings = settings.copy(sensitivity = settings.sensitivity.copy(enabled = false))
+            SensitivitySettingsStore.save(this, settings.sensitivity)
+            if (touchRuntimeActive) {
+                try {
+                    sensitivityExecutor.execute {
+                        val error = runCatching { SensitivityShizukuClient.stop(this) }.exceptionOrNull()
+                        if (error == null) touchRuntimeActive = false
+                        else Log.e("GameSuite/Premium", "Could not stop expired Sensitivity runtime", error)
+                        macroMainHandler.post { if (::controlBubble.isInitialized) controlBubble.refreshAll() }
+                    }
+                } catch (error: Throwable) {
+                    Log.e("GameSuite/Premium", "Could not queue expired Sensitivity shutdown", error)
+                }
+            }
+            if (::controlBubble.isInitialized) controlBubble.refreshAll()
+            return
+        }
         // Do not keep the physical touchscreen grabbed after the selected game session ends.
         // Settings remain saved and will be restored when GameSessionManager applies the next game.
         if (GameSessionManager.currentProfileId == null) {
@@ -776,6 +852,35 @@ class OverlayService : Service() {
     /** Restore all enabled independent profiles after a game session/service restart. */
     private fun refreshTouchRuntime() {
         applyTouchRuntime("profil", showSuccess = false)
+    }
+
+    private fun enforcePremiumAccessExpirations() {
+        if (!BuildConfig.IS_PUBLIC_EDITION) return
+        if (!RewardedUnlockManager.isUnlocked(this, PremiumFeature.SENSITIVITY)) {
+            val sensitivity = SensitivitySettingsStore.load(this)
+            if (sensitivity.enabled) {
+                SensitivitySettingsStore.save(this, sensitivity.copy(enabled = false))
+                applyTouchRuntime("Sensitivity unlock expired", showSuccess = false)
+                Toast.makeText(this, "Akses Sensitivity berakhir. Selesaikan rewarded unlock untuk mengaktifkannya lagi.", Toast.LENGTH_LONG).show()
+            }
+        }
+        if (!RewardedUnlockManager.isUnlocked(this, PremiumFeature.NEXUS)) {
+            val profileId = GameSessionManager.currentProfileId
+            val packageName = profileId?.let { id ->
+                profileStore.loadAll().firstOrNull { it.id == id }?.packageName
+            }
+            if (!packageName.isNullOrBlank() && nexusStore.isEnabled(packageName)) {
+                nexusStore.setEnabled(packageName, false)
+                refreshNexusOverlay()
+                Toast.makeText(this, "Akses Nexus berakhir. Selesaikan rewarded unlock untuk mengaktifkannya lagi.", Toast.LENGTH_LONG).show()
+            } else if (activeNexusPackage != null || nexusEditorOpen) {
+                refreshNexusOverlay()
+            }
+        }
+    }
+
+    private fun removePremiumWatchdog() {
+        macroMainHandler.removeCallbacks(premiumAccessWatchdog)
     }
 
     private fun touchEngineErrorSummary(detail: String): String {
@@ -1006,6 +1111,7 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
+        macroMainHandler.removeCallbacks(premiumAccessWatchdog)
         statsRequested = false
         setPanelMonitoringState(false)
         unregisterPanelBatteryReceiver()
@@ -1028,7 +1134,7 @@ class OverlayService : Service() {
         panelRecoveryNeeded = false
         if (activeInstance === this) activeInstance = null
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
-        reactorCoreOverlay.hide()
+        reactorCoreOverlay.dispose()
         stopwatchOverlay.hide()
         controlBubble.hide()
         crosshairOverlay.hide()
@@ -1037,6 +1143,7 @@ class OverlayService : Service() {
         DisplayScaler.reset(this)
         networkMonitor.stop()
         gameTimer.endSession()
+        stopwatch.pause()
         KeepAwakeController.releaseAll()
         unregisterPanelBatteryReceiver()
         try { unregisterReceiver(displayConfigurationReceiver) } catch (_: Exception) { }

@@ -101,6 +101,8 @@ class FloatingControlBubble(
 
     private var expanded = false
     private var panelMonitoringActive = false
+    private var premiumGateHidden = false
+    private var premiumGateRestoreExpanded = false
     private var telemetryGeneration = 0L
     private var metricsReadToken = 0L
     private var fpsReadToken = 0L
@@ -276,6 +278,26 @@ class FloatingControlBubble(
         handler.post {
             if (!disposed && !expanded) expandPanel()
         }
+    }
+
+    /** Hide every overlay window while the full-screen rewarded-ad Activity is in front. */
+    fun hideForPremiumGate() {
+        if (disposed || premiumGateHidden) return
+        premiumGateHidden = true
+        premiumGateRestoreExpanded = expanded
+        expanded = false
+        setPanelMonitoringActive(false)
+        stopPeriodicUpdates()
+        removeAllWindows()
+        clearPanelReferences()
+    }
+
+    /** Restore the panel state that existed before the reward screen was opened. */
+    fun restoreAfterPremiumGate() {
+        if (disposed || !premiumGateHidden) return
+        premiumGateHidden = false
+        if (premiumGateRestoreExpanded) expandPanel() else showEdgeIndicator()
+        premiumGateRestoreExpanded = false
     }
 
     /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
@@ -2060,7 +2082,9 @@ class FloatingControlBubble(
         content.addView(toolRow("◌", "Sensitivity", "X/Y scale · acceleration · smoothing · focus area") { renderSensitivityPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
         content.addView(toolRow("◉", "Offline Music", "Local tracks · Playlists · Repeat controls") { renderMusicPanel() })
-        content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") { renderThemePanel() })
+        content.addView(toolRow("✦", "Theme Studio", "Crimson · Ice · Toxic · Violet") {
+            if (PremiumFeatureAccess.requireUnlocked(context, PremiumFeature.THEME_STUDIO)) renderThemePanel()
+        })
 
         val sessionTitle = TextView(context).apply {
             text = "SESSION TOOLS"
@@ -2323,6 +2347,7 @@ class FloatingControlBubble(
     }
 
     private fun renderSensitivityPanel() {
+        if (!PremiumFeatureAccess.requireUnlocked(context, PremiumFeature.SENSITIVITY)) return
         if (!ShizukuFeatureGate.requireReady(context, "Sensitivity")) return
         val stored = SensitivitySettingsStore.load(context)
         val dm = context.resources.displayMetrics
@@ -2697,6 +2722,7 @@ class FloatingControlBubble(
     }
 
     private fun renderNexusPanel() {
+        if (!PremiumFeatureAccess.requireUnlocked(context, PremiumFeature.NEXUS)) return
         if (!ShizukuFeatureGate.requireReady(context, "Nexus")) return
         prepareAdvancedSubpanel("NEXUS · SEQUENTIAL AUTO TAP") { content ->
             val packageName = activeNexusPackage()
@@ -3294,6 +3320,7 @@ class FloatingControlBubble(
         }
         content.addView(quickToggleGrid, LinearLayout.LayoutParams(-1, -2))
         addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) {
+            if (!PremiumFeatureAccess.requireUnlocked(context, PremiumFeature.SENSITIVITY)) return@addToggle
             if (!SensitivitySettingsStore.load(context).enabled &&
                 !ShizukuFeatureGate.requireReady(context, "Sensitivity")) return@addToggle
             onToggleSensitivity()
@@ -3304,6 +3331,7 @@ class FloatingControlBubble(
                 showMessage("Mulai sesi game dari Library sebelum mengaktifkan Nexus")
             } else {
                 val next = !nexusStore.isEnabled(packageName)
+                if (next && !PremiumFeatureAccess.requireUnlocked(context, PremiumFeature.NEXUS)) return@addToggle
                 if (next && !ShizukuFeatureGate.requireReady(context, "Nexus")) return@addToggle
                 if (next && nexusStore.activeTemplate(packageName) == null) {
                     showMessage("Pilih atau Apply template di Advanced Tools > Nexus terlebih dahulu")

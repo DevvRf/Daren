@@ -70,7 +70,7 @@ class StopwatchOverlay(
             if (drawable != null) setImageDrawable(drawable)
             else setImageResource(context.applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.sym_def_app_icon)
         }
-        top.addView(gameIcon, LinearLayout.LayoutParams(dp(30), dp(30)).apply { rightMargin = dp(7) })
+        top.addView(gameIcon, LinearLayout.LayoutParams(dp(28), dp(28)).apply { rightMargin = dp(6) })
 
         val info = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -84,7 +84,7 @@ class StopwatchOverlay(
             setTextColor(Color.rgb(104, 211, 235))
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
-        }, LinearLayout.LayoutParams(dp(106), dp(13)))
+        }, LinearLayout.LayoutParams(dp(98), dp(13)))
         val timerView = TextView(context).apply {
             text = stopwatch.formatted()
             textSize = 18f
@@ -115,7 +115,7 @@ class StopwatchOverlay(
         card.addView(actions, LinearLayout.LayoutParams(-1, dp(29)).apply { topMargin = dp(5) })
 
         val lp = WindowManager.LayoutParams(
-            dp(164), dp(88),
+            dp(150), dp(112),
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,

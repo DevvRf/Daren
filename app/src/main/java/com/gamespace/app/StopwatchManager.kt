@@ -1,7 +1,9 @@
 package com.gamespace.app
 
+import android.os.SystemClock
+
 /**
- * A real elapsed-time stopwatch — backed by System.currentTimeMillis(),
+ * A real elapsed-time stopwatch — backed by SystemClock.elapsedRealtime(),
  * survives pause/resume correctly by tracking accumulated time, not a
  * static/fake counter.
  */
@@ -12,12 +14,12 @@ class StopwatchManager {
     fun isRunning(): Boolean = startedAt != null
 
     fun start() {
-        if (startedAt == null) startedAt = System.currentTimeMillis()
+        if (startedAt == null) startedAt = SystemClock.elapsedRealtime()
     }
 
     fun pause() {
         startedAt?.let {
-            accumulatedMs += System.currentTimeMillis() - it
+            accumulatedMs += SystemClock.elapsedRealtime() - it
             startedAt = null
         }
     }
@@ -29,7 +31,7 @@ class StopwatchManager {
 
     fun elapsedMs(): Long {
         val running = startedAt
-        return if (running != null) accumulatedMs + (System.currentTimeMillis() - running) else accumulatedMs
+        return if (running != null) accumulatedMs + (SystemClock.elapsedRealtime() - running) else accumulatedMs
     }
 
     fun formatted(): String {

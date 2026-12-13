@@ -1,4 +1,15 @@
-# Game Suite
+# CubeReactor
+
+## Editions and rewarded unlocks
+
+The Android build produces two installable variants:
+
+- **Public Edition** keeps the standard package ID. Sensitivity, Nexus, and Theme Studio are optional premium modules. One fully earned rewarded ad unlocks only the selected module for 30 minutes. Closing/skipping an ad or a failed/unavailable ad never unlocks it.
+- **Developer Edition** uses a separate package ID with the `.developer` suffix, skips ads entirely, and opens the app's premium gates. System capabilities still require their real Android permissions and any needed Shizuku runtime.
+
+The Public build defaults to Google's official test AdMob app and rewarded-unit IDs. These are test ads, not live monetization. A release publisher must configure approved IDs and appropriate privacy/consent handling before a production release. No publisher IDs are embedded in source.
+
+---
 
 A performance-overlay utility for Android: a home screen where you pick a
 game (Mobile Legends and Free Fire pre-filled, or add your own), then

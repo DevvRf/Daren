@@ -123,7 +123,11 @@ class GameListActivity : GameSuiteActivity() {
         store = GameProfileStore(this)
         findViewById<TextView>(R.id.btnLibraryThemeStudio).apply {
             tag = "gs-line-button"
-            setOnClickListener { GameSuiteTheme.showPicker(this@GameListActivity) { applyLibraryAccent() } }
+            setOnClickListener {
+                if (PremiumFeatureAccess.requireUnlocked(this@GameListActivity, PremiumFeature.THEME_STUDIO)) {
+                    GameSuiteTheme.showPicker(this@GameListActivity) { applyLibraryAccent() }
+                }
+            }
         }
         findViewById<Button>(R.id.btnAddGame).tag = "gs-primary-button"
 
