@@ -246,6 +246,11 @@ check("Home's Session Control route opens the actual workspace, not Swipe to Dep
       and "Intent(this, RunDashboardActivity::class.java)" not in home_activity)
 check("Session Control rejects missing or expired Energy Core sessions",
       "authorizedProfile == null || !EnergyCoreStore.hasActiveSession(this, authorizedProfile.id)" in game_list)
+energy_store = read("app/src/main/java/com/gamespace/app/EnergyCoreStore.kt")
+check("Developer Edition still requires the two-hour swipe session but pays no Energy",
+      "if (BuildConfig.IS_DEVELOPER_EDITION)" in energy_store
+      and "prefs.edit().putLong(key, now + SESSION_DURATION_MS).apply()" in energy_store
+      and "if (BuildConfig.IS_DEVELOPER_EDITION) return@synchronized true" not in energy_store)
 check("Swipe to Deploy cannot bypass the active Energy Core session gate",
       "if (!EnergyCoreStore.hasActiveSession(this, profile.id))" in run_dashboard
       and "Game belum memiliki sesi Energy Core aktif" in run_dashboard)
