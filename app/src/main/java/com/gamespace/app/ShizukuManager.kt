@@ -628,5 +628,10 @@ object ShizukuManager {
 }
 
 object BuildConfigPackage {
-    const val PACKAGE_NAME = "com.gamespace.app"
+    /** Installed package ID changes with the product flavor; never hardcode the public ID. */
+    val PACKAGE_NAME: String
+        get() = BuildConfig.APPLICATION_ID
+
+    /** app_process entrypoint class names still live in this stable Kotlin namespace. */
+    const val KOTLIN_NAMESPACE = "com.gamespace.app"
 }
