@@ -104,18 +104,24 @@ jobs:
           verify_application_id(variants["Developer release"], "com.cubecore.dr.developer")
           PYCODE
 
-      - name: Upload Public APK artifact
+      - name: Verify installable debug APK signatures
+        run: |
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner"
+          "$APKSIGNER" verify --verbose app/build/outputs/apk/public/debug/app-public-debug.apk
+          "$APKSIGNER" verify --verbose app/build/outputs/apk/developer/debug/app-developer-debug.apk
+
+      - name: Upload installable Public APK
         uses: actions/upload-artifact@v4
         with:
           name: CubeReactor-Public
-          path: app/build/outputs/apk/public/release/app-public-release-unsigned.apk
+          path: app/build/outputs/apk/public/debug/app-public-debug.apk
           if-no-files-found: error
           retention-days: 90
 
-      - name: Upload Developer APK artifact
+      - name: Upload installable Developer APK
         uses: actions/upload-artifact@v4
         with:
           name: CubeReactor-Developer
-          path: app/build/outputs/apk/developer/release/app-developer-release-unsigned.apk
+          path: app/build/outputs/apk/developer/debug/app-developer-debug.apk
           if-no-files-found: error
           retention-days: 90
