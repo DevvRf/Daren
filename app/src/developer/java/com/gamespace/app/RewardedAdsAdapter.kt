@@ -19,4 +19,9 @@ internal object RewardedAdsAdapter {
         feature: PremiumFeature,
         onResult: (Boolean, String) -> Unit
     ) = onResult(true, "Developer Edition · full app access · no advertising.")
+
+    fun showEnergyRefill(
+        activity: Activity,
+        onResult: (Boolean, String) -> Unit
+    ) = onResult(false, "Developer Edition does not require Energy Core refills.")
 }
