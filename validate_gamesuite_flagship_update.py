@@ -246,6 +246,9 @@ check("Home's Session Control route opens the actual workspace, not Swipe to Dep
       and "Intent(this, RunDashboardActivity::class.java)" not in home_activity)
 check("Session Control rejects missing or expired Energy Core sessions",
       "authorizedProfile == null || !EnergyCoreStore.hasActiveSession(this, authorizedProfile.id)" in game_list)
+check("Swipe to Deploy cannot bypass the active Energy Core session gate",
+      "if (!EnergyCoreStore.hasActiveSession(this, profile.id))" in run_dashboard
+      and "Game belum memiliki sesi Energy Core aktif" in run_dashboard)
 check("Legacy Splash session handoff requires an active Energy Core session",
       "selectedGameId != null && EnergyCoreStore.hasActiveSession(this, selectedGameId)" in splash_activity)
 check("Permission and Codex onboarding cannot bypass the Home Library energy gate",
