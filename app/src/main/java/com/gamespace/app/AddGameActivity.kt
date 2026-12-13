@@ -23,6 +23,7 @@ class AddGameActivity : GameSuiteActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         setContentView(R.layout.activity_add_game)
         val recycler = findViewById<RecyclerView>(R.id.recyclerInstalledGames)
         recycler.layoutManager = LinearLayoutManager(this, RecyclerView.VERTICAL, false)
