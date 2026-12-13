@@ -1018,7 +1018,7 @@ class FloatingControlBubble(
                 loading.text = if (installed.isEmpty()) {
                     "Tidak ada aplikasi yang bisa diluncurkan."
                 } else {
-                    "\${installed.size} APLIKASI TERINSTAL · PILIH UNTUK MENAMBAHKAN"
+                    "${installed.size} APLIKASI TERINSTAL · PILIH UNTUK MENAMBAHKAN"
                 }
 
                 installed.forEach { (pkg, label, appIcon) ->
@@ -1106,7 +1106,7 @@ class FloatingControlBubble(
                 context.startActivity(launchIntent)
                 showMessage("Aplikasi dibuka dalam tampilan biasa")
             } catch (error: Exception) {
-                showMessage("Aplikasi gagal dibuka: \${error.message ?: "periksa izin Android"}")
+                showMessage("Aplikasi gagal dibuka: ${error.message ?: "periksa izin Android"}")
             }
         }
     }
