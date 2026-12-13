@@ -3,13 +3,27 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+fun buildConfigString(value: String): String =
+    "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+
+val admobAppId = providers.gradleProperty("admobAppId")
+    .orElse(providers.environmentVariable("ADMOB_APP_ID"))
+    .orElse("ca-app-pub-3940256099942544~3347511713")
+    .get()
+val rewardedAdUnitId = providers.gradleProperty("admobRewardedAdUnitId")
+    .orElse(providers.environmentVariable("ADMOB_REWARDED_AD_UNIT_ID"))
+    .orElse("")
+    .get()
+
 android {
     namespace = "com.gamespace.app"
-    compileSdk = 34
+    compileSdk = 35
     ndkVersion = "26.1.10909125"
 
     defaultConfig {
         applicationId = "com.cubecore.dr"
+        manifestPlaceholders["admobAppId"] = admobAppId
+        buildConfigField("String", "ADMOB_APP_ID", buildConfigString(admobAppId))
         minSdk = 26
         targetSdk = 34
         versionCode = 1
@@ -24,12 +38,14 @@ android {
             dimension = "edition"
             applicationId = "com.cubecore.dr"
             buildConfigField("boolean", "DEVELOPER_EDITION", "false")
+            buildConfigField("String", "REWARDED_AD_UNIT_ID", buildConfigString(rewardedAdUnitId))
         }
         create("developer") {
             dimension = "edition"
             applicationId = "com.cubecore.dr.developer"
             versionNameSuffix = "-developer"
             buildConfigField("boolean", "DEVELOPER_EDITION", "true")
+            buildConfigField("String", "REWARDED_AD_UNIT_ID", buildConfigString(""))
         }
     }
 
@@ -67,4 +83,5 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-service:2.8.3")
     implementation("dev.rikka.shizuku:api:13.1.5")
     implementation("dev.rikka.shizuku:provider:13.1.5")
+    implementation("com.google.android.gms:play-services-ads:25.5.0")
 }

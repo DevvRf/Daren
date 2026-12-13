@@ -78,6 +78,7 @@ object GameSuiteTheme {
     )
 
     fun showPicker(activity: Activity, onApplied: (() -> Unit)? = null) {
+        if (!PublicFeatureAccess.requireAccess(activity, PublicLockedFeature.THEME_STUDIO)) return
         val dialog = Dialog(activity)
         val density = activity.resources.displayMetrics.density
         fun dp(value: Int) = (value * density + 0.5f).toInt()

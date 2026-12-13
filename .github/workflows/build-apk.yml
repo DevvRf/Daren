@@ -26,7 +26,7 @@ jobs:
       - name: Accept licenses and install SDK packages
         run: |
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -88,7 +88,7 @@ jobs:
 
           def verify_application_id(apk, expected):
               import subprocess
-              aapt = Path(os.environ["ANDROID_SDK_ROOT"]) / "build-tools/34.0.0/aapt"
+              aapt = Path(os.environ["ANDROID_SDK_ROOT"]) / "build-tools/35.0.0/aapt"
               if not aapt.is_file():
                   raise SystemExit(f"Android aapt not found: {aapt}")
               output = subprocess.check_output([str(aapt), "dump", "badging", str(apk)], text=True)
@@ -106,7 +106,7 @@ jobs:
 
       - name: Verify installable debug APK signatures
         run: |
-          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/34.0.0/apksigner"
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner"
           "$APKSIGNER" verify --verbose app/build/outputs/apk/public/debug/app-public-debug.apk
           "$APKSIGNER" verify --verbose app/build/outputs/apk/developer/debug/app-developer-debug.apk
 

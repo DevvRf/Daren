@@ -77,6 +77,7 @@ class HomeActivity : GameSuiteActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        HomeButtonSfx.initialize(this)
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.rgb(5, 7, 12)
@@ -206,7 +207,7 @@ class HomeActivity : GameSuiteActivity() {
         }
         addView(intro, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(9) })
         addView(action("＋  ADD GAME TO LIBRARY", false).apply {
-            setOnClickListener { startActivity(Intent(this@HomeActivity, AddGameActivity::class.java)) }
+            setOnClickListener { HomeButtonSfx.play(); startActivity(Intent(this@HomeActivity, AddGameActivity::class.java)) }
         }, LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
         val scroll = ScrollView(this@HomeActivity).apply { overScrollMode = View.OVER_SCROLL_NEVER }
         gameList = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.VERTICAL }
@@ -215,7 +216,7 @@ class HomeActivity : GameSuiteActivity() {
         startButton = action("DEPLOY GAME SESSION  ›", true).apply {
             isEnabled = false
             alpha = 0.48f
-            setOnClickListener { beginSession() }
+            setOnClickListener { HomeButtonSfx.play(); beginSession() }
         }
         addView(startButton, LinearLayout.LayoutParams(-1, dp(47)).apply { topMargin = dp(7) })
     }
@@ -292,7 +293,8 @@ class HomeActivity : GameSuiteActivity() {
         row.addView(label(if (active) "SELECTED  ✓" else "SELECT  ›", 6.8f,
             if (active) accent else MUTED, true, 0.04f))
         card.addView(row, FrameLayout.LayoutParams(-1, -1))
-        card.setOnClickListener { selected = profile; renderGames() }
+        card.isSoundEffectsEnabled = false
+        card.setOnClickListener { HomeButtonSfx.play(); selected = profile; renderGames() }
         return card
     }
 
@@ -414,7 +416,7 @@ class HomeActivity : GameSuiteActivity() {
                 addView(top, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
                 shizukuStatus = label("STATUS / CHECKING", 7.3f, MUTED, true, 0.08f).apply { setPadding(0, dp(7), 0, dp(9)) }
                 addView(shizukuStatus)
-                shizukuButton = action("INITIALIZE SHIZUKU", true).apply { setOnClickListener { handleShizuku() } }
+                shizukuButton = action("INITIALIZE SHIZUKU", true).apply { setOnClickListener { HomeButtonSfx.play(); handleShizuku() } }
                 addView(shizukuButton, LinearLayout.LayoutParams(-1, dp(37)))
             }
             addView(shizuku, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
@@ -491,7 +493,8 @@ class HomeActivity : GameSuiteActivity() {
         isFocusable = true
         tag = tab
         setPadding(dp(5), 0, dp(5), 0)
-        setOnClickListener { selectTab(tab) }
+        isSoundEffectsEnabled = false
+        setOnClickListener { HomeButtonSfx.play(); selectTab(tab) }
         addView(label(symbol, 17f, MUTED, true).apply { gravity = Gravity.CENTER })
         addView(label(title, 6.4f, MUTED, true, 0.025f).apply {
             gravity = Gravity.CENTER
@@ -714,6 +717,7 @@ class HomeActivity : GameSuiteActivity() {
     private fun action(title: String, primary: Boolean) = Button(this).apply {
         text = title
         isAllCaps = false
+        isSoundEffectsEnabled = false
         textSize = 8f
         letterSpacing = 0.07f
         setTypeface(typeface, Typeface.BOLD)
@@ -786,6 +790,7 @@ class HomeActivity : GameSuiteActivity() {
         libraryLaunchAnimator = null
         libraryLaunchOverlay?.let { (it.parent as? ViewGroup)?.removeView(it) }
         libraryLaunchOverlay = null
+        HomeButtonSfx.release()
         super.onDestroy()
     }
 

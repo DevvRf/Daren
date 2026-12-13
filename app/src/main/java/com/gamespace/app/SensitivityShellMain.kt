@@ -17,7 +17,9 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 @Keep
 object SensitivityShellMain {
-    private const val CONFIG = "/data/local/tmp/com.gamespace.app/gscore_touch.json"
+    private const val DEFAULT_CONFIG = "/data/local/tmp/com.cubecore.dr/gscore_touch.json"
+    private val allowedPackages = setOf("com.cubecore.dr", "com.cubecore.dr.developer")
+    @Volatile private var configPath = DEFAULT_CONFIG
     private val running = AtomicBoolean(false)
     @Volatile private var engineThread: Thread? = null
 
@@ -54,10 +56,16 @@ object SensitivityShellMain {
             return false
         }
         return try {
+            val packageName = args.getOrNull(1)
+            require(packageName in allowedPackages) { "Application ID CubeReactor tidak valid untuk proses Sensitivity" }
             val apk = File(args[0]).absoluteFile
-            require(apk.isFile && (apk.path.startsWith("/data/app/") || apk.path.startsWith("/mnt/expand/")) &&
-                apk.path.contains("com.gamespace.app")) {
-                "Path APK aplikasi tidak valid atau tidak dapat dibaca: ${apk.path}"
+            val canonicalPath = apk.canonicalPath
+            require(
+                apk.isFile &&
+                    (canonicalPath.startsWith("/data/app/") || canonicalPath.startsWith("/mnt/expand/")) &&
+                    canonicalPath.contains("/${packageName}-")
+            ) {
+                "Path APK aplikasi tidak valid atau tidak dapat dibaca: $canonicalPath"
             }
 
             val supportedAbis = if (android.os.Process.is64Bit()) {
@@ -142,7 +150,7 @@ object SensitivityShellMain {
                         ?: throw IllegalArgumentException("Konfigurasi Sensitivity kosong")
                     val bytes = config.toString().toByteArray(StandardCharsets.UTF_8)
                     require(bytes.size <= 4096) { "Konfigurasi Sensitivity terlalu besar" }
-                    val target = File(CONFIG)
+                    val target = File(configPath)
                     val parent = target.parentFile ?: throw IllegalStateException("Folder konfigurasi tidak valid")
                     require(parent.exists() || parent.mkdirs()) { "Folder konfigurasi tidak dapat dibuat" }
                     val temp = File(parent, target.name + ".tmp")
@@ -217,6 +225,12 @@ object SensitivityShellMain {
 
     @JvmStatic
     fun main(args: Array<String>) {
+        val packageName = args.getOrNull(1)
+        if (packageName !in allowedPackages) {
+            System.err.println("SENS_INIT_ERROR:Application ID CubeReactor tidak valid")
+            return
+        }
+        configPath = "/data/local/tmp/$packageName/gscore_touch.json"
         if (!loadNativeLibrary(args)) return
         val input = BufferedReader(InputStreamReader(System.`in`, StandardCharsets.UTF_8))
         val output = BufferedWriter(OutputStreamWriter(System.out, StandardCharsets.UTF_8))

@@ -2047,7 +2047,7 @@ class FloatingControlBubble(
         content.addView(sectionLabel("ADVANCED SYSTEM TOOLS"))
         content.addView(toolRow("⌘", "Quick System", "Wireless · Display · Focus · Screenshot") { renderQuickSystemPanel() })
         content.addView(toolRow("▤", "Monitor Settings", "HUD · ON/OFF") { renderMonitorPanel() })
-        content.addView(toolRow("✧", "Nexus", premiumFeatureCopy("Sequential Auto Tap · Trigger → Target")) { renderNexusPanel() })
+        content.addView(toolRow("✧", "Nexus", "Sequential Auto Tap · Trigger → Target") { renderNexusPanel() })
         content.addView(toolRow("⌁", "Macro Trigger", "Touch mapping · Trigger → Target") { renderMacroPanel() })
         content.addView(toolRow("◌", "Sensitivity", premiumFeatureCopy("X/Y scale · acceleration · smoothing · focus area")) { renderSensitivityPanel() })
         content.addView(toolRow("◉", "Device Info", "Informasi perangkat aktual") { renderDeviceInfoPanel() })
@@ -2327,6 +2327,7 @@ class FloatingControlBubble(
     }
 
     private fun renderSensitivityPanel() {
+        if (!isSensitivityOn() && !PublicFeatureAccess.requireAccess(context, PublicLockedFeature.SENSITIVITY)) return
         if (!ShizukuFeatureGate.requireReady(context, "Sensitivity")) return
         val stored = SensitivitySettingsStore.load(context)
         val dm = context.resources.displayMetrics
@@ -3213,6 +3214,7 @@ class FloatingControlBubble(
 
 
     private fun renderThemePanel() {
+        if (!PublicFeatureAccess.requireAccess(context, PublicLockedFeature.THEME_STUDIO)) return
         prepareAdvancedSubpanel("THEME STUDIO") { content ->
         val currentHex = prefs.getString("theme_accent", "#FF1744") ?: "#FF1744"
         val selected = GameSuiteTheme.accents.firstOrNull { it.hex.equals(currentHex, true) }
@@ -3424,8 +3426,9 @@ class FloatingControlBubble(
         }
         content.addView(quickToggleGrid, LinearLayout.LayoutParams(-1, -2))
         addToggle(content, "Sensitivity", { isSensitivityOn() }, compact = true) {
-            if (!SensitivitySettingsStore.load(context).enabled &&
-                !ShizukuFeatureGate.requireReady(context, "Sensitivity")) return@addToggle
+            val enabling = !SensitivitySettingsStore.load(context).enabled
+            if (enabling && !PublicFeatureAccess.requireAccess(context, PublicLockedFeature.SENSITIVITY)) return@addToggle
+            if (enabling && !ShizukuFeatureGate.requireReady(context, "Sensitivity")) return@addToggle
             onToggleSensitivity()
         }
         addToggle(content, "Nexus", { ShizukuFeatureGate.isReady() && (activeNexusPackage()?.let { nexusStore.isEnabled(it) } ?: false) }, compact = true) {
@@ -4139,32 +4142,60 @@ class FloatingControlBubble(
         val token = ++metricsReadToken
         ioExecutor.execute {
             var snap = statsReader.snapshot(null)
-            if (snap.cpuUsagePercent == null || (snap.cpuTempC == null && snap.batteryTempC == null)) {
-                val shellTelemetry = if (PrivilegedExec.isAvailable()) {
-                    PrivilegedExec.run("cat /proc/stat; echo __GS_THERMAL__; dumpsys thermalservice")
-                } else null
-                if (shellTelemetry != null) {
-                    val procLine = shellTelemetry.substringBefore("__GS_THERMAL__")
-                        .lineSequence().firstOrNull { it.startsWith("cpu ") }
-                    val thermalDump = shellTelemetry.substringAfter("__GS_THERMAL__", "")
-                    snap = statsReader.snapshot(null, procLine, thermalDump)
-                    if (snap.cpuUsagePercent == null && procLine != null) {
-                        try { Thread.sleep(140L) } catch (_: InterruptedException) {
+
+            // /proc/stat needs two counter reads. Prime it immediately rather than leaving the
+            // left CPU gauge blank until the next 2-second UI refresh.
+            if (snap.cpuUsagePercent == null) {
+                try {
+                    Thread.sleep(150L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+                if (!Thread.currentThread().isInterrupted) snap = statsReader.snapshot(null)
+            }
+
+            // Some vendor builds deny app-UID access to /proc/stat. Try the privileged source
+            // only after the public read path has failed to produce a delta.
+            if (snap.cpuUsagePercent == null && PrivilegedExec.isAvailable()) {
+                val firstProcLine = PrivilegedExec.run("cat /proc/stat")
+                    ?.lineSequence()?.firstOrNull { it.startsWith("cpu ") }
+                if (firstProcLine != null) {
+                    snap = statsReader.snapshot(null, firstProcLine)
+                    if (snap.cpuUsagePercent == null) {
+                        try {
+                            Thread.sleep(150L)
+                        } catch (_: InterruptedException) {
                             Thread.currentThread().interrupt()
                         }
-                        val nextProcLine = PrivilegedExec.run("cat /proc/stat")
-                            ?.lineSequence()?.firstOrNull { it.startsWith("cpu ") }
-                        if (nextProcLine != null) snap = statsReader.snapshot(null, nextProcLine, thermalDump)
+                        if (!Thread.currentThread().isInterrupted) {
+                            val secondProcLine = PrivilegedExec.run("cat /proc/stat")
+                                ?.lineSequence()?.firstOrNull { it.startsWith("cpu ") }
+                            if (secondProcLine != null) snap = statsReader.snapshot(null, secondProcLine)
+                        }
                     }
                 }
             }
+
+            val cpuUsage = snap.cpuUsagePercent
+            handler.post {
+                if (token != metricsReadToken || !expanded || !panelMonitoringActive ||
+                    generation != telemetryGeneration) return@post
+                coreEngineGaugeView?.setUsage(cpuUsage)
+            }
+
+            // Temperature fallback is independent of CPU sampling, so a slow thermal HAL call
+            // cannot delay the primary CPU percentage from appearing in the left panel.
+            if (snap.cpuTempC == null && snap.batteryTempC == null && PrivilegedExec.isAvailable()) {
+                val thermalDump = PrivilegedExec.run("dumpsys thermalservice")
+                if (!thermalDump.isNullOrBlank()) snap = statsReader.snapshot(null, null, thermalDump)
+            }
+
             handler.post {
                 if (token != metricsReadToken) return@post
                 metricsReadInProgress = false
                 if (!expanded || !panelMonitoringActive || generation != telemetryGeneration) return@post
                 lastTelemetrySnapshot = snap
                 coreEngineGaugeView?.setUsage(snap.cpuUsagePercent)
-                // Sensor source stays internal; the compact stat tile displays only temperature.
                 val temp = when {
                     snap.batteryTempC != null -> "%.0f°".format(Locale.US, snap.batteryTempC)
                     snap.cpuTempC != null -> "%.0f°".format(Locale.US, snap.cpuTempC)
