@@ -999,7 +999,7 @@ class FloatingControlBubble(
     private fun buildLeftDeck(): LinearLayout {
         val deck = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(9))
+            setPadding(dp(9), dp(7), dp(9), dp(7))
             background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         val top = LinearLayout(context).apply {
@@ -1160,7 +1160,7 @@ class FloatingControlBubble(
         toggleLabels.clear()
         val deck = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(9))
+            setPadding(dp(9), dp(7), dp(9), dp(7))
             background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         val quickHeader = LinearLayout(context).apply {
@@ -1178,8 +1178,8 @@ class FloatingControlBubble(
         }, LinearLayout.LayoutParams(0, dp(28), 1f))
         quickHeader.addView(headerButton("collapse") {
             collapsePanel()
-        }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        deck.addView(quickHeader, LinearLayout.LayoutParams(-1, dp(44)))
+        }, LinearLayout.LayoutParams(dp(36), dp(36)))
+        deck.addView(quickHeader, LinearLayout.LayoutParams(-1, dp(40)))
         val scroll = ScrollView(context).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = false
@@ -1190,8 +1190,8 @@ class FloatingControlBubble(
         buildQuickToggles(switches)
         scroll.addView(switches)
         deck.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4) })
-        deck.addView(buildVolumeControl(), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
-        deck.addView(buildBrightnessControl(), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(2) })
+        deck.addView(buildVolumeControl(), LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(4) })
+        deck.addView(buildBrightnessControl(), LinearLayout.LayoutParams(-1, dp(40)).apply { topMargin = dp(2) })
         return deck
     }
 
@@ -1235,7 +1235,7 @@ class FloatingControlBubble(
     }    private fun buildMainContentPanel(): LinearLayout {
         val shell = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(9))
+            setPadding(dp(10), dp(7), dp(10), dp(6))
             background = HudCutCornerDrawable(HUD_PANEL, HUD_BORDER, dp(14))
         }
         val heading = LinearLayout(context).apply {
@@ -1266,11 +1266,11 @@ class FloatingControlBubble(
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
-            setPadding(0, dp(2), 0, dp(3))
+            setPadding(0, dp(1), 0, dp(2))
         }
         val content = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, dp(2), 0, dp(5))
+            setPadding(0, dp(1), 0, dp(3))
         }
         advancedContent = content
         scroll.addView(content, android.view.ViewGroup.LayoutParams(-1, android.view.ViewGroup.LayoutParams.MATCH_PARENT))
@@ -3604,7 +3604,7 @@ class FloatingControlBubble(
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(7), dp(8), dp(2))
+            setPadding(dp(6), dp(5), dp(6), 0)
         }
         box.addView(HudLineIconView(context, "volume", HUD_MUTED), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
             rightMargin = dp(5)
@@ -3629,7 +3629,7 @@ class FloatingControlBubble(
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
-        box.addView(volumeSeek, LinearLayout.LayoutParams(0, dp(34), 1f))
+        box.addView(volumeSeek, LinearLayout.LayoutParams(0, dp(30), 1f))
         volumePercentText = TextView(context).apply {
             text = "${(volumeSeek?.progress ?: 0) * 100 / (volumeSeek?.max ?: 1)}%"
             textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -3642,7 +3642,7 @@ class FloatingControlBubble(
         val box = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(8), dp(7), dp(8), dp(2))
+            setPadding(dp(6), dp(5), dp(6), 0)
         }
         box.addView(HudLineIconView(context, "sun", HUD_CYAN), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
             rightMargin = dp(5)
@@ -3673,7 +3673,7 @@ class FloatingControlBubble(
                 override fun onStopTrackingTouch(seekBar: SeekBar?) = Unit
             })
         }
-        box.addView(brightnessSeek, LinearLayout.LayoutParams(0, dp(34), 1f))
+        box.addView(brightnessSeek, LinearLayout.LayoutParams(0, dp(30), 1f))
         brightnessPercentText = TextView(context).apply {
             text = "${((brightnessSeek?.progress ?: 0) * 100f / 255f).toInt()}%"
             textSize = 10f; setTextColor(Color.rgb(221, 221, 228)); gravity = Gravity.CENTER_VERTICAL or Gravity.END
@@ -4249,7 +4249,7 @@ class FloatingControlBubble(
         })
         text.addView(TextView(context).apply {
             this.text = subtitle
-            textSize = 11f
+            textSize = 8.8f
             typeface = interMedium
             setTextColor(HUD_MUTED)
             maxLines = 1
