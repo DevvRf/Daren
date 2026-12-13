@@ -77,7 +77,7 @@ dependencies {
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.lifecycle:lifecycle-service:2.8.3")
     // GMA Next-Gen SDK; Public defaults use Google test IDs only.
-    publicImplementation("com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
+    add("publicImplementation", "com.google.android.libraries.ads.mobile.sdk:ads-mobile-sdk:1.7.0")
     // Shizuku: run privileged shell commands without full root, via the
     // separate Shizuku app the user installs and starts themselves.
     implementation("dev.rikka.shizuku:api:13.1.5")
