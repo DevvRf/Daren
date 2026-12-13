@@ -216,6 +216,12 @@
                     android:textColor="@color/text_secondary"
                     android:textSize="9sp"
                     android:textStyle="bold" />
+
+                <com.gamespace.app.EnergyCapsuleView
+                    android:id="@+id/energyCapsule"
+                    android:layout_width="match_parent"
+                    android:layout_height="76dp"
+                    android:layout_marginTop="10dp" />
             </LinearLayout>
         </LinearLayout>
 
