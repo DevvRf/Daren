@@ -85,7 +85,7 @@ picker_start = B.index("private fun openShortcutPicker()")
 picker_end = B.index("private fun launchShortcutPopup", picker_start)
 picker = B[picker_start:picker_end]
 check("Add App opens the installed launcher-app picker immediately and loads apps off the UI thread",
-      all(x in picker for ['addWindow("shortcut_picker"', 'ioExecutor.execute',
+      all(x in picker for x in ['addWindow("shortcut_picker"', 'ioExecutor.execute',
                             'Intent.ACTION_MAIN', 'Intent.CATEGORY_LAUNCHER',
                             'queryIntentActivities(intent, 0)', 'saveShortcutPackages(current + pkg)']))
 launch_start = B.index("private fun launchShortcutPopup")
