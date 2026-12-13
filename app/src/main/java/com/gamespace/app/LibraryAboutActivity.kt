@@ -205,7 +205,10 @@ class LibraryAboutActivity : GameSuiteActivity() {
             textSize = 10f
             setTextColor(Color.WHITE)
             background = GameSuiteLineDrawable(GameSuiteTheme.color(this@LibraryAboutActivity), dp(12).toFloat(), Color.argb(238, 20, 25, 36), 0.95f)
-            setOnClickListener { playCodexTouch(); if (onboarding) completeOnboarding() else finish() }
+            setOnClickListener {
+                playCodexTouch()
+                if (onboarding) completeOnboarding() else openHomeLibrary()
+            }
         }, LinearLayout.LayoutParams(-1, dp(46)).apply { topMargin = dp(8) })
         setContentView(root)
     }
@@ -346,7 +349,11 @@ class LibraryAboutActivity : GameSuiteActivity() {
     private fun completeOnboarding() {
         getSharedPreferences("gamesuite_first_run", MODE_PRIVATE)
             .edit().putBoolean("library_codex_complete", true).apply()
-        startActivity(Intent(this, GameListActivity::class.java))
+        openHomeLibrary()
+    }
+
+    private fun openHomeLibrary() {
+        startActivity(Intent(this, HomeActivity::class.java).putExtra(HomeActivity.EXTRA_OPEN_LIBRARY, true))
         overridePendingTransition(R.anim.gs_smooth_enter, R.anim.gs_smooth_exit)
         finish()
     }
