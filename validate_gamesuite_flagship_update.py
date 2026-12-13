@@ -85,6 +85,7 @@ check("Ambient page only shows Back to Library control", ambient_layout.count('a
 # --- Library carousel, selector, and Add Game flagship screen ---
 game_list_layout = read("app/src/main/res/layout/activity_game_list.xml")
 home_activity = read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
+splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 game_list = read("app/src/main/java/com/gamespace/app/GameListActivity.kt")
 game_adapter = read("app/src/main/java/com/gamespace/app/GameListAdapter.kt")
 add_activity = read("app/src/main/java/com/gamespace/app/AddGameActivity.kt")
