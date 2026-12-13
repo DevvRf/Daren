@@ -69,6 +69,8 @@ class OverlayService : Service() {
     private lateinit var crosshairOverlay: CrosshairOverlayView
     private lateinit var statsOverlay: StatsOverlayView
     private lateinit var controlBubble: FloatingControlBubble
+    private lateinit var reactorCoreOverlay: ReactorCoreOverlay
+    private lateinit var stopwatchOverlay: StopwatchOverlay
     private val displayConfigurationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
                 if (GameSessionManager.currentProfileId != null) {
@@ -139,6 +141,15 @@ class OverlayService : Service() {
         statsOverlay = StatsOverlayView(this)
         statsOverlay.metrics = MonitorSettingsStore.load(this)
         notesStore = NotesStore(this)
+        reactorCoreOverlay = ReactorCoreOverlay(this) {
+            if (::controlBubble.isInitialized) controlBubble.openPanel()
+        }
+        stopwatchOverlay = StopwatchOverlay(
+            context = this,
+            stopwatch = stopwatch,
+            currentGame = { currentGameProfileForHud() },
+            onVisibilityChanged = { if (::controlBubble.isInitialized) controlBubble.refreshAll() }
+        )
         // Telemetry is started only after the player expands the Floating Panel.
         gameTimer.startSession()
         controlBubble = FloatingControlBubble(
@@ -168,7 +179,11 @@ class OverlayService : Service() {
             onToggleSensitivity = { toggleSensitivityFromBubble() },
             onSensitivityChanged = { applySensitivitySettings(it) },
             onRecoveryEligibilityChanged = { panelRecoveryNeeded = it },
-            onPanelMonitoringChanged = { active -> setPanelMonitoringState(active) }
+            onPanelMonitoringChanged = { active -> setPanelMonitoringState(active) },
+            isReactorCoreOn = { reactorCoreOverlay.isShowing() },
+            onToggleReactorCore = { toggleReactorCoreFromBubble() },
+            isStopwatchOverlayOn = { stopwatchOverlay.isShowing() },
+            onToggleStopwatchOverlay = { toggleStopwatchOverlayFromBubble() }
         )
         val displayFilter = IntentFilter(Intent.ACTION_CONFIGURATION_CHANGED)
         if (Build.VERSION.SDK_INT >= 33) {
@@ -911,6 +926,45 @@ class OverlayService : Service() {
         batteryReceiverRegistered = false
     }
 
+    private fun currentGameProfileForHud(): GameProfile? {
+        val profileId = GameSessionManager.currentProfileId ?: return null
+        return profileStore.loadAll().firstOrNull { it.id == profileId }
+    }
+
+    private fun openOverlayPermissionSettings(): Boolean {
+        if (android.provider.Settings.canDrawOverlays(this)) return true
+        Toast.makeText(this, "Izinkan Display over other apps untuk mengaktifkan overlay CubeReactor.", Toast.LENGTH_LONG).show()
+        runCatching {
+            startActivity(Intent(
+                android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                android.net.Uri.parse("package:$packageName")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        return false
+    }
+
+    private fun toggleReactorCoreFromBubble() {
+        if (reactorCoreOverlay.isShowing()) {
+            reactorCoreOverlay.hide()
+        } else if (openOverlayPermissionSettings()) {
+            if (!reactorCoreOverlay.show()) {
+                Toast.makeText(this, "Reactor Core tidak dapat ditampilkan. Periksa izin overlay.", Toast.LENGTH_LONG).show()
+            }
+        }
+        if (::controlBubble.isInitialized) controlBubble.refreshAll()
+    }
+
+    private fun toggleStopwatchOverlayFromBubble() {
+        if (stopwatchOverlay.isShowing()) {
+            stopwatchOverlay.hide()
+        } else if (openOverlayPermissionSettings()) {
+            if (!stopwatchOverlay.show()) {
+                Toast.makeText(this, "Stopwatch HUD tidak dapat ditampilkan. Periksa izin overlay.", Toast.LENGTH_LONG).show()
+            }
+        }
+        if (::controlBubble.isInitialized) controlBubble.refreshAll()
+    }
+
     private fun toggleCrosshairFromBubble() {
         if (crosshairEditing) {
             cancelCrosshairEdit()
@@ -973,6 +1027,8 @@ class OverlayService : Service() {
         panelRecoveryNeeded = false
         if (activeInstance === this) activeInstance = null
         // Do not briefly recreate HUD overlays while the foreground service is shutting down.
+        reactorCoreOverlay.hide()
+        stopwatchOverlay.hide()
         controlBubble.hide()
         crosshairOverlay.hide()
         statsOverlay.hide()

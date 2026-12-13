@@ -18,6 +18,24 @@ android {
         externalNativeBuild { cmake { cppFlags += "-std=c++17" } }
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("public") {
+            dimension = "edition"
+            buildConfigField("boolean", "IS_PUBLIC_EDITION", "true")
+            buildConfigField("boolean", "IS_DEVELOPER_EDITION", "false")
+            resValue("string", "app_name", "CubeReactor")
+        }
+        create("developer") {
+            dimension = "edition"
+            applicationIdSuffix = ".developer"
+            versionNameSuffix = "-developer"
+            buildConfigField("boolean", "IS_PUBLIC_EDITION", "false")
+            buildConfigField("boolean", "IS_DEVELOPER_EDITION", "true")
+            resValue("string", "app_name", "CubeReactor Developer")
+        }
+    }
+
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 
     buildTypes {
@@ -37,6 +55,7 @@ android {
 
     buildFeatures {
         viewBinding = true
+        buildConfig = true
     }
 }
 

@@ -55,26 +55,32 @@ jobs:
           python3 validate_offline_music.py
           python3 validate_arkcube_redesign.py
 
-      - name: Build debug APK
-        run: gradle assembleDebug --no-daemon
+      - name: Build Public and Developer debug APKs
+        run: gradle assemblePublicDebug assembleDeveloperDebug --no-daemon
 
-      - name: Verify Sensitivity native library is packaged
+      - name: Verify Sensitivity native library in both editions
         run: |
           python3 - <<'PYCODE'
           from zipfile import ZipFile
-          apk = "app/build/outputs/apk/debug/app-debug.apk"
+          apks = (
+              "app/build/outputs/apk/public/debug/app-public-debug.apk",
+              "app/build/outputs/apk/developer/debug/app-developer-debug.apk",
+          )
           abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
           expected = {f"lib/{abi}/libgscore_touch.so" for abi in abis}
-          with ZipFile(apk) as archive:
-              entries = set(archive.namelist())
-          missing = sorted(expected - entries)
-          if missing:
-              raise SystemExit("APK missing native library entries: " + ", ".join(missing))
-          print("PASS: Sensitivity native library is present for all ABIs")
+          for apk in apks:
+              with ZipFile(apk) as archive:
+                  entries = set(archive.namelist())
+              missing = sorted(expected - entries)
+              if missing:
+                  raise SystemExit(f"{apk} missing native library entries: " + ", ".join(missing))
+              print(f"PASS: Sensitivity native library is present in {apk}")
           PYCODE
 
-      - name: Upload APK artifact
+      - name: Upload Public and Developer APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: CubeReactor-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: CubeReactor-android-apks
+          path: |
+            app/build/outputs/apk/public/debug/app-public-debug.apk
+            app/build/outputs/apk/developer/debug/app-developer-debug.apk

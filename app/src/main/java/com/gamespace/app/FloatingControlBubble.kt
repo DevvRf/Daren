@@ -86,6 +86,10 @@ class FloatingControlBubble(
     private val onSensitivityChanged: (SensitivitySettings) -> Unit = {},
     private val onRecoveryEligibilityChanged: (Boolean) -> Unit = {},
     private val onPanelMonitoringChanged: (Boolean) -> Unit = {},
+    private val isReactorCoreOn: () -> Boolean = { false },
+    private val onToggleReactorCore: () -> Unit = {},
+    private val isStopwatchOverlayOn: () -> Boolean = { false },
+    private val onToggleStopwatchOverlay: () -> Unit = {},
 ) {
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val handler = Handler(Looper.getMainLooper())
@@ -265,6 +269,13 @@ class FloatingControlBubble(
         }
         registerConfigurationReceiver()
         showEdgeIndicator()
+    }
+
+    /** Open the full Floating Panel from an independent overlay such as Reactor Core. */
+    fun openPanel() {
+        handler.post {
+            if (!disposed && !expanded) expandPanel()
+        }
     }
 
     /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
@@ -2060,18 +2071,9 @@ class FloatingControlBubble(
             setPadding(dp(4), dp(12), 0, dp(5))
         }
         content.addView(sessionTitle)
-        stopwatchText = smallLabel("Stopwatch ${stopwatch.formatted()}")
+        stopwatchText = smallLabel("STOPWATCH HUD  ·  ${if (isStopwatchOverlayOn()) "VISIBLE" else "HIDDEN"}  ·  ${stopwatch.formatted()}")
         content.addView(stopwatchText)
-        val timerButtons = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        timerButtons.addView(smallActionButton(if (stopwatch.isRunning()) "Pause" else "Start") {
-            if (stopwatch.isRunning()) stopwatch.pause() else stopwatch.start()
-            refreshAll()
-        }, LinearLayout.LayoutParams(0, dp(38), 1f))
-        timerButtons.addView(smallActionButton("Reset") {
-            stopwatch.reset()
-            refreshAll()
-        }, LinearLayout.LayoutParams(0, dp(38), 1f))
-        content.addView(timerButtons)
+        content.addView(smallLabel("Use Quick Toggle to show or hide the floating stopwatch. Play/Pause, Reset and Close are available on its compact game-branded HUD."))
         gameTimerText = smallLabel("Play time ${gameTimer.formatted()}")
         content.addView(gameTimerText)
 
@@ -3329,6 +3331,12 @@ class FloatingControlBubble(
         }
         addToggle(content, "Crosshair", { isCrosshairOn() }, compact = true) { onToggleCrosshair() }
         addToggle(content, "Monitor HUD", { isStatsOn() }, compact = true) { onToggleStats() }
+        addToggle(content, "Stopwatch HUD", { isStopwatchOverlayOn() }, compact = true) {
+            onToggleStopwatchOverlay()
+        }
+        addToggle(content, "Reactor Core", { isReactorCoreOn() }, compact = true) {
+            onToggleReactorCore()
+        }
     }
 
     private fun addToggle(
@@ -3374,6 +3382,8 @@ class FloatingControlBubble(
             "Macro" -> "macro"
             "Crosshair" -> "crosshair"
             "Monitor HUD" -> "monitor"
+            "Reactor Core" -> "thermal"
+            "Stopwatch HUD" -> "stopwatch"
             "Do Not Disturb" -> "moon"
             "Auto Brightness" -> "sun"
             "Keep Screen On" -> "display"
@@ -3947,7 +3957,7 @@ class FloatingControlBubble(
             override fun run() {
                 if (!expanded || !panelMonitoringActive) return
                 updateMetrics()
-                stopwatchText?.text = "Stopwatch ${stopwatch.formatted()}"
+                stopwatchText?.text = "STOPWATCH HUD  ·  ${if (isStopwatchOverlayOn()) "VISIBLE" else "HIDDEN"}  ·  ${stopwatch.formatted()}"
                 gameTimerText?.text = "Play time ${gameTimer.formatted()}"
                 if (!stopwatch.isRunning()) { /* state text remains truthful; user can start it */ }
                 brightnessLabel?.text = "Brightness"

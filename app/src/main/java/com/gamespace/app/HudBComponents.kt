@@ -332,6 +332,13 @@ class HudLineIconView(
                 path.moveTo(12f, 8f); path.lineTo(12f, 16f)
                 path.moveTo(8f, 12f); path.lineTo(16f, 12f)
             }
+            "stopwatch" -> {
+                canvas.drawCircle(12f, 13f, 7.5f, paint)
+                path.moveTo(12f, 5.5f); path.lineTo(12f, 3f)
+                path.moveTo(9f, 2.5f); path.lineTo(15f, 2.5f)
+                path.moveTo(12f, 13f); path.lineTo(12f, 8f)
+                path.moveTo(12f, 13f); path.lineTo(16f, 15f)
+            }
             "monitor" -> {
                 iconRect.set(3f, 3.5f, 21f, 17.5f)
                 canvas.drawRoundRect(iconRect, 2.5f, 2.5f, paint)

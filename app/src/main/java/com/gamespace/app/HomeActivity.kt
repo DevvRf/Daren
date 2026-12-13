@@ -11,6 +11,8 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.SoundPool
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.TrafficStats
@@ -63,6 +65,9 @@ class HomeActivity : GameSuiteActivity() {
     private var intro: View? = null
     private var libraryLaunchAnimator: ValueAnimator? = null
     private var libraryLaunchOverlay: View? = null
+    private var homeTouchSoundPool: SoundPool? = null
+    private var homeTouchSoundId = 0
+    private var homeTouchSoundReady = false
 
     private val shizukuListener: (ShizukuManager.ConnectionStatus) -> Unit = {
         if (!isFinishing && !isDestroyed) handler.post { refreshShizuku() }
@@ -77,6 +82,7 @@ class HomeActivity : GameSuiteActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initHomeTouchSfx()
         requestedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         window.statusBarColor = Color.TRANSPARENT
         window.navigationBarColor = Color.rgb(5, 7, 12)
@@ -165,7 +171,7 @@ class HomeActivity : GameSuiteActivity() {
         setPadding(dp(2), dp(10), dp(2), dp(7))
         addView(heading("GAME LIBRARY", "SELECT A TITLE  /  PREPARE YOUR SESSION"))
         addView(action("＋  ADD GAME TO LIBRARY", false).apply {
-            setOnClickListener { startActivity(Intent(this@HomeActivity, AddGameActivity::class.java)) }
+            setOnClickListener { playHomeTouchSfx(); startActivity(Intent(this@HomeActivity, AddGameActivity::class.java)) }
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10); bottomMargin = dp(9) })
         val scroll = ScrollView(this@HomeActivity).apply { overScrollMode = View.OVER_SCROLL_NEVER }
         gameList = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.VERTICAL }
@@ -174,7 +180,7 @@ class HomeActivity : GameSuiteActivity() {
         startButton = action("START GAME SESSION  ›", true).apply {
             isEnabled = false
             alpha = 0.48f
-            setOnClickListener { beginSession() }
+            setOnClickListener { playHomeTouchSfx(); beginSession() }
         }
         addView(startButton, LinearLayout.LayoutParams(-1, dp(49)).apply { topMargin = dp(7) })
     }
@@ -245,7 +251,7 @@ class HomeActivity : GameSuiteActivity() {
         row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(label(if (active) "✓" else "＋", 17f, if (active) accent else MUTED, true))
         card.addView(row, FrameLayout.LayoutParams(-1, -1))
-        card.setOnClickListener { selected = profile; renderGames() }
+        card.setOnClickListener { playHomeTouchSfx(); selected = profile; renderGames() }
         return card
     }
 
@@ -335,7 +341,7 @@ class HomeActivity : GameSuiteActivity() {
                 background = rounded(Color.rgb(15, 20, 29), Color.argb(100, 122, 142, 164), 0.8f, 13)
                 isClickable = true
                 isFocusable = true
-                setOnClickListener { safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
+                setOnClickListener { playHomeTouchSfx(); safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
             }
             val supportIcon = FrameLayout(this@HomeActivity).apply {
                 background = stroke(Color.rgb(235, 190, 114), 9, 0.16f)
@@ -365,7 +371,7 @@ class HomeActivity : GameSuiteActivity() {
                 addView(top, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(3) })
                 shizukuStatus = label("STATUS / CHECKING", 7.3f, MUTED, true, 0.08f).apply { setPadding(0, dp(7), 0, dp(9)) }
                 addView(shizukuStatus)
-                shizukuButton = action("INITIALIZE SHIZUKU", true).apply { setOnClickListener { handleShizuku() } }
+                shizukuButton = action("INITIALIZE SHIZUKU", true).apply { setOnClickListener { playHomeTouchSfx(); handleShizuku() } }
                 addView(shizukuButton, LinearLayout.LayoutParams(-1, dp(37)))
             }
             addView(shizuku, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(12) })
@@ -403,7 +409,7 @@ class HomeActivity : GameSuiteActivity() {
             background = GradientDrawable().apply { cornerRadius = dp(12).toFloat(); setColor(Color.rgb(14, 19, 28)); setStroke(dp(1), Color.argb(74, 132, 148, 170)) }
             isClickable = true
             isFocusable = true
-            setOnClickListener { open() }
+            setOnClickListener { playHomeTouchSfx(); open() }
         }
         val top = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
         val iconFrame = FrameLayout(this).apply {
@@ -441,12 +447,37 @@ class HomeActivity : GameSuiteActivity() {
         isClickable = true
         isFocusable = true
         tag = tab
-        setOnClickListener { selectTab(tab) }
+        setOnClickListener { playHomeTouchSfx(); selectTab(tab) }
         addView(label(symbol, 17f, MUTED, true).apply { gravity = Gravity.CENTER })
         addView(label(title, 6.7f, MUTED, true, 0.05f).apply {
             gravity = Gravity.CENTER
             setPadding(0, dp(3), 0, 0)
         })
+    }
+
+    private fun initHomeTouchSfx() {
+        val attributes = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        homeTouchSoundPool = SoundPool.Builder()
+            .setMaxStreams(2)
+            .setAudioAttributes(attributes)
+            .build().also { pool ->
+                pool.setOnLoadCompleteListener { _, sampleId, status ->
+                    if (homeTouchSoundId == 0 || sampleId == homeTouchSoundId) {
+                        homeTouchSoundId = sampleId
+                        homeTouchSoundReady = status == 0
+                    }
+                }
+            }
+        homeTouchSoundId = homeTouchSoundPool?.load(this, R.raw.codex_touch, 1) ?: 0
+    }
+
+    private fun playHomeTouchSfx() {
+        if (homeTouchSoundReady && homeTouchSoundId != 0) {
+            homeTouchSoundPool?.play(homeTouchSoundId, 0.24f, 0.24f, 1, 0, 1f)
+        }
     }
 
     private fun selectTab(tab: Int) {
@@ -727,6 +758,10 @@ class HomeActivity : GameSuiteActivity() {
 
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
+        runCatching { homeTouchSoundPool?.release() }
+        homeTouchSoundPool = null
+        homeTouchSoundId = 0
+        homeTouchSoundReady = false
         ShizukuManager.removeStatusListener(shizukuListener)
         intro?.let { (it.parent as? ViewGroup)?.removeView(it) }
         libraryLaunchAnimator?.cancel()
