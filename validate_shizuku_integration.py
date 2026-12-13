@@ -29,6 +29,14 @@ check("exec uses Shizuku newProcess", "newProcess" in manager and "fun exec(comm
 check("exec has timeout", "EXEC_TIMEOUT_MS" in manager)
 check("newProcess readiness API is consistent", all(k in manager for k in ["fun ensureReady", "fun isReady", "fun awaitReady", "fun execWhenReady", "fun lastError"]))
 check("application initializes manager", "ShizukuManager.initialize" in (src / "GameSuiteApplication.kt").read_text())
+check("Sensitivity Shizuku uses the Public CubeReactor data directory",
+      '"/data/local/tmp/$applicationId/gscore_touch.json"' in
+      (src / "SensitivityShellMain.kt").read_text())
+check("Sensitivity Shizuku validates Public and Developer application IDs",
+      all(x in (src / "SensitivityShellMain.kt").read_text()
+          for x in ['"com.cubecore.dr"', '"com.cubecore.dr.developer"']))
+check("Sensitivity client passes the installed application ID to app_process",
+      "shellQuote(applicationId)" in (src / "SensitivityShizukuClient.kt").read_text())
 check("aidl build feature off", "aidl = true" not in (root / "app/build.gradle.kts").read_text())
 
 if fails:
