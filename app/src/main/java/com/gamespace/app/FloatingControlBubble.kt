@@ -2547,7 +2547,7 @@ class FloatingControlBubble(
                 setTextColor(Color.rgb(195, 147, 255))
             })
             musicPanelNowPlaying = TextView(context).apply {
-                text = "Choose a track below"
+                text = "SELECT A LOCAL TRACK"
                 textSize = 12.5f
                 maxLines = 2
                 ellipsize = android.text.TextUtils.TruncateAt.END
@@ -2691,7 +2691,7 @@ class FloatingControlBubble(
 
     private fun refreshMusicPanelControls() {
         val state = GameSuiteMusicPlayer.snapshot(context)
-        musicPanelNowPlaying?.text = state.track?.title ?: "Choose a track below"
+        musicPanelNowPlaying?.text = state.track?.title ?: "SELECT A LOCAL TRACK"
         musicPanelSubText?.text = when {
             state.preparing -> "PREPARING LOCAL AUDIO…"
             state.playing -> state.position.toString() + "/" + state.queueSize + "  ·  " + state.queueTitle
