@@ -92,6 +92,7 @@ class StopwatchOverlay(
             typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
             setTextColor(Color.rgb(245, 249, 255))
             includeFontPadding = false
+            contentDescription = "Stopwatch time. Tap to start or pause."
             setOnClickListener { toggleRunning() }
         }
         timeLabel = timerView
@@ -164,6 +165,12 @@ class StopwatchOverlay(
         setTextColor(color)
         isClickable = true
         isFocusable = true
+        contentDescription = when (label) {
+            "▶", "Ⅱ" -> "Start or pause stopwatch"
+            "↻" -> "Reset stopwatch"
+            "×" -> "Hide stopwatch overlay"
+            else -> label
+        }
         background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(8).toFloat()

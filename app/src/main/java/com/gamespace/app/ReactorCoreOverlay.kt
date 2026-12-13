@@ -123,6 +123,21 @@ class ReactorCoreOverlay(
         }
     }
 
+    /** Keep the docked half-core attached to the correct edge after rotation. */
+    fun onDisplayConfigurationChanged() {
+        val view = bubble ?: return
+        val lp = params ?: return
+        val screenWidth = context.resources.displayMetrics.widthPixels
+        val screenHeight = context.resources.displayMetrics.heightPixels
+        lp.x = when (dockedSide) {
+            -1 -> 0
+            1 -> (screenWidth - lp.width).coerceAtLeast(0)
+            else -> lp.x.coerceIn(0, (screenWidth - lp.width).coerceAtLeast(0))
+        }
+        lp.y = lp.y.coerceIn(0, (screenHeight - lp.height).coerceAtLeast(0))
+        runCatching { windowManager.updateViewLayout(view, lp) }
+    }
+
     fun hide() {
         handler.removeCallbacks(sampleRunnable)
         stopAnimationLoop()
@@ -346,6 +361,10 @@ class ReactorCoreOverlay(
             yellowColumn.addView(yellowPicker, LinearLayout.LayoutParams(-1, dp(92)))
             redColumn.addView(TextView(context).apply { text = "RED °C"; textSize = 9f; setTextColor(Color.rgb(255, 75, 92)); gravity = Gravity.CENTER })
             redColumn.addView(redPicker, LinearLayout.LayoutParams(-1, dp(92)))
+            yellowPicker.setOnValueChangedListener { _, _, newValue ->
+                redPicker.minValue = newValue + 1
+                if (redPicker.value <= newValue) redPicker.value = (newValue + 1).coerceAtMost(redPicker.maxValue)
+            }
             row.addView(yellowColumn, LinearLayout.LayoutParams(0, -2, 1f))
             row.addView(redColumn, LinearLayout.LayoutParams(0, -2, 1f))
             addView(row)
@@ -355,8 +374,9 @@ class ReactorCoreOverlay(
             .setView(content)
             .setNegativeButton("CLOSE", null)
             .setPositiveButton("SAVE LIMITS") { _, _ ->
-                val yellowPicker = (content.getChildAt(2) as? LinearLayout)?.getChildAt(0) as? NumberPicker
-                val redPicker = (content.getChildAt(2) as? LinearLayout)?.getChildAt(1) as? NumberPicker
+                val pickerRow = content.getChildAt(2) as? LinearLayout
+                val yellowPicker = (pickerRow?.getChildAt(0) as? LinearLayout)?.getChildAt(1) as? NumberPicker
+                val redPicker = (pickerRow?.getChildAt(1) as? LinearLayout)?.getChildAt(1) as? NumberPicker
                 val newYellow = yellowPicker?.value ?: yellow
                 val newRed = redPicker?.value ?: red
                 if (newRed <= newYellow) {

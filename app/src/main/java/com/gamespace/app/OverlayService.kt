@@ -73,7 +73,8 @@ class OverlayService : Service() {
     private lateinit var stopwatchOverlay: StopwatchOverlay
     private val displayConfigurationReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-                if (GameSessionManager.currentProfileId != null) {
+            if (::reactorCoreOverlay.isInitialized) reactorCoreOverlay.onDisplayConfigurationChanged()
+            if (GameSessionManager.currentProfileId != null) {
                 applyTouchRuntime("orientasi", showSuccess = false)
             }
         }
