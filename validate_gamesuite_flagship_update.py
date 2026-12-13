@@ -198,7 +198,10 @@ check("Library telemetry cards and device chips use Theme Studio graphite line s
 check("Library ping graph follows the selected accent and radar can remain still in OFF mode", all(t in read("app/src/main/java/com/gamespace/app/LibraryVisuals.kt") for t in [
     'fun setAccentColor(color: Int)', 'paint.color=accentColor', 'qualitySetting == LibraryAnimationSettings.Quality.OFF']))
 
-check("Add Game opens dedicated flagship app-hangar Activity", "AddGameActivity::class.java" in game_list and "class AddGameActivity : GameSuiteActivity()" in add_activity)
+check("Add Game is exposed from the main Home Library only",
+      "AddGameActivity::class.java" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
+      and "class AddGameActivity : GameSuiteActivity()" in add_activity
+      and "AddGameActivity::class.java" not in game_list)
 check("Add Game Activity is registered as non-exported", 'android:name=".AddGameActivity"' in manifest and 'android:exported="false"' in manifest)
 check("Add Game picker lists launchable apps and excludes Game Suite", "queryIntentActivities" in add_activity and "activityInfo.packageName != packageName" in add_activity)
 check("Add Game prevents duplicate package insertion", "sudah ada di Library" in add_activity and "store.loadAll().any { it.packageName == app.packageName }" in add_activity)
