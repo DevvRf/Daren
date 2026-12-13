@@ -56,12 +56,14 @@ class SplashActivity : GameSuiteActivity() {
         // Use the original ignition splash only for a selected game-session handoff.
         if (intent.getBooleanExtra(EXTRA_SESSION_HANDOFF, false)) {
             val selectedGameId = intent.getStringExtra(EXTRA_SELECTED_GAME_ID)
-            startActivity(Intent(this, GameListActivity::class.java).apply {
-                putExtra(GameListActivity.EXTRA_PRESELECTED_GAME_ID, selectedGameId)
-            })
-            overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
-            finish()
-            return
+            if (selectedGameId != null && EnergyCoreStore.hasActiveSession(this, selectedGameId)) {
+                startActivity(Intent(this, GameListActivity::class.java).apply {
+                    putExtra(GameListActivity.EXTRA_PRESELECTED_GAME_ID, selectedGameId)
+                })
+                overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out)
+                finish()
+                return
+            }
         }
 
         // Any legacy direct entry returns to the new portrait home.
