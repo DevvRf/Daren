@@ -20,7 +20,7 @@ checks = {
     "No ad SDK or unlock/timer logic has been added yet": not any(x in GRADLE.lower() for x in ("play-services-ads", "admob", "ironsource", "applovin")) and
         not any(x in BUBBLE.lower() for x in ("rewardedad", "rewarded_ad", "unlockuntil", "admob", "unlocktimer")),
     "CI assembles both editions in debug and minified release": all(x in WF for x in ("assemblePublicDebug", "assembleDeveloperDebug", "assemblePublicRelease", "assembleDeveloperRelease")),
-    "Public CI artifact excludes the private Developer APK": "CubeReactor-public-apks" in WF and "app-developer-release-unsigned.apk" not in WF[WF.index("Upload Public APK artifacts only"):],
+    "Only the minified Public Release APK is uploaded": "CubeReactor-public-release-unsigned" in WF and "app-public-release-unsigned.apk" in WF[WF.index("Upload Public APK artifacts only"):] and "app-public-debug.apk" not in WF[WF.index("Upload Public APK artifacts only"):] and "app-developer-" not in WF[WF.index("Upload Public APK artifacts only"):],
 }
 failed = [name for name, ok in checks.items() if not ok]
 for name, ok in checks.items():
