@@ -28,6 +28,8 @@ class RunDashboardActivity : GameSuiteActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private var launching = false
     private var energyAdInProgress = false
+    private var launchAvailable = false
+    private var sessionChargeApplied = false
     private lateinit var energyCapsule: EnergyCapsuleView
     private var swipeSoundActive = false
     private var dashboardActive = false
@@ -85,7 +87,7 @@ class RunDashboardActivity : GameSuiteActivity() {
             openSettingsWithCinematicTransition()
         }
 
-        val launchAvailable = resolveLaunchIntent() != null
+        launchAvailable = resolveLaunchIntent() != null
         swipeLaunch.isEnabledForLaunch = launchAvailable
         if (!launchAvailable) {
             txtGameStatus.text = "GAME TIDAK TERINSTALL / TIDAK BISA DILUNCURKAN"
@@ -123,8 +125,18 @@ class RunDashboardActivity : GameSuiteActivity() {
 
     private fun checkEnergyThenLaunch() {
         if (launching || energyAdInProgress || !::profile.isInitialized) return
+        if (!launchAvailable) {
+            showLaunchFailure("Game belum terinstall atau tidak punya launch activity")
+            return
+        }
         when (EnergyCoreStore.beginSession(this, profile.id)) {
-            EnergyLaunchResult.STARTED, EnergyLaunchResult.SESSION_ACTIVE -> {
+            EnergyLaunchResult.STARTED -> {
+                sessionChargeApplied = true
+                energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
+                launchGameWithProfile()
+            }
+            EnergyLaunchResult.SESSION_ACTIVE -> {
+                sessionChargeApplied = false
                 energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
                 launchGameWithProfile()
             }
@@ -151,16 +163,8 @@ class RunDashboardActivity : GameSuiteActivity() {
                         }
                         val charged = EnergyCoreStore.addRewardedEnergy(this)
                         energyCapsule.setEnergy(charged.percent, true)
-                        handler.postDelayed({
-                            if (isFinishing || isDestroyed) return@postDelayed
-                            when (EnergyCoreStore.beginSession(this, profile.id)) {
-                                EnergyLaunchResult.STARTED, EnergyLaunchResult.SESSION_ACTIVE -> {
-                                    energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
-                                    launchGameWithProfile()
-                                }
-                                EnergyLaunchResult.NEEDS_REFILL -> swipeLaunch.reset()
-                            }
-                        }, 1120L)
+                        // Refill only: the user can swipe again after the +40% animation completes.
+                        swipeLaunch.reset()
                     }
                 }
             }
@@ -223,6 +227,11 @@ class RunDashboardActivity : GameSuiteActivity() {
         } catch (e: Exception) {
             GameLaunchIntroOverlay.clear(this)
             GameSessionManager.revertAll(this)
+            if (sessionChargeApplied) {
+                EnergyCoreStore.cancelSession(this, profile.id)
+                sessionChargeApplied = false
+                energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
+            }
             launching = false
             swipeLaunch.isEnabledForLaunch = true
             showLaunchFailure("Gagal membuka game: ${e.message ?: "unknown error"}")
