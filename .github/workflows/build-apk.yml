@@ -59,7 +59,7 @@ jobs:
 
       - name: Build Public and Developer debug + release APKs
         run: |
-          gradle assemblePublicDebug assembleDeveloperDebug assemblePublicRelease assembleDeveloperRelease --no-daemon
+          gradle --no-daemon --max-workers=1 --no-parallel assemblePublicDebug assembleDeveloperDebug assemblePublicRelease assembleDeveloperRelease
 
       - name: Verify native libraries in all four APK variants
         run: |
