@@ -4,12 +4,14 @@ import android.Manifest
 import android.animation.ValueAnimator
 import android.animation.AnimatorListenerAdapter
 import android.app.ActivityManager
+import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.Drawable
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.GradientDrawable
 import android.media.AudioAttributes
 import android.media.SoundPool
@@ -47,7 +49,8 @@ class HomeActivity : GameSuiteActivity() {
     private lateinit var root: FrameLayout
     private lateinit var backdrop: CubeReactorHomeBackdropView
     private lateinit var gameList: LinearLayout
-    private lateinit var startButton: Button
+    private val energyCapsules = mutableListOf<EnergyCapsuleView>()
+    private var gameDetailDialog: Dialog? = null
     private lateinit var connection: TextView
     private lateinit var rxValue: TextView
     private lateinit var txValue: TextView
@@ -105,7 +108,7 @@ class HomeActivity : GameSuiteActivity() {
         ShizukuManager.addStatusListener(shizukuListener)
         ShizukuManager.refreshStatus(this, autoBind = true)
         renderGames()
-        selectTab(if (intent.getBooleanExtra(EXTRA_OPEN_CORE_SUPPORT, false)) TAB_CONTROL else TAB_LIBRARY)
+        selectTab(if (intent.getBooleanExtra(EXTRA_OPEN_CORE_SUPPORT, false)) TAB_CONTROL else TAB_NETWORK)
         refreshPermissions()
         refreshShizuku()
         showStartup()
@@ -138,7 +141,8 @@ class HomeActivity : GameSuiteActivity() {
         addView(LinearLayout(this@HomeActivity).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(2), dp(10), dp(2), dp(14))
-            addView(heading("NETWORK CORE", "LIVE TRAFFIC  /  RAM  /  INTERNAL STORAGE"))
+            addView(heading("HOME OVERVIEW", "CUBEREACTOR  /  LIVE DEVICE INTELLIGENCE"))
+            addView(energyCard("REACTOR CORE  /  LIVE STATUS"), LinearLayout.LayoutParams(-1, dp(91)).apply { topMargin = dp(8); bottomMargin = dp(8) })
             val state = metric("CONNECTION STATE", "CHECKING", "ACTIVE NETWORK TRANSPORT")
             connection = state.second
             addView(state.first, fullMetric())
@@ -169,7 +173,8 @@ class HomeActivity : GameSuiteActivity() {
     private fun libraryPage(): View = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         setPadding(dp(2), dp(10), dp(2), dp(7))
-        addView(heading("GAME LIBRARY", "SELECT A TITLE  /  PREPARE YOUR SESSION"))
+        addView(heading("GAME LIBRARY", "TAP A TITLE  /  OPEN ITS DETAIL PANEL"))
+        addView(energyCard("LIBRARY ENERGY RESERVE"), LinearLayout.LayoutParams(-1, dp(91)).apply { topMargin = dp(8); bottomMargin = dp(8) })
         addView(action("＋  ADD GAME TO LIBRARY", false).apply {
             setOnClickListener { playHomeTouchSfx(); startActivity(Intent(this@HomeActivity, AddGameActivity::class.java)) }
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10); bottomMargin = dp(9) })
@@ -177,12 +182,6 @@ class HomeActivity : GameSuiteActivity() {
         gameList = LinearLayout(this@HomeActivity).apply { orientation = LinearLayout.VERTICAL }
         scroll.addView(gameList, ViewGroup.LayoutParams(-1, -2))
         addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        startButton = action("START GAME SESSION  ›", true).apply {
-            isEnabled = false
-            alpha = 0.48f
-            setOnClickListener { playHomeTouchSfx(); beginSession() }
-        }
-        addView(startButton, LinearLayout.LayoutParams(-1, dp(49)).apply { topMargin = dp(7) })
     }
 
     private fun renderGames() {
@@ -197,10 +196,7 @@ class HomeActivity : GameSuiteActivity() {
         profiles.forEach { profile ->
             gameList.addView(gameCard(profile), LinearLayout.LayoutParams(-1, dp(118)).apply { bottomMargin = dp(8) })
         }
-        startButton.isEnabled = selected != null
-        startButton.alpha = if (selected == null) 0.48f else 1f
-        startButton.text = selected?.let { "START ${it.displayName.uppercase(Locale.getDefault()).take(17)}  ›" }
-            ?: "SELECT A GAME FIRST"
+        refreshEnergyIndicators(false)
     }
 
     private fun gameCard(profile: GameProfile): View {
@@ -251,8 +247,173 @@ class HomeActivity : GameSuiteActivity() {
         row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(label(if (active) "✓" else "＋", 17f, if (active) accent else MUTED, true))
         card.addView(row, FrameLayout.LayoutParams(-1, -1))
-        card.setOnClickListener { playHomeTouchSfx(); selected = profile; renderGames() }
+        card.setOnClickListener {
+            playHomeTouchSfx()
+            selected = profile
+            renderGames()
+            if (EnergyCoreStore.hasActiveSession(this@HomeActivity, profile.id)) {
+                openSessionControl(profile, autoLaunch = false)
+            } else {
+                openGameDetail(profile)
+            }
+        }
         return card
+    }
+
+    private fun energyCard(subtitle: String): View {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(7), dp(12), dp(5))
+            background = rounded(Color.rgb(16, 8, 13), Color.argb(145, 255, 42, 75), 1f, 15)
+        }
+        card.addView(label(subtitle, 7f, ACCENT_LIGHT, true, 0.13f))
+        val capsule = EnergyCapsuleView(this).apply {
+            setEnergy(EnergyCoreStore.state(this@HomeActivity).percent, false)
+            energyCapsules.add(this)
+        }
+        card.addView(capsule, LinearLayout.LayoutParams(-1, dp(72)))
+        return card
+    }
+
+    private fun refreshEnergyIndicators(animate: Boolean) {
+        if (isFinishing || isDestroyed) return
+        val state = EnergyCoreStore.state(this)
+        energyCapsules.toList().forEach { view ->
+            if (view.isAttachedToWindow) view.setEnergy(state.percent, animate)
+        }
+    }
+
+    private fun openGameDetail(profile: GameProfile) {
+        gameDetailDialog?.dismiss()
+        val dialog = Dialog(this)
+        val shell = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(16))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(19, 7, 13), Color.rgb(7, 7, 10), Color.rgb(14, 6, 10))).apply {
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), Color.argb(205, 255, 43, 77))
+            }
+            elevation = dp(18).toFloat()
+        }
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(label("GAME DETAIL  /  CUBEREACTOR", 8f, ACCENT_LIGHT, true, .13f),
+                LinearLayout.LayoutParams(0, dp(28), 1f))
+            addView(label("✕", 18f, Color.WHITE, true).apply {
+                gravity = Gravity.CENTER
+                setPadding(dp(8), 0, dp(8), 0)
+                setOnClickListener { dialog.dismiss() }
+            })
+        }
+        shell.addView(top)
+
+        val banner = FrameLayout(this).apply {
+            background = rounded(Color.rgb(28, 9, 17), ACCENT, .8f, 17)
+            clipToOutline = true
+        }
+        val bannerArt = ImageView(this).apply {
+            val info = profile.packageName?.let { runCatching { packageManager.getApplicationInfo(it, 0) }.getOrNull() }
+            val artwork: Drawable? = info?.let {
+                runCatching { it.loadBanner(packageManager) }.getOrNull()
+                    ?: runCatching { packageManager.getApplicationIcon(profile.packageName!!) }.getOrNull()
+            }
+            if (artwork != null) setImageDrawable(artwork) else setImageResource(R.drawable.cube_reactor_profile)
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            contentDescription = "${profile.displayName} game banner"
+        }
+        banner.addView(bannerArt, FrameLayout.LayoutParams(-1, -1))
+        banner.addView(View(this).apply {
+            background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.argb(8, 0, 0, 0), Color.argb(220, 4, 4, 8)))
+        }, FrameLayout.LayoutParams(-1, -1))
+        val bannerText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.BOTTOM
+            setPadding(dp(13), dp(13), dp(13), dp(12))
+            addView(label("SIAP DIMAINKAN", 8f, ACCENT_LIGHT, true, .16f))
+            addView(label(profile.displayName, 25f, Color.WHITE, true, .01f).apply { setPadding(0, dp(3), 0, 0) })
+            addView(label(profile.packageName ?: "PACKAGE NOT SET", 8f, Color.rgb(190, 172, 180)))
+        }
+        banner.addView(bannerText, FrameLayout.LayoutParams(-1, -1))
+        shell.addView(banner, LinearLayout.LayoutParams(-1, dp(158)).apply { topMargin = dp(8) })
+
+        val coreCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(10), dp(5), dp(10), dp(4))
+            background = rounded(Color.rgb(20, 9, 14), Color.argb(125, 255, 50, 80), .8f, 14)
+        }
+        val detailEnergy = EnergyCapsuleView(this).apply {
+            setEnergy(EnergyCoreStore.state(this@HomeActivity).percent, false)
+            energyCapsules.add(this)
+        }
+        coreCard.addView(detailEnergy, LinearLayout.LayoutParams(-1, dp(72)))
+        shell.addView(coreCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+
+        val overlayActive = OverlayService.isRunning
+        val sessionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = rounded(Color.rgb(18, 12, 16), Color.argb(100, 180, 90, 110), .7f, 13)
+            addView(label("▣", 21f, ACCENT_LIGHT, true), LinearLayout.LayoutParams(dp(34), -2))
+            val copy = LinearLayout(this@HomeActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label("OVERLAY", 11f, Color.WHITE, true))
+                addView(label(if (overlayActive) "AKTIF" else "SIAGA", 9f, if (overlayActive) ACCENT_LIGHT else MUTED))
+            }
+            addView(copy, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(label("SESSION CONTROL", 8f, ACCENT_LIGHT, true, .05f))
+        }
+        shell.addView(sessionRow, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(10) })
+        shell.addView(action("OPEN SESSION CONTROL  ›", false).apply {
+            setOnClickListener {
+                dialog.dismiss()
+                openSessionControl(profile, autoLaunch = false)
+            }
+        }, LinearLayout.LayoutParams(-1, dp(43)).apply { topMargin = dp(9) })
+
+        val swipe = SwipeLaunchView(this).apply {
+            listener = object : SwipeLaunchView.Listener {
+                override fun onSwipeStarted() = Unit
+                override fun onSwipeProgress(progress: Float) = Unit
+                override fun onSwipeCancelled() = Unit
+                override fun onSwipeCompleted() {
+                    dialog.dismiss()
+                    openSessionControl(profile, autoLaunch = true)
+                }
+            }
+        }
+        shell.addView(swipe, LinearLayout.LayoutParams(-1, dp(62)).apply { topMargin = dp(10) })
+
+        dialog.setContentView(shell)
+        dialog.setCancelable(true)
+        dialog.setOnDismissListener {
+            energyCapsules.remove(detailEnergy)
+            if (gameDetailDialog === dialog) gameDetailDialog = null
+        }
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawable(ColorDrawable(Color.TRANSPARENT))
+            setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT)
+            setGravity(Gravity.BOTTOM)
+            addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            attributes = attributes.apply {
+                dimAmount = .72f
+                width = ViewGroup.LayoutParams.MATCH_PARENT
+                height = ViewGroup.LayoutParams.WRAP_CONTENT
+            }
+        }
+        gameDetailDialog = dialog
+    }
+
+    private fun openSessionControl(profile: GameProfile, autoLaunch: Boolean) {
+        val intent = Intent(this, RunDashboardActivity::class.java).apply {
+            putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
+            putExtra(RunDashboardActivity.EXTRA_AUTO_LAUNCH, autoLaunch)
+        }
+        startActivity(intent)
     }
 
     private fun beginSession() {
@@ -514,9 +675,9 @@ class HomeActivity : GameSuiteActivity() {
         gravity = Gravity.CENTER
         setPadding(dp(4), dp(5), dp(4), dp(4))
         background = rounded(Color.argb(226, 7, 10, 16), BORDER, 0.7f, 18)
-        addView(navItem("⌁", "NETWORK", TAB_NETWORK), LinearLayout.LayoutParams(0, -1, 1f))
+        addView(navItem("⌂", "HOME", TAB_NETWORK), LinearLayout.LayoutParams(0, -1, 1f))
         addView(navItem("◈", "LIBRARY", TAB_LIBRARY), LinearLayout.LayoutParams(0, -1, 1f))
-        addView(navItem("⬡", "CORE / SUPPORT", TAB_CONTROL), LinearLayout.LayoutParams(0, -1, 1f))
+        addView(navItem("⬡", "SYSTEM", TAB_CONTROL), LinearLayout.LayoutParams(0, -1, 1f))
     }
 
     private fun navItem(symbol: String, title: String, tab: Int) = LinearLayout(this).apply {
@@ -824,6 +985,7 @@ class HomeActivity : GameSuiteActivity() {
         handler.removeCallbacks(pulse)
         handler.post(pulse)
         if (::gameList.isInitialized) renderGames()
+        refreshEnergyIndicators(false)
         refreshPermissions()
         refreshShizuku()
     }
