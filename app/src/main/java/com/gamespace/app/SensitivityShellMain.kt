@@ -174,7 +174,7 @@ object SensitivityShellMain {
                         running.set(true)
                         val thread = Thread({
                             try {
-                                SensitivityNative.nativeRun(CONFIG)
+                                SensitivityNative.nativeRun(configPath)
                             } catch (error: Throwable) {
                                 System.err.println("SENS_ENGINE_ERROR:${error.message ?: error.javaClass.simpleName}")
                             } finally {
