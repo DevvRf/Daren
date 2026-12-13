@@ -12,7 +12,8 @@ WF = (ROOT / ".github/workflows/build-apk.yml").read_text(encoding="utf-8")
 PROGUARD = (ROOT / "app/proguard-rules.pro").read_text(encoding="utf-8")
 
 checks = {
-    "Default application ID uses the CubeReactor ID": 'applicationId = "com.cubecore.dr"' in DEFAULT_CONFIG,\n    "Public flavor uses the requested CubeReactor application ID": 'applicationId = "com.cubecore.dr"' in PUBLIC_FLAVOR,
+    "Default application ID uses the CubeReactor ID": 'applicationId = "com.cubecore.dr"' in DEFAULT_CONFIG,
+    "Public flavor uses the requested CubeReactor application ID": 'applicationId = "com.cubecore.dr"' in PUBLIC_FLAVOR,
     "Default namespace stays stable for Kotlin/JNI linkage": 'namespace = "com.gamespace.app"' in GRADLE,
     "Developer flavor has a separate CubeReactor install ID": 'applicationId = "com.cubecore.dr.developer"' in DEVELOPER_FLAVOR,
     "Both flavors expose an explicit edition flag": 'buildConfigField("boolean", "DEVELOPER_EDITION", "false")' in GRADLE and 'buildConfigField("boolean", "DEVELOPER_EDITION", "true")' in GRADLE,
