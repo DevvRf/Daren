@@ -129,7 +129,6 @@ class GameListActivity : GameSuiteActivity() {
                 }
             }
         }
-        findViewById<Button>(R.id.btnAddGame).tag = "gs-primary-button"
 
         val recycler = findViewById<RecyclerView>(R.id.recyclerGames)
         // Cards animate their own selection state; disable the default cross-fades to avoid
@@ -182,9 +181,6 @@ class GameListActivity : GameSuiteActivity() {
         findViewById<Button>(R.id.btnGameLab).apply {
             tag = "gs-line-button"
             setOnClickListener { startActivity(Intent(this@GameListActivity, GameLabActivity::class.java)) }
-        }
-        findViewById<Button>(R.id.btnAddGame).setOnClickListener {
-            startActivity(Intent(this, AddGameActivity::class.java))
         }
         findViewById<Button>(R.id.btnNetworkDetails).setOnClickListener {
             startActivity(Intent(this, NetworkDetailsActivity::class.java))
