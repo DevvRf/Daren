@@ -58,6 +58,13 @@ checks = {
         and '"REMOVE TARGET"' in nexus
         and "showBubbleSettings(key)" in nexus
     ),
+    "Template name and Target Software remain configurable from Trigger bubble settings": (
+        '"TEMPLATE IDENTITY"' in nexus
+        and '"TARGET SOFTWARE"' in nexus
+        and "loadAppChoicesAsync(spinner)" in nexus
+        and 'draft = draft.copy(name = s?.toString().orEmpty())' in nexus
+        and 'targetPackage = choice.packageName' in nexus
+    ),
     "Target opacity stays fully visible while editing and changes only after Save": (
         "alpha = if (edit) 1f else opacity.coerceIn(0, 100) / 100f" in nexus
         and "bubble.alpha = if (editing) 1f else opacity.coerceIn(0, 100) / 100f" in nexus
