@@ -73,6 +73,30 @@ check("Quick Toggle retains Sensitivity, Nexus, Macro, Crosshair and Monitor HUD
                             'addToggle(content, "Macro"', 'addToggle(content, "Crosshair"',
                             'addToggle(content, "Monitor HUD"'])
       and all(x not in B for x in ['addToggle(content, "Drag"', 'addToggle(content, "Stable Aim"']))
+
+check("Quick Toggle initially presents only the Shortcut and System choices with an icon-only back control",
+      all(x in B for x in ['showQuickToggleSection(null)', 'buildQuickToggleChooser(content)',
+                            '"Shortcut"', '"System"', 'headerButton("back")',
+                            'quickToggleBackButton?.visibility = if (quickToggleSection == null) View.GONE else View.VISIBLE'])
+      and 'headerButton("back") { showQuickToggleSection(null) }' in B)
+check("Shortcut defaults are WhatsApp and Instagram only",
+      'listOf("com.whatsapp", "com.instagram.android")' in B)
+picker_start = B.index("private fun openShortcutPicker()")
+picker_end = B.index("private fun launchShortcutPopup", picker_start)
+picker = B[picker_start:picker_end]
+check("Add App opens the installed launcher-app picker immediately and loads apps off the UI thread",
+      all(x in picker for ['addWindow("shortcut_picker"', 'ioExecutor.execute',
+                            'Intent.ACTION_MAIN', 'Intent.CATEGORY_LAUNCHER',
+                            'queryIntentActivities(intent, 0)', 'saveShortcutPackages(current + pkg)']))
+launch_start = B.index("private fun launchShortcutPopup")
+launch_end = B.index("private fun buildLeftDeck", launch_start)
+launch = B[launch_start:launch_end]
+check("App shortcuts use public Android launch bounds and do not invoke Shizuku or privileged shell",
+      all(x in launch for ['getLaunchIntentForPackage(packageName)', 'ActivityOptions.makeBasic()',
+                            'setLaunchBounds(bounds)', 'context.startActivity(launchIntent, options.toBundle())'])
+      and 'Shizuku' not in launch and 'runPrivilegedCommand' not in launch
+      and 'execWhenReady' not in launch)
+
 check("Collapsed edge handle uses the layered crimson Blade Energy design",
       'BladeEnergyHandleView(context, side)' in B
       and 'FrameLayout.LayoutParams(dp(28), dp(104), Gravity.CENTER)' in B
