@@ -13,10 +13,12 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.atomic.AtomicBoolean
@@ -35,6 +37,10 @@ class NexusOverlay(
     private val onEditorClosed: (Boolean) -> Unit = {},
     private val onSequenceRequested: (NexusTemplate, (String?) -> Unit) -> Unit = { _, done -> done("Nexus runtime tidak tersedia.") }
 ) {
+    private data class AppChoice(val packageName: String, val label: String) {
+        override fun toString(): String = label
+    }
+
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val themePrefs = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
     private val density = context.resources.displayMetrics.density
@@ -47,6 +53,8 @@ class NexusOverlay(
     private var bubbleSettingsView: View? = null
     private var bubbleSettingsParams: WindowManager.LayoutParams? = null
     private var targetCountView: TextView? = null
+    private var targetAppSpinner: Spinner? = null
+    private var appChoicesCache: List<AppChoice>? = null
     private var editing = false
     private var dismissed = false
     private var closeCallbackSent = false
@@ -553,6 +561,69 @@ class NexusOverlay(
         }
 
         if (isTrigger) {
+            body.addView(section("TEMPLATE IDENTITY"))
+            val nameInput = EditText(context).apply {
+                setSingleLine(true)
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.rgb(136, 153, 171))
+                hint = "Nama template Nexus"
+                setText(draft.name)
+                background = inputDrawable()
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        draft = draft.copy(name = s?.toString().orEmpty())
+                    }
+                    override fun afterTextChanged(s: Editable?) = Unit
+                })
+            }
+            body.addView(nameInput, LinearLayout.LayoutParams(-1, dp(42)).apply {
+                bottomMargin = dp(8)
+            })
+
+            body.addView(section("TRIGGER SOFTWARE"))
+            body.addView(TextView(context).apply {
+                text = draft.triggerAppName + "  ·  " + draft.triggerPackage + "  (ACTIVE LIBRARY GAME)"
+                textSize = 10f
+                setTextColor(Color.rgb(220, 231, 241))
+                setPadding(dp(3), dp(8), dp(3), dp(8))
+            })
+
+            body.addView(section("TARGET SOFTWARE"))
+            val spinner = Spinner(context).apply {
+                background = inputDrawable()
+                setPadding(dp(8), 0, dp(8), 0)
+            }
+            targetAppSpinner = spinner
+            spinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+                override fun onItemSelected(
+                    parent: android.widget.AdapterView<*>?,
+                    view: View?,
+                    position: Int,
+                    id: Long
+                ) {
+                    val choice = parent?.getItemAtPosition(position) as? AppChoice ?: return
+                    draft = draft.copy(
+                        targetPackage = choice.packageName,
+                        targetAppName = choice.label.substringBefore("  ·  ")
+                    )
+                }
+                override fun onNothingSelected(parent: android.widget.AdapterView<*>?) = Unit
+            }
+            val cachedChoices = appChoicesCache ?: listOf(
+                AppChoice(draft.targetPackage, draft.targetAppName + "  ·  " + draft.targetPackage)
+            )
+            setSpinnerChoices(spinner, cachedChoices, draft.targetPackage)
+            body.addView(spinner, LinearLayout.LayoutParams(-1, dp(44)).apply {
+                topMargin = dp(5)
+                bottomMargin = dp(9)
+            })
+            if (appChoicesCache == null) loadAppChoicesAsync(spinner)
+        }
+
+        if (isTrigger) {
             body.addView(section("PRIMARY TRIGGER"))
             addSeek(seekLine("Opacity Trigger", draft.triggerOpacityPercent, 100, "%") { value ->
                 draft = draft.copy(triggerOpacityPercent = value)
@@ -712,6 +783,67 @@ class NexusOverlay(
         return label to seek
     }
 
+    private fun appAdapter(options: List<AppChoice>): ArrayAdapter<AppChoice> =
+        object : ArrayAdapter<AppChoice>(context, android.R.layout.simple_spinner_item, options) {
+            override fun getView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                return super.getView(position, convertView, parent).also { view ->
+                    (view as? TextView)?.setTextColor(Color.WHITE)
+                }
+            }
+
+            override fun getDropDownView(position: Int, convertView: View?, parent: android.view.ViewGroup): View {
+                return super.getDropDownView(position, convertView, parent).also { view ->
+                    (view as? TextView)?.apply {
+                        setTextColor(Color.WHITE)
+                        setBackgroundColor(Color.rgb(18, 22, 31))
+                        setPadding(dp(12), dp(9), dp(12), dp(9))
+                    }
+                }
+            }
+        }.apply {
+            setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
+        }
+
+    private fun setSpinnerChoices(spinner: Spinner, choices: List<AppChoice>, selectedPackage: String) {
+        spinner.adapter = appAdapter(choices)
+        val index = choices.indexOfFirst { it.packageName == selectedPackage }
+        spinner.setSelection(index.coerceAtLeast(0), false)
+    }
+
+    private fun loadAppChoicesAsync(spinner: Spinner) {
+        if (appChoicesCache != null) {
+            setSpinnerChoices(spinner, appChoicesCache!!, draft.targetPackage)
+            return
+        }
+        val selectedPackage = draft.targetPackage
+        val selectedName = draft.targetAppName
+        Thread({
+            val pm = context.packageManager
+            val choices = runCatching {
+                pm.getInstalledApplications(0)
+                    .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
+                    .map { info ->
+                        AppChoice(info.packageName, pm.getApplicationLabel(info).toString() + "  ·  " + info.packageName)
+                    }
+                    .sortedBy { it.label.lowercase() }
+                    .toMutableList()
+            }.getOrElse { mutableListOf() }
+            fun ensure(packageName: String, label: String) {
+                if (packageName.isNotBlank() && choices.none { it.packageName == packageName }) {
+                    choices.add(0, AppChoice(packageName, label + "  ·  " + packageName))
+                }
+            }
+            ensure(gamePackage, draft.triggerAppName)
+            ensure(selectedPackage, selectedName)
+            main.post {
+                appChoicesCache = choices
+                if (!dismissed && editing && targetAppSpinner === spinner) {
+                    setSpinnerChoices(spinner, choices, draft.targetPackage)
+                }
+            }
+        }, "Nexus-AppChoices").apply { isDaemon = true }.start()
+    }
+
     private fun refreshBubbleAppearance(key: String) {
         val (bubble, params) = bubbleWindows[key] ?: return
         val isTrigger = key == TRIGGER_KEY
@@ -732,6 +864,7 @@ class NexusOverlay(
         bubbleSettingsView?.let { view -> runCatching { wm.removeView(view) } }
         bubbleSettingsView = null
         bubbleSettingsParams = null
+        targetAppSpinner = null
     }
 
     private fun updateDraftPosition(key: String, x: Int, y: Int, width: Int, height: Int) {
