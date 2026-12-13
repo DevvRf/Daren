@@ -3,6 +3,7 @@
 from pathlib import Path
 import sys
 ROOT = Path(__file__).resolve().parent
+JAVA = ROOT / "app/src/main/java/com/gamespace/app"
 def read(relative):
     path = ROOT / relative
     if not path.is_file():
