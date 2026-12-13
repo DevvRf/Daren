@@ -25,25 +25,31 @@ object EnergyCoreStore {
     }
 
     fun hasActiveSession(context: Context, gameId: String): Boolean = synchronized(lock) {
-        if (BuildConfig.IS_DEVELOPER_EDITION) return@synchronized true
         val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         prefs.getLong(sessionKey(gameId), 0L) > System.currentTimeMillis()
     }
 
     fun beginSession(context: Context, gameId: String): EnergyLaunchResult = synchronized(lock) {
-        if (BuildConfig.IS_DEVELOPER_EDITION) return@synchronized EnergyLaunchResult.SESSION_ACTIVE
         val app = context.applicationContext
-        val current = refreshLocked(app)
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (prefs.getLong(sessionKey(gameId), 0L) > now) {
+        val key = sessionKey(gameId)
+        if (prefs.getLong(key, 0L) > now) {
             return@synchronized EnergyLaunchResult.SESSION_ACTIVE
         }
+
+        // Developer Edition follows the same two-hour navigation gate but pays no Energy cost.
+        if (BuildConfig.IS_DEVELOPER_EDITION) {
+            prefs.edit().putLong(key, now + SESSION_DURATION_MS).apply()
+            return@synchronized EnergyLaunchResult.STARTED
+        }
+
+        val current = refreshLocked(app)
         if (current.percent < SESSION_COST) return@synchronized EnergyLaunchResult.NEEDS_REFILL
 
         prefs.edit()
             .putInt(KEY_ENERGY, current.percent - SESSION_COST)
-            .putLong(sessionKey(gameId), now + SESSION_DURATION_MS)
+            .putLong(key, now + SESSION_DURATION_MS)
             .apply()
         EnergyLaunchResult.STARTED
     }
@@ -60,11 +66,14 @@ object EnergyCoreStore {
 
     /** Refund only a session charge that has not successfully launched. */
     fun cancelSession(context: Context, gameId: String): Unit = synchronized(lock) {
-        if (BuildConfig.IS_DEVELOPER_EDITION) return@synchronized
         val app = context.applicationContext
         val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val key = sessionKey(gameId)
         if (prefs.getLong(key, 0L) <= System.currentTimeMillis()) return@synchronized
+        if (BuildConfig.IS_DEVELOPER_EDITION) {
+            prefs.edit().remove(key).apply()
+            return@synchronized Unit
+        }
         val current = refreshLocked(app)
         prefs.edit()
             .putInt(KEY_ENERGY, min(MAX_ENERGY, current.percent + SESSION_COST))
