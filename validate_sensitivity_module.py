@@ -75,9 +75,11 @@ check("Shizuku warm-up retains Macro and Sensitivity only",
       "MacroShizukuClient.prewarmNow(context)" in manager
       and "SensitivityShizukuClient.prewarmNow(context)" in manager
       and "MacroShizukuClient" in macro)
-check("APK workflow still checks the Sensitivity library for supported ABIs",
-      "Verify Sensitivity native library is packaged" in workflow
-      and all(x in workflow for x in ["arm64-v8a", "armeabi-v7a", "x86_64", "libgscore_touch.so"]))
+check("APK workflow checks Sensitivity native libraries in all four edition/build variants",
+      "Verify native libraries in all four APK variants" in workflow
+      and all(x in workflow for x in ["arm64-v8a", "armeabi-v7a", "x86_64", "libgscore_touch.so",
+                                      "app-public-debug.apk", "app-developer-debug.apk",
+                                      "app-public-release-unsigned.apk", "app-developer-release-unsigned.apk"]))
 
 for i, (label, ok) in enumerate(checks, 1):
     print(f"{'PASS' if ok else 'FAIL'} {i:02d}/{len(checks)} {label}")
