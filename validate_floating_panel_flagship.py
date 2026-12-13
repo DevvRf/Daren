@@ -150,9 +150,11 @@ check("Feature icon language is differentiated and paths are reused per icon vie
       all(x in HUD for x in ['"sensitivity" ->', '"crosshair" ->', '"nexus" ->', '"macro" ->', '"monitor" ->',
                         'private val iconPath = Path()', 'path.reset()'])
       and '"Sensitivity" -> "sensitivity"' in B and '"Crosshair" -> "crosshair"' in B)
-check("CI still runs the Floating Panel validators and debug APK build",
+check("CI still runs the Floating Panel validators and builds both edition APKs",
       all(x in WF for x in ['validate_floating_panel_flagship.py', 'validate_floating_panel_layout.py',
-                       'validate_game_mode_profiles.py', 'gradle assembleDebug --no-daemon']))
+                       'validate_game_mode_profiles.py'])
+      and ('gradle assembleDebug --no-daemon' in WF
+           or 'gradle assemblePublicDebug assembleDeveloperDebug --no-daemon' in WF))
 
 failed = [name for name, ok in checks if not ok]
 for name, ok in checks:
