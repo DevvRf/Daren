@@ -152,9 +152,11 @@ class RunDashboardActivity : GameSuiteActivity() {
             .setNegativeButton("NANTI", null)
             .setPositiveButton("WATCH AD  ·  +40%") { _, _ ->
                 energyAdInProgress = true
+                OverlayService.hidePanelForPremiumGate()
                 RewardedUnlockManager.showEnergyRefill(this) { success, message ->
                     runOnUiThread {
                         energyAdInProgress = false
+                        OverlayService.restorePanelAfterPremiumGate()
                         if (isFinishing || isDestroyed) return@runOnUiThread
                         if (!success) {
                             swipeLaunch.reset()
