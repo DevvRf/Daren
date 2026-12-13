@@ -124,6 +124,7 @@ object NexusShizukuClient {
         if (!ShizukuManager.hasPermission()) return "ERROR: Izin Shizuku Game Suite belum diberikan."
         return try {
             val apkPath = context.applicationContext.applicationInfo.sourceDir
+            // NexusShellMain is a class in the stable Kotlin namespace, not the installed application ID.
             val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.NexusShellMain"
             val started = newProcessMethod.invoke(
                 null, arrayOf("sh", "-c", command), null, null
