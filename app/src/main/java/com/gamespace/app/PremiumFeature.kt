@@ -19,11 +19,14 @@ object RewardedUnlockManager {
 
     fun initialize(context: Context) = RewardedAdsAdapter.initialize(context)
 
-    fun isUnlocked(context: Context, feature: PremiumFeature): Boolean =
-        RewardedAdsAdapter.isUnlocked(context, feature)
+    fun isUnlocked(context: Context, feature: PremiumFeature): Boolean = true
 
-    fun remainingMillis(context: Context, feature: PremiumFeature): Long =
-        RewardedAdsAdapter.remainingMillis(context, feature)
+    fun remainingMillis(context: Context, feature: PremiumFeature): Long = Long.MAX_VALUE
+
+    fun showEnergyRefill(
+        activity: Activity,
+        onResult: (Boolean, String) -> Unit
+    ) = RewardedAdsAdapter.showEnergyRefill(activity, onResult)
 
     fun showRewardedUnlock(
         activity: Activity,
@@ -34,24 +37,6 @@ object RewardedUnlockManager {
 
 /** Routes locked Public Edition tools to an explicit, opt-in reward screen. */
 object PremiumFeatureAccess {
-    fun requireUnlocked(context: Context, feature: PremiumFeature): Boolean {
-        if (RewardedUnlockManager.isUnlocked(context, feature)) return true
-        OverlayService.hidePanelForPremiumGate()
-        val intent = android.content.Intent(context, RewardedUnlockActivity::class.java)
-            .putExtra(RewardedUnlockActivity.EXTRA_FEATURE_KEY, feature.key)
-            .addFlags(android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS)
-        if (context !is Activity) intent.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching {
-            context.startActivity(intent)
-            false
-        }.getOrElse {
-            android.widget.Toast.makeText(
-                context,
-                "Premium unlock screen could not be opened: ${it.message}",
-                android.widget.Toast.LENGTH_LONG
-            ).show()
-            OverlayService.restorePanelAfterPremiumGate()
-            false
-        }
-    }
+    /** Public Edition tools remain open; rewarded ads are used only for Energy Core refills. */
+    fun requireUnlocked(context: Context, feature: PremiumFeature): Boolean = true
 }
