@@ -44,8 +44,24 @@ checks = {
         and 'seekRangeLine("Jarak Slide"' in nexus
         and 'seekRangeLine("Durasi Slide"' in nexus
     ),
-    "Nexus Trigger Software matches the active Library game session": (
-        "selectedTriggerPackage != gamePackage" in nexus
+    "Nexus Trigger Software remains bound to the active Library game session": (
+        "draft.triggerPackage != gamePackage" in nexus
+    ),
+    "The main Nexus editor is compact and dedicated to adding Target bubbles": (
+        'editorButton("+ TARGET"' in nexus
+        and '"TARGETS  ·  "' in nexus
+        and "private fun renderTargetRows" not in nexus
+        and "appSpinner(" not in nexus
+    ),
+    "Target name and deletion are available inside the selected Target bubble settings": (
+        '"TARGET IDENTITY"' in nexus
+        and '"REMOVE TARGET"' in nexus
+        and "showBubbleSettings(key)" in nexus
+    ),
+    "Target opacity stays fully visible while editing and changes only after Save": (
+        "alpha = if (edit) 1f else opacity.coerceIn(0, 100) / 100f" in nexus
+        and "bubble.alpha = if (editing) 1f else opacity.coerceIn(0, 100) / 100f" in nexus
+        and nexus.index("if (!store.saveTemplate(updated))") < nexus.index("closeEditor(true)")
     ),
     "Active numbered Target markers remain passive; the NX core fires the sequence": (
         "FLAG_NOT_TOUCHABLE" in nexus
