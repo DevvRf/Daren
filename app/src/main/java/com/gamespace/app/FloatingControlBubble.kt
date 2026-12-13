@@ -1345,7 +1345,7 @@ class FloatingControlBubble(
     private fun buildQuickToggleChooser(content: LinearLayout) {
         content.addView(sectionLabel("CHOOSE QUICK ACCESS"))
         content.addView(hudShortcutCard(
-            "apps",
+            "tools",
             "Shortcut",
             "WhatsApp · Instagram · installed apps"
         ) {
