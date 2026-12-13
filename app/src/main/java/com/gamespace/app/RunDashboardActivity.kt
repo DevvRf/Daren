@@ -1,7 +1,6 @@
 package com.gamespace.app
 
 import android.content.Intent
-import android.app.AlertDialog
 import android.graphics.drawable.Drawable
 import android.os.Bundle
 import android.os.Handler
@@ -27,7 +26,6 @@ class RunDashboardActivity : GameSuiteActivity() {
     private val pingTracker = PingTracker()
     private val handler = Handler(Looper.getMainLooper())
     private var launching = false
-    private var energyAdInProgress = false
     private var launchAvailable = false
     private var sessionChargeApplied = false
     private lateinit var energyCapsule: EnergyCapsuleView
@@ -129,53 +127,26 @@ class RunDashboardActivity : GameSuiteActivity() {
     }
 
     private fun checkEnergyThenLaunch() {
-        if (launching || energyAdInProgress || !::profile.isInitialized) return
+        if (launching || !::profile.isInitialized) return
         if (!launchAvailable) {
             showLaunchFailure("Game belum terinstall atau tidak punya launch activity")
             return
         }
-        when (EnergyCoreStore.beginSession(this, profile.id)) {
-            EnergyLaunchResult.STARTED -> {
-                sessionChargeApplied = true
-                energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
-                launchGameWithProfile()
-            }
-            EnergyLaunchResult.SESSION_ACTIVE -> {
-                sessionChargeApplied = false
-                energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
-                launchGameWithProfile()
-            }
-            EnergyLaunchResult.NEEDS_REFILL -> showEnergyRefillDialog()
+        // Home Library owns session creation and Energy Core charging.
+        // Swipe to Deploy may only consume an already-authorized two-hour session.
+        if (!EnergyCoreStore.hasActiveSession(this, profile.id)) {
+            swipeLaunch.reset()
+            Toast.makeText(
+                this,
+                "Sesi Energy Core sudah berakhir. Kembali ke Home Library untuk memulai sesi baru.",
+                Toast.LENGTH_LONG
+            ).show()
+            finish()
+            return
         }
-    }
-
-    private fun showEnergyRefillDialog() {
-        if (energyAdInProgress || isFinishing || isDestroyed) return
-        AlertDialog.Builder(this)
-            .setTitle("ENERGY CORE TIDAK CUKUP")
-            .setMessage("Isi ulang Energy Core untuk memulai sesi dua jam berikutnya.")
-            .setNegativeButton("NANTI", null)
-            .setPositiveButton("WATCH AD  ·  +40%") { _, _ ->
-                energyAdInProgress = true
-                OverlayService.hidePanelForPremiumGate()
-                RewardedUnlockManager.showEnergyRefill(this) { success, message ->
-                    runOnUiThread {
-                        energyAdInProgress = false
-                        OverlayService.restorePanelAfterPremiumGate()
-                        if (isFinishing || isDestroyed) return@runOnUiThread
-                        if (!success) {
-                            swipeLaunch.reset()
-                            Toast.makeText(this, message.ifBlank { "Iklan belum tersedia. Coba lagi nanti." }, Toast.LENGTH_LONG).show()
-                            return@runOnUiThread
-                        }
-                        val charged = EnergyCoreStore.addRewardedEnergy(this)
-                        energyCapsule.setEnergy(charged.percent, true)
-                        // Refill only: the user can swipe again after the +40% animation completes.
-                        swipeLaunch.reset()
-                    }
-                }
-            }
-            .show()
+        sessionChargeApplied = false
+        energyCapsule.setEnergy(EnergyCoreStore.state(this).percent, true)
+        launchGameWithProfile()
     }
 
     private fun openSettingsWithCinematicTransition() {
