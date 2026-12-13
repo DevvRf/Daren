@@ -17,7 +17,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 @Keep
 object SensitivityShellMain {
-    private const val CONFIG = "/data/local/tmp/com.gamespace.app/gscore_touch.json"
+    @Volatile private var configFile: File? = null
     private val running = AtomicBoolean(false)
     @Volatile private var engineThread: Thread? = null
 
@@ -55,10 +55,16 @@ object SensitivityShellMain {
         }
         return try {
             val apk = File(args[0]).absoluteFile
-            require(apk.isFile && (apk.path.startsWith("/data/app/") || apk.path.startsWith("/mnt/expand/")) &&
-                apk.path.contains("com.gamespace.app")) {
-                "Path APK aplikasi tidak valid atau tidak dapat dibaca: ${apk.path}"
+            val applicationId = args.getOrNull(1)
+                ?: throw IllegalArgumentException("Application ID varian tidak diberikan")
+            require(applicationId == "com.cubecore.dr" || applicationId == "com.cubecore.dr.developer") {
+                "Application ID CubeReactor tidak dikenal: $applicationId"
             }
+            require(apk.isFile && (apk.path.startsWith("/data/app/") || apk.path.startsWith("/mnt/expand/")) &&
+                apk.path.contains(applicationId)) {
+                "Path APK tidak cocok dengan Application ID $applicationId: ${apk.path}"
+            }
+            configFile = File("/data/local/tmp/$applicationId/gscore_touch.json")
 
             val supportedAbis = if (android.os.Process.is64Bit()) {
                 android.os.Build.SUPPORTED_64_BIT_ABIS
@@ -142,7 +148,7 @@ object SensitivityShellMain {
                         ?: throw IllegalArgumentException("Konfigurasi Sensitivity kosong")
                     val bytes = config.toString().toByteArray(StandardCharsets.UTF_8)
                     require(bytes.size <= 4096) { "Konfigurasi Sensitivity terlalu besar" }
-                    val target = File(CONFIG)
+                    val target = configFile ?: throw IllegalStateException("Lokasi konfigurasi Sensitivity belum diinisialisasi")
                     val parent = target.parentFile ?: throw IllegalStateException("Folder konfigurasi tidak valid")
                     require(parent.exists() || parent.mkdirs()) { "Folder konfigurasi tidak dapat dibuat" }
                     val temp = File(parent, target.name + ".tmp")
@@ -166,7 +172,10 @@ object SensitivityShellMain {
                         running.set(true)
                         val thread = Thread({
                             try {
-                                SensitivityNative.nativeRun(CONFIG)
+                                SensitivityNative.nativeRun(
+                                    configFile?.absolutePath
+                                        ?: throw IllegalStateException("Lokasi konfigurasi Sensitivity belum tersedia")
+                                )
                             } catch (error: Throwable) {
                                 System.err.println("SENS_ENGINE_ERROR:${error.message ?: error.javaClass.simpleName}")
                             } finally {
