@@ -10,6 +10,8 @@ import java.io.OutputStreamWriter
 import java.util.zip.ZipFile
 import java.nio.charset.StandardCharsets
 import java.util.concurrent.atomic.AtomicBoolean
+import android.system.Os
+import android.system.OsConstants
 
 /**
  * Long-lived Shizuku app_process host. stdin/stdout are reserved exclusively for one-line JSON RPC;
@@ -40,7 +42,21 @@ object SensitivityShellMain {
     }
 
     private const val NATIVE_LIBRARY_NAME = "libgscore_touch.so"
-    private const val NATIVE_LIBRARY_DIR = "/data/local/tmp/gscore_touch_"
+
+    /** Create an owner-only directory and reject pre-created paths owned by another UID. */
+    private fun ensurePrivateDirectory(directory: File) {
+        require(directory.exists() || directory.mkdirs()) {
+            "Folder privat tidak dapat dibuat: ${directory.path}"
+        }
+        val stat = Os.lstat(directory.absolutePath)
+        require((stat.st_mode and OsConstants.S_IFMT) == OsConstants.S_IFDIR) {
+            "Path privat bukan direktori biasa: ${directory.path}"
+        }
+        require(stat.st_uid == android.os.Process.myUid()) {
+            "Folder privat dimiliki UID lain (${stat.st_uid}): ${directory.path}"
+        }
+        Os.chmod(directory.absolutePath, 0x1C0) // 0700
+    }
 
     /**
      * Android can keep native .so files inside the APK when extractNativeLibs is disabled.
@@ -64,7 +80,9 @@ object SensitivityShellMain {
                 apk.path.contains(applicationId)) {
                 "Path APK tidak cocok dengan Application ID $applicationId: ${apk.path}"
             }
-            configFile = File("/data/local/tmp/$applicationId/gscore_touch.json")
+            val appPrivateRoot = File("/data/local/tmp/$applicationId")
+            ensurePrivateDirectory(appPrivateRoot)
+            configFile = File(appPrivateRoot, "gscore_touch.json")
 
             val supportedAbis = if (android.os.Process.is64Bit()) {
                 android.os.Build.SUPPORTED_64_BIT_ABIS
@@ -73,14 +91,9 @@ object SensitivityShellMain {
             }
             require(supportedAbis.isNotEmpty()) { "ABI proses app_process tidak dapat ditentukan" }
 
-            // Keep root and shell sessions in separate owner-controlled directories.
-            val directory = File(NATIVE_LIBRARY_DIR + android.os.Process.myUid())
-            require(directory.exists() || directory.mkdirs()) {
-                "Folder ekstraksi native tidak dapat dibuat: ${directory.path}"
-            }
-            require(directory.setReadable(true, true) && directory.setWritable(true, true) && directory.setExecutable(true, true)) {
-                "Izin folder ekstraksi native tidak dapat diatur: ${directory.path}"
-            }
+            // Public and Developer must never race on a shared native-library cache.
+            val directory = File(appPrivateRoot, "native_${android.os.Process.myUid()}")
+            ensurePrivateDirectory(directory)
 
             val extracted = File(directory, NATIVE_LIBRARY_NAME)
             val temporary = File(directory, "$NATIVE_LIBRARY_NAME.${android.os.Process.myPid()}.tmp")
@@ -111,15 +124,9 @@ object SensitivityShellMain {
             require(temporary.isFile && temporary.length() > 0L) {
                 "Ekstraksi native gagal atau menghasilkan file kosong"
             }
-            require(temporary.setReadable(true, true)) {
-                "Izin baca library native hasil ekstraksi gagal diatur"
-            }
-            if (extracted.exists() && !extracted.delete()) {
-                throw IllegalStateException("Library native lama tidak dapat diganti: ${extracted.path}")
-            }
-            require(temporary.renameTo(extracted)) {
-                "Library native hasil ekstraksi tidak dapat dipindahkan ke lokasi final"
-            }
+            Os.chmod(temporary.absolutePath, 0x180) // 0600
+            // Atomic rename replaces an old cache without exposing a partially copied .so.
+            Os.rename(temporary.absolutePath, extracted.absolutePath)
             require(extracted.isFile && extracted.length() > 0L) {
                 "Library native hasil ekstraksi tidak valid"
             }
@@ -150,13 +157,14 @@ object SensitivityShellMain {
                     require(bytes.size <= 4096) { "Konfigurasi Sensitivity terlalu besar" }
                     val target = configFile ?: throw IllegalStateException("Lokasi konfigurasi Sensitivity belum diinisialisasi")
                     val parent = target.parentFile ?: throw IllegalStateException("Folder konfigurasi tidak valid")
-                    require(parent.exists() || parent.mkdirs()) { "Folder konfigurasi tidak dapat dibuat" }
-                    val temp = File(parent, target.name + ".tmp")
-                    temp.writeBytes(bytes)
-                    if (!temp.renameTo(target)) {
-                        temp.delete()
-                        throw IllegalStateException("Gagal menyimpan konfigurasi Sensitivity secara atomik")
+                    ensurePrivateDirectory(parent)
+                    val temp = File(parent, "${target.name}.${android.os.Process.myPid()}.tmp")
+                    temp.outputStream().use { output ->
+                        output.write(bytes)
+                        output.fd.sync()
                     }
+                    Os.chmod(temp.absolutePath, 0x180) // 0600
+                    Os.rename(temp.absolutePath, target.absolutePath)
                     JSONObject().put("saved", true)
                 }
                 "start" -> {
