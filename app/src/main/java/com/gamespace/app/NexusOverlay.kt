@@ -102,7 +102,7 @@ class NexusOverlay(
             setPadding(dp(4), dp(7), dp(4), dp(7))
         }
         header.addView(dragHandle, LinearLayout.LayoutParams(0, dp(38), 1f))
-        header.addView(editorButton("+ TARGET", Color.rgb(26, 70, 91), true) {
+        header.addView(editorButton("+ TARGET", Color.rgb(26, 70, 91)) {
             addTarget()
         }, LinearLayout.LayoutParams(dp(82), dp(36)).apply { rightMargin = dp(5) })
         header.addView(editorButton("SAVE", accent, true) {
