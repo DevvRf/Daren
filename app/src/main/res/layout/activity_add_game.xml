@@ -1,49 +1,265 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:layout_width="match_parent" android:layout_height="match_parent"
-    android:orientation="vertical" android:background="@drawable/bg_library_pattern"
-    android:paddingStart="18dp" android:paddingEnd="18dp" android:paddingTop="10dp" android:paddingBottom="10dp">
-    <LinearLayout android:layout_width="match_parent" android:layout_height="44dp" android:gravity="center_vertical" android:orientation="horizontal">
-        <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1"
-            android:text="ADD TO HANGAR" android:textColor="#ECF7FF" android:textStyle="bold" android:textSize="18sp" android:letterSpacing="0.06" />
-        <TextView android:id="@+id/txtInstalledCount" android:layout_width="wrap_content" android:layout_height="wrap_content"
-            android:text="0 APPS DETECTED" android:textColor="#83CFFF" android:textSize="9sp" />
-    </LinearLayout>
-    <FrameLayout android:layout_width="match_parent" android:layout_height="68dp" android:background="@drawable/bg_add_game_hero">
-        <com.gamespace.app.AddGameHeroView android:layout_width="match_parent" android:layout_height="match_parent" />
-        <LinearLayout android:layout_width="wrap_content" android:layout_height="match_parent" android:layout_gravity="start|center_vertical"
-            android:layout_marginStart="15dp" android:orientation="vertical" android:gravity="center_vertical">
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="GAME LIBRARY  /  INSTALLED APPS"
-                android:textColor="#83CFFF" android:textSize="8sp" android:letterSpacing="0.13" />
-            <TextView android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="3dp"
-                android:text="Select installed games to add" android:textColor="#F0F7FF" android:textSize="13sp" android:textStyle="bold" />
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#07070B">
+
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:background="@drawable/bg_add_game_screen" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="match_parent"
+        android:orientation="vertical"
+        android:paddingStart="16dp"
+        android:paddingEnd="16dp"
+        android:paddingTop="10dp"
+        android:paddingBottom="10dp">
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="52dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <ImageView
+                android:layout_width="39dp"
+                android:layout_height="39dp"
+                android:padding="2dp"
+                android:src="@drawable/cube_reactor_profile"
+                android:scaleType="fitCenter"
+                android:contentDescription="CubeReactor emblem" />
+
+            <LinearLayout
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:orientation="vertical"
+                android:paddingStart="10dp"
+                android:gravity="center_vertical">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="ADD GAME"
+                    android:textColor="#FFF4F6"
+                    android:textSize="16sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.12" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="CUBEREACTOR  /  APP HANGAR"
+                    android:textColor="#FF7890"
+                    android:textSize="7sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.12" />
+            </LinearLayout>
+
+            <TextView
+                android:id="@+id/txtInstalledCount"
+                android:layout_width="wrap_content"
+                android:layout_height="30dp"
+                android:gravity="center"
+                android:paddingStart="11dp"
+                android:paddingEnd="11dp"
+                android:background="@drawable/bg_add_game_count"
+                android:text="0 APPS"
+                android:textColor="#FFC0CC"
+                android:textSize="8sp"
+                android:textStyle="bold"
+                android:letterSpacing="0.05" />
         </LinearLayout>
-    </FrameLayout>
-    <EditText android:id="@+id/editSearchApps" android:layout_width="match_parent" android:layout_height="44dp"
-        android:layout_marginTop="9dp" android:background="@drawable/bg_add_game_search" android:paddingStart="14dp" android:paddingEnd="14dp"
-        android:singleLine="true" android:hint="Search installed apps..." android:textColor="#F4F8FF" android:textColorHint="#7894B0"
-        android:textSize="12sp" android:inputType="text" />
-    <LinearLayout android:layout_width="match_parent" android:layout_height="42dp" android:layout_marginTop="6dp" android:orientation="horizontal" android:gravity="center_vertical">
-        <EditText android:id="@+id/editManualPackage" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1"
-            android:background="@drawable/bg_add_game_search" android:paddingStart="12dp" android:paddingEnd="8dp"
-            android:singleLine="true" android:hint="Manual package: com.example.game" android:textColor="#F4F8FF" android:textColorHint="#7894B0"
-            android:textSize="10sp" android:inputType="textNoSuggestions" />
-        <Button android:id="@+id/btnAddByPackage" android:layout_width="112dp" android:layout_height="match_parent" android:layout_marginStart="7dp"
-            android:background="@drawable/bg_add_game_button" android:backgroundTint="#FF1744" android:text="ADD PACKAGE" android:textColor="#FFFFFF" android:textSize="9sp" android:textStyle="bold" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="88dp"
+            android:layout_marginTop="7dp"
+            android:background="@drawable/bg_add_game_hero"
+            android:clipToOutline="true">
+
+            <com.gamespace.app.AddGameHeroView
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
+
+            <View
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@drawable/bg_add_game_hero_shade" />
+
+            <LinearLayout
+                android:layout_width="wrap_content"
+                android:layout_height="match_parent"
+                android:layout_gravity="start|center_vertical"
+                android:gravity="center_vertical"
+                android:orientation="vertical"
+                android:paddingStart="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="INSTALLED APPLICATIONS"
+                    android:textColor="#FF839A"
+                    android:textSize="7sp"
+                    android:textStyle="bold"
+                    android:letterSpacing="0.16" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="5dp"
+                    android:text="Choose your next game."
+                    android:textColor="#FFF4F6"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="3dp"
+                    android:text="Only apps with a launch activity can be added."
+                    android:textColor="#C99DA8"
+                    android:textSize="7sp" />
+            </LinearLayout>
+        </FrameLayout>
+
+        <EditText
+            android:id="@+id/editSearchApps"
+            android:layout_width="match_parent"
+            android:layout_height="45dp"
+            android:layout_marginTop="10dp"
+            android:background="@drawable/bg_add_game_search"
+            android:drawableStart="@android:drawable/ic_menu_search"
+            android:drawablePadding="9dp"
+            android:paddingStart="12dp"
+            android:paddingEnd="12dp"
+            android:singleLine="true"
+            android:hint="Search installed apps..."
+            android:textColor="#FFF4F6"
+            android:textColorHint="#A77B87"
+            android:textSize="11sp"
+            android:inputType="text"
+            android:imeOptions="actionSearch" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="43dp"
+            android:layout_marginTop="7dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:background="@drawable/bg_add_game_manual">
+
+            <EditText
+                android:id="@+id/editManualPackage"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1"
+                android:background="@android:color/transparent"
+                android:paddingStart="12dp"
+                android:paddingEnd="8dp"
+                android:singleLine="true"
+                android:hint="Manual package name"
+                android:textColor="#FFF4F6"
+                android:textColorHint="#A77B87"
+                android:textSize="9sp"
+                android:inputType="textNoSuggestions" />
+
+            <Button
+                android:id="@+id/btnAddByPackage"
+                android:layout_width="105dp"
+                android:layout_height="35dp"
+                android:layout_marginEnd="4dp"
+                android:background="@drawable/bg_add_game_button"
+                android:backgroundTint="#FF244B"
+                android:text="ADD PACKAGE"
+                android:textColor="#FFFFFF"
+                android:textSize="8sp"
+                android:textStyle="bold"
+                android:stateListAnimator="@null" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/txtSelectedApp"
+            android:layout_width="match_parent"
+            android:layout_height="34dp"
+            android:layout_marginTop="7dp"
+            android:gravity="center_vertical"
+            android:paddingStart="11dp"
+            android:paddingEnd="11dp"
+            android:background="@drawable/bg_add_game_selected"
+            android:text="SELECT AN APP TO ADD"
+            android:textColor="#FF9BAE"
+            android:textSize="7sp"
+            android:textStyle="bold"
+            android:letterSpacing="0.08"
+            android:maxLines="1"
+            android:ellipsize="end" />
+
+        <FrameLayout
+            android:layout_width="match_parent"
+            android:layout_height="0dp"
+            android:layout_weight="1"
+            android:layout_marginTop="8dp">
+
+            <androidx.recyclerview.widget.RecyclerView
+                android:id="@+id/recyclerInstalledGames"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:clipToPadding="false"
+                android:paddingTop="2dp"
+                android:paddingBottom="5dp"
+                android:overScrollMode="never" />
+
+            <TextView
+                android:id="@+id/txtEmptyApps"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:gravity="center"
+                android:text="NO MATCHING APPS FOUND"
+                android:textColor="#B77D8B"
+                android:textSize="10sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+        </FrameLayout>
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="50dp"
+            android:layout_marginTop="7dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/btnCancelAddGame"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="0.85"
+                android:background="@drawable/bg_add_game_cancel"
+                android:text="CANCEL"
+                android:textColor="#E0B6C0"
+                android:textSize="9sp"
+                android:textStyle="bold"
+                android:stateListAnimator="@null" />
+
+            <View
+                android:layout_width="9dp"
+                android:layout_height="1dp" />
+
+            <Button
+                android:id="@+id/btnConfirmAddGame"
+                android:layout_width="0dp"
+                android:layout_height="match_parent"
+                android:layout_weight="1.5"
+                android:background="@drawable/bg_add_game_button"
+                android:text="ADD TO LIBRARY  ›"
+                android:textColor="#FFFFFF"
+                android:textStyle="bold"
+                android:textSize="9sp"
+                android:stateListAnimator="@null" />
+        </LinearLayout>
     </LinearLayout>
-    <TextView android:id="@+id/txtSelectedApp" android:layout_width="match_parent" android:layout_height="27dp"
-        android:gravity="center_vertical" android:text="SELECT AN APP" android:textColor="#A5CBE7" android:textSize="8sp" android:letterSpacing="0.08" />
-    <FrameLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/recyclerInstalledGames" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:clipToPadding="false" android:paddingTop="3dp" android:paddingBottom="5dp" android:overScrollMode="never" />
-        <TextView android:id="@+id/txtEmptyApps" android:layout_width="match_parent" android:layout_height="match_parent"
-            android:gravity="center" android:text="NO MATCHING APPS FOUND" android:textColor="#91A9C4" android:textSize="11sp" android:visibility="gone" />
-    </FrameLayout>
-    <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical" android:orientation="horizontal">
-        <Button android:id="@+id/btnCancelAddGame" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="0.8"
-            android:background="@drawable/bg_add_game_cancel" android:text="CANCEL" android:textColor="#B4C8DB" android:textSize="10sp" />
-        <View android:layout_width="9dp" android:layout_height="1dp" />
-        <Button android:id="@+id/btnConfirmAddGame" android:layout_width="0dp" android:layout_height="match_parent" android:layout_weight="1.5"
-            android:background="@drawable/bg_add_game_button" android:text="ADD TO LIBRARY  ›" android:textColor="#E7F7FF" android:textStyle="bold" android:textSize="10sp" />
-    </LinearLayout>
-</LinearLayout>
+</FrameLayout>
