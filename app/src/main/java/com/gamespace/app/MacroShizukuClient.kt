@@ -58,6 +58,7 @@ object MacroShizukuClient {
 
         return try {
             val apkPath = context.applicationContext.applicationInfo.sourceDir
+            // MacroShellMain is a class in the stable Kotlin namespace, not the installed application ID.
             val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.MacroShellMain"
             val started = newProcessMethod.invoke(
                 null,
