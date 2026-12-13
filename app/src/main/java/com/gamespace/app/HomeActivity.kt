@@ -4,6 +4,7 @@ import android.Manifest
 import android.animation.ValueAnimator
 import android.animation.AnimatorListenerAdapter
 import android.app.ActivityManager
+import android.app.AlertDialog
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
@@ -51,6 +52,7 @@ class HomeActivity : GameSuiteActivity() {
     private lateinit var gameList: LinearLayout
     private val energyCapsules = mutableListOf<EnergyCapsuleView>()
     private var gameDetailDialog: Dialog? = null
+    private var energyAdInProgress = false
     private lateinit var connection: TextView
     private lateinit var rxValue: TextView
     private lateinit var txValue: TextView
@@ -252,7 +254,7 @@ class HomeActivity : GameSuiteActivity() {
             selected = profile
             renderGames()
             if (EnergyCoreStore.hasActiveSession(this@HomeActivity, profile.id)) {
-                openSessionControl(profile, autoLaunch = false)
+                openSessionControl(profile)
             } else {
                 openGameDetail(profile)
             }
@@ -367,22 +369,13 @@ class HomeActivity : GameSuiteActivity() {
             addView(label("SESSION CONTROL", 8f, ACCENT_LIGHT, true, .05f))
         }
         shell.addView(sessionRow, LinearLayout.LayoutParams(-1, dp(58)).apply { topMargin = dp(10) })
-        shell.addView(action("OPEN SESSION CONTROL  ›", false).apply {
-            setOnClickListener {
-                dialog.dismiss()
-                openSessionControl(profile, autoLaunch = false)
-            }
-        }, LinearLayout.LayoutParams(-1, dp(43)).apply { topMargin = dp(9) })
-
-        val swipe = SwipeLaunchView(this).apply {
-            listener = object : SwipeLaunchView.Listener {
-                override fun onSwipeStarted() = Unit
-                override fun onSwipeProgress(progress: Float) = Unit
-                override fun onSwipeCancelled() = Unit
-                override fun onSwipeCompleted() {
-                    dialog.dismiss()
-                    openSessionControl(profile, autoLaunch = true)
-                }
+        val swipe = SwipeLaunchView(this)
+        swipe.listener = object : SwipeLaunchView.Listener {
+            override fun onSwipeStarted() = Unit
+            override fun onSwipeProgress(progress: Float) = Unit
+            override fun onSwipeCancelled() = Unit
+            override fun onSwipeCompleted() {
+                beginSession(profile, swipe, detailEnergy)
             }
         }
         shell.addView(swipe, LinearLayout.LayoutParams(-1, dp(62)).apply { topMargin = dp(10) })
@@ -408,24 +401,90 @@ class HomeActivity : GameSuiteActivity() {
         gameDetailDialog = dialog
     }
 
-    private fun openSessionControl(profile: GameProfile, autoLaunch: Boolean) {
-        val intent = Intent(this, RunDashboardActivity::class.java).apply {
-            putExtra(RunDashboardActivity.EXTRA_GAME_ID, profile.id)
-            putExtra(RunDashboardActivity.EXTRA_AUTO_LAUNCH, autoLaunch)
+    /** The actual Session Control workspace contains Library, Ambient Space and device tools. */
+    private fun openSessionControl(profile: GameProfile) {
+        val intent = Intent(this, GameListActivity::class.java).apply {
+            putExtra(GameListActivity.EXTRA_PRESELECTED_GAME_ID, profile.id)
         }
         startActivity(intent)
+        overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
     }
 
-    private fun beginSession() {
-        val profile = selected ?: return
-        if (libraryLaunchAnimator != null) return
-        val canLaunch = profile.packageName?.let { packageManager.getLaunchIntentForPackage(it) != null } == true
+    /** The Home Library's completed swipe is the only fresh-session entry point. */
+    private fun beginSession(
+        profile: GameProfile,
+        swipe: SwipeLaunchView,
+        energyView: EnergyCapsuleView
+    ) {
+        if (libraryLaunchAnimator != null || energyAdInProgress) {
+            swipe.reset()
+            return
+        }
+        val canLaunch = profile.packageName?.let {
+            packageManager.getLaunchIntentForPackage(it) != null
+        } == true
         if (!canLaunch) {
+            swipe.reset()
             Toast.makeText(this, "Game belum terpasang atau launcher tidak tersedia.", Toast.LENGTH_LONG).show()
             return
         }
 
-        // This cinematic belongs only to Home > Game Library. The legacy splash remains untouched.
+        when (EnergyCoreStore.beginSession(this, profile.id)) {
+            EnergyLaunchResult.NEEDS_REFILL -> {
+                swipe.reset()
+                showEnergyRefillDialog(swipe, energyView)
+            }
+            EnergyLaunchResult.SESSION_ACTIVE -> {
+                gameDetailDialog?.dismiss()
+                refreshEnergyIndicators(false)
+                openSessionControl(profile)
+            }
+            EnergyLaunchResult.STARTED -> {
+                refreshEnergyIndicators(true)
+                gameDetailDialog?.dismiss()
+                startSessionControlTransition(profile, sessionChargeApplied = true)
+            }
+        }
+    }
+
+    private fun showEnergyRefillDialog(swipe: SwipeLaunchView, energyView: EnergyCapsuleView) {
+        if (energyAdInProgress || isFinishing || isDestroyed) return
+        AlertDialog.Builder(this)
+            .setTitle("ENERGY CORE TIDAK CUKUP")
+            .setMessage("Recharge Energy Core untuk membuka Session Control.")
+            .setNegativeButton("NANTI", null)
+            .setPositiveButton("WATCH AD  ·  +40%") { _, _ ->
+                if (energyAdInProgress || isFinishing || isDestroyed) return@setPositiveButton
+                energyAdInProgress = true
+                OverlayService.hidePanelForPremiumGate()
+                RewardedUnlockManager.showEnergyRefill(this) { success, message ->
+                    runOnUiThread {
+                        energyAdInProgress = false
+                        OverlayService.restorePanelAfterPremiumGate()
+                        if (isFinishing || isDestroyed) return@runOnUiThread
+                        if (success) {
+                            val updated = EnergyCoreStore.addRewardedEnergy(this)
+                            energyView.setEnergy(updated.percent, animate = true)
+                            refreshEnergyIndicators(animate = true)
+                            // No success message; the plasma capsule shows the +40% refill.
+                            swipe.reset()
+                        } else {
+                            swipe.reset()
+                            Toast.makeText(
+                                this,
+                                message.ifBlank { "Rewarded Ad belum tersedia. Coba lagi nanti." },
+                                Toast.LENGTH_LONG
+                            ).show()
+                        }
+                    }
+                }
+            }
+            .setOnCancelListener { swipe.reset() }
+            .show()
+    }
+
+    private fun startSessionControlTransition(profile: GameProfile, sessionChargeApplied: Boolean) {
+        if (libraryLaunchAnimator != null) return
         val overlay = CubeReactorLibraryLaunchView(this, profile.displayName)
         libraryLaunchOverlay = overlay
         root.addView(overlay, FrameLayout.LayoutParams(-1, -1))
@@ -433,6 +492,16 @@ class HomeActivity : GameSuiteActivity() {
         overlay.animate().alpha(1f).setDuration(160L).setInterpolator(DecelerateInterpolator(1.2f)).start()
 
         var cancelled = false
+        var sessionHandedOff = false
+        var chargeRefunded = false
+        fun refundIfNeeded() {
+            if (sessionChargeApplied && !sessionHandedOff && !chargeRefunded) {
+                chargeRefunded = true
+                EnergyCoreStore.cancelSession(this@HomeActivity, profile.id)
+                refreshEnergyIndicators(true)
+            }
+        }
+
         val animator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = CubeReactorLibraryLaunchView.DURATION_MS
             interpolator = DecelerateInterpolator(1.08f)
@@ -440,16 +509,30 @@ class HomeActivity : GameSuiteActivity() {
             addListener(object : AnimatorListenerAdapter() {
                 override fun onAnimationCancel(animation: android.animation.Animator) {
                     cancelled = true
+                    refundIfNeeded()
                 }
                 override fun onAnimationEnd(animation: android.animation.Animator) {
                     libraryLaunchAnimator = null
-                    if (cancelled || isFinishing || isDestroyed) return
+                    if (cancelled || isFinishing || isDestroyed) {
+                        refundIfNeeded()
+                        return
+                    }
                     libraryLaunchOverlay = null
                     root.removeView(overlay)
-                    startActivity(Intent(this@HomeActivity, GameListActivity::class.java).apply {
-                        putExtra(GameListActivity.EXTRA_PRESELECTED_GAME_ID, profile.id)
-                    })
-                    overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
+                    try {
+                        startActivity(Intent(this@HomeActivity, GameListActivity::class.java).apply {
+                            putExtra(GameListActivity.EXTRA_PRESELECTED_GAME_ID, profile.id)
+                        })
+                        sessionHandedOff = true
+                        overridePendingTransition(R.anim.futuristic_enter, R.anim.futuristic_exit)
+                    } catch (error: Throwable) {
+                        refundIfNeeded()
+                        Toast.makeText(
+                            this@HomeActivity,
+                            "Session Control gagal dibuka: ${error.message ?: "unknown error"}",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
                 }
             })
         }
