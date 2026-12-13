@@ -108,11 +108,8 @@
                     android:paddingStart="104dp" android:paddingEnd="104dp"
                     android:paddingTop="0dp" android:paddingBottom="0dp" />
             </FrameLayout>
-            <Button android:id="@+id/btnAddGame" android:layout_width="match_parent" android:layout_height="47dp"
-                android:layout_marginTop="7dp" android:background="@drawable/bg_add_game_button"
-                android:stateListAnimator="@null" android:textColor="#FFFFFF"
-                android:textStyle="bold" android:textSize="10sp" android:letterSpacing="0.10"
-                android:text="＋   ADD GAME TO LIBRARY   ›" />
+            <Button android:id="@+id/btnAddGame" android:layout_width="match_parent" android:layout_height="0dp"
+                android:visibility="gone" android:text="ADD GAME" />
         </LinearLayout>
 
         <!-- Compact telemetry / device state -->
