@@ -11,6 +11,7 @@ import android.content.IntentFilter
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.widget.TextView
+import android.widget.Toast
 import android.widget.Button
 import android.view.ViewGroup
 import android.view.View
@@ -163,6 +164,13 @@ class GameListActivity : GameSuiteActivity() {
             }
         })
         val sessionProfiles = store.loadAll()
+        val preselectedGameId = intent.getStringExtra(EXTRA_PRESELECTED_GAME_ID)
+        val authorizedProfile = sessionProfiles.firstOrNull { it.id == preselectedGameId }
+        if (authorizedProfile == null || !EnergyCoreStore.hasActiveSession(this, authorizedProfile.id)) {
+            Toast.makeText(this, "Session Control memerlukan sesi game aktif dari Home Library.", Toast.LENGTH_LONG).show()
+            finish()
+            return
+        }
         adapter = GameListAdapter(
             sessionProfiles,
             packageManager,
@@ -171,7 +179,6 @@ class GameListActivity : GameSuiteActivity() {
             launchWithGalaxyTransition(profile)
         }
         recycler.adapter = adapter
-        val preselectedGameId = intent.getStringExtra(EXTRA_PRESELECTED_GAME_ID)
         recycler.post {
             val selectedPosition = sessionProfiles.indexOfFirst { it.id == preselectedGameId }
             if (selectedPosition >= 0) recycler.scrollToPosition(selectedPosition)
