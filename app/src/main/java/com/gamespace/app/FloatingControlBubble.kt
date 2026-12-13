@@ -387,6 +387,7 @@ class FloatingControlBubble(
         quickToggleSection = null
         editorPositionLabel = null
         shortcutContainer = null
+        shortcutDeleteMode = false
         wifiStatusText = null
         bluetoothStatusText = null
         quickSystemStatusViews.clear()
@@ -1078,51 +1079,36 @@ class FloatingControlBubble(
             return
         }
         val launchIntent = context.packageManager.getLaunchIntentForPackage(packageName)
-        val component = launchIntent?.component
-        if (component == null) {
+        if (launchIntent == null) {
             showMessage("Aplikasi tidak punya launcher activity")
             return
         }
-        val flat = component.flattenToShortString()
-        if (!Regex("[A-Za-z0-9_.$/]+$").matches(flat)) {
-            showMessage("Komponen aplikasi tidak valid")
-            return
-        }
-        showMessage("Membuka aplikasi…")
-        ioExecutor.execute {
-            val output = runPrivilegedCommand("am start --windowingMode 5 --activity-multiple-task -n '$flat'")
-            val failed = output.isNullOrBlank() || listOf("Error:", "Exception", "Unknown option", "Permission Denial", "not found")
-                .any { output.contains(it, ignoreCase = true) }
-            handler.post {
-                if (!failed) {
-                    showMessage("Perintah pop-up dikirim ke sistem")
-                } else {
-                    try {
-                        context.startActivity(launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                        showMessage("Mode pop-up ditolak sistem; aplikasi dibuka biasa")
-                    } catch (error: Exception) {
-                        showMessage("Aplikasi gagal dibuka: ${error.message ?: "periksa izin MIUI"}")
-                    }
-                }
-            }
-        }
-    }
 
-    private fun runPrivilegedCommand(command: String): String? {
-        return try {
-            when {
-                ShizukuManager.hasPermission() -> {
-                    if (ShizukuFeatureGate.requireReady(context, "Privileged Window Control")) {
-                        ShizukuManager.execWhenReady(context.applicationContext, command, 6500L)
-                    } else null
-                }
-                RootUtils.isRootAvailable() -> RootUtils.runAsRoot(command)
-                else -> {
-                    ShizukuFeatureGate.requireReady(context, "Privileged Window Control")
-                    null
-                }
+        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            // Use public Android launch bounds only. The ROM may honor them as a freeform window.
+            // If freeform is unavailable, Android simply opens the app in its normal window.
+            val metrics = context.resources.displayMetrics
+            val screenWidth = metrics.widthPixels.coerceAtLeast(1)
+            val screenHeight = metrics.heightPixels.coerceAtLeast(1)
+            val targetWidth = (screenWidth * (if (screenWidth >= screenHeight) 0.58f else 0.88f))
+                .toInt().coerceIn(1, screenWidth)
+            val targetHeight = (screenHeight * (if (screenWidth >= screenHeight) 0.82f else 0.72f))
+                .toInt().coerceIn(1, screenHeight)
+            val left = (screenWidth - targetWidth) / 2
+            val top = (screenHeight - targetHeight) / 2
+            val bounds = Rect(left, top, left + targetWidth, top + targetHeight)
+            val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
+            context.startActivity(launchIntent, options.toBundle())
+            showMessage("Aplikasi dibuka · jendela kecil jika didukung Android")
+        } catch (_: Exception) {
+            try {
+                context.startActivity(launchIntent)
+                showMessage("Aplikasi dibuka dalam tampilan biasa")
+            } catch (error: Exception) {
+                showMessage("Aplikasi gagal dibuka: \${error.message ?: "periksa izin Android"}")
             }
-        } catch (_: Exception) { null }
+        }
     }
 
     private fun buildLeftDeck(): LinearLayout {
@@ -1296,7 +1282,7 @@ class FloatingControlBubble(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        quickHeader.addView(TextView(context).apply {
+        val title = TextView(context).apply {
             text = "QUICK TOGGLE"
             textSize = 11f
             letterSpacing = 0.20f
@@ -1304,24 +1290,99 @@ class FloatingControlBubble(
             setTextColor(HUD_CYAN)
             tag = "hud-label"
             gravity = Gravity.CENTER_VERTICAL
-        }, LinearLayout.LayoutParams(0, dp(28), 1f))
+        }
+        quickToggleTitleView = title
+        quickHeader.addView(title, LinearLayout.LayoutParams(0, dp(28), 1f))
+
+        val backButton = headerButton("back") { showQuickToggleSection(null) }.apply {
+            visibility = View.GONE
+        }
+        quickToggleBackButton = backButton
+        quickHeader.addView(backButton, LinearLayout.LayoutParams(dp(34), dp(34)).apply {
+            rightMargin = dp(4)
+        })
         quickHeader.addView(headerButton("collapse") {
             collapsePanel()
         }, LinearLayout.LayoutParams(dp(40), dp(40)))
         deck.addView(quickHeader, LinearLayout.LayoutParams(-1, dp(44)))
+
         val scroll = ScrollView(context).apply {
             isFillViewport = false
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
         }
-        val switches = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        quickTogglesContent = switches
-        buildQuickToggles(switches)
-        scroll.addView(switches)
+        val content = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        quickTogglesContent = content
+        scroll.addView(content)
         deck.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(4) })
+        showQuickToggleSection(null)
+
         deck.addView(buildVolumeControl(), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(5) })
         deck.addView(buildBrightnessControl(), LinearLayout.LayoutParams(-1, dp(44)).apply { topMargin = dp(2) })
         return deck
+    }
+
+    private fun showQuickToggleSection(section: String?) {
+        quickToggleSection = section?.takeIf { it == "system" || it == "shortcut" }
+        quickToggleTitleView?.text = when (quickToggleSection) {
+            "system" -> "SYSTEM"
+            "shortcut" -> "SHORTCUT"
+            else -> "QUICK TOGGLE"
+        }
+        quickToggleBackButton?.visibility = if (quickToggleSection == null) View.GONE else View.VISIBLE
+
+        val content = quickTogglesContent ?: return
+        content.removeAllViews()
+        toggleLabels.clear()
+        quickToggleGrid = null
+        when (quickToggleSection) {
+            "system" -> buildQuickToggles(content)
+            "shortcut" -> buildShortcutQuickSection(content)
+            else -> buildQuickToggleChooser(content)
+        }
+    }
+
+    private fun buildQuickToggleChooser(content: LinearLayout) {
+        content.addView(sectionLabel("CHOOSE QUICK ACCESS"))
+        content.addView(hudShortcutCard(
+            "apps",
+            "Shortcut",
+            "WhatsApp · Instagram · installed apps"
+        ) {
+            showQuickToggleSection("shortcut")
+        }, LinearLayout.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) })
+        content.addView(hudShortcutCard(
+            "gear",
+            "System",
+            "Monitor · Nexus · Sensitivity · game controls"
+        ) {
+            showQuickToggleSection("system")
+        }, LinearLayout.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT
+        ))
+    }
+
+    private fun buildShortcutQuickSection(content: LinearLayout) {
+        content.addView(sectionLabel("APP SHORTCUTS"))
+        content.addView(smallLabel("Tap an app to open it. Hold an app icon to enter remove mode."))
+        val horizontalScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        shortcutContainer = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        horizontalScroll.addView(shortcutContainer)
+        content.addView(horizontalScroll, LinearLayout.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT, dp(70)
+        ).apply { topMargin = dp(7) })
+        refreshShortcutBar()
+        content.addView(smallLabel("ADD APP opens the installed-app list on this device."))
     }
 
     private fun buildNavigationRail(): LinearLayout {
