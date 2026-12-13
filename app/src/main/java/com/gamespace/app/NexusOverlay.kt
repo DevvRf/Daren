@@ -1,7 +1,6 @@
 package com.gamespace.app
 
 import android.content.Context
-import android.content.pm.ApplicationInfo
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
@@ -14,12 +13,10 @@ import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.ArrayAdapter
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
-import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,10 +35,6 @@ class NexusOverlay(
     private val onEditorClosed: (Boolean) -> Unit = {},
     private val onSequenceRequested: (NexusTemplate, (String?) -> Unit) -> Unit = { _, done -> done("Nexus runtime tidak tersedia.") }
 ) {
-    private data class AppChoice(val packageName: String, val label: String) {
-        override fun toString(): String = label
-    }
-
     private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val themePrefs = context.getSharedPreferences("gamesuite_floating_panel", Context.MODE_PRIVATE)
     private val density = context.resources.displayMetrics.density
@@ -51,19 +44,12 @@ class NexusOverlay(
     private val bubbleWindows = linkedMapOf<String, Pair<TextView, WindowManager.LayoutParams>>()
     private var editorView: View? = null
     private var editorParams: WindowManager.LayoutParams? = null
-    private var targetRows: LinearLayout? = null
-    private var templateNameInput: EditText? = null
-    private var triggerAppSpinner: Spinner? = null
-    private var targetAppSpinner: Spinner? = null
     private var bubbleSettingsView: View? = null
     private var bubbleSettingsParams: WindowManager.LayoutParams? = null
-    private var appChoicesCache: List<AppChoice>? = null
+    private var targetCountView: TextView? = null
     private var editing = false
-    private var settingsExpanded = false
-    private var compactSettings = false
     private var dismissed = false
     private var closeCallbackSent = false
-    private var selectedTargetId: String? = draft.targets.firstOrNull()?.id
     private val sequenceBusy = AtomicBoolean(false)
     private var accent = runCatching { Color.parseColor(themePrefs.getString("theme_accent", "#FF1744") ?: "#FF1744") }.getOrDefault(Color.rgb(255, 23, 68))
     private var panelStartRawX = 0f
@@ -98,7 +84,7 @@ class NexusOverlay(
         removeEditor()
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+            setPadding(dp(11), dp(8), dp(11), dp(8))
             background = panelDrawable()
             elevation = dp(18).toFloat()
         }
@@ -107,31 +93,24 @@ class NexusOverlay(
             gravity = Gravity.CENTER_VERTICAL
         }
         val dragHandle = TextView(context).apply {
-            text = "⠿  NEXUS  /  SEQUENCE LAB"
-            textSize = 12f
+            text = "⠿  NEXUS  /  BUBBLE EDITOR"
+            textSize = 11f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
-            letterSpacing = 0.075f
+            letterSpacing = 0.055f
             setTextColor(Color.WHITE)
-            setPadding(dp(4), dp(8), dp(4), dp(8))
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(7), dp(4), dp(7))
         }
-        header.addView(dragHandle, LinearLayout.LayoutParams(0, dp(42), 1f))
-        header.addView(editorButton(if (settingsExpanded) "HIDE" else "SET", Color.rgb(26, 70, 91)) {
-            settingsExpanded = !settingsExpanded
-            buildEditor()
-            renderEditBubbles()
-        }, LinearLayout.LayoutParams(dp(48), dp(38)).apply { rightMargin = dp(4) })
-        header.addView(editorButton(if (compactSettings) "FULL" else "SMALL", Color.rgb(37, 49, 68)) {
-            compactSettings = !compactSettings
-            buildEditor()
-            renderEditBubbles()
-        }, LinearLayout.LayoutParams(dp(54), dp(38)).apply { rightMargin = dp(4) })
-        header.addView(editorButton("+", Color.rgb(26, 70, 91)) { addTarget() }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-            rightMargin = dp(4)
-        })
-        header.addView(editorButton("SAVE", accent, true) { saveDraft() }, LinearLayout.LayoutParams(dp(58), dp(38)))
-        header.addView(editorButton("✕", Color.rgb(48, 53, 66)) { closeEditor(false) }, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
-            leftMargin = dp(4)
-        })
+        header.addView(dragHandle, LinearLayout.LayoutParams(0, dp(38), 1f))
+        header.addView(editorButton("+ TARGET", Color.rgb(26, 70, 91), true) {
+            addTarget()
+        }, LinearLayout.LayoutParams(dp(82), dp(36)).apply { rightMargin = dp(5) })
+        header.addView(editorButton("SAVE", accent, true) {
+            saveDraft()
+        }, LinearLayout.LayoutParams(dp(54), dp(36)).apply { rightMargin = dp(5) })
+        header.addView(editorButton("✕", Color.rgb(48, 53, 66)) {
+            closeEditor(false)
+        }, LinearLayout.LayoutParams(dp(34), dp(36)))
         dragHandle.setOnTouchListener { _, event ->
             val params = editorParams
             if (params == null) return@setOnTouchListener false
@@ -145,7 +124,8 @@ class NexusOverlay(
                 }
                 MotionEvent.ACTION_MOVE -> {
                     params.x = panelStartX + (event.rawX - panelStartRawX).roundToInt()
-                    params.y = (panelStartY + (event.rawY - panelStartRawY).roundToInt()).coerceIn(0, screen.y - dp(100))
+                    params.y = (panelStartY + (event.rawY - panelStartRawY).roundToInt())
+                        .coerceIn(0, screen.y - dp(80))
                     runCatching { wm.updateViewLayout(editorView, params) }
                     true
                 }
@@ -155,93 +135,26 @@ class NexusOverlay(
         }
         root.addView(header)
 
-        val hint = TextView(context).apply {
-            text = "TRIGGER CORE → TARGET SEQUENCE     TAP = POINT  /  SLIDE = DIRECTIONAL TRACK"
+        val count = TextView(context).apply {
+            text = "TARGETS  ·  " + draft.targets.size + "/" + NexusLimits.MAX_TARGETS
             textSize = 10f
-            setTextColor(Color.rgb(163, 185, 205))
-            setPadding(dp(3), dp(2), dp(3), dp(8))
-        }
-        root.addView(hint)
-
-        val scroll = ScrollView(context).apply {
-            isFillViewport = false
-            isVerticalScrollBarEnabled = true
-            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
-        }
-        val body = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-        }
-        scroll.addView(body)
-        scroll.visibility = if (settingsExpanded) View.VISIBLE else View.GONE
-
-        body.addView(section("TEMPLATE"))
-        val name = EditText(context).apply {
-            setSingleLine(true)
-            textSize = 13f
-            setTextColor(Color.WHITE)
-            setHintTextColor(Color.GRAY)
-            this.hint = "Nama template Nexus"
-            setText(draft.name)
-            background = inputDrawable()
-            setPadding(dp(10), dp(7), dp(10), dp(7))
-        }
-        templateNameInput = name
-        body.addView(name, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
-            bottomMargin = dp(8)
-        })
-
-        val apps = appChoicesCache ?: listOf(
-            AppChoice(draft.triggerPackage, "${draft.triggerAppName}  ·  ${draft.triggerPackage}"),
-            AppChoice(draft.targetPackage, "${draft.targetAppName}  ·  ${draft.targetPackage}")
-        ).filter { it.packageName.isNotBlank() }.distinctBy { it.packageName }
-        body.addView(section("TRIGGER SOFTWARE"))
-        triggerAppSpinner = appSpinner(apps, draft.triggerPackage)
-        body.addView(triggerAppSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
-            bottomMargin = dp(8)
-        })
-        body.addView(TextView(context).apply {
-            text = "Trigger Software harus sama dengan game aktif di Library. Target Software boleh berbeda."
-            textSize = 8f
-            setTextColor(Color.rgb(145, 164, 183))
-            setPadding(dp(2), 0, dp(2), dp(7))
-        })
-        body.addView(section("TARGET SOFTWARE"))
-        targetAppSpinner = appSpinner(apps, draft.targetPackage)
-        body.addView(targetAppSpinner, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(42)).apply {
-            bottomMargin = dp(6)
-        })
-        body.addView(TextView(context).apply {
-            text = "Sentuhan hanya dapat diterima aplikasi yang sedang berada di layar depan. Untuk hasil langsung, jalankan Nexus saat Target Software sedang terbuka."
-            textSize = 9f
-            setTextColor(Color.rgb(150, 170, 190))
-            setPadding(dp(2), 0, dp(2), dp(8))
-        })
-
-        val targetHeader = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, dp(10), 0, dp(5))
-        }
-        targetHeader.addView(section("TARGET SEQUENCE"), LinearLayout.LayoutParams(0, dp(30), 1f))
-        targetHeader.addView(editorButton("+ ADD", Color.rgb(26, 70, 91)) { addTarget() }, LinearLayout.LayoutParams(dp(88), dp(34)))
-        body.addView(targetHeader)
-
-        targetRows = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        body.addView(targetRows)
-        renderTargetRows()
-
-        val settingsHeight = (screen.y - dp(112)).coerceAtLeast(dp(150))
-            .coerceAtMost(dp(if (compactSettings) 230 else 410))
-        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, if (settingsExpanded) settingsHeight else 0))
-        root.addView(TextView(context).apply {
-            text = if (settingsExpanded) "TUTUP SETTING UNTUK MELIHAT AREA GAME" else "GESER BUBBLE · SET UNTUK PENGATURAN"
-            textSize = 8f
-            letterSpacing = 0.08f
+            typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
+            letterSpacing = 0.055f
             setTextColor(accent)
-            setPadding(dp(2), dp(7), dp(2), 0)
+            setPadding(dp(4), dp(6), dp(4), dp(1))
+        }
+        targetCountView = count
+        root.addView(count)
+
+        root.addView(TextView(context).apply {
+            text = "GESER BUBBLE UNTUK POSISI  ·  KETUK BUBBLE UNTUK PENGATURAN"
+            textSize = 9f
+            letterSpacing = 0.015f
+            setTextColor(Color.rgb(166, 187, 207))
+            setPadding(dp(4), dp(3), dp(4), dp(3))
         })
 
-        val width = minOf(dp(430), (screen.x - dp(20)).coerceAtLeast(dp(280)))
+        val width = minOf(dp(380), (screen.x - dp(20)).coerceAtLeast(dp(270)))
         val params = WindowManager.LayoutParams(
             width,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -253,85 +166,26 @@ class NexusOverlay(
             x = 0
             y = dp(17)
             softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-            setTitle("Nexus Editor")
+            setTitle("Nexus Bubble Editor")
         }
         try {
             wm.addView(root, params)
             editorView = root
             editorParams = params
-            loadAppChoicesAsync()
         } catch (error: Throwable) {
-            Toast.makeText(context, "Nexus Editor gagal dibuka: ${error.message ?: error.javaClass.simpleName}", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Nexus Editor gagal dibuka: " + (error.message ?: error.javaClass.simpleName), Toast.LENGTH_LONG).show()
             closeEditor(false)
         }
     }
 
-    private fun renderTargetRows() {
-        val container = targetRows ?: return
-        container.removeAllViews()
-        draft.targets.forEachIndexed { index, target ->
-            val card = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(dp(9), dp(7), dp(9), dp(8))
-                background = rounded(Color.rgb(19, 20, 27), Color.argb(125, Color.red(accent), Color.green(accent), Color.blue(accent)), dp(11))
-            }
-            val top = LinearLayout(context).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-            top.addView(TextView(context).apply {
-                text = "TARGET ${index + 1}  /  ${if (target.actionType == NexusTarget.ACTION_SLIDE) "SLIDE TRACK" else "TAP POINT"}"
-                textSize = 10f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
-                setTextColor(accent)
-            }, LinearLayout.LayoutParams(0, dp(30), 1f))
-            top.addView(editorButton("REMOVE", Color.rgb(67, 38, 48)) { removeTarget(target.id) }, LinearLayout.LayoutParams(dp(70), dp(30)))
-            card.addView(top)
-
-            val labelInput = EditText(context).apply {
-                setSingleLine(true)
-                textSize = 11f
-                setTextColor(Color.WHITE)
-                setHintTextColor(Color.GRAY)
-                hint = "Nama aksi, contoh: Skill 1"
-                setText(target.label)
-                background = inputDrawable()
-                setPadding(dp(8), dp(5), dp(8), dp(5))
-                addTextChangedListener(object : TextWatcher {
-                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
-                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
-                        updateTarget(target.id) { it.copy(label = s?.toString().orEmpty()) }
-                    }
-                    override fun afterTextChanged(s: Editable?) = Unit
-                })
-            }
-            card.addView(labelInput, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(36)).apply {
-                topMargin = dp(4)
-            })
-
-            card.addView(TextView(context).apply {
-                text = "SETTINGS LINKED TO THIS BUBBLE  ·  tap its marker on the game screen to edit opacity, size, timing and slide path."
-                textSize = 8f
-                setTextColor(Color.rgb(145, 164, 183))
-                setPadding(dp(2), dp(7), dp(2), dp(4))
-            })
-            container.addView(card, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = dp(7)
-            })
-        }
-        if (draft.targets.isEmpty()) {
-            container.addView(TextView(context).apply {
-                text = "Belum ada Target. Tekan ADD TARGET untuk menambahkan titik sentuh."
-                textSize = 10f
-                setTextColor(Color.rgb(170, 188, 205))
-                setPadding(dp(4), dp(8), dp(4), dp(12))
-            })
-        }
+    private fun updateTargetCount() {
+        targetCountView?.text = "TARGETS  ·  " + draft.targets.size + "/" + NexusLimits.MAX_TARGETS
     }
 
     private fun seekDisplay(title: String, value: Int, suffix: String): String =
-        if (suffix == " ms") "$title · $value ms / ${String.format(java.util.Locale.US, "%.2f s", value / 1000f)}"
-        else "$title · $value$suffix"
+        if (suffix == " ms") {
+            title + " · " + value + " ms / " + String.format(java.util.Locale.US, "%.2f s", value / 1000f)
+        } else title + " · " + value + suffix
 
     private fun seekLine(
         title: String,
@@ -342,9 +196,9 @@ class NexusOverlay(
     ): Pair<TextView, SeekBar> {
         val label = TextView(context).apply {
             text = seekDisplay(title, value, suffix)
-            textSize = 9f
-            setTextColor(Color.rgb(211, 225, 238))
-            setPadding(dp(1), dp(5), dp(1), 0)
+            textSize = 11f
+            setTextColor(Color.rgb(220, 231, 241))
+            setPadding(dp(2), dp(7), dp(2), dp(1))
         }
         val seek = SeekBar(context).apply {
             this.max = max
@@ -363,78 +217,12 @@ class NexusOverlay(
         return label to seek
     }
 
-    private fun appSpinner(options: List<AppChoice>, selectedPackage: String): Spinner {
-        val spinner = Spinner(context)
-        val adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, options)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spinner.adapter = adapter
-        val index = options.indexOfFirst { it.packageName == selectedPackage }
-        spinner.setSelection(index.coerceAtLeast(0))
-        return spinner
-    }
-
-    private fun loadAppChoicesAsync() {
-        if (appChoicesCache != null) return
-        Thread({
-            val choices = loadAppChoices()
-            main.post {
-                if (dismissed || !editing || editorView == null) return@post
-                appChoicesCache = choices
-                triggerAppSpinner?.let { setSpinnerChoices(it, choices, draft.triggerPackage) }
-                targetAppSpinner?.let { setSpinnerChoices(it, choices, draft.targetPackage) }
-            }
-        }, "Nexus-AppChoices").start()
-    }
-
-    private fun setSpinnerChoices(spinner: Spinner, choices: List<AppChoice>, selectedPackage: String) {
-        val adapter = ArrayAdapter(context, android.R.layout.simple_spinner_item, choices)
-        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item)
-        spinner.adapter = adapter
-        val index = choices.indexOfFirst { it.packageName == selectedPackage }
-        spinner.setSelection(index.coerceAtLeast(0))
-    }
-
-    private fun loadAppChoices(): List<AppChoice> {
-        appChoicesCache?.let { return it }
-        val pm = context.packageManager
-        val choices = runCatching {
-            pm.getInstalledApplications(0)
-                .filter { pm.getLaunchIntentForPackage(it.packageName) != null }
-                .map { info -> AppChoice(info.packageName, pm.getApplicationLabel(info).toString() + "  ·  " + info.packageName) }
-                .sortedBy { it.label.lowercase() }
-                .toMutableList()
-        }.getOrElse { mutableListOf() }
-        fun ensure(packageName: String, label: String) {
-            if (packageName.isNotBlank() && choices.none { it.packageName == packageName }) {
-                choices.add(0, AppChoice(packageName, "$label  ·  $packageName"))
-            }
-        }
-        ensure(gamePackage, gamePackage)
-        ensure(draft.triggerPackage, draft.triggerAppName)
-        ensure(draft.targetPackage, draft.targetAppName)
-        return choices
-    }
-
     private fun saveDraft() {
-        val name = templateNameInput?.text?.toString()?.trim().orEmpty().ifBlank { "Nexus Template" }
-        val triggerApp = triggerAppSpinner?.selectedItem as? AppChoice
-        val targetApp = targetAppSpinner?.selectedItem as? AppChoice
-        val selectedTriggerPackage = triggerApp?.packageName ?: draft.triggerPackage
-        if (selectedTriggerPackage != gamePackage) {
-            Toast.makeText(
-                context,
-                "Trigger Software harus sama dengan game yang sedang aktif di Library. Beralih ke sesi game tersebut untuk membuat template Nexus.",
-                Toast.LENGTH_LONG
-            ).show()
+        if (draft.triggerPackage != gamePackage) {
+            Toast.makeText(context, "Trigger Software harus sama dengan game yang sedang aktif di Library.", Toast.LENGTH_LONG).show()
             return
         }
-        val updated = draft.copy(
-            name = name,
-            triggerPackage = selectedTriggerPackage,
-            triggerAppName = triggerApp?.label?.substringBefore("  ·  ") ?: draft.triggerAppName,
-            targetPackage = targetApp?.packageName ?: draft.targetPackage,
-            targetAppName = targetApp?.label?.substringBefore("  ·  ") ?: draft.targetAppName
-        ).sanitized()
+        val updated = draft.sanitized()
         if (updated.targets.isEmpty()) {
             Toast.makeText(context, "Tambahkan minimal satu Target sebelum menyimpan template.", Toast.LENGTH_SHORT).show()
             return
@@ -449,32 +237,33 @@ class NexusOverlay(
 
     private fun addTarget() {
         if (draft.targets.size >= NexusLimits.MAX_TARGETS) {
-            Toast.makeText(context, "Maksimal ${NexusLimits.MAX_TARGETS} Target per template.", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Maksimal " + NexusLimits.MAX_TARGETS + " Target per template.", Toast.LENGTH_SHORT).show()
             return
         }
         val index = draft.targets.size
         val newTarget = NexusTarget(
-            label = "Target ${index + 1}",
+            label = "Target " + (index + 1),
             x = (0.72f + (index % 3) * 0.05f).coerceAtMost(0.94f),
             y = (0.48f + (index % 4) * 0.07f).coerceAtMost(0.90f),
             delayBeforeMs = 0
         )
         draft = draft.copy(targets = draft.targets + newTarget)
-        selectedTargetId = newTarget.id
-        settingsExpanded = true
-        buildEditor()
+        updateTargetCount()
         renderEditBubbles()
+        Toast.makeText(context, "Target " + (index + 1) + " ditambahkan. Ketuk bubble untuk mengaturnya.", Toast.LENGTH_SHORT).show()
     }
 
     private fun removeTarget(id: String) {
+        if (draft.targets.none { it.id == id }) return
+        removeBubbleSettings()
         draft = draft.copy(targets = draft.targets.filterNot { it.id == id })
-        selectedTargetId = draft.targets.firstOrNull()?.id
-        buildEditor()
+        updateTargetCount()
         renderEditBubbles()
     }
 
     private fun updateTarget(id: String, transform: (NexusTarget) -> NexusTarget) {
-        draft = draft.copy(targets = draft.targets.map { if (it.id == id) transform(it).sanitized() else it })
+        // Keep in-progress text input intact; NexusTarget.sanitized() runs on Save.
+        draft = draft.copy(targets = draft.targets.map { if (it.id == id) transform(it) else it })
     }
 
     private fun renderEditBubbles() {
@@ -620,7 +409,7 @@ class NexusOverlay(
             }
             setShadowLayer(dp(if (isTrigger) 7 else 4).toFloat(), 0f, dp(2).toFloat(),
                 Color.argb(if (isTrigger) 185 else 125, Color.red(accent), Color.green(accent), Color.blue(accent)))
-            alpha = opacity.coerceIn(0, 100) / 100f
+            alpha = if (edit) 1f else opacity.coerceIn(0, 100) / 100f
             elevation = dp(if (isTrigger) 18 else 10).toFloat()
             if (isTrigger) {
                 isFocusable = true
@@ -671,7 +460,6 @@ class NexusOverlay(
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         if (event.actionMasked == MotionEvent.ACTION_UP && !moved) {
-                            if (targetIndex != null) selectedTargetId = key
                             showBubbleSettings(key)
                         }
                         true
@@ -704,15 +492,18 @@ class NexusOverlay(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        header.addView(TextView(context).apply {
+        val titleView = TextView(context).apply {
             text = if (isTrigger) "NX CORE  /  TRIGGER SETTINGS"
-                else "TARGET  /  ${selectedTarget?.label?.uppercase().orEmpty()}"
-            textSize = 10f
-            letterSpacing = 0.055f
+                else "TARGET  /  " + (selectedTarget?.label?.uppercase().orEmpty())
+            textSize = 11f
+            letterSpacing = 0.045f
             typeface = android.graphics.Typeface.DEFAULT_BOLD
             setTextColor(accent)
             gravity = Gravity.CENTER_VERTICAL
-        }, LinearLayout.LayoutParams(0, dp(36), 1f))
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+        header.addView(titleView, LinearLayout.LayoutParams(0, dp(38), 1f))
         header.addView(editorButton("✕", Color.rgb(48, 53, 66)) {
             removeBubbleSettings()
         }, LinearLayout.LayoutParams(dp(36), dp(34)))
@@ -732,6 +523,32 @@ class NexusOverlay(
         fun addSeek(pair: Pair<TextView, SeekBar>) {
             body.addView(pair.first)
             body.addView(pair.second)
+        }
+
+        if (!isTrigger) {
+            body.addView(section("TARGET IDENTITY"))
+            val labelInput = EditText(context).apply {
+                setSingleLine(true)
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                setHintTextColor(Color.rgb(136, 153, 171))
+                hint = "Nama target, contoh: Skill 1"
+                setText(selectedTarget?.label.orEmpty())
+                background = inputDrawable()
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                addTextChangedListener(object : TextWatcher {
+                    override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+                    override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                        val value = s?.toString().orEmpty()
+                        updateTarget(key) { it.copy(label = value) }
+                        titleView.text = "TARGET  /  " + value.trim().ifBlank { "TARGET" }.uppercase()
+                    }
+                    override fun afterTextChanged(s: Editable?) = Unit
+                })
+            }
+            body.addView(labelInput, LinearLayout.LayoutParams(-1, dp(42)).apply {
+                bottomMargin = dp(8)
+            })
         }
 
         if (isTrigger) {
@@ -831,20 +648,25 @@ class NexusOverlay(
         }
 
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (!isTrigger) {
+            root.addView(editorButton("REMOVE TARGET", Color.rgb(79, 34, 47)) {
+                removeTarget(key)
+            }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
+        }
         root.addView(editorButton("DONE  ·  BACK TO BUBBLES", accent, true) {
             removeBubbleSettings()
         }, LinearLayout.LayoutParams(-1, dp(38)).apply { topMargin = dp(6) })
 
-        val popupWidth = minOf(dp(320), screen.x - dp(24)).coerceAtLeast(dp(260))
-        val popupHeight = minOf(dp(430), screen.y - dp(32)).coerceAtLeast(dp(250))
+        val popupWidth = minOf(dp(350), screen.x - dp(24)).coerceAtLeast(dp(270))
+        val popupHeight = minOf(dp(500), screen.y - dp(32)).coerceAtLeast(dp(280))
         val params = WindowManager.LayoutParams(
             popupWidth, popupHeight, overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.CENTER
+            softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
             setTitle(if (isTrigger) "Nexus Trigger Settings" else "Nexus Target Settings")
         }
         try {
@@ -867,9 +689,9 @@ class NexusOverlay(
         val cleanValue = value.coerceIn(minimum, maximum)
         val label = TextView(context).apply {
             text = "$title · $cleanValue$suffix"
-            textSize = 9f
-            setTextColor(Color.rgb(211, 225, 238))
-            setPadding(dp(1), dp(6), dp(1), 0)
+            textSize = 11f
+            setTextColor(Color.rgb(220, 231, 241))
+            setPadding(dp(2), dp(7), dp(2), dp(1))
         }
         val seek = SeekBar(context).apply {
             max = maximum - minimum
@@ -901,7 +723,7 @@ class NexusOverlay(
         val baseSize = dp(sizeDp)
         params.width = if (horizontalSlide) maxOf(dp(68), baseSize * 2) else baseSize
         params.height = if (isSlide && !horizontalSlide) maxOf(dp(68), baseSize * 2) else baseSize
-        bubble.alpha = opacity.coerceIn(0, 100) / 100f
+        bubble.alpha = if (editing) 1f else opacity.coerceIn(0, 100) / 100f
         runCatching { wm.updateViewLayout(bubble, params) }
     }
 
@@ -945,7 +767,7 @@ class NexusOverlay(
         editorView?.let { view -> runCatching { wm.removeView(view) } }
         editorView = null
         editorParams = null
-        targetRows = null
+        targetCountView = null
     }
 
     private fun clearBubbles() {
@@ -972,8 +794,8 @@ class NexusOverlay(
 
     private fun section(value: String) = TextView(context).apply {
         text = value
-        textSize = 8f
-        letterSpacing = 0.15f
+        textSize = 9f
+        letterSpacing = 0.11f
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         setTextColor(accent)
         setPadding(dp(8), dp(7), dp(8), dp(6))
@@ -991,8 +813,8 @@ class NexusOverlay(
         action: () -> Unit
     ) = TextView(context).apply {
         text = title
-        textSize = 9f
-        letterSpacing = 0.065f
+        textSize = 10f
+        letterSpacing = 0.04f
         typeface = android.graphics.Typeface.create("sans-serif-medium", android.graphics.Typeface.BOLD)
         gravity = Gravity.CENTER
         setTextColor(if (darkText) Color.rgb(7, 12, 18) else Color.WHITE)
