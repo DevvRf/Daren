@@ -56,7 +56,8 @@ object SensitivityShizukuClient {
             // Pass the installed APK so the app_process host can extract the ABI-matched
             // .so even when Android keeps native libraries unextracted inside the APK.
             val apkPath = app.applicationInfo.sourceDir
-            val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.SensitivityShellMain ${shellQuote(apkPath)}"
+            val applicationId = app.packageName
+            val command = "CLASSPATH=${shellQuote(apkPath)} exec /system/bin/app_process /system/bin com.gamespace.app.SensitivityShellMain ${shellQuote(apkPath)} ${shellQuote(applicationId)}"
             val started = newProcessMethod.invoke(
                 null,
                 arrayOf("sh", "-c", command),
