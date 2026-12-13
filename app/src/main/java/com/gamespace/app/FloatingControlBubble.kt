@@ -4157,6 +4157,8 @@ class FloatingControlBubble(
             // Some vendor builds deny app-UID access to /proc/stat. Try the privileged source
             // only after the public read path has failed to produce a delta.
             if (snap.cpuUsagePercent == null && PrivilegedExec.isAvailable()) {
+                // A privileged first sample is only a baseline; never calculate boot-average usage.
+                statsReader.resetCpuBaseline()
                 val firstProcLine = PrivilegedExec.run("cat /proc/stat")
                     ?.lineSequence()?.firstOrNull { it.startsWith("cpu ") }
                 if (firstProcLine != null) {
