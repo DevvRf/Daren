@@ -84,6 +84,7 @@ check("Ambient page only shows Back to Library control", ambient_layout.count('a
 
 # --- Library carousel, selector, and Add Game flagship screen ---
 game_list_layout = read("app/src/main/res/layout/activity_game_list.xml")
+home_activity = read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
 game_list = read("app/src/main/java/com/gamespace/app/GameListActivity.kt")
 game_adapter = read("app/src/main/java/com/gamespace/app/GameListAdapter.kt")
 add_activity = read("app/src/main/java/com/gamespace/app/AddGameActivity.kt")
@@ -125,7 +126,6 @@ check("Procedural shader contains a rotating accretion disk, lens ring and inwar
 check("Restored card transition uses the existing procedural black-hole shader",
       "GLSurfaceView.Renderer" in transition and "R.raw.blackhole_transition" in transition
       and "setEGLContextClientVersion(2)" in transition)
-splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 splash_layout = read("app/src/main/res/layout/activity_splash.xml")
 splash_mp4 = ROOT / "app/src/main/res/raw/gamesuite_splash_ship.mp4"
 deploy_mp4 = ROOT / "app/src/main/res/raw/gamesuite_game_deploy.mp4"
@@ -203,6 +203,12 @@ check("Add Game is exposed from the main Home Library only",
       and "class AddGameActivity : GameSuiteActivity()" in add_activity
       and "AddGameActivity::class.java" not in game_list)
 check("Add Game Activity is registered as non-exported", 'android:name=".AddGameActivity"' in manifest and 'android:exported="false"' in manifest)
+check("Add Game opens as a portrait-only redesigned plasma hangar",
+      'android:name=".AddGameActivity"' in manifest
+      and 'android:screenOrientation="portrait"' in manifest[manifest.find('android:name=".AddGameActivity"'):manifest.find('android:name=".MusicLibraryActivity"')]
+      and "SCREEN_ORIENTATION_PORTRAIT" in add_activity
+      and "bg_add_game_screen" in read("app/src/main/res/layout/activity_add_game.xml")
+      and "bg_add_game_hero_shade" in read("app/src/main/res/layout/activity_add_game.xml"))
 check("Add Game picker lists launchable apps and excludes Game Suite", "queryIntentActivities" in add_activity and "activityInfo.packageName != packageName" in add_activity)
 check("Add Game prevents duplicate package insertion", "sudah ada di Library" in add_activity and "store.loadAll().any { it.packageName == app.packageName }" in add_activity)
 check("Add Game selection filters clear hidden selection safely", "filtered.none { it.packageName == selected?.packageName }" in add_activity)
@@ -212,9 +218,11 @@ check("Premium app hangar screen and custom spacecraft hero exist", "AddGameHero
 # --- First-run Player Codex, audio feedback, and per-game deployment ---
 permission_gate = read("app/src/main/java/com/gamespace/app/PermissionGateActivity.kt")
 library_about = read("app/src/main/java/com/gamespace/app/LibraryAboutActivity.kt")
+game_list = read("app/src/main/java/com/gamespace/app/GameListActivity.kt")
 game_customize_layout = read("app/src/main/res/layout/activity_game_customize.xml")
 game_customize_activity = read("app/src/main/java/com/gamespace/app/GameCustomizeActivity.kt")
 run_dashboard = read("app/src/main/java/com/gamespace/app/RunDashboardActivity.kt")
+splash_activity = read("app/src/main/java/com/gamespace/app/SplashActivity.kt")
 game_settings = read("app/src/main/java/com/gamespace/app/GameSettingsActivity.kt")
 mode_overlay = read("app/src/main/java/com/gamespace/app/GameModeOverlay.kt")
 singularity_sfx = read("app/src/main/java/com/gamespace/app/SingularityActivationSfx.kt")
@@ -226,6 +234,24 @@ check("Home Library hands off to Session Control after its dedicated three-secon
       "CubeReactorLibraryLaunchView(this, profile.displayName)" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
       and "GameListActivity.EXTRA_PRESELECTED_GAME_ID" in read("app/src/main/java/com/gamespace/app/HomeActivity.kt")
       and "SplashActivity::class.java" not in read("app/src/main/java/com/gamespace/app/HomeActivity.kt"))
+check("Home game detail keeps Session Control as a label and Swipe to Launch as the only fresh entry",
+      "SESSION CONTROL" in home_activity
+      and "OPEN SESSION CONTROL" not in home_activity
+      and "beginSession(profile, swipe, detailEnergy)" in home_activity
+      and "EnergyCoreStore.beginSession(this, profile.id)" in home_activity)
+check("Home's Session Control route opens the actual workspace, not Swipe to Deploy",
+      "private fun openSessionControl(profile: GameProfile)" in home_activity
+      and "Intent(this, GameListActivity::class.java)" in home_activity
+      and "Intent(this, RunDashboardActivity::class.java)" not in home_activity)
+check("Session Control rejects missing or expired Energy Core sessions",
+      "authorizedProfile == null || !EnergyCoreStore.hasActiveSession(this, authorizedProfile.id)" in game_list)
+check("Legacy Splash session handoff requires an active Energy Core session",
+      "selectedGameId != null && EnergyCoreStore.hasActiveSession(this, selectedGameId)" in splash_activity)
+check("Permission and Codex onboarding cannot bypass the Home Library energy gate",
+      "GameListActivity::class.java" not in permission_gate
+      and "HomeActivity.EXTRA_OPEN_LIBRARY" in permission_gate
+      and "GameListActivity::class.java" not in library_about
+      and "HomeActivity.EXTRA_OPEN_LIBRARY" in library_about)
 check("Do Not Disturb policy access is declared for Android settings visibility",
       "android.permission.ACCESS_NOTIFICATION_POLICY" in manifest)
 check("Notification permission is requested after splash on the permission gate", "NotificationPermissionHelper.requestOnce(this)" in permission_gate and "NotificationPermissionHelper" not in splash_activity)
