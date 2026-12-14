@@ -163,8 +163,7 @@ class FloatingControlBubble(
     private var quickToggleTitleView: TextView? = null
     private var quickToggleBackButton: View? = null
     private var quickToggleSection: String? = null
-    private var shortcutContainer: LinearLayout? = null
-    private var shortcutDeleteMode = false
+    private var minecraftModule: MinecraftQuickModule? = null
     private var wifiStatusText: TextView? = null
     private var bluetoothStatusText: TextView? = null
     private var refreshRateStatusText: TextView? = null
@@ -387,8 +386,6 @@ class FloatingControlBubble(
         quickToggleBackButton = null
         quickToggleSection = null
         editorPositionLabel = null
-        shortcutContainer = null
-        shortcutDeleteMode = false
         wifiStatusText = null
         bluetoothStatusText = null
         quickSystemStatusViews.clear()
@@ -842,286 +839,6 @@ class FloatingControlBubble(
         setOnClickListener { animateTapFeedback(this); action() }
     }
 
-    private fun loadShortcutPackages(): MutableList<String> {
-        val saved = prefs.getStringSet("app_shortcuts", null)
-        val defaults = listOf("com.whatsapp", "com.instagram.android")
-        val packages = (saved?.toList() ?: defaults.filter { packageInstalled(it) }).distinct().toMutableList()
-        return packages.filter { packageInstalled(it) }.toMutableList()
-    }
-
-    private fun packageInstalled(packageName: String): Boolean = try {
-        context.packageManager.getApplicationInfo(packageName, 0)
-        true
-    } catch (_: Exception) { false }
-
-    private fun saveShortcutPackages(packages: List<String>) {
-        prefs.edit().putStringSet("app_shortcuts", packages.toSet()).apply()
-    }
-
-    private fun refreshShortcutBar() {
-        val row = shortcutContainer ?: return
-        row.removeAllViews()
-        val packages = loadShortcutPackages()
-        packages.forEach { packageName ->
-            val tile = LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                gravity = Gravity.CENTER
-                setPadding(dp(3), dp(3), dp(3), dp(3))
-                background = if (shortcutDeleteMode) rounded(Color.parseColor("#88401828"), dp(7).toFloat()) else cardBackground()
-                isClickable = true
-                isFocusable = true
-                minimumHeight = dp(54)
-                setOnClickListener {
-                    animateTapFeedback(this)
-                    if (shortcutDeleteMode) {
-                        val updated = loadShortcutPackages().filterNot { it == packageName }
-                        saveShortcutPackages(updated)
-                        shortcutDeleteMode = false
-                        refreshShortcutBar()
-                        showMessage("Shortcut dihapus")
-                    } else {
-                        launchShortcutPopup(packageName)
-                    }
-                }
-                setOnLongClickListener {
-                    shortcutDeleteMode = !shortcutDeleteMode
-                    refreshShortcutBar()
-                    showMessage(if (shortcutDeleteMode) "Pilih shortcut untuk menghapusnya" else "Mode hapus ditutup")
-                    true
-                }
-            }
-            val icon = ImageView(context).apply {
-                try { setImageDrawable(context.packageManager.getApplicationIcon(packageName)) }
-                catch (_: Exception) { setImageResource(android.R.drawable.sym_def_app_icon) }
-                scaleType = ImageView.ScaleType.FIT_CENTER
-            }
-            icon.isClickable = false
-            icon.isFocusable = false
-            tile.addView(icon, LinearLayout.LayoutParams(dp(24), dp(24)))
-            val label = try {
-                context.packageManager.getApplicationLabel(context.packageManager.getApplicationInfo(packageName, 0)).toString()
-            } catch (_: Exception) { packageName.substringAfterLast('.') }
-            tile.addView(TextView(context).apply {
-                text = if (shortcutDeleteMode) "− $label" else label
-                textSize = 8f
-                setTextColor(if (shortcutDeleteMode) Color.rgb(255, 110, 130) else Color.WHITE)
-                maxLines = 1
-                gravity = Gravity.CENTER
-                ellipsize = android.text.TextUtils.TruncateAt.END
-            }, LinearLayout.LayoutParams(dp(64), dp(14)))
-            row.addView(tile, LinearLayout.LayoutParams(dp(72), dp(58)).apply { rightMargin = dp(5) })
-        }
-
-        val addTile = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER
-            setPadding(dp(3), dp(3), dp(3), dp(3))
-            background = cardBackground()
-            isClickable = true
-            isFocusable = true
-            minimumHeight = dp(54)
-            contentDescription = if (shortcutDeleteMode) "Close shortcut removal mode" else "Add installed app shortcut"
-            setOnClickListener {
-                animateTapFeedback(this)
-                if (shortcutDeleteMode) {
-                    shortcutDeleteMode = false
-                    refreshShortcutBar()
-                } else {
-                    openShortcutPicker()
-                }
-            }
-        }
-        addTile.addView(TextView(context).apply {
-            text = if (shortcutDeleteMode) "✓" else "+"
-            textSize = 23f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(HUD_CYAN)
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(24), dp(24)))
-        addTile.addView(TextView(context).apply {
-            text = if (shortcutDeleteMode) "DONE" else "ADD APP"
-            textSize = 7f
-            letterSpacing = 0.04f
-            setTextColor(HUD_MUTED)
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(dp(64), dp(14)))
-        row.addView(addTile, LinearLayout.LayoutParams(dp(72), dp(58)))
-    }
-
-    private fun openShortcutPicker() {
-        if (!expanded) return
-        removeWindow("shortcut_picker")
-        val panel = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(12), dp(12), dp(12), dp(12))
-            background = panelBackground(18)
-        }
-        val titleRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        titleRow.addView(TextView(context).apply {
-            text = "ADD APP SHORTCUT"
-            textSize = 13f
-            typeface = android.graphics.Typeface.DEFAULT_BOLD
-            setTextColor(NEON)
-            tag = "gs-accent"
-        }, LinearLayout.LayoutParams(0, dp(42), 1f))
-        titleRow.addView(smallActionButton("CLOSE") { removeWindow("shortcut_picker") },
-            LinearLayout.LayoutParams(dp(62), dp(34)))
-        panel.addView(titleRow)
-
-        val loading = smallLabel("Memuat aplikasi terinstal…")
-        panel.addView(loading)
-        val scroll = ScrollView(context).apply { isVerticalScrollBarEnabled = true }
-        val list = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        scroll.addView(list)
-        panel.addView(scroll, LinearLayout.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
-
-        val dm = context.resources.displayMetrics
-        val attached = addWindow("shortcut_picker", panel, overlayParams(
-            (dm.widthPixels - dp(44)).coerceAtLeast(dp(250)),
-            (dm.heightPixels - dp(150)).coerceAtLeast(dp(250)),
-            Gravity.CENTER
-        ))
-        if (!attached) {
-            showMessage("Pemilih aplikasi gagal dibuka")
-            return
-        }
-
-        // Discover packages and load icons off the UI thread so the picker appears immediately.
-        ioExecutor.execute {
-            val installed: List<Triple<String, String, Drawable>> = try {
-                val pm = context.packageManager
-                val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(intent, 0)
-                    .distinctBy { it.activityInfo.packageName }
-                    .filter { it.activityInfo.packageName != context.packageName }
-                    .mapNotNull { info ->
-                        val packageName = info.activityInfo.packageName
-                        try {
-                            Triple(packageName, info.loadLabel(pm).toString(), info.loadIcon(pm))
-                        } catch (_: Exception) {
-                            null
-                        }
-                    }
-                    .sortedBy { it.second.lowercase(Locale.getDefault()) }
-            } catch (_: Exception) {
-                emptyList()
-            }
-
-            handler.post {
-                if (!expanded || windows["shortcut_picker"]?.first !== panel) return@post
-                list.removeAllViews()
-                loading.text = if (installed.isEmpty()) {
-                    "Tidak ada aplikasi yang bisa diluncurkan."
-                } else {
-                    "${installed.size} APLIKASI TERINSTAL · PILIH UNTUK MENAMBAHKAN"
-                }
-
-                installed.forEach { (pkg, label, appIcon) ->
-                    val alreadyAdded = pkg in loadShortcutPackages()
-                    val appRow = LinearLayout(context).apply {
-                        orientation = LinearLayout.HORIZONTAL
-                        gravity = Gravity.CENTER_VERTICAL
-                        setPadding(dp(8), dp(7), dp(8), dp(7))
-                        background = cardBackground()
-                        isClickable = true
-                        isFocusable = true
-                        contentDescription = "$label app shortcut"
-                        setOnClickListener {
-                            animateTapFeedback(this)
-                            val current = loadShortcutPackages()
-                            when {
-                                pkg in current -> showMessage("Aplikasi sudah ada di shortcut")
-                                current.size >= 8 -> showMessage("Slot shortcut penuh. Hapus satu aplikasi terlebih dahulu.")
-                                else -> {
-                                    saveShortcutPackages(current + pkg)
-                                    shortcutDeleteMode = false
-                                    refreshShortcutBar()
-                                    removeWindow("shortcut_picker")
-                                    showMessage("Shortcut $label ditambahkan")
-                                }
-                            }
-                        }
-                    }
-                    appRow.addView(ImageView(context).apply {
-                        setImageDrawable(appIcon)
-                        scaleType = ImageView.ScaleType.FIT_CENTER
-                    }, LinearLayout.LayoutParams(dp(30), dp(30)))
-                    appRow.addView(TextView(context).apply {
-                        text = label
-                        textSize = 11f
-                        setTextColor(Color.WHITE)
-                        setPadding(dp(10), 0, 0, 0)
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    }, LinearLayout.LayoutParams(0, dp(34), 1f))
-                    appRow.addView(TextView(context).apply {
-                        text = if (alreadyAdded) "ADDED" else "+"
-                        textSize = 10f
-                        setTextColor(if (alreadyAdded) HUD_MUTED else NEON)
-                    })
-                    list.addView(appRow, LinearLayout.LayoutParams(
-                        WindowManager.LayoutParams.MATCH_PARENT,
-                        WindowManager.LayoutParams.WRAP_CONTENT
-                    ).apply { bottomMargin = dp(6) })
-                }
-            }
-        }
-    }
-
-    private fun launchShortcutPopup(packageName: String) {
-        if (!packageInstalled(packageName)) {
-            showMessage("Aplikasi tidak ditemukan")
-            return
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
-            showMessage("Jendela floating memerlukan Android 7.0 atau lebih baru")
-            return
-        }
-
-        val pm = context.packageManager
-        // ActivityOptions launch bounds are ignored when Android does not expose
-        // freeform window management. Do not silently turn a floating shortcut
-        // into a normal fullscreen launch on unsupported devices.
-        if (!pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)) {
-            showMessage("Freeform tidak didukung oleh fitur sistem perangkat; aplikasi tidak dibuka fullscreen.")
-            return
-        }
-
-        val launchIntent = pm.getLaunchIntentForPackage(packageName)
-        if (launchIntent == null) {
-            showMessage("Aplikasi tidak punya launcher activity")
-            return
-        }
-
-        launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            // Public Android API only: request a smaller freeform window.
-            // The final window mode and placement remain controlled by Android/ROM.
-            val metrics = context.resources.displayMetrics
-            val screenWidth = metrics.widthPixels.coerceAtLeast(1)
-            val screenHeight = metrics.heightPixels.coerceAtLeast(1)
-            val landscape = screenWidth >= screenHeight
-            val targetWidth = (screenWidth * if (landscape) 0.62f else 0.76f)
-                .toInt().coerceIn(1, screenWidth)
-            val targetHeight = (screenHeight * if (landscape) 0.72f else 0.62f)
-                .toInt().coerceIn(1, screenHeight)
-            val left = (screenWidth - targetWidth) / 2
-            val top = (screenHeight - targetHeight) / 2
-            val bounds = Rect(left, top, left + targetWidth, top + targetHeight)
-            val options = ActivityOptions.makeBasic().setLaunchBounds(bounds)
-            context.startActivity(launchIntent, options.toBundle())
-            showMessage("Permintaan floating dikirim · hasil akhir ditentukan Android/ROM")
-        } catch (error: Exception) {
-            showMessage("Gagal meminta jendela floating: ${error.message ?: "perangkat tidak mendukung"}")
-        }
-    }
-
     private fun buildLeftDeck(): LinearLayout {
         val deck = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
@@ -1334,10 +1051,10 @@ class FloatingControlBubble(
     }
 
     private fun showQuickToggleSection(section: String?) {
-        quickToggleSection = section?.takeIf { it == "system" || it == "shortcut" }
+        quickToggleSection = section?.takeIf { it == "system" || it == "minecraft" }
         quickToggleTitleView?.text = when (quickToggleSection) {
             "system" -> "SYSTEM"
-            "shortcut" -> "SHORTCUT"
+            "minecraft" -> "MINECRAFT"
             else -> "QUICK TOGGLE"
         }
         quickToggleBackButton?.visibility = if (quickToggleSection == null) View.GONE else View.VISIBLE
@@ -1348,23 +1065,13 @@ class FloatingControlBubble(
         quickToggleGrid = null
         when (quickToggleSection) {
             "system" -> buildQuickToggles(content)
-            "shortcut" -> buildShortcutQuickSection(content)
+            "minecraft" -> buildMinecraftQuickSection(content)
             else -> buildQuickToggleChooser(content)
         }
     }
 
     private fun buildQuickToggleChooser(content: LinearLayout) {
         content.addView(sectionLabel("CHOOSE QUICK ACCESS"))
-        content.addView(hudShortcutCard(
-            "tools",
-            "Shortcut",
-            "WhatsApp · Instagram · installed apps"
-        ) {
-            showQuickToggleSection("shortcut")
-        }, LinearLayout.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.WRAP_CONTENT
-        ).apply { bottomMargin = dp(9) })
         content.addView(hudShortcutCard(
             "gear",
             "System",
@@ -1374,26 +1081,24 @@ class FloatingControlBubble(
         }, LinearLayout.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = dp(9) })
+        content.addView(hudShortcutCard(
+            "minecraft",
+            "Minecraft",
+            "Floating Coordinate · Dimension Converter · Checklist Progress"
+        ) {
+            showQuickToggleSection("minecraft")
+        }, LinearLayout.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT
         ))
     }
 
-    private fun buildShortcutQuickSection(content: LinearLayout) {
-        content.addView(sectionLabel("APP SHORTCUTS"))
-        content.addView(smallLabel("Tap an app to request a floating window. Hold an app icon to enter remove mode."))
-        val horizontalScroll = HorizontalScrollView(context).apply {
-            isHorizontalScrollBarEnabled = false
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        shortcutContainer = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        horizontalScroll.addView(shortcutContainer)
-        content.addView(horizontalScroll, LinearLayout.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT, dp(70)
-        ).apply { topMargin = dp(7) })
-        refreshShortcutBar()
-        content.addView(smallLabel("ADD APP lists installed launcher apps. Fullscreen fallback is disabled."))
+    private fun buildMinecraftQuickSection(content: LinearLayout) {
+        val module = minecraftModule ?: MinecraftQuickModule(context) { message ->
+            showMessage(message)
+        }.also { minecraftModule = it }
+        module.mountInto(content) { showQuickToggleSection(null) }
     }
 
     private fun buildNavigationRail(): LinearLayout {
@@ -4399,6 +4104,8 @@ class FloatingControlBubble(
         stopMusicPanelRefresh()
         GameSuiteMusicPlayer.stopIfOwner(context, GameSuiteMusicPlayer.OWNER_GAME)
         disposed = true
+        minecraftModule?.dispose()
+        minecraftModule = null
         sensitivityOverlayActive = false
         sensitivityRestoreExpandedPanel = false
         sensitivityAdvancedView = null
