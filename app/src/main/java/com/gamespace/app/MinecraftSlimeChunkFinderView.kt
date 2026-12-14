@@ -300,36 +300,30 @@ class MinecraftSlimeChunkFinderView(
         var bestZ = startZ
         var bestDistance = Double.MAX_VALUE
         for (radius in 0..64) {
-            val candidates = ArrayList<Pair<Int, Int>>()
+            fun consider(chunkX: Int, chunkZ: Int) {
+                if (!BedrockSlimeChunkAlgorithm.isSlimeChunk(chunkX, chunkZ)) return
+                val dx = (chunkX - startX).toDouble()
+                val dz = (chunkZ - startZ).toDouble()
+                val distance = dx * dx + dz * dz
+                if (distance < bestDistance) {
+                    bestDistance = distance
+                    bestX = chunkX
+                    bestZ = chunkZ
+                }
+            }
             for (dx in -radius..radius) {
-                val firstX = startX + dx
-                val firstZ = startZ - radius
-                val lastZ = startZ + radius
-                if (BedrockSlimeChunkAlgorithm.isSlimeChunk(firstX, firstZ)) candidates.add(firstX to firstZ)
-                if (radius > 0 && BedrockSlimeChunkAlgorithm.isSlimeChunk(firstX, lastZ)) candidates.add(firstX to lastZ)
+                consider(startX + dx, startZ - radius)
+                if (radius > 0) consider(startX + dx, startZ + radius)
             }
             if (radius > 0) {
                 for (dz in -radius + 1 until radius) {
-                    val currentZ = startZ + dz
-                    val leftX = startX - radius
-                    val rightX = startX + radius
-                    if (BedrockSlimeChunkAlgorithm.isSlimeChunk(leftX, currentZ)) candidates.add(leftX to currentZ)
-                    if (BedrockSlimeChunkAlgorithm.isSlimeChunk(rightX, currentZ)) candidates.add(rightX to currentZ)
+                    consider(startX - radius, startZ + dz)
+                    consider(startX + radius, startZ + dz)
                 }
             }
-            if (candidates.isNotEmpty()) {
-                val best = candidates.minBy { (cx, cz) ->
-                    val dx = (cx - startX).toDouble()
-                    val dz = (cz - startZ).toDouble()
-                    dx * dx + dz * dz
-                }
-                bestX = best.first
-                bestZ = best.second
-                val dx = (bestX - startX).toDouble()
-                val dz = (bestZ - startZ).toDouble()
-                bestDistance = dx * dx + dz * dz
-                break
-            }
+            // Every point outside this ring is at least radius + 1 chunks away.
+            // Stop only once no later ring can beat the best Euclidean distance.
+            if (bestDistance < Double.MAX_VALUE && radius + 1 > sqrt(bestDistance)) break
         }
         if (bestDistance == Double.MAX_VALUE) {
             nearestInfo.text = "Tidak ditemukan pada radius pencarian 64 chunk."
