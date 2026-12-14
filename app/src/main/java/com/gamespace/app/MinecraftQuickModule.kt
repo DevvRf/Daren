@@ -836,6 +836,28 @@ class MinecraftPixelIconView(context: Context, private val kind: String, private
             "village" -> { block(canvas,2,7,12,7,Color.rgb(174,122,73)); block(canvas,1,5,14,3,Color.rgb(145,72,48)); block(canvas,4,2,8,4,Color.rgb(177,91,49)) }
             "portal" -> { block(canvas,2,1,3,14,Color.rgb(40,28,56)); block(canvas,11,1,3,14,Color.rgb(40,28,56)); block(canvas,5,4,6,8,Color.rgb(129,58,177)) }
             "chest" -> { block(canvas,2,4,12,9,Color.rgb(159,103,48)); block(canvas,2,4,12,3,Color.rgb(191,132,62)); block(canvas,7,5,2,8,Color.rgb(239,206,87)) }
+
+            "nether_wart" -> { block(canvas,3,8,10,6,Color.rgb(147,49,43)); block(canvas,5,4,2,5,Color.rgb(170,58,53)); block(canvas,9,3,2,6,Color.rgb(194,75,59)) }
+            "sugar" -> { block(canvas,4,3,8,10,Color.rgb(245,244,224)); block(canvas,5,4,6,8,Color.WHITE) }
+            "rabbit_foot" -> { block(canvas,5,3,6,9,Color.rgb(191,133,95)); block(canvas,4,5,3,5,Color.rgb(219,176,135)); block(canvas,9,5,3,5,Color.rgb(219,176,135)) }
+            "blaze_powder" -> { block(canvas,5,4,6,8,Color.rgb(239,166,45)); block(canvas,7,2,2,3,Color.rgb(255,215,68)); block(canvas,3,8,3,3,Color.rgb(206,86,34)) }
+            "melon" -> { block(canvas,3,4,10,9,Color.rgb(229,185,70)); block(canvas,5,6,2,2,Color.rgb(255,238,147)); block(canvas,9,9,2,2,Color.rgb(255,238,147)) }
+            "spider_eye" -> { block(canvas,3,5,10,7,Color.rgb(171,48,45)); block(canvas,5,6,5,5,Color.rgb(239,77,68)); block(canvas,7,7,2,2,Color.WHITE) }
+            "ghast_tear" -> { block(canvas,5,2,6,10,Color.rgb(220,232,228)); block(canvas,6,12,4,2,Color.rgb(171,197,202)); block(canvas,7,5,2,3,Color.WHITE) }
+            "magma_cream" -> { block(canvas,3,5,10,7,Color.rgb(227,111,37)); block(canvas,5,3,6,10,Color.rgb(247,180,54)); block(canvas,6,7,4,3,Color.rgb(249,223,123)) }
+            "pufferfish" -> { block(canvas,3,5,10,7,Color.rgb(230,184,61)); block(canvas,6,4,4,2,Color.rgb(247,214,107)); block(canvas,7,7,2,2,Color.BLACK) }
+            "golden_carrot" -> { block(canvas,4,4,8,9,Color.rgb(237,158,36)); block(canvas,5,2,2,3,Color.rgb(74,147,60)); block(canvas,9,3,2,3,Color.rgb(85,163,69)) }
+            "phantom_membrane" -> { block(canvas,3,4,10,8,Color.rgb(119,161,174)); block(canvas,5,2,6,3,Color.rgb(163,197,207)); block(canvas,5,11,6,2,Color.rgb(90,132,149)) }
+            "turtle_shell" -> { block(canvas,3,4,10,8,Color.rgb(61,133,72)); block(canvas,5,2,6,3,Color.rgb(100,173,83)); block(canvas,6,7,4,3,Color.rgb(37,99,57)) }
+            "stone" -> { block(canvas,2,3,12,10,Color.rgb(135,139,135)); block(canvas,4,4,4,3,Color.rgb(171,174,169)); block(canvas,8,9,4,2,Color.rgb(101,105,102)) }
+            "slime" -> { block(canvas,3,3,10,10,Color.rgb(115,198,72)); block(canvas,5,5,2,2,Color.rgb(208,247,157)); block(canvas,9,9,2,2,Color.rgb(70,155,61)) }
+            "cobweb" -> { for (i in 3..13 step 3) { block(canvas,i,2,1,12,Color.rgb(221,229,222)); block(canvas,2,i,12,1,Color.rgb(221,229,222)) } }
+            "breeze_rod" -> { block(canvas,7,2,3,12,Color.rgb(104,205,214)); block(canvas,5,5,2,2,Color.rgb(202,245,235)); block(canvas,10,9,2,2,Color.rgb(202,245,235)) }
+            "ice_ball" -> { block(canvas,4,3,8,10,Color.rgb(132,204,235)); block(canvas,6,4,4,3,Color.rgb(221,248,255)); block(canvas,6,10,4,2,Color.rgb(79,162,205)) }
+            "redstone" -> { block(canvas,4,4,8,8,Color.rgb(189,48,43)); block(canvas,6,2,4,3,Color.rgb(230,74,57)) }
+            "glowstone" -> { block(canvas,3,3,10,10,Color.rgb(232,191,73)); block(canvas,5,5,6,6,Color.rgb(255,230,134)) }
+            "gunpowder" -> { block(canvas,4,4,8,8,Color.rgb(112,113,106)); block(canvas,6,6,4,4,Color.rgb(176,178,166)) }
+            "dragon_breath" -> { block(canvas,4,3,8,10,Color.rgb(184,95,201)); block(canvas,6,5,4,6,Color.rgb(225,156,233)) }
             else -> { block(canvas,4,2,8,12,if(accent==Color.TRANSPARENT) Color.rgb(94,151,97) else accent); block(canvas,5,3,6,2,Color.rgb(226,242,222)) }
         }
         canvas.restore()
