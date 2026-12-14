@@ -357,7 +357,6 @@ private class GameModeRadarView(
     private val plasmaParticlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
     private val burstPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val coreOrbitRect = RectF()
-    private val plasmaOrbitRects = Array(3) { RectF() }
 
     private var mode = initialMode
     private var displayedValues = valuesFor(initialMode)
@@ -770,52 +769,6 @@ private class GameModeRadarView(
         }
     }
 
-
-    private fun drawPlasmaOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val phaseRadians = Math.toRadians(singularitySpin.toDouble())
-        for (ringIndex in 0..2) {
-            val count = when (ringIndex) { 0 -> 8; 1 -> 7; else -> 9 }
-            val baseRadius = when (ringIndex) { 0 -> 1.72f; 1 -> 2.28f; else -> 2.82f }
-            val speed = ringIndex + 1
-            for (index in 0 until count) {
-                val angle = phaseRadians * speed + index * (Math.PI * 2.0 / count) + ringIndex * 0.31
-                val pulse = 1f + 0.045f * sin(phaseRadians * speed + index * 1.37).toFloat()
-                val orbitX = r * baseRadius * pulse
-                val orbitY = r * baseRadius * (0.43f + ringIndex * 0.055f) * pulse
-                val x = cx + cos(angle).toFloat() * orbitX
-                val y = cy + sin(angle).toFloat() * orbitY
-                val particleRadius = dp(0.85f + (index % 3) * 0.22f)
-                val alpha = 120 + ((index * 17 + ringIndex * 29) % 110)
-                plasmaTrailPaint.color = alphaColor(displayedColor, (alpha * 0.34f).toInt())
-                plasmaTrailPaint.strokeWidth = particleRadius * 3.4f
-                val tail = angle - 0.13
-                canvas.drawLine(
-                    x - cos(tail).toFloat() * particleRadius * (2.2f + ringIndex),
-                    y - sin(tail).toFloat() * particleRadius * (2.2f + ringIndex),
-                    x, y, plasmaTrailPaint
-                )
-                plasmaParticlePaint.color = alphaColor(displayedColor, alpha)
-                canvas.drawCircle(x, y, particleRadius, plasmaParticlePaint)
-                plasmaParticlePaint.color = alphaColor(displayedColor, (alpha * 0.32f).toInt())
-                canvas.drawCircle(x, y, particleRadius * 2.25f, plasmaParticlePaint)
-            }
-        }
-        // Integer angular multipliers mean every particle returns to the same
-        // pose at the 360° boundary: continuous motion, no visible restart snap.
-        for (index in 0..2) {
-            val horizontal = r * (2.0f + index * 0.34f)
-            val vertical = r * (0.68f + index * 0.10f)
-            val orbit = plasmaOrbitRects[index].apply {
-                set(cx - horizontal, cy - vertical, cx + horizontal, cy + vertical)
-            }
-            plasmaTrailPaint.color = alphaColor(displayedColor, 42 + index * 12)
-            plasmaTrailPaint.strokeWidth = dp(0.85f)
-            canvas.save()
-            canvas.rotate(singularitySpin * (index + 1), cx, cy)
-            canvas.drawArc(orbit, 28f + index * 37f, 78f + index * 19f, false, plasmaTrailPaint)
-            canvas.restore()
-        }
-    }
 
     private fun drawPolygon(canvas: Canvas, cx: Float, cy: Float, radius: Float, stroke: Paint) {
         val path = Path()
