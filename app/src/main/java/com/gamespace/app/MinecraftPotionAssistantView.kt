@@ -168,6 +168,7 @@ class MinecraftPotionAssistantView(
         resultList = LinearLayout(context).apply { orientation = VERTICAL }
         addView(resultList, LayoutParams(-1, -2))
 
+        lateinit var redrawResults: () -> Unit
         fun renderCategories() {
             categoryRow.removeAllViews()
             listOf("Semua", "Positif", "Negatif", "Campuran", "Khusus").forEach { value ->
@@ -182,7 +183,7 @@ class MinecraftPotionAssistantView(
                     setOnClickListener {
                         category = value
                         renderCategories()
-                        renderResults()
+                        redrawResults()
                     }
                 }
                 categoryRow.addView(chip, LayoutParams(-2, dp(33)).apply { marginEnd = dp(5) })
@@ -241,6 +242,7 @@ class MinecraftPotionAssistantView(
                 .apply { setPadding(dp(4), dp(7), dp(4), dp(2)) })
         }
 
+        redrawResults = { renderResults() }
         renderCategories()
         renderResults()
         searchInput.addTextChangedListener(object : TextWatcher {
