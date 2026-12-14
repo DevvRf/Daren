@@ -77,9 +77,9 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         applying = false
         revealAnimator?.cancel()
         energyReveal = 0f
-        startRotationLoop()
+        if (displayedMode != GameModeProfileController.Mode.PERFORMANCE) startRotationLoop()
         revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2_050L
+            duration = if (displayedMode == GameModeProfileController.Mode.PERFORMANCE) 760L else 2_050L
             interpolator = android.view.animation.DecelerateInterpolator(1.25f)
             addUpdateListener {
                 energyReveal = it.animatedValue as Float
@@ -97,11 +97,20 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     }
 
     fun setMode(next: GameModeProfileController.Mode, animate: Boolean) {
+        val previousMode = displayedMode
         if (next != displayedMode) {
             activationAnimator?.cancel()
             activationAnimator = null
             activationProgress = 0f
             displayedMode = next
+        }
+        if (next == GameModeProfileController.Mode.PERFORMANCE) {
+            // Singularity is deliberately static outside its short apply cue.
+            rotationAnimator?.cancel()
+            rotationAnimator = null
+            phase = 0f
+        } else if (isAttachedToWindow && !applying) {
+            startRotationLoop()
         }
         fromValues = FloatArray(6) { i -> fromValues[i] + (toValues[i] - fromValues[i]) * transition }
         fromColor = blendColor(fromColor, toColor, transition)
@@ -111,7 +120,8 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         if (animate) {
             transition = 0f
             morphAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-                duration = 820L
+                duration = if (next == GameModeProfileController.Mode.PERFORMANCE ||
+                    previousMode == GameModeProfileController.Mode.PERFORMANCE) 420L else 820L
                 interpolator = android.view.animation.DecelerateInterpolator(1.35f)
                 addUpdateListener {
                     transition = it.animatedValue as Float
@@ -131,8 +141,8 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         activationAnimator?.cancel()
         activationProgress = 0f
         activationAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 4_000L
-            interpolator = LinearInterpolator()
+            duration = 850L
+            interpolator = android.view.animation.DecelerateInterpolator(1.45f)
             addUpdateListener {
                 activationProgress = it.animatedValue as Float
                 invalidate()
@@ -153,11 +163,12 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!applying) startRotationLoop()
+        if (!applying && displayedMode != GameModeProfileController.Mode.PERFORMANCE) startRotationLoop()
     }
 
     private fun startRotationLoop() {
-        if (applying || rotationAnimator?.isRunning == true) return
+        if (applying || displayedMode == GameModeProfileController.Mode.PERFORMANCE ||
+            rotationAnimator?.isRunning == true) return
         rotationAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
             duration = 5200L
             repeatCount = ValueAnimator.INFINITE
@@ -200,13 +211,13 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             // Dedicated Singularity frame: layered hard edges, a counter-rotating inner
             // frame and six luminous corner anchors. All rotations are phase-continuous.
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 2.25f * density
-            paint.color = Color.argb(115, 238, 244, 255)
+            paint.strokeWidth = 3.0f * density
+            paint.color = Color.argb(176, 238, 244, 255)
             drawHex(canvas, cx, cy, radius * 1.015f, paint)
             canvas.save()
             canvas.rotate(-phase * 2f, cx, cy)
-            paint.strokeWidth = 1.05f * density
-            paint.color = Color.argb(66, 171, 190, 215)
+            paint.strokeWidth = 2.0f * density
+            paint.color = Color.argb(112, 171, 190, 215)
             drawHex(canvas, cx, cy, radius * 0.79f, paint)
             canvas.restore()
             paint.style = Paint.Style.FILL
@@ -240,7 +251,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         paint.color = withAlpha(accent, 34)
         canvas.drawPath(shape, paint)
         paint.style = Paint.Style.STROKE
-        paint.strokeWidth = 1.5f * density
+        paint.strokeWidth = (if (singularity) 2.5f else 1.5f) * density
         paint.color = withAlpha(accent, 218)
         canvas.drawPath(shape, paint)
         paint.style = Paint.Style.FILL
@@ -290,7 +301,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         if (plasmaProgress > 0f) {
             val plasmaLayer = canvas.saveLayerAlpha(bounds, (255f * plasmaProgress).toInt())
             when (displayedMode) {
-                GameModeProfileController.Mode.PERFORMANCE -> drawPlasmaOrbit(canvas, cx, cy, r)
+                GameModeProfileController.Mode.PERFORMANCE -> drawSingularityRings(canvas, cx, cy, r)
                 GameModeProfileController.Mode.BALANCED -> drawBalancedPlasma(canvas, cx, cy, r)
                 GameModeProfileController.Mode.BATTERY_SAVER -> drawSaverPlasma(canvas, cx, cy, r)
             }
@@ -327,8 +338,8 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             canvas.drawCircle(cx, cy, r, paint)
             paint.shader = null
             paint.style = Paint.Style.STROKE
-            paint.strokeWidth = 1.05f * density
-            paint.color = Color.argb(155, 246, 249, 255)
+            paint.strokeWidth = 2.7f * density
+            paint.color = Color.argb(188, 246, 249, 255)
             val corona = RectF(cx - r * 1.62f, cy - r * 0.76f, cx + r * 1.62f, cy + r * 0.76f)
             canvas.drawArc(corona, 192f, 156f, false, paint)
             paint.color = Color.argb(92, 24, 28, 36)
@@ -357,50 +368,18 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             paint.color = Color.argb(210, 16, 19, 26)
             canvas.drawCircle(cx - r * 0.42f, cy + r * 0.54f, 1.3f * density, paint)
 
-            // Multi-layer plasma filaments. Integer angular speeds make every orbit
-            // land on its exact starting pose when phase wraps from 360° to 0°.
-
+            // One short, two-ring pulse replaces the old 22-ray / multi-filament burst.
             if (activationProgress > 0f) {
-                val p = activationProgress.coerceIn(0f, 1f)
-                val wave = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                val fade = (1f - wave).coerceIn(0f, 1f)
+                val progress = activationProgress.coerceIn(0f, 1f)
+                val fade = (1f - progress).coerceIn(0f, 1f)
                 paint.style = Paint.Style.STROKE
-                paint.strokeWidth = (1.2f + 2.1f * (1f - wave)) * density
-                paint.color = Color.argb((205f * fade).toInt(), 247, 250, 255)
-                for (ring in 0..2) {
-                    val radius = r * (1.65f + wave * (3.1f + ring * 1.08f) + ring * 0.55f)
-                    canvas.drawCircle(cx, cy, radius, paint)
-                }
-                val rays = 22
-                for (index in 0 until rays) {
-                    val angle = phase * 0.018f + index * (Math.PI.toFloat() * 2f / rays)
-                    val inner = r * (1.2f + wave * 1.7f)
-                    val outer = r * (2.0f + wave * (3.3f + (index % 4) * 0.42f))
-                    paint.color = Color.argb(
-                        (fade * if (index % 3 == 0) 220 else 125).toInt().coerceIn(0, 255),
-                        if (index % 2 == 0) 250 else 170,
-                        if (index % 2 == 0) 252 else 184,
-                        255
-                    )
-                    canvas.drawLine(
-                        cx + kotlin.math.cos(angle) * inner,
-                        cy + kotlin.math.sin(angle) * inner,
-                        cx + kotlin.math.cos(angle) * outer,
-                        cy + kotlin.math.sin(angle) * outer,
-                        paint
-                    )
-                }
-                val flash = (1f - (p / 0.72f)).coerceIn(0f, 1f)
-                if (flash > 0f) {
-                    paint.style = Paint.Style.FILL
-                    paint.shader = RadialGradient(
-                        cx, cy, r * (1.2f + flash * 1.4f),
-                        intArrayOf(Color.argb((190f * flash).toInt(), 255, 255, 255), Color.TRANSPARENT),
-                        floatArrayOf(0f, 1f), Shader.TileMode.CLAMP
-                    )
-                    canvas.drawCircle(cx, cy, r * (1.2f + flash * 1.4f), paint)
-                    paint.shader = null
-                }
+                paint.strokeCap = Paint.Cap.ROUND
+                paint.strokeWidth = 3.1f * density
+                paint.color = Color.argb((220f * fade).toInt(), 247, 250, 255)
+                canvas.drawCircle(cx, cy, r * (1.45f + progress * 1.35f), paint)
+                paint.strokeWidth = 2.1f * density
+                paint.color = Color.argb((150f * fade).toInt(), 185, 198, 217)
+                canvas.drawCircle(cx, cy, r * (1.9f + progress * 1.7f), paint)
             }
             return
         }
@@ -426,6 +405,24 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     }
 
     /** Blue plasma halo and a few particles orbiting the Balanced core. */
+    /** Static, thick silver rails: no particle swarm or continuously rotating 4D filaments. */
+    private fun drawSingularityRings(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val orbit = RectF(cx - r * 2.05f, cy - r * 0.88f, cx + r * 2.05f, cy + r * 0.88f)
+        paint.style = Paint.Style.STROKE
+        paint.strokeCap = Paint.Cap.ROUND
+        paint.strokeWidth = 3.1f * density
+        paint.color = Color.argb(225, 241, 246, 255)
+        canvas.drawOval(orbit, paint)
+        val inner = RectF(cx - r * 1.52f, cy - r * 0.65f, cx + r * 1.52f, cy + r * 0.65f)
+        paint.strokeWidth = 2.2f * density
+        paint.color = Color.argb(145, 173, 187, 207)
+        canvas.drawArc(inner, 195f, 150f, false, paint)
+        paint.style = Paint.Style.FILL
+        paint.color = Color.WHITE
+        canvas.drawCircle(cx - r * 2.02f, cy - r * 0.12f, 1.8f * density, paint)
+        canvas.drawCircle(cx + r * 2.02f, cy + r * 0.12f, 1.8f * density, paint)
+    }
+
     private fun drawBalancedPlasma(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val blue = Color.rgb(49, 200, 255)
         val orbit = RectF(cx - r * 1.9f, cy - r * 0.86f, cx + r * 1.9f, cy + r * 0.86f)
