@@ -266,6 +266,46 @@ class MinecraftQuickModule(
     }
 
 
+
+    private fun dimensionChoiceRow(initial: String, changed: (String) -> Unit): View {
+        val scroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val options = listOf("Overworld" to "overworld", "Nether" to "nether", "The End" to "the_end")
+        val tiles = linkedMapOf<String, LinearLayout>()
+        var selected = initial
+        fun update() {
+            tiles.forEach { (key, item) ->
+                val active = key == selected
+                item.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(if (active) Color.rgb(222, 243, 220) else Color.rgb(247, 251, 242))
+                    setStroke(dp(if (active) 2 else 1), if (active) Color.rgb(52, 143, 71) else Color.rgb(157, 188, 139))
+                }
+            }
+        }
+        options.forEach { (name, icon) ->
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(5), dp(10), dp(5))
+                isClickable = true; isFocusable = true
+                contentDescription = "Pilih dimensi " + name
+                setOnClickListener { selected = name; update(); changed(name) }
+                addView(MinecraftPixelIconView(context, icon), LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(5) })
+                addView(TextView(context).apply {
+                    text = name; textSize = 8f; typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                    setTextColor(Color.rgb(46, 78, 51))
+                })
+            }
+            tiles[name] = item
+            row.addView(item, LinearLayout.LayoutParams(-2, dp(41)).apply { marginEnd = dp(5) })
+        }
+        update(); scroll.addView(row); return scroll
+    }
+
     private fun iconChoiceRow(initial: String, changed: (String) -> Unit): View {
         val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
@@ -342,9 +382,9 @@ class MinecraftQuickModule(
             coords.addView(field, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(4) })
         }
         form.addView(coords)
-        form.addView(label("DIMENSION").apply { setPadding(0, dp(7), 0, 0) })
-        val dimensionSpinner = spinner(dimensions, dimensions.indexOf(existing?.dimension).coerceAtLeast(0))
-        form.addView(dimensionSpinner)
+        form.addView(label("PILIH DIMENSI").apply { setPadding(0, dp(7), 0, dp(5)) })
+        var selectedDimension = existing?.dimension ?: "Overworld"
+        form.addView(dimensionChoiceRow(selectedDimension) { selectedDimension = it })
         form.addView(label("PILIH IKON LOKASI").apply { setPadding(0, dp(9), 0, dp(5)) })
         var selectedIcon = existing?.icon ?: "Compass"
         form.addView(iconChoiceRow(selectedIcon) { selectedIcon = it })
@@ -370,7 +410,7 @@ class MinecraftQuickModule(
                     else -> {
                         val value = Waypoint(
                             existing?.id ?: UUID.randomUUID().toString(), name, xValue, yValue, zValue,
-                            dimensions[dimensionSpinner.selectedItemPosition],
+                            selectedDimension,
                             selectedIcon, existing?.enabled ?: false
                         )
                         saveWaypoints(loadWaypoints().filterNot { it.id == value.id } + value)
@@ -453,8 +493,8 @@ class MinecraftQuickModule(
             prefs.edit().putBoolean("dimension_enabled", it).apply(); renderDimensionSettings()
         })
         target.addView(section("Masukkan koordinat"))
-        val from = spinner(dimensions, 0)
-        val to = spinner(dimensions, 1)
+        var sourceDimension = "Overworld"
+        var destinationDimension = "Nether"
         val x = coordinateInput("Nilai X")
         val z = coordinateInput("Nilai Z")
         fun labeledField(caption: String, field: View): LinearLayout =
@@ -467,9 +507,9 @@ class MinecraftQuickModule(
         axisRow.addView(labeledField("Z", z), LinearLayout.LayoutParams(0, -2, 1f))
         target.addView(axisRow)
         target.addView(section("Dari dimensi"))
-        target.addView(from, LinearLayout.LayoutParams(-1, dp(48)))
+        target.addView(dimensionChoiceRow(sourceDimension) { sourceDimension = it })
         target.addView(section("Ke dimensi"))
-        target.addView(to, LinearLayout.LayoutParams(-1, dp(48)))
+        target.addView(dimensionChoiceRow(destinationDimension) { destinationDimension = it })
         val result = label("Masukkan X dan Z, lalu tekan HITUNG.", 9f, Color.rgb(45, 71, 54)).apply {
             setPadding(dp(10), dp(12), dp(10), dp(12)); background = card(); minHeight = dp(68)
         }
@@ -484,8 +524,8 @@ class MinecraftQuickModule(
                 result.text = "Input X dan Z harus berupa angka."
                 return@actionButton
             }
-            val source = dimensions[from.selectedItemPosition]
-            val destination = dimensions[to.selectedItemPosition]
+            val source = sourceDimension
+            val destination = destinationDimension
             result.text = when {
                 source == destination ->
                     "HASIL  ·  " + destination + "\nX " + formatNumber(xValue) + "   Z " + formatNumber(zValue) +
