@@ -360,6 +360,7 @@ class OverlayService : Service() {
                     macroOverlay?.dismiss()
                     macroOverlay = null
                     activeMacroProfileId = null
+                    queueNativeMacroStopAll(stopEngineWhenIdle = false)
                     macroEditorOpen = true
                     macroEditorProfileId = profileId
                     try {
@@ -789,6 +790,7 @@ class OverlayService : Service() {
         }
         if (!needsNativeMacroRelay) {
             macroRelayStartingForProfile = null
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
             showActiveMacroOverlay(profileId)
             return
         }
