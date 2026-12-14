@@ -301,6 +301,47 @@ class HudLineIconView(
                 path.moveTo(7f, 12f); path.lineTo(10f, 12f); path.lineTo(12f, 8f)
                 path.lineTo(14f, 16f); path.lineTo(17f, 12f)
             }
+            "minecraft" -> {
+                // Pixel grass block: bright turf over a shaded cube.
+                path.moveTo(12f, 2f); path.lineTo(21f, 7f); path.lineTo(12f, 12f)
+                path.lineTo(3f, 7f); path.close()
+                canvas.drawPath(path, paint)
+                path.reset()
+                path.moveTo(3f, 7f); path.lineTo(12f, 12f); path.lineTo(12f, 22f)
+                path.lineTo(3f, 17f); path.close()
+                canvas.drawPath(path, paint)
+                path.reset()
+                path.moveTo(12f, 12f); path.lineTo(21f, 7f); path.lineTo(21f, 17f)
+                path.lineTo(12f, 22f); path.close()
+                canvas.drawPath(path, paint)
+                path.reset()
+                path.moveTo(3f, 7f); path.lineTo(12f, 12f); path.lineTo(21f, 7f)
+                path.moveTo(12f, 12f); path.lineTo(12f, 22f)
+            }
+            "compass" -> {
+                canvas.drawCircle(12f, 12f, 9f, paint)
+                path.moveTo(15.8f, 7f); path.lineTo(13.2f, 13.2f); path.lineTo(7f, 17f)
+                path.lineTo(10.8f, 10.8f); path.close()
+                canvas.drawCircle(12f, 12f, 1.2f, paint)
+            }
+            "dimension" -> {
+                iconRect.set(5f, 2.5f, 19f, 21.5f)
+                canvas.drawRoundRect(iconRect, 6f, 6f, paint)
+                iconRect.set(8f, 5.5f, 16f, 18.5f)
+                canvas.drawRoundRect(iconRect, 4f, 4f, paint)
+                path.moveTo(4f, 7f); path.lineTo(2f, 7f); path.lineTo(2f, 17f); path.lineTo(4f, 17f)
+                path.moveTo(20f, 7f); path.lineTo(22f, 7f); path.lineTo(22f, 17f); path.lineTo(20f, 17f)
+            }
+            "checklist" -> {
+                iconRect.set(7f, 3f, 21f, 21f)
+                canvas.drawRoundRect(iconRect, 2f, 2f, paint)
+                path.moveTo(3f, 7f); path.lineTo(4.5f, 8.5f); path.lineTo(6f, 5.5f)
+                path.moveTo(3f, 13f); path.lineTo(4.5f, 14.5f); path.lineTo(6f, 11.5f)
+                path.moveTo(3f, 19f); path.lineTo(4.5f, 20.5f); path.lineTo(6f, 17.5f)
+                path.moveTo(10f, 8f); path.lineTo(18f, 8f)
+                path.moveTo(10f, 14f); path.lineTo(18f, 14f)
+                path.moveTo(10f, 19f); path.lineTo(16f, 19f)
+            }
             "add" -> {
                 path.moveTo(12f, 5f); path.lineTo(12f, 19f)
                 path.moveTo(5f, 12f); path.lineTo(19f, 12f)
