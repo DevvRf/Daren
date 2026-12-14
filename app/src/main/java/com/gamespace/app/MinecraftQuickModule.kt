@@ -70,7 +70,11 @@ class MinecraftQuickModule(
         coordinateOverlay.refresh()
     }
     fun refresh() = coordinateOverlay.refresh()
-    fun dispose() { coordinateOverlay.dispose(); host = null }
+    fun detachHost() {
+        host?.removeAllViews()
+        host = null
+    }
+    fun dispose() { coordinateOverlay.dispose(); detachHost() }
 
     private fun dp(value: Int): Int =
         (value * context.resources.displayMetrics.density + 0.5f).toInt()
