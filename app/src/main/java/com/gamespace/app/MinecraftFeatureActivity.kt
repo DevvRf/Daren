@@ -35,7 +35,7 @@ class MinecraftFeatureActivity : Activity() {
             isFillViewport = true
             clipToPadding = false
             setBackgroundColor(Color.rgb(13, 22, 18))
-            addView(content, ScrollView.LayoutParams(-1, -2))
+            addView(content, android.widget.FrameLayout.LayoutParams(-1, -2))
         }
         setContentView(scroll)
     }
