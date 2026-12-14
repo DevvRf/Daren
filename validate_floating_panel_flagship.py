@@ -9,6 +9,7 @@ S = (JAVA / "OverlayService.kt").read_text()
 THEME = (JAVA / "GameSuiteTheme.kt").read_text()
 HUD = (JAVA / "HudBComponents.kt").read_text()
 HEX = (JAVA / "GameModeHexagonView.kt").read_text()
+PANEL_ICONS = (JAVA / "FloatingPanelIconView.kt").read_text()
 GAUGE = (JAVA / "HudCpuGaugeView.kt").read_text()
 SESSION = (JAVA / "GameSessionManager.kt").read_text()
 MODE = (JAVA / "GameModeProfileController.kt").read_text()
@@ -51,9 +52,13 @@ mode_end = B.index("orderedModes.forEach", mode_start)
 mode_order = B[mode_start:mode_end]
 check("Mode activation buttons are ordered Singularity left, Balanced center and Saver right",
       mode_order.index("Mode.PERFORMANCE") < mode_order.index("Mode.BALANCED") < mode_order.index("Mode.BATTERY_SAVER"))
-check("Singularity view keeps the four-second activation cue and continuous plasma animation",
-      'duration = 4_000L' in HEX and 'repeatCount = ValueAnimator.INFINITE' in HEX
-      and 'drawPlasmaOrbit(canvas, cx, cy, r)' in HEX)
+check("Singularity is mostly static, uses a short activation pulse and skips heavy particle rendering",
+      'duration = 850L' in HEX and 'drawSingularityRings(canvas, cx, cy, r)' in HEX
+      and 'displayedMode == GameModeProfileController.Mode.PERFORMANCE ||' in HEX
+      and 'drawFourDimensionalPlasma' not in HEX and 'drawPlasmaOrbit' not in HEX)
+check("Singularity rails and chassis are thicker than the baseline radar strokes",
+      'paint.strokeWidth = 3.1f * density' in HEX and 'paint.strokeWidth = 3.0f * density' in HEX
+      and 'paint.strokeWidth = 2.7f * density' in HEX)
 check("Singularity SFX remains wired to a successful Performance apply",
       'SingularityActivationSfx.play(context.applicationContext)' in B
       and 'R.raw.singularity_activation' in SFX and 'MediaPlayer.create(' in SFX)
@@ -131,20 +136,22 @@ check("Bottom dock uses four reference destinations and removes the standalone M
       and 'Triple("controller", "MODE", "mode")' not in B)
 check("Dock active state retains the underline and outline icon treatment",
       'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B
-      and 'HudLineIconView(context, iconKind, HUD_MUTED)' in B)
+      and 'FloatingPanelIconView(context, iconKind)' in B)
 check("Theme Studio recolors panel accents and CPU gauge only; it never modifies the mode hexagon",
       'GameSuiteTheme.accents.groupBy { it.family }' in B and 'GridLayout(context)' in B
       and 'coreEngineGaugeView?.setAccent(NEON)' in B
       and 'fun withAccent(accent: Int)' in HUD and 'view is HudCpuGaugeView' in B
       and 'modeHexagonView?.setThemeAccent' not in B and 'view is GameModeHexagonView' not in B
-      and 'fun setThemeAccent' not in HEX)
+      and 'fun setThemeAccent' not in HEX
+      and 'if (view is FloatingPanelIconView)' not in B)
 check("Mode colors are fixed and independent from Theme Studio",
       all(x in HEX for x in ['GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252)',
                              'GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)',
                              'GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106)']))
-check("Balanced and Saver use distinct looping plasma treatments while Singularity retains its multi-layer plasma",
+check("Balanced and Saver keep their own lightweight loops while Singularity uses static silver rails",
       all(x in HEX for x in ['drawBalancedPlasma(canvas, cx, cy, r)', 'drawSaverPlasma(canvas, cx, cy, r)',
-                             'drawPlasmaOrbit(canvas, cx, cy, r)', 'repeatCount = ValueAnimator.INFINITE']))
+                             'drawSingularityRings(canvas, cx, cy, r)', 'repeatCount = ValueAnimator.INFINITE'])
+      and 'displayedMode == GameModeProfileController.Mode.PERFORMANCE ||' in HEX)
 check("Floating Panel removes the system-wide Refresh Rate tool",
       'toolRow("◷", "Refresh Rate"' not in B and "private fun renderRefreshRatePanel" not in B)
 check("Floating Panel gates Shizuku-powered controls through the premium core screen",
@@ -177,7 +184,20 @@ check("Panel keeps its established four-window geometry while the refresh worklo
       all(x in B for x in ['addWindow("left", leftDeck, leftLp)', 'addWindow("middle", middleDeck, middleLp)',
                       'addWindow("quick", quickDeck, quickLp)', 'addWindow("bottom", dock, dockLp)',
                       'handler.postDelayed(this, 2000L)']))
-check("Feature icon language is differentiated and paths are reused per icon view",
+check("Every Floating Panel glyph uses its own fixed-palette multicolor renderer",
+      'HudLineIconView' not in B and 'FloatingPanelIconView' in B
+      and all(x in PANEL_ICONS for x in ['"sensitivity", "touch"', '"nexus" ->', '"macro" ->',
+          '"crosshair", "aim"', '"net", "network"', '"monitor" ->', '"thermal" ->',
+          'private fun primaryFor', 'private fun secondaryFor'])
+      and 'fun setTint' not in PANEL_ICONS
+      and 'is FloatingPanelIconView' not in B
+      and 'if (view is HudLineIconView)' not in B)
+check("Icon artwork remains colorful in toggles, utility identities, dock and controls",
+      all(x in B for x in ['FloatingPanelIconView(context, iconKind)',
+          'FloatingPanelIconView(context, spec.first)', 'FloatingPanelIconView(context, "volume")',
+          'FloatingPanelIconView(context, "sun")', 'FloatingPanelIconView(context, kind)'])
+      and 'HudLineIconView(' not in B)
+check("Legacy icon primitives remain available outside Floating Panel without dynamic Panel tint",
       all(x in HUD for x in ['"sensitivity" ->', '"crosshair" ->', '"nexus" ->', '"macro" ->', '"monitor" ->',
                         'private val iconPath = Path()', 'path.reset()'])
       and '"Sensitivity" -> "sensitivity"' in B and '"Crosshair" -> "crosshair"' in B)
