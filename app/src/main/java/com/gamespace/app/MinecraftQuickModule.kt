@@ -18,6 +18,7 @@ import android.widget.ArrayAdapter
 import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.ScrollView
@@ -27,6 +28,7 @@ import android.widget.TextView
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 /** Minecraft utilities for Quick Toggle. Coordinate cards use an independent overlay window. */
@@ -36,10 +38,10 @@ class MinecraftQuickModule(
 ) {
     private val prefs = context.getSharedPreferences("cubereactor_minecraft_tools", Context.MODE_PRIVATE)
     private val coordinateOverlay = MinecraftCoordinateOverlay(context, prefs)
-    private val textColor = Color.rgb(237, 238, 247)
-    private val muted = Color.rgb(150, 151, 171)
-    private val blue = Color.rgb(65, 177, 255)
-    private val red = Color.rgb(255, 72, 89)
+    private val textColor = Color.rgb(38, 61, 44)
+    private val muted = Color.rgb(87, 112, 90)
+    private val blue = Color.rgb(70, 159, 82)
+    private val red = Color.rgb(139, 153, 137)
     private val typeface by lazy { android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
     private var host: LinearLayout? = null
 
@@ -86,7 +88,7 @@ class MinecraftQuickModule(
         }
 
     private fun section(value: String): TextView =
-        label(value.uppercase(Locale.ROOT), 9f, Color.rgb(172, 158, 235)).apply {
+        label(value.uppercase(Locale.ROOT), 9f, Color.rgb(53, 124, 69)).apply {
             letterSpacing = 0.12f; setPadding(dp(2), dp(10), dp(2), dp(6))
         }
 
@@ -96,9 +98,13 @@ class MinecraftQuickModule(
         TextView(context).apply {
             text = value; textSize = 9f; gravity = Gravity.CENTER
             typeface = this@MinecraftQuickModule.typeface
-            setTextColor(Color.rgb(220, 221, 240))
+            setTextColor(Color.WHITE)
             setPadding(dp(10), dp(9), dp(10), dp(9))
-            background = card(); isClickable = true; isFocusable = true
+            background = android.graphics.drawable.GradientDrawable(
+                android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(Color.rgb(79, 164, 78), Color.rgb(43, 122, 64))
+            ).apply { cornerRadius = dp(8).toFloat(); setStroke(dp(1), Color.rgb(33, 98, 49)) }
+            isClickable = true; isFocusable = true
             setOnClickListener { action() }
         }
 
@@ -123,27 +129,27 @@ class MinecraftQuickModule(
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(13), dp(12), dp(13), dp(12)); background = card()
         }
-        hero.addView(HudLineIconView(context, "minecraft", Color.rgb(157, 145, 226)),
-            LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(11) })
+        hero.addView(MinecraftPixelIconView(context, "minecraft"),
+            LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(11) })
         val heading = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         heading.addView(title("MINECRAFT", 16f))
         heading.addView(label("WORLD TOOLS  ·  COORDINATES  ·  PROGRESS", 7.2f))
         hero.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         target.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
-        target.addView(section("Minecraft tools"))
-        target.addView(featureRow("compass", "Floating Coordinate", "Tap untuk setting",
+        target.addView(section("Alat Minecraft"))
+        target.addView(featureRow("compass", "Koordinat Mengambang", "Simpan lokasi dan tampilkan koordinat.",
             prefs.getBoolean("coordinate_master_on", false), { enabled ->
                 prefs.edit().putBoolean("coordinate_master_on", enabled).apply()
                 coordinateOverlay.refresh()
                 onMessage(if (enabled) "Floating Coordinate ON" else "Floating Coordinate OFF")
             }, ::renderCoordinateSettings))
-        target.addView(featureRow("dimension", "Dimension Converter", "Tap untuk setting",
-            prefs.getBoolean("dimension_enabled", true), { enabled ->
+        target.addView(featureRow("obsidian", "Pengubah Dimensi", "Hitung koordinat portal Overworld dan Nether.",
+            prefs.getBoolean("dimension_enabled", false), { enabled ->
                 prefs.edit().putBoolean("dimension_enabled", enabled).apply()
                 onMessage(if (enabled) "Dimension Converter ON" else "Dimension Converter OFF")
             }, ::renderDimensionSettings))
-        target.addView(featureRow("checklist", "Checklist Progress", "Tap untuk setting",
-            prefs.getBoolean("checklist_enabled", true), { enabled ->
+        target.addView(featureRow("checklist", "Daftar Persiapan", "Tandai perlengkapan sebelum petualangan.",
+            prefs.getBoolean("checklist_enabled", false), { enabled ->
                 prefs.edit().putBoolean("checklist_enabled", enabled).apply()
                 onMessage(if (enabled) "Checklist Progress ON" else "Checklist Progress OFF")
             }, ::renderChecklistSettings))
@@ -165,8 +171,8 @@ class MinecraftQuickModule(
             minimumHeight = dp(70); setPadding(dp(10), dp(8), dp(8), dp(8))
             background = card(); isClickable = true; isFocusable = true
         }
-        row.addView(HudLineIconView(context, icon, Color.rgb(174, 164, 237)),
-            LinearLayout.LayoutParams(dp(29), dp(29)).apply { marginEnd = dp(10) })
+        row.addView(MinecraftPixelIconView(context, icon),
+            LinearLayout.LayoutParams(dp(38), dp(38)).apply { marginEnd = dp(9) })
         val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         texts.addView(title(name, 11f))
         texts.addView(label(helper, 8f).apply { setPadding(0, dp(4), 0, 0) })
@@ -468,7 +474,7 @@ class MinecraftQuickModule(
             setPadding(dp(10), dp(12), dp(10), dp(12)); background = card(); minHeight = dp(68)
         }
         target.addView(actionButton("HITUNG KOORDINAT") {
-            if (!prefs.getBoolean("dimension_enabled", true)) {
+            if (!prefs.getBoolean("dimension_enabled", false)) {
                 onMessage("Aktifkan Dimension Converter terlebih dahulu")
                 return@actionButton
             }
@@ -648,17 +654,13 @@ class MinecraftQuickModule(
             val header = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             }
-            header.addView(HudLineIconView(context, "compass", Color.rgb(91, 192, 255)),
-                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(5) })
+            header.addView(MinecraftPixelIconView(context, "compass"),
+                LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(5) })
             header.addView(TextView(context).apply {
                 text = "MINECRAFT  ·  XYZ"; textSize = 8f; letterSpacing = 0.08f
                 typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-                setTextColor(Color.rgb(177, 194, 255))
+                setTextColor(Color.rgb(42, 91, 59))
             }, LinearLayout.LayoutParams(0, -2, 1f))
-            header.addView(TextView(context).apply {
-                text = "XYZ"; textSize = 7f; typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-                setTextColor(Color.rgb(70, 126, 91))
-            })
             root.addView(header, LinearLayout.LayoutParams(-1, dp(24)))
             visibleEntries.forEachIndexed { index, item ->
                 val row = LinearLayout(context).apply {
