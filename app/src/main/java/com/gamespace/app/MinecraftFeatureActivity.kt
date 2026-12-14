@@ -41,7 +41,7 @@ class MinecraftFeatureActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (isFinishing && !isChangingConfigurations) {
+        if (isFinishing && !isChangingConfigurations && OverlayService.isRunning) {
             runCatching {
                 startService(Intent(this, OverlayService::class.java)
                     .setAction(OverlayService.ACTION_RESTORE_MINECRAFT_PANEL))
