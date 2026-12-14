@@ -180,17 +180,18 @@ class MinecraftQuickModule(
             setOnClickListener { onOpen() }
             contentDescription = name + ". " + helper
         }
-        row.addView(MinecraftPixelIconView(context, icon), LayoutParams(dp(40), dp(40)).apply {
+        row.addView(MinecraftPixelIconView(context, icon), LinearLayout.LayoutParams(dp(40), dp(40)).apply {
             marginEnd = dp(10)
         })
         row.addView(LinearLayout(context).apply {
-            orientation = VERTICAL
+            orientation = LinearLayout.VERTICAL
             addView(title(name, 11f))
             addView(label(helper, 8f).apply { setPadding(0, dp(4), 0, 0) })
-        }, LayoutParams(0, -2, 1f))
-        row.addView(label("›", 22f, Color.rgb(75, 142, 82), true).apply {
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("›", 22f, Color.rgb(75, 142, 82)).apply {
             gravity = Gravity.CENTER
-        }, LayoutParams(dp(18), -2))
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(dp(18), -2))
         row.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
         return row
     }
