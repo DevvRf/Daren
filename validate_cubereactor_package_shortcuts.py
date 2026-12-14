@@ -70,7 +70,7 @@ check("Slime Chunk Finder uses Bedrock MT19937 coordinates and not Java world-se
       and "0x1f1f1f1f" in SLIME_FINDER and "Mt19937" in SLIME_FINDER
       and "% 10L == 0L" in SLIME_FINDER
       and "seedInput" in SLIME_FINDER
-      and "seed-independent" in SLIME_FINDER
+      and "seed tidak mengubah lokasi Slime Chunk" in SLIME_FINDER
       and "java.util.Random" not in SLIME_FINDER)
 check("Slime Chunk Finder has an interactive green/dark chunk grid and coordinate readout",
       all(term in SLIME_FINDER for term in ["Slime Chunk", "CHUNK BIASA", "chunkX", "chunkZ",
