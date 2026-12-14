@@ -1085,7 +1085,7 @@ class FloatingControlBubble(
         content.addView(hudShortcutCard(
             "minecraft",
             "Minecraft",
-            "Floating Coordinate · Dimension Converter · Checklist Progress"
+            "Koordinat Mengambang · Pengubah Dimensi · Daftar Persiapan · Asisten Ramuan"
         ) {
             showQuickToggleSection("minecraft")
         }, LinearLayout.LayoutParams(
@@ -4062,7 +4062,16 @@ class FloatingControlBubble(
             minimumHeight = dp(44)
             setOnClickListener { animateTapFeedback(this); action() }
         }
-        card.addView(HudLineIconView(context, icon, HUD_CYAN), LinearLayout.LayoutParams(dp(23), dp(23)).apply {
+        if (icon == "minecraft") {
+            card.background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(37, 119, 61), Color.rgb(34, 111, 145), Color.rgb(117, 89, 47))).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1), Color.rgb(142, 210, 120))
+            }
+        }
+        val shortcutIcon: View = if (icon == "minecraft") MinecraftPixelIconView(context, "minecraft")
+            else HudLineIconView(context, icon, HUD_CYAN)
+        card.addView(shortcutIcon, LinearLayout.LayoutParams(dp(31), dp(31)).apply {
             rightMargin = dp(9)
         })
         val text = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
