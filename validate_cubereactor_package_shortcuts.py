@@ -41,7 +41,7 @@ check("Minecraft controls use an independent bright pixel palette and blank, dis
       and 'existing?.y?.toString() ?: ""' in MINECRAFT
       and 'existing?.z?.toString() ?: ""' in MINECRAFT)
 check("Potion Assistant has Indonesian recipes, search, slot guidance and Bedrock special cases",
-      all(term in POTIONS for term in ["Ramuan Kecepatan", "Kutil Nether", "Slot Bahan", "Mata Laba-laba Fermentasi",
+      all(term in POTIONS for term in ["Ramuan Kecepatan", "Kutil Nether", "SLOT BAHAN", "Mata Laba-laba Fermentasi",
           "Potion of Freezing", "Ramuan Pembusukan", "Minecraft Bedrock", "Tempat Peracikan"])
       and "MinecraftPixelIconView" in POTIONS
       and "fun brewingDiagram" in POTIONS and "fun ingredientList" in POTIONS)
