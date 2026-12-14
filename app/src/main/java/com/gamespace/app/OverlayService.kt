@@ -38,6 +38,7 @@ class OverlayService : Service() {
         const val ACTION_SENSITIVITY_REFRESH = "com.gamespace.app.SENSITIVITY_REFRESH"
         const val ACTION_RECOVERY_RESTORE = "com.gamespace.app.RECOVERY_RESTORE"
         const val ACTION_START_GAME_PANEL = "com.gamespace.app.START_GAME_PANEL"
+        const val ACTION_RESTORE_MINECRAFT_PANEL = "com.gamespace.app.RESTORE_MINECRAFT_PANEL"
 
         const val EXTRA_CROSSHAIR_STYLE_JSON = "crosshair_style_json"
         const val EXTRA_VISIBLE = "visible"
@@ -153,6 +154,7 @@ class OverlayService : Service() {
     @Volatile private var macroEditorOpen = false
     @Volatile private var macroEditorProfileId: String? = null
     @Volatile private var activeMacroProfileId: String? = null
+    @Volatile private var macroRelayStartingForProfile: String? = null
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -270,8 +272,13 @@ class OverlayService : Service() {
                     ).show()
                 } else {
                     statsRequested = visible
-                    if (panelMonitoringActive && visible) statsOn = statsOverlay.show()
-                    else {
+                    if (visible) {
+                        statsOn = statsOverlay.show()
+                        if (!statsOn) {
+                            statsRequested = false
+                            Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
                         statsOverlay.hide()
                         statsOn = false
                     }
@@ -290,6 +297,7 @@ class OverlayService : Service() {
             ACTION_SENSITIVITY_REFRESH -> refreshTouchRuntime()
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
             ACTION_START_GAME_PANEL -> controlBubble.refreshAll()
+            ACTION_RESTORE_MINECRAFT_PANEL -> controlBubble.restoreAfterMinecraftFeature()
         }
         controlBubble.refreshAll()
         return START_STICKY
@@ -359,6 +367,7 @@ class OverlayService : Service() {
                     macroOverlay?.dismiss()
                     macroOverlay = null
                     activeMacroProfileId = null
+                    queueNativeMacroStopAll(stopEngineWhenIdle = false)
                     macroEditorOpen = true
                     macroEditorProfileId = profileId
                     try {
@@ -651,11 +660,33 @@ class OverlayService : Service() {
 
     private fun dispatchMacroTrigger(ownerProfileId: String, trigger: MacroTrigger, down: Boolean) {
         if (!ShizukuFeatureGate.isReady()) {
-            try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            if (trigger.mode == MacroTriggerMode.REPEAT) {
+                queueNativeMacroStopAll(stopEngineWhenIdle = false)
+            } else {
+                try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            }
             ShizukuFeatureGate.requireReady(this, "Macro")
             return
         }
         if (GameSessionManager.currentProfileId != ownerProfileId || !macroStore.isEnabled(ownerProfileId)) return
+
+        if (trigger.mode == MacroTriggerMode.REPEAT) {
+            try {
+                sensitivityExecutor.execute {
+                    if (GameSessionManager.currentProfileId != ownerProfileId || !macroStore.isEnabled(ownerProfileId)) {
+                        SensitivityShizukuClient.macroStop(this, trigger)
+                        return@execute
+                    }
+                    val error = if (down) SensitivityShizukuClient.macroStart(this, trigger)
+                    else SensitivityShizukuClient.macroStop(this, trigger)
+                    if (error != null) macroMainHandler.post {
+                        Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { }
+            return
+        }
+
         try {
             macroExecutor.execute {
                 if (GameSessionManager.currentProfileId != ownerProfileId || !macroStore.isEnabled(ownerProfileId)) {
@@ -671,6 +702,37 @@ class OverlayService : Service() {
         } catch (_: java.util.concurrent.RejectedExecutionException) { }
     }
 
+    private fun queueNativeMacroStopAll(stopEngineWhenIdle: Boolean) {
+        try {
+            sensitivityExecutor.execute {
+                val error = runCatching {
+                    SensitivityShizukuClient.macroStopAll(this, stopEngineWhenIdle)
+                }.getOrElse { it.message ?: it.javaClass.simpleName }
+                if (error != null) Log.w("GameSuite/Macro", "Native Macro stop failed: $error")
+                if (stopEngineWhenIdle && !SensitivitySettingsStore.load(this).enabled) {
+                    touchRuntimeActive = false
+                }
+            }
+        } catch (error: Throwable) {
+            Log.w("GameSuite/Macro", "Could not queue native Macro stop", error)
+        }
+    }
+
+    private fun showActiveMacroOverlay(profileId: String) {
+        if (GameSessionManager.currentProfileId != profileId || !macroStore.isEnabled(profileId) ||
+            macroEditorOpen || !ShizukuFeatureGate.isReady()) return
+        if (macroOverlay != null && activeMacroProfileId == profileId) return
+        macroOverlay?.dismiss()
+        activeMacroProfileId = profileId
+        macroOverlay = MacroTriggerOverlay(
+            context = this,
+            profileId = profileId,
+            store = macroStore,
+            onEditorClosed = { },
+            onTriggerEvent = { trigger, down -> dispatchMacroTrigger(profileId, trigger, down) }
+        ).also { it.showActive() }
+    }
+
     private fun refreshMacroTriggerOverlay() {
         if (!::controlBubble.isInitialized) return
         if (!ShizukuFeatureGate.isReady()) {
@@ -682,9 +744,12 @@ class OverlayService : Service() {
             macroOverlay?.dismiss()
             macroOverlay = null
             activeMacroProfileId = null
+            macroRelayStartingForProfile = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
             return
         }
+
         val profileId = GameSessionManager.currentProfileId
         if (macroEditorOpen) {
             if (macroEditorProfileId != profileId || profileId == null || !macroStore.isEnabled(profileId)) {
@@ -692,6 +757,7 @@ class OverlayService : Service() {
                 macroEditorProfileId = null
                 macroOverlay?.dismiss()
                 macroOverlay = null
+                activeMacroProfileId = null
                 controlBubble.restoreAfterMacroEdit()
             } else return
         }
@@ -700,7 +766,9 @@ class OverlayService : Service() {
             macroOverlay?.dismiss()
             macroOverlay = null
             activeMacroProfileId = null
+            macroRelayStartingForProfile = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
             return
         }
 
@@ -709,23 +777,65 @@ class OverlayService : Service() {
             macroOverlay?.dismiss()
             macroOverlay = null
             activeMacroProfileId = null
+            macroRelayStartingForProfile = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
             return
         }
 
         if (macroOverlay != null && activeMacroProfileId == profileId) return
         if (macroOverlay != null) {
             macroOverlay?.dismiss()
+            macroOverlay = null
+            activeMacroProfileId = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = false)
         }
-        activeMacroProfileId = profileId
-        macroOverlay = MacroTriggerOverlay(
-            context = this,
-            profileId = profileId,
-            store = macroStore,
-            onEditorClosed = { },
-            onTriggerEvent = { trigger, down -> dispatchMacroTrigger(profileId, trigger, down) }
-        ).also { it.showActive() }
+
+        val needsNativeMacroRelay = triggers.any {
+            it.mode == MacroTriggerMode.REPEAT && it.hasTarget
+        }
+        if (!needsNativeMacroRelay) {
+            macroRelayStartingForProfile = null
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
+            showActiveMacroOverlay(profileId)
+            return
+        }
+
+        if (macroRelayStartingForProfile == profileId) return
+        macroRelayStartingForProfile = profileId
+        try {
+            sensitivityExecutor.execute {
+                val error = try {
+                    SensitivityShizukuClient.ensureMacroRuntime(this)
+                } catch (failure: Throwable) {
+                    failure.message ?: failure.javaClass.simpleName
+                }
+                macroMainHandler.post {
+                    if (macroRelayStartingForProfile == profileId) {
+                        macroRelayStartingForProfile = null
+                    }
+                    if (GameSessionManager.currentProfileId != profileId ||
+                        !macroStore.isEnabled(profileId) || macroEditorOpen) {
+                        queueNativeMacroStopAll(stopEngineWhenIdle = true)
+                        return@post
+                    }
+                    if (error != null) {
+                        Log.e("GameSuite/Macro", "Native Macro relay could not start: $error")
+                        Toast.makeText(this, "Macro REPEAT tidak siap: $error", Toast.LENGTH_LONG).show()
+                        return@post
+                    }
+                    showActiveMacroOverlay(profileId)
+                }
+            }
+        } catch (failure: Throwable) {
+            macroRelayStartingForProfile = null
+            Toast.makeText(
+                this,
+                "Macro REPEAT tidak dapat dijadwalkan: ${failure.message ?: failure.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun parseMonitorMetrics(json: String): MonitorMetrics? = try {
@@ -818,8 +928,18 @@ class OverlayService : Service() {
 
         try {
             sensitivityExecutor.execute {
+                val macroNeedsNativeRelay = GameSessionManager.currentProfileId?.let { profileId ->
+                    macroStore.isEnabled(profileId) && macroStore.loadTriggers(profileId).any {
+                        it.mode == MacroTriggerMode.REPEAT && it.hasTarget
+                    }
+                } == true
                 val error = try {
-                    SensitivityShizukuClient.apply(this, settings)
+                    if (!settings.engineRequired && macroNeedsNativeRelay) {
+                        // Sensitivity is OFF, but the shared evdev/uinput owner must remain alive for Macro.
+                        SensitivityShizukuClient.ensureMacroRuntime(this)
+                    } else {
+                        SensitivityShizukuClient.apply(this, settings)
+                    }
                 } catch (failure: Throwable) {
                     failure.message ?: failure.javaClass.simpleName
                 }
@@ -980,7 +1100,7 @@ class OverlayService : Service() {
             statsRequested = false
             statsOverlay.hide()
             statsOn = false
-        } else if (statsRequested && panelMonitoringActive && !statsOn) {
+        } else if (statsRequested && !statsOn) {
             statsOn = statsOverlay.show()
         }
     }
@@ -988,10 +1108,17 @@ class OverlayService : Service() {
     private fun setPanelMonitoringState(active: Boolean) {
         if (panelMonitoringActive == active) {
             if (!active) {
+                // Panel-only telemetry is off, but an explicitly enabled Monitor HUD owns
+                // its own lifetime and must remain visible after the panel is dismissed.
                 networkMonitor.stop()
-                if (statsOn) statsOverlay.hide()
-                statsOn = false
-                unregisterPanelBatteryReceiver()
+                if (statsRequested && statsOverlay.metrics.hasAnyEnabled) {
+                    if (!statsOn) statsOn = statsOverlay.show()
+                    registerPanelBatteryReceiver()
+                } else {
+                    if (statsOn) statsOverlay.hide()
+                    statsOn = false
+                    unregisterPanelBatteryReceiver()
+                }
             }
             return
         }
@@ -1001,11 +1128,16 @@ class OverlayService : Service() {
             registerPanelBatteryReceiver()
             statsOn = if (statsRequested && statsOverlay.metrics.hasAnyEnabled) statsOverlay.show() else false
         } else {
-            // Pause every live telemetry source; saved mode tweaks are deliberately untouched.
+            // Stop panel-only monitoring. Preserve the independent HUD only when explicitly requested.
             networkMonitor.stop()
-            statsOverlay.hide()
-            statsOn = false
-            unregisterPanelBatteryReceiver()
+            if (statsRequested && statsOverlay.metrics.hasAnyEnabled) {
+                statsOn = statsOverlay.show()
+                registerPanelBatteryReceiver()
+            } else {
+                statsOverlay.hide()
+                statsOn = false
+                unregisterPanelBatteryReceiver()
+            }
         }
     }
 
@@ -1103,8 +1235,8 @@ class OverlayService : Service() {
             return
         }
         statsRequested = true
-        statsOn = if (panelMonitoringActive) statsOverlay.show() else false
-        if (panelMonitoringActive && !statsOn) {
+        statsOn = statsOverlay.show()
+        if (!statsOn) {
             statsRequested = false
             android.widget.Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", android.widget.Toast.LENGTH_SHORT).show()
         }

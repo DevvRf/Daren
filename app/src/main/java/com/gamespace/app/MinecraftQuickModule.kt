@@ -35,7 +35,8 @@ import kotlin.math.roundToInt
 /** Minecraft utilities for Quick Toggle. Coordinate cards use an independent overlay window. */
 class MinecraftQuickModule(
     private val context: Context,
-    private val onMessage: (String) -> Unit
+    private val onMessage: (String) -> Unit,
+    private val onOpenImmersiveFeature: (String) -> Unit = {}
 ) {
     private val prefs = context.getSharedPreferences("cubereactor_minecraft_tools", Context.MODE_PRIVATE)
     private val coordinateOverlay = MinecraftCoordinateOverlay(context, prefs)
@@ -52,7 +53,7 @@ class MinecraftQuickModule(
     )
     private data class ChecklistItem(val id: String, val label: String, val checked: Boolean)
 
-    private val dimensions = listOf("Overworld", "Nether", "The End")
+    private val dimensions = listOf("Overworld", "Nether")
     private val landmarkTypes = listOf("Compass", "Village", "Stronghold", "Portal", "Other")
     private val defaultTasks = listOf(
         "Siapkan peralatan dan makanan",
@@ -69,7 +70,11 @@ class MinecraftQuickModule(
         coordinateOverlay.refresh()
     }
     fun refresh() = coordinateOverlay.refresh()
-    fun dispose() { coordinateOverlay.dispose(); host = null }
+    fun detachHost() {
+        host?.removeAllViews()
+        host = null
+    }
+    fun dispose() { coordinateOverlay.dispose(); detachHost() }
 
     private fun dp(value: Int): Int =
         (value * context.resources.displayMetrics.density + 0.5f).toInt()
@@ -145,23 +150,50 @@ class MinecraftQuickModule(
                 coordinateOverlay.refresh()
                 onMessage(if (enabled) "Koordinat mengambang aktif" else "Koordinat mengambang nonaktif")
             }, ::renderCoordinateSettings))
-        target.addView(featureRow("obsidian", "Pengubah Dimensi", "Hitung koordinat portal Overworld dan Nether.",
-            prefs.getBoolean("dimension_enabled", false), { enabled ->
-                prefs.edit().putBoolean("dimension_enabled", enabled).apply()
-                onMessage(if (enabled) "Pengubah Dimensi aktif" else "Pengubah Dimensi nonaktif")
-            }, ::renderDimensionSettings))
+        target.addView(launchFeatureRow("obsidian", "Pengubah Dimensi",
+            "Hitung koordinat portal Overworld dan Nether.", { onOpenImmersiveFeature("dimension") }))
         target.addView(featureRow("checklist", "Daftar Persiapan", "Tandai perlengkapan sebelum petualangan.",
             prefs.getBoolean("checklist_enabled", false), { enabled ->
                 prefs.edit().putBoolean("checklist_enabled", enabled).apply()
                 onMessage(if (enabled) "Daftar Persiapan aktif" else "Daftar Persiapan nonaktif")
             }, ::renderChecklistSettings))
-        target.addView(featureRow("potion", "Asisten Ramuan", "Resep, gambar bahan, lokasi bahan, dan posisi slot.", prefs.getBoolean("potion_assistant_enabled", false), { enabled ->
+        target.addView(featureRow("potion", "Asisten Ramuan", "Panduan brewing lengkap, bahan, slot, dan enhancement.", prefs.getBoolean("potion_assistant_enabled", false), { enabled ->
             prefs.edit().putBoolean("potion_assistant_enabled", enabled).apply()
             onMessage(if (enabled) "Asisten Ramuan aktif" else "Asisten Ramuan nonaktif")
-        }, ::renderPotionLibrary))
+        }, { onOpenImmersiveFeature("potion") }))
+        target.addView(launchFeatureRow("slime", "Slime Chunk Finder",
+            "Peta Slime Chunk khusus Minecraft Bedrock / MCPE.", { onOpenImmersiveFeature("slime") }))
         target.addView(label("Pengaturan tersimpan di perangkat.", 8f).apply {
             setPadding(dp(3), dp(10), dp(3), dp(5))
         })
+    }
+
+    private fun launchFeatureRow(icon: String, name: String, helper: String, onOpen: () -> Unit): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(68)
+            setPadding(dp(10), dp(8), dp(12), dp(8))
+            background = card()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onOpen() }
+            contentDescription = name + ". " + helper
+        }
+        row.addView(MinecraftPixelIconView(context, icon), LinearLayout.LayoutParams(dp(40), dp(40)).apply {
+            marginEnd = dp(10)
+        })
+        row.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(title(name, 11f))
+            addView(label(helper, 8f).apply { setPadding(0, dp(4), 0, 0) })
+        }, LinearLayout.LayoutParams(0, -2, 1f))
+        row.addView(label("›", 22f, Color.rgb(75, 142, 82)).apply {
+            gravity = Gravity.CENTER
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+        }, LinearLayout.LayoutParams(dp(18), -2))
+        row.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+        return row
     }
 
     private fun featureRow(
@@ -249,7 +281,7 @@ class MinecraftQuickModule(
                 "Village" -> "village"; "Stronghold" -> "stronghold"; "Portal" -> "portal"; "Other" -> "chest"; else -> "compass"
             }
             top.addView(MinecraftPixelIconView(context, savedIconKind),
-                LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
+                LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(9) })
             val identity = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             identity.addView(title(waypoint.name, 10.5f))
             identity.addView(label(waypoint.dimension + "  ·  X " + waypoint.x + "  Y " + waypoint.y + "  Z " + waypoint.z, 7.4f)
@@ -277,7 +309,7 @@ class MinecraftQuickModule(
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val options = listOf("Overworld" to "overworld", "Nether" to "nether", "The End" to "the_end")
+        val options = listOf("Overworld" to "overworld", "Nether" to "nether")
         val tiles = linkedMapOf<String, LinearLayout>()
         var selected = initial
         fun update() {
@@ -332,26 +364,25 @@ class MinecraftQuickModule(
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(dp(7), dp(6), dp(7), dp(6)); isClickable = true; isFocusable = true
                 setOnClickListener { selected = key; updateSelection(); changed(key) }
-                addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(34), dp(34)))
-                addView(TextView(context).apply { text = ""; contentDescription = key; textSize = 7f; setTextColor(Color.rgb(53, 83, 58)); gravity = Gravity.CENTER })
+                addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(32), dp(32)))
+                addView(TextView(context).apply {
+                    text = if (key == "Other") "CHEST" else key.uppercase(Locale.ROOT)
+                    contentDescription = key
+                    textSize = 7.5f
+                    typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+                    setTextColor(Color.rgb(53, 83, 58))
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                })
             }
             tiles[key] = item
-            row.addView(item, LinearLayout.LayoutParams(dp(68), dp(66)).apply { marginEnd = dp(6) })
+            row.addView(item, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(6) })
         }
         updateSelection(); scroll.addView(row); return scroll
     }
 
     private fun renderPotionLibrary() {
-        val target = host ?: return
-        target.removeAllViews()
-        target.addView(MinecraftPotionAssistantView(context) { showHome() }, LinearLayout.LayoutParams(-1, -2))
-        target.post {
-            var parent: android.view.ViewParent? = target.parent
-            while (parent != null) {
-                if (parent is ScrollView) parent.scrollTo(0, 0)
-                parent = parent.parent
-            }
-        }
+        onOpenImmersiveFeature("potion")
     }
 
     private fun showWaypointDialog(existing: Waypoint?) {
@@ -398,7 +429,7 @@ class MinecraftQuickModule(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(5), dp(8), dp(9))
         }
-        formTitle.addView(MinecraftPixelIconView(context, "compass"), LinearLayout.LayoutParams(dp(34), dp(34))
+        formTitle.addView(MinecraftPixelIconView(context, "compass"), LinearLayout.LayoutParams(dp(32), dp(32))
             .apply { marginEnd = dp(8) })
         formTitle.addView(title(if (existing == null) "TAMBAH LOKASI" else "UBAH LOKASI", 12f))
         form.addView(formTitle, 0)
@@ -469,10 +500,12 @@ class MinecraftQuickModule(
             buildList {
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: continue
+                    val storedDimension = item.optString("dimension", "Overworld")
+                    val safeDimension = if (storedDimension == "Nether") "Nether" else "Overworld"
                     add(Waypoint(
                         item.optString("id", UUID.randomUUID().toString()),
                         item.optString("name", "Lokasi"), item.optInt("x"), item.optInt("y"), item.optInt("z"),
-                        item.optString("dimension", "Overworld"), item.optString("icon", "Compass"),
+                        safeDimension, item.optString("icon", "Compass"),
                         item.optBoolean("enabled", false)
                     ))
                 }
@@ -497,73 +530,7 @@ class MinecraftQuickModule(
     }
 
     private fun renderDimensionSettings() {
-        val target = host ?: return
-        target.removeAllViews()
-        target.background = MinecraftObsidianDrawable(context)
-        subHeader("PENGUBAH DIMENSI", ::returnHome)
-        val enabled = prefs.getBoolean("dimension_enabled", false)
-        target.addView(featureEnableRow("Status pengubah dimensi", enabled) {
-            prefs.edit().putBoolean("dimension_enabled", it).apply(); renderDimensionSettings()
-        })
-        target.addView(section("Masukkan koordinat"))
-        var sourceDimension = "Overworld"
-        var destinationDimension = "Nether"
-        val x = coordinateInput("Nilai X")
-        val z = coordinateInput("Nilai Z")
-        fun labeledField(caption: String, field: View): LinearLayout =
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label(caption, 8f)); addView(field)
-            }
-        val axisRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        axisRow.addView(labeledField("X", x), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        axisRow.addView(labeledField("Z", z), LinearLayout.LayoutParams(0, -2, 1f))
-        target.addView(axisRow)
-        target.addView(section("Dari dimensi"))
-        target.addView(dimensionChoiceRow(sourceDimension) { sourceDimension = it })
-        target.addView(section("Ke dimensi"))
-        target.addView(dimensionChoiceRow(destinationDimension) { destinationDimension = it })
-        val result = label("Masukkan X dan Z, lalu tekan HITUNG.", 9f, Color.rgb(45, 71, 54)).apply {
-            setPadding(dp(10), dp(12), dp(10), dp(12)); background = card(); minHeight = dp(68)
-        }
-        target.addView(actionButton("HITUNG KOORDINAT") {
-            if (!prefs.getBoolean("dimension_enabled", false)) {
-                onMessage("Aktifkan Pengubah Dimensi terlebih dahulu")
-                return@actionButton
-            }
-            val xValue = x.text.toString().trim().toDoubleOrNull()
-            val zValue = z.text.toString().trim().toDoubleOrNull()
-            if (xValue == null || zValue == null) {
-                result.text = "Input X dan Z harus berupa angka."
-                return@actionButton
-            }
-            val source = sourceDimension
-            val destination = destinationDimension
-            result.text = when {
-                source == destination ->
-                    "HASIL  ·  " + destination + "\nX " + formatNumber(xValue) + "   Z " + formatNumber(zValue) +
-                        "\nDimensi sama; koordinat tidak diubah."
-                source == "Overworld" && destination == "Nether" ->
-                    "HASIL  ·  NETHER\nX " + formatNumber(xValue / 8.0) + "   Z " + formatNumber(zValue / 8.0) +
-                        "\nSkala X/Z Overworld ÷ 8."
-                source == "Nether" && destination == "Overworld" ->
-                    "HASIL  ·  OVERWORLD\nX " + formatNumber(xValue * 8.0) + "   Z " + formatNumber(zValue * 8.0) +
-                        "\nSkala X/Z Nether × 8."
-                else ->
-                    "TIDAK ADA RASIO BAKU UNTUK THE END\nThe End tidak memakai konversi portal 8:1. " +
-                        "Koordinat X/Z tidak dapat dipetakan otomatis ke dimensi lain."
-            }
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
-        target.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        target.addView(label("Konversi hanya menghitung X dan Z. Ketinggian Y tidak diubah karena kondisi portal bergantung pada lokasi dan area.", 8f, Color.rgb(88, 116, 93))
-            .apply { setPadding(dp(3), dp(8), dp(3), dp(4)) })
-        target.post {
-            var parent: android.view.ViewParent? = target.parent
-            while (parent != null) {
-                if (parent is ScrollView) parent.scrollTo(0, 0)
-                parent = parent.parent
-            }
-        }
+        onOpenImmersiveFeature("dimension")
     }
 
     private fun coordinateInput(hintText: String): EditText = EditText(context).apply {
@@ -894,11 +861,88 @@ class MinecraftPixelIconView(context: Context, private val kind: String, private
     private fun block(c: Canvas, x: Int, y: Int, w: Int, h: Int, color: Int) {
         paint.color = color; c.drawRect(x.toFloat(), y.toFloat(), (x+w).toFloat(), (y+h).toFloat(), paint)
     }
+
+    /** Coordinate Recorder artwork uses a 32x32 pixel grid for crisp, recognizable symbols. */
+    private fun drawWaypointIcon32(c: Canvas, kind: String) {
+        when (kind) {
+            "compass" -> {
+                block(c, 5, 3, 22, 26, Color.rgb(53, 60, 63))
+                block(c, 7, 1, 18, 2, Color.rgb(190, 198, 194))
+                block(c, 7, 29, 18, 2, Color.rgb(190, 198, 194))
+                block(c, 3, 6, 2, 20, Color.rgb(190, 198, 194))
+                block(c, 27, 6, 2, 20, Color.rgb(190, 198, 194))
+                block(c, 8, 6, 16, 20, Color.rgb(87, 103, 105))
+                block(c, 15, 7, 2, 18, Color.rgb(221, 224, 207))
+                block(c, 9, 15, 14, 2, Color.rgb(221, 224, 207))
+                block(c, 15, 7, 3, 11, Color.rgb(220, 54, 49))
+                block(c, 13, 17, 4, 8, Color.rgb(74, 184, 202))
+                block(c, 14, 14, 4, 4, Color.rgb(243, 217, 125))
+            }
+            "village" -> {
+                block(c, 2, 25, 28, 5, Color.rgb(73, 139, 54))
+                block(c, 4, 27, 7, 2, Color.rgb(106, 172, 61))
+                block(c, 18, 26, 9, 2, Color.rgb(54, 112, 45))
+                block(c, 8, 13, 17, 13, Color.rgb(179, 126, 73))
+                block(c, 6, 11, 21, 4, Color.rgb(135, 62, 47))
+                block(c, 9, 7, 15, 5, Color.rgb(159, 73, 48))
+                block(c, 12, 3, 9, 5, Color.rgb(177, 84, 49))
+                block(c, 14, 18, 5, 8, Color.rgb(83, 52, 39))
+                block(c, 10, 15, 4, 4, Color.rgb(113, 179, 196))
+                block(c, 21, 15, 3, 4, Color.rgb(113, 179, 196))
+                block(c, 8, 26, 18, 2, Color.rgb(89, 65, 43))
+            }
+            "stronghold" -> {
+                block(c, 3, 4, 26, 25, Color.rgb(103, 111, 104))
+                block(c, 5, 6, 5, 21, Color.rgb(147, 153, 140))
+                block(c, 22, 6, 5, 21, Color.rgb(147, 153, 140))
+                block(c, 10, 8, 12, 4, Color.rgb(128, 137, 124))
+                block(c, 11, 12, 10, 3, Color.rgb(65, 74, 68))
+                block(c, 12, 15, 8, 12, Color.rgb(40, 49, 48))
+                block(c, 14, 17, 4, 7, Color.rgb(80, 105, 85))
+                block(c, 2, 3, 28, 3, Color.rgb(164, 169, 152))
+                block(c, 7, 10, 3, 3, Color.rgb(191, 194, 174))
+                block(c, 22, 17, 4, 3, Color.rgb(187, 190, 172))
+            }
+            "portal" -> {
+                block(c, 3, 2, 7, 28, Color.rgb(35, 27, 54))
+                block(c, 22, 2, 7, 28, Color.rgb(35, 27, 54))
+                block(c, 8, 2, 16, 5, Color.rgb(46, 34, 69))
+                block(c, 8, 25, 16, 5, Color.rgb(46, 34, 69))
+                block(c, 10, 7, 12, 18, Color.rgb(111, 47, 153))
+                block(c, 12, 8, 8, 16, Color.rgb(148, 70, 190))
+                block(c, 14, 10, 4, 12, Color.rgb(191, 120, 210))
+                block(c, 4, 4, 4, 4, Color.rgb(102, 80, 143))
+                block(c, 24, 23, 3, 4, Color.rgb(102, 80, 143))
+            }
+            else -> {
+                block(c, 3, 9, 26, 18, Color.rgb(119, 73, 36))
+                block(c, 4, 11, 24, 13, Color.rgb(168, 105, 49))
+                block(c, 3, 7, 26, 5, Color.rgb(197, 137, 64))
+                block(c, 5, 5, 22, 3, Color.rgb(222, 165, 82))
+                block(c, 3, 23, 26, 4, Color.rgb(99, 57, 31))
+                block(c, 14, 9, 4, 18, Color.rgb(117, 72, 36))
+                block(c, 13, 13, 6, 6, Color.rgb(243, 204, 89))
+                block(c, 14, 14, 4, 4, Color.rgb(255, 225, 124))
+                block(c, 5, 12, 2, 10, Color.rgb(205, 143, 68))
+                block(c, 25, 12, 2, 10, Color.rgb(205, 143, 68))
+            }
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val normalizedKind = kind.lowercase(Locale.ROOT)
         val side=min(width,height)*.9f
+        if (normalizedKind in setOf("compass", "village", "stronghold", "portal", "chest")) {
+            canvas.save()
+            canvas.translate((width-side)/2f,(height-side)/2f)
+            canvas.scale(side/32f,side/32f)
+            drawWaypointIcon32(canvas, normalizedKind)
+            canvas.restore()
+            return
+        }
         canvas.save(); canvas.translate((width-side)/2f,(height-side)/2f); canvas.scale(side/16f,side/16f)
-        when(kind.lowercase(Locale.ROOT)) {
+        when(normalizedKind) {
             "minecraft" -> {
                 // Isometric grass block modeled after Minecraft's in-game block texture.
                 val topFace = Path().apply {
@@ -970,7 +1014,44 @@ class MinecraftPixelIconView(context: Context, private val kind: String, private
             "phantom_membrane" -> { block(canvas,3,4,10,8,Color.rgb(119,161,174)); block(canvas,5,2,6,3,Color.rgb(163,197,207)); block(canvas,5,11,6,2,Color.rgb(90,132,149)) }
             "turtle_shell" -> { block(canvas,3,4,10,8,Color.rgb(61,133,72)); block(canvas,5,2,6,3,Color.rgb(100,173,83)); block(canvas,6,7,4,3,Color.rgb(37,99,57)) }
             "stone" -> { block(canvas,2,3,12,10,Color.rgb(135,139,135)); block(canvas,4,4,4,3,Color.rgb(171,174,169)); block(canvas,8,9,4,2,Color.rgb(101,105,102)) }
-            "slime" -> { block(canvas,3,3,10,10,Color.rgb(115,198,72)); block(canvas,5,5,2,2,Color.rgb(208,247,157)); block(canvas,9,9,2,2,Color.rgb(70,155,61)) }
+            "slime" -> {
+                // Classic Minecraft slime face: translucent-looking lime body and dark face pixels.
+                block(canvas,3,3,10,10,Color.rgb(91,174,63))
+                block(canvas,4,2,8,1,Color.rgb(147,220,91))
+                block(canvas,2,5,1,6,Color.rgb(124,204,75))
+                block(canvas,13,5,1,6,Color.rgb(124,204,75))
+                block(canvas,5,5,2,2,Color.rgb(33,76,42))
+                block(canvas,9,5,2,2,Color.rgb(33,76,42))
+                block(canvas,6,9,4,1,Color.rgb(38,91,46))
+                block(canvas,5,11,6,1,Color.rgb(45,112,50))
+                block(canvas,4,4,2,1,Color.rgb(191,241,130))
+                block(canvas,10,10,2,2,Color.rgb(74,153,55))
+            }
+            "brewing_slot_top" -> {
+                block(canvas,3,2,10,2,Color.rgb(130,147,130))
+                block(canvas,2,4,12,7,Color.rgb(61,91,68))
+                block(canvas,4,5,8,5,Color.rgb(25,46,33))
+                block(canvas,7,6,2,3,Color.rgb(165,221,116))
+                block(canvas,6,12,4,2,Color.rgb(107,187,75))
+                block(canvas,7,14,2,1,Color.rgb(107,187,75))
+            }
+            "brewing_slot_bottle" -> {
+                block(canvas,3,2,10,3,Color.rgb(130,147,130))
+                block(canvas,4,5,8,2,Color.rgb(72,112,82))
+                block(canvas,4,7,3,6,Color.rgb(105,191,210))
+                block(canvas,9,7,3,6,Color.rgb(105,191,210))
+                block(canvas,5,6,1,2,Color.WHITE)
+                block(canvas,10,6,1,2,Color.WHITE)
+                block(canvas,5,13,2,1,Color.rgb(66,144,168))
+                block(canvas,10,13,2,1,Color.rgb(66,144,168))
+            }
+            "brewing_slot_fuel" -> {
+                block(canvas,3,3,10,9,Color.rgb(82,103,83))
+                block(canvas,5,5,6,5,Color.rgb(36,54,40))
+                block(canvas,7,4,2,3,Color.rgb(255,191,57))
+                block(canvas,6,7,4,5,Color.rgb(236,118,40))
+                block(canvas,4,11,8,2,Color.rgb(122,71,45))
+            }
             "cobweb" -> { for (i in 3..13 step 3) { block(canvas,i,2,1,12,Color.rgb(221,229,222)); block(canvas,2,i,12,1,Color.rgb(221,229,222)) } }
             "breeze_rod" -> { block(canvas,7,2,3,12,Color.rgb(104,205,214)); block(canvas,5,5,2,2,Color.rgb(202,245,235)); block(canvas,10,9,2,2,Color.rgb(202,245,235)) }
             "ice_ball" -> { block(canvas,4,3,8,10,Color.rgb(132,204,235)); block(canvas,6,4,4,3,Color.rgb(221,248,255)); block(canvas,6,10,4,2,Color.rgb(79,162,205)) }

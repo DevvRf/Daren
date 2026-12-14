@@ -14,18 +14,16 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Fixed-palette, multicolor icon renderer for Floating Panel.
- *
- * It deliberately has no accent/tint setter: Theme Studio can recolor panel chrome,
- * but it cannot recolor the functional icon artwork.
+ * Theme-aware functional icon renderer for Floating Panel.
+ * Shapes remain purpose-specific while their active palette follows Theme Studio.
  */
 class FloatingPanelIconView(
     context: Context,
     private val kind: String
 ) : View(context) {
     private val density = resources.displayMetrics.density
-    private val mainColor = primaryFor(kind)
-    private val secondaryColor = secondaryFor(kind)
+    private var mainColor = GameSuiteTheme.color(context)
+    private var secondaryColor = secondaryTone(mainColor)
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
@@ -38,6 +36,19 @@ class FloatingPanelIconView(
     init {
         contentDescription = kind.replace('-', ' ')
         importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    /** Called by GameSuiteTheme when the player changes their Theme Studio accent. */
+    fun setThemeAccent(accent: Int) {
+        if (mainColor == accent) return
+        mainColor = accent
+        secondaryColor = secondaryTone(accent)
+        invalidate()
+    }
+
+    private fun secondaryTone(color: Int): Int {
+        fun lift(channel: Int) = (channel + (255 - channel) * 0.34f).toInt().coerceIn(0, 255)
+        return Color.rgb(lift(Color.red(color)), lift(Color.green(color)), lift(Color.blue(color)))
     }
 
     override fun onDraw(canvas: Canvas) {

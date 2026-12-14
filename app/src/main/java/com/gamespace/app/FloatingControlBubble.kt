@@ -104,6 +104,8 @@ class FloatingControlBubble(
     private var panelMonitoringActive = false
     private var premiumGateHidden = false
     private var premiumGateRestoreExpanded = false
+    private var minecraftFeatureHidden = false
+    private var minecraftFeatureRestoreExpanded = false
     private var telemetryGeneration = 0L
     private var metricsReadToken = 0L
     private var fpsReadToken = 0L
@@ -251,7 +253,7 @@ class FloatingControlBubble(
     /** True while another full-screen editor intentionally owns the game screen. */
     private fun isIntentionalOverlayHide(): Boolean =
         macroEditTemporarilyHidden || screenshotInProgress || nexusEditTemporarilyHidden || sensitivityOverlayActive ||
-            gameModeOverlayActive || crosshairEditorActive
+            gameModeOverlayActive || crosshairEditorActive || minecraftFeatureHidden
 
     /** Publish a thread-safe recovery hint; actual WindowManager work stays on the main thread. */
     private fun notifyRecoveryEligibility() {
@@ -302,6 +304,44 @@ class FloatingControlBubble(
         premiumGateHidden = false
         if (premiumGateRestoreExpanded) expandPanel() else showEdgeIndicator()
         premiumGateRestoreExpanded = false
+    }
+
+    /** Launch a Minecraft helper as a full-screen Activity and release panel-only resources. */
+    private fun openMinecraftImmersiveFeature(feature: String) {
+        if (disposed || minecraftFeatureHidden) return
+        minecraftFeatureRestoreExpanded = expanded
+        minecraftFeatureHidden = true
+        expanded = false
+        collapseInProgress = false
+        setPanelMonitoringActive(false)
+        stopPeriodicUpdates()
+        removeAllWindows()
+        minecraftModule?.detachHost()
+        clearPanelReferences()
+        notifyRecoveryEligibility()
+        try {
+            context.startActivity(
+                Intent(context, MinecraftFeatureActivity::class.java)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(MinecraftFeatureActivity.EXTRA_FEATURE, feature)
+            )
+        } catch (error: Throwable) {
+            android.util.Log.e("CubeReactor/Minecraft", "Could not open Minecraft helper", error)
+            minecraftFeatureHidden = false
+            if (minecraftFeatureRestoreExpanded) expandPanel() else showEdgeIndicator()
+            minecraftFeatureRestoreExpanded = false
+            Toast.makeText(context, "Minecraft tool gagal dibuka: ${error.message ?: "unknown error"}", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    /** Called by MinecraftFeatureActivity after the player exits the full-screen helper. */
+    fun restoreAfterMinecraftFeature() {
+        handler.post {
+            if (disposed || !minecraftFeatureHidden) return@post
+            minecraftFeatureHidden = false
+            if (minecraftFeatureRestoreExpanded) expandPanel() else showEdgeIndicator()
+            minecraftFeatureRestoreExpanded = false
+        }
     }
 
     /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
@@ -1095,9 +1135,11 @@ class FloatingControlBubble(
     }
 
     private fun buildMinecraftQuickSection(content: LinearLayout) {
-        val module = minecraftModule ?: MinecraftQuickModule(context) { message ->
-            showMessage(message)
-        }.also { minecraftModule = it }
+        val module = minecraftModule ?: MinecraftQuickModule(
+            context = context,
+            onMessage = { message -> showMessage(message) },
+            onOpenImmersiveFeature = { feature -> openMinecraftImmersiveFeature(feature) }
+        ).also { minecraftModule = it }
         module.mountInto(content) { showQuickToggleSection(null) }
     }
 
@@ -3122,6 +3164,7 @@ class FloatingControlBubble(
             view.setTextColor(accent)
             view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(54, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
+        if (view is FloatingPanelIconView) view.setThemeAccent(accent)
         if (view is BladeEnergyHandleView) view.setThemeAccent(accent)
         if (view is HudCpuGaugeView) view.setAccent(accent)
         if (view is NeonVerticalSliderView) view.setAccent(accent)
@@ -4110,6 +4153,8 @@ class FloatingControlBubble(
         stopMusicPanelRefresh()
         GameSuiteMusicPlayer.stopIfOwner(context, GameSuiteMusicPlayer.OWNER_GAME)
         disposed = true
+        minecraftFeatureHidden = false
+        minecraftFeatureRestoreExpanded = false
         minecraftModule?.dispose()
         minecraftModule = null
         sensitivityOverlayActive = false

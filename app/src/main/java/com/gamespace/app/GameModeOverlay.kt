@@ -465,7 +465,8 @@ private class GameModeRadarView(
         applying = false
         revealAnimator?.cancel()
         revealProgress = 0f
-        if (mode != GameModeProfileController.Mode.PERFORMANCE) startPulseLoop()
+        if (mode == GameModeProfileController.Mode.PERFORMANCE) startSingularityLoop()
+        else startPulseLoop()
         revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = if (mode == GameModeProfileController.Mode.PERFORMANCE) 760L else 2_050L
             interpolator = DecelerateInterpolator(1.25f)
@@ -491,7 +492,7 @@ private class GameModeRadarView(
         singularitySpin = 0f
         singularityLoop = false
         singularityAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 850L
+            duration = 720L
             interpolator = DecelerateInterpolator(1.45f)
             addUpdateListener {
                 singularityProgress = it.animatedValue as Float
@@ -499,10 +500,11 @@ private class GameModeRadarView(
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
+                    if (singularityAnimator !== animation) return
                     singularityProgress = 0f
-                    singularitySpin = 0f
-                    singularityLoop = false
                     singularityAnimator = null
+                    singularityLoop = true
+                    startSingularityLoop()
                     invalidate()
                 }
             })
@@ -510,9 +512,34 @@ private class GameModeRadarView(
         }
     }
 
+    /** Quiet, indefinite orbital pass; cancelled whenever the radar leaves the screen. */
+    private fun startSingularityLoop() {
+        if (applying || mode != GameModeProfileController.Mode.PERFORMANCE ||
+            singularityAnimator?.isRunning == true) return
+        singularityLoop = true
+        singularityAnimator = ValueAnimator.ofFloat(singularitySpin, singularitySpin + 360f).apply {
+            duration = 12_000L
+            repeatCount = ValueAnimator.INFINITE
+            interpolator = android.view.animation.LinearInterpolator()
+            addUpdateListener { animation ->
+                singularitySpin = (animation.animatedValue as Float) % 360f
+                breath = 0.12f + 0.10f * (0.5f + 0.5f * sin(
+                    Math.toRadians(singularitySpin.toDouble() * 2.0).toFloat()
+                ))
+                updateDynamicPaints()
+                invalidate()
+            }
+            start()
+        }
+    }
+
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!applying && mode != GameModeProfileController.Mode.PERFORMANCE) startPulseLoop()
+        if (!applying) {
+            if (mode == GameModeProfileController.Mode.PERFORMANCE) {
+                if (singularityLoop) startSingularityLoop()
+            } else startPulseLoop()
+        }
     }
 
     private fun startPulseLoop() {
@@ -576,26 +603,16 @@ private class GameModeRadarView(
             drawPolygon(canvas, cx, cy, radius * level / 4f, gridPaint)
         }
         if (singularity) {
-            // The Singularity-only chassis has a bright outer rail and a slow,
-            // counter-rotating inner rail. Other profiles keep the quiet radar frame.
-            singularityFramePaint.color = Color.argb(205, 239, 245, 255)
-            singularityFramePaint.strokeWidth = dp(3.0f)
-            drawPolygon(canvas, cx, cy, radius * 1.015f, singularityFramePaint)
-            singularityFramePaint.color = Color.argb(76, 188, 202, 222)
+            // Minimal titanium frame and one restrained inner rail, slowly rotating.
+            singularityFramePaint.color = Color.argb(165, 226, 234, 246)
             singularityFramePaint.strokeWidth = dp(2.1f)
+            drawPolygon(canvas, cx, cy, radius * 1.015f, singularityFramePaint)
+            singularityFramePaint.color = Color.argb(68, 188, 202, 222)
+            singularityFramePaint.strokeWidth = dp(1.25f)
             canvas.save()
-            canvas.rotate(-singularitySpin * 0.18f, cx, cy)
+            canvas.rotate(-singularitySpin * 0.12f, cx, cy)
             drawPolygon(canvas, cx, cy, radius * 0.82f, singularityFramePaint)
             canvas.restore()
-            for (index in 0 until 6) {
-                val angle = -Math.PI.toFloat() / 2f + index * (Math.PI.toFloat() / 3f)
-                val x = cx + radius * cos(angle)
-                val y = cy + radius * sin(angle)
-                nodeGlowPaint.color = Color.argb(72, 245, 249, 255)
-                canvas.drawCircle(x, y, dp(4.8f), nodeGlowPaint)
-                nodePaint.color = Color.rgb(246, 249, 255)
-                canvas.drawCircle(x, y, dp(1.8f), nodePaint)
-            }
         }
 
         val names = arrayOf("FPS", "CPU", "GPU", "THERMAL", "NETWORK", "STABILITY")
@@ -683,21 +700,21 @@ private class GameModeRadarView(
         }
     }
 
-    /** Static silver-black orbit used by Singularity after its brief apply pulse. */
+    /** Minimal rotating rail and one marker imply continuous frame stabilization. */
     private fun drawSingularityRails(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val outer = RectF(cx - r * 2.05f, cy - r * 0.90f, cx + r * 2.05f, cy + r * 0.90f)
+        val orbit = RectF(cx - r * 1.95f, cy - r * 0.82f, cx + r * 1.95f, cy + r * 0.82f)
         orbitPaint.style = Paint.Style.STROKE
-        orbitPaint.strokeWidth = dp(3.0f)
+        orbitPaint.strokeWidth = dp(2.0f)
         orbitPaint.strokeCap = Paint.Cap.ROUND
-        orbitPaint.color = Color.argb(225, 243, 247, 255)
-        canvas.drawOval(outer, orbitPaint)
-        val inner = RectF(cx - r * 1.48f, cy - r * 0.62f, cx + r * 1.48f, cy + r * 0.62f)
-        orbitPaint.strokeWidth = dp(2.1f)
-        orbitPaint.color = Color.argb(155, 170, 185, 208)
-        canvas.drawArc(inner, 198f, 144f, false, orbitPaint)
-        nodePaint.color = Color.WHITE
-        canvas.drawCircle(cx - r * 2.02f, cy, dp(2f), nodePaint)
-        canvas.drawCircle(cx + r * 2.02f, cy, dp(2f), nodePaint)
+        orbitPaint.color = Color.argb(178, 232, 239, 250)
+        canvas.save()
+        canvas.rotate(singularitySpin, cx, cy)
+        canvas.drawArc(orbit, 18f, 322f, false, orbitPaint)
+        orbitPaint.style = Paint.Style.FILL
+        orbitPaint.color = Color.argb(220, 255, 255, 255)
+        canvas.drawCircle(cx + r * 1.95f, cy, dp(2.3f), orbitPaint)
+        canvas.restore()
+        orbitPaint.style = Paint.Style.STROKE
     }
 
     private fun drawModePlasma(canvas: Canvas, cx: Float, cy: Float, r: Float) {
@@ -746,16 +763,18 @@ private class GameModeRadarView(
             return
         }
 
-        // Short, low-cost activation pulse: two thick expanding rails, no ray burst.
-        coreOrbitRect.set(cx - r * 2.05f, cy - r * 0.90f, cx + r * 2.05f, cy + r * 0.90f)
-        orbitPaint.strokeWidth = dp(2.8f)
-        orbitPaint.color = Color.WHITE
-        orbitPaint.alpha = 225
-        canvas.drawArc(coreOrbitRect, 14f, 132f, false, orbitPaint)
+        // A single restrained loop replaces the previous crowded multi-rail effect.
+        coreOrbitRect.set(cx - r * 1.95f, cy - r * 0.82f, cx + r * 1.95f, cy + r * 0.82f)
         orbitPaint.strokeWidth = dp(2.0f)
-        orbitPaint.color = 0xFFAAB7CA.toInt()
-        orbitPaint.alpha = 170
-        canvas.drawArc(coreOrbitRect, 194f, 128f, false, orbitPaint)
+        orbitPaint.color = Color.argb(205, 238, 243, 251)
+        canvas.save()
+        canvas.rotate(singularitySpin, cx, cy)
+        canvas.drawArc(coreOrbitRect, 18f, 322f, false, orbitPaint)
+        orbitPaint.style = Paint.Style.FILL
+        orbitPaint.color = Color.WHITE
+        canvas.drawCircle(cx + r * 1.95f, cy, dp(2.2f), orbitPaint)
+        canvas.restore()
+        orbitPaint.style = Paint.Style.STROKE
 
         if (singularityProgress > 0f) {
             val progress = singularityProgress.coerceIn(0f, 1f)

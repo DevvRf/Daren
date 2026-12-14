@@ -308,6 +308,7 @@ object GameSuiteTheme {
 
     fun applyTree(view: View, accent: Int) {
         when (view) {
+            is FloatingPanelIconView -> view.setThemeAccent(accent)
             is Button -> styleButton(view, accent)
             is TextView -> {
                 if (view.textSize >= 16f && view.tag != "hud-label") {

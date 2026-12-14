@@ -312,18 +312,30 @@ class MinecraftPotionAssistantView(
         section("Bahan dan tempat mendapatkannya")
         val ingredients = ingredientList(recipe)
         ingredients.forEach { (name, where) ->
+            val (slotName, slotIcon) = ingredientSlot(name)
             val row = LinearLayout(context).apply {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
-                setPadding(dp(8), dp(6), dp(8), dp(6))
+                setPadding(dp(8), dp(7), dp(8), dp(7))
                 background = panel()
                 addView(MinecraftPixelIconView(context, iconFor(name)),
-                    LayoutParams(dp(35), dp(35)).apply { marginEnd = dp(8) })
+                    LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(9) })
                 addView(LinearLayout(context).apply {
                     orientation = VERTICAL
-                    addView(text(name, 8.5f, ink, true))
-                    addView(text(where, 7.3f, muted).apply { setPadding(0, dp(3), 0, 0) })
+                    addView(text(name, 8.7f, ink, true))
+                    addView(text(where, 7.4f, muted).apply { setPadding(0, dp(3), 0, 0) })
                 }, LayoutParams(0, -2, 1f))
+                addView(LinearLayout(context).apply {
+                    orientation = VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(dp(5), dp(3), dp(5), dp(3))
+                    background = panel(Color.rgb(239, 248, 231), Color.rgb(164, 197, 145))
+                    addView(MinecraftPixelIconView(context, slotIcon), LayoutParams(dp(23), dp(23)))
+                    addView(text(slotName, 5.7f, green, true).apply {
+                        gravity = Gravity.CENTER
+                        maxLines = 2
+                    })
+                }, LayoutParams(dp(62), dp(54)))
             }
             addView(row, LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
@@ -346,6 +358,14 @@ class MinecraftPotionAssistantView(
                     }
                 }, LayoutParams(dp(27), dp(27)).apply { marginEnd = dp(8) })
                 addView(text(description, 8f, ink), LayoutParams(0, -2, 1f))
+                val slotKind = when {
+                    description.contains("Botol Air", true) -> "brewing_slot_bottle"
+                    description.contains("Bubuk Blaze", true) ||
+                        description.contains("bahan bakar", true) -> "brewing_slot_fuel"
+                    else -> "brewing_slot_top"
+                }
+                addView(MinecraftPixelIconView(context, slotKind),
+                    LayoutParams(dp(24), dp(24)).apply { marginStart = dp(6) })
             }
             addView(row, LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
@@ -382,6 +402,13 @@ class MinecraftPotionAssistantView(
             else -> items.add(recipe.ingredient to recipe.source)
         }
         return items.distinctBy { it.first }
+    }
+
+    /** Brewing Stand slot placement for each ingredient in the selected recipe. */
+    private fun ingredientSlot(name: String): Pair<String, String> = when {
+        name.contains("Botol", true) -> "SLOT BOTOL" to "brewing_slot_bottle"
+        name.contains("Bubuk Blaze", true) -> "SLOT BAHAN BAKAR" to "brewing_slot_fuel"
+        else -> "SLOT BAHAN ATAS" to "brewing_slot_top"
     }
 
     private fun steps(recipe: Recipe): List<String> = when (recipe.route) {
@@ -447,6 +474,12 @@ class MinecraftPotionAssistantView(
         setPadding(dp(3), dp(3), dp(3), dp(3))
         background = panel(Color.rgb(252, 255, 248), Color.rgb(157, 187, 143))
         addView(MinecraftPixelIconView(context, icon), LayoutParams(dp(29), dp(29)))
+        val slotKind = when {
+            name.contains("BOTOL", true) -> "brewing_slot_bottle"
+            name.contains("BAHAN BAKAR", true) -> "brewing_slot_fuel"
+            else -> "brewing_slot_top"
+        }
+        addView(MinecraftPixelIconView(context, slotKind), LayoutParams(dp(16), dp(16)))
         addView(text(name, 6.2f, ink, true).apply { gravity = Gravity.CENTER; maxLines = 2 })
     }
 

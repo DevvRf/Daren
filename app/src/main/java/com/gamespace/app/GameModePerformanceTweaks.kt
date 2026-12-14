@@ -279,7 +279,10 @@ object GameModePerformanceTweaks {
             val actual = if (state.ok) parseBoolean(state.output) else null
             if (actual != null && actual) return true
         }
-        if (wifiLock?.let { !it.isHeld } == true) return true
+        // WifiLock is an ephemeral Android request, not a persistent tweak state.
+        // Android may release it on Wi-Fi/radio or screen-state changes; treating that as
+        // global drift causes the 30-second watchdog to restore and reapply every tweak.
+        // Do not trigger a full profile transition for this transient lock condition.
         return false
     }
 

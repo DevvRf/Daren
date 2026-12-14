@@ -7,4 +7,9 @@ object SensitivityNative {
     @JvmStatic external fun nativeStatus(): String
     @JvmStatic external fun nativeStatusCode(): Int
     @JvmStatic external fun nativePrepare()
+    @JvmStatic external fun nativeMacroStart(
+        triggerId: String, x: Int, y: Int, intervalMs: Int, durationMs: Int
+    ): Boolean
+    @JvmStatic external fun nativeMacroStop(triggerId: String): Boolean
+    @JvmStatic external fun nativeMacroStopAll(): Boolean
 }
