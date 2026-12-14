@@ -146,11 +146,8 @@ class MinecraftQuickModule(
                 coordinateOverlay.refresh()
                 onMessage(if (enabled) "Koordinat mengambang aktif" else "Koordinat mengambang nonaktif")
             }, ::renderCoordinateSettings))
-        target.addView(featureRow("obsidian", "Pengubah Dimensi", "Hitung koordinat portal Overworld dan Nether.",
-            prefs.getBoolean("dimension_enabled", false), { enabled ->
-                prefs.edit().putBoolean("dimension_enabled", enabled).apply()
-                onMessage(if (enabled) "Pengubah Dimensi aktif" else "Pengubah Dimensi nonaktif")
-            }, { onOpenImmersiveFeature("dimension") }))
+        target.addView(launchFeatureRow("obsidian", "Pengubah Dimensi",
+            "Hitung koordinat portal Overworld dan Nether.", { onOpenImmersiveFeature("dimension") }))
         target.addView(featureRow("checklist", "Daftar Persiapan", "Tandai perlengkapan sebelum petualangan.",
             prefs.getBoolean("checklist_enabled", false), { enabled ->
                 prefs.edit().putBoolean("checklist_enabled", enabled).apply()
@@ -160,11 +157,38 @@ class MinecraftQuickModule(
             prefs.edit().putBoolean("potion_assistant_enabled", enabled).apply()
             onMessage(if (enabled) "Asisten Ramuan aktif" else "Asisten Ramuan nonaktif")
         }, { onOpenImmersiveFeature("potion") }))
-        target.addView(featureRow("slime", "Slime Chunk Finder", "Peta Slime Chunk khusus Minecraft Bedrock / MCPE.",
-            false, { }, { onOpenImmersiveFeature("slime") }))
+        target.addView(launchFeatureRow("slime", "Slime Chunk Finder",
+            "Peta Slime Chunk khusus Minecraft Bedrock / MCPE.", { onOpenImmersiveFeature("slime") }))
         target.addView(label("Pengaturan tersimpan di perangkat.", 8f).apply {
             setPadding(dp(3), dp(10), dp(3), dp(5))
         })
+    }
+
+    private fun launchFeatureRow(icon: String, name: String, helper: String, onOpen: () -> Unit): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(68)
+            setPadding(dp(10), dp(8), dp(12), dp(8))
+            background = card()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { onOpen() }
+            contentDescription = name + ". " + helper
+        }
+        row.addView(MinecraftPixelIconView(context, icon), LayoutParams(dp(40), dp(40)).apply {
+            marginEnd = dp(10)
+        })
+        row.addView(LinearLayout(context).apply {
+            orientation = VERTICAL
+            addView(title(name, 11f))
+            addView(label(helper, 8f).apply { setPadding(0, dp(4), 0, 0) })
+        }, LayoutParams(0, -2, 1f))
+        row.addView(label("›", 22f, Color.rgb(75, 142, 82), true).apply {
+            gravity = Gravity.CENTER
+        }, LayoutParams(dp(18), -2))
+        row.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+        return row
     }
 
     private fun featureRow(
