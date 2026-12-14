@@ -552,10 +552,6 @@ class MinecraftQuickModule(
         prefs.edit().putString("checklist_items", array.toString()).apply()
     }
 
-    private fun landmarkGlyph(type: String): String = when (type) {
-        "Village" -> "⌂"; "Stronghold" -> "◆"; "Portal" -> "◈"; "Other" -> "●"; else -> "⌖"
-    }
-
     private class MinecraftCoordinateOverlay(
         private val context: Context,
         private val prefs: android.content.SharedPreferences
