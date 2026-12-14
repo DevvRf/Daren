@@ -1,0 +1,716 @@
+
+package com.gamespace.app
+
+import android.app.AlertDialog
+import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
+import android.text.InputType
+import android.view.Gravity
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.ArrayAdapter
+import android.widget.CheckBox
+import android.widget.EditText
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ProgressBar
+import android.widget.ScrollView
+import android.widget.Spinner
+import android.widget.Switch
+import android.widget.TextView
+import java.util.Locale
+import java.util.UUID
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/** Minecraft utilities for Quick Toggle. Coordinate cards use an independent overlay window. */
+class MinecraftQuickModule(
+    private val context: Context,
+    private val onMessage: (String) -> Unit
+) {
+    private val prefs = context.getSharedPreferences("cubereactor_minecraft_tools", Context.MODE_PRIVATE)
+    private val coordinateOverlay = MinecraftCoordinateOverlay(context, prefs)
+    private val textColor = Color.rgb(237, 238, 247)
+    private val muted = Color.rgb(150, 151, 171)
+    private val blue = Color.rgb(65, 177, 255)
+    private val red = Color.rgb(255, 72, 89)
+    private val typeface by lazy { android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD) }
+    private var host: LinearLayout? = null
+
+    private data class Waypoint(
+        val id: String, val name: String, val x: Int, val y: Int, val z: Int,
+        val dimension: String, val icon: String, val enabled: Boolean
+    )
+    private data class ChecklistItem(val id: String, val label: String, val checked: Boolean)
+
+    private val dimensions = listOf("Overworld", "Nether", "The End")
+    private val landmarkTypes = listOf("Compass", "Village", "Stronghold", "Portal", "Other")
+    private val defaultTasks = listOf(
+        "Siapkan tools dan makanan",
+        "Bawa obor atau sumber cahaya",
+        "Armor dan perlengkapan tempur siap",
+        "Atur spawn point",
+        "Catat koordinat base",
+        "Periksa inventory sebelum berangkat"
+    )
+
+    fun mountInto(container: LinearLayout, exit: () -> Unit) {
+        host = container
+        showHome()
+        coordinateOverlay.refresh()
+    }
+    fun refresh() = coordinateOverlay.refresh()
+    fun dispose() { coordinateOverlay.dispose(); host = null }
+
+    private fun dp(value: Int): Int =
+        (value * context.resources.displayMetrics.density + 0.5f).toInt()
+
+    private fun label(value: String, size: Float = 10f, color: Int = muted): TextView =
+        TextView(context).apply {
+            text = value; textSize = size
+            setTextColor(color); typeface = this@MinecraftQuickModule.typeface
+            includeFontPadding = false
+        }
+
+    private fun title(value: String, size: Float = 14f): TextView =
+        TextView(context).apply {
+            text = value; textSize = size
+            setTextColor(textColor); typeface = this@MinecraftQuickModule.typeface
+            includeFontPadding = false
+        }
+
+    private fun section(value: String): TextView =
+        label(value.uppercase(Locale.ROOT), 9f, Color.rgb(172, 158, 235)).apply {
+            letterSpacing = 0.12f; setPadding(dp(2), dp(10), dp(2), dp(6))
+        }
+
+    private fun card(): Drawable = MinecraftObsidianDrawable(context)
+
+    private fun actionButton(value: String, action: () -> Unit): TextView =
+        TextView(context).apply {
+            text = value; textSize = 9f; gravity = Gravity.CENTER
+            typeface = this@MinecraftQuickModule.typeface
+            setTextColor(Color.rgb(220, 221, 240))
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = card(); isClickable = true; isFocusable = true
+            setOnClickListener { action() }
+        }
+
+    private fun makeSwitch(checked: Boolean, listener: (Boolean) -> Unit): Switch =
+        Switch(context).apply {
+            isChecked = checked
+            thumbTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(blue, red)
+            )
+            trackTintList = ColorStateList(
+                arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf()),
+                intArrayOf(Color.argb(150, 54, 135, 204), Color.argb(180, 166, 47, 60))
+            )
+            setOnCheckedChangeListener { _, value -> listener(value) }
+        }
+
+    private fun showHome() {
+        val target = host ?: return
+        target.removeAllViews()
+        val hero = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(13), dp(12), dp(13), dp(12)); background = card()
+        }
+        hero.addView(HudLineIconView(context, "minecraft", Color.rgb(157, 145, 226)),
+            LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(11) })
+        val heading = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        heading.addView(title("MINECRAFT", 16f))
+        heading.addView(label("WORLD TOOLS  ·  COORDINATES  ·  PROGRESS", 7.2f))
+        hero.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
+        target.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
+        target.addView(section("Minecraft tools"))
+        target.addView(featureRow("compass", "Floating Coordinate", "Tap untuk setting",
+            prefs.getBoolean("coordinate_master_on", false), { enabled ->
+                prefs.edit().putBoolean("coordinate_master_on", enabled).apply()
+                coordinateOverlay.refresh()
+                onMessage(if (enabled) "Floating Coordinate ON" else "Floating Coordinate OFF")
+            }, ::renderCoordinateSettings))
+        target.addView(featureRow("dimension", "Dimension Converter", "Tap untuk setting",
+            prefs.getBoolean("dimension_enabled", true), { enabled ->
+                prefs.edit().putBoolean("dimension_enabled", enabled).apply()
+                onMessage(if (enabled) "Dimension Converter ON" else "Dimension Converter OFF")
+            }, ::renderDimensionSettings))
+        target.addView(featureRow("checklist", "Checklist Progress", "Tap untuk setting",
+            prefs.getBoolean("checklist_enabled", true), { enabled ->
+                prefs.edit().putBoolean("checklist_enabled", enabled).apply()
+                onMessage(if (enabled) "Checklist Progress ON" else "Checklist Progress OFF")
+            }, ::renderChecklistSettings))
+        target.addView(label("Data tersimpan di perangkat dan tetap ada setelah aplikasi ditutup.", 8f).apply {
+            setPadding(dp(3), dp(10), dp(3), dp(5))
+        })
+    }
+
+    private fun featureRow(
+        icon: String, name: String, helper: String, enabled: Boolean,
+        onToggle: (Boolean) -> Unit, onOpen: () -> Unit
+    ): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            minimumHeight = dp(70); setPadding(dp(10), dp(8), dp(8), dp(8))
+            background = card(); isClickable = true; isFocusable = true
+        }
+        row.addView(HudLineIconView(context, icon, Color.rgb(174, 164, 237)),
+            LinearLayout.LayoutParams(dp(29), dp(29)).apply { marginEnd = dp(10) })
+        val texts = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        texts.addView(title(name, 11f))
+        texts.addView(label(helper, 8f).apply { setPadding(0, dp(4), 0, 0) })
+        row.addView(texts, LinearLayout.LayoutParams(0, -2, 1f))
+        val switchFrame = FrameLayout(context).apply {
+            background = card(); setPadding(dp(3), dp(1), dp(1), dp(1))
+        }
+        switchFrame.addView(makeSwitch(enabled, onToggle))
+        row.addView(switchFrame, LinearLayout.LayoutParams(-2, dp(42)))
+        row.setOnClickListener { onOpen() }
+        row.contentDescription = name + ". " + helper
+        row.layoutParams = LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) }
+        return row
+    }
+
+    private fun subHeader(name: String, back: () -> Unit) {
+        val target = host ?: return
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(1), 0, dp(7))
+        }
+        row.addView(actionButton("‹  BACK", back), LinearLayout.LayoutParams(dp(75), dp(36)))
+        row.addView(title(name, 12f), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(9) })
+        target.addView(row)
+    }
+    private fun returnHome() = showHome()
+
+    private fun renderCoordinateSettings() {
+        val target = host ?: return
+        target.removeAllViews()
+        subHeader("FLOATING COORDINATE", ::returnHome)
+        target.addView(section("Overlay control"))
+        val masterRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(8), dp(8)); background = card()
+        }
+        val masterText = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        masterText.addView(title("Floating panel", 11f))
+        masterText.addView(label("Tampilkan entri koordinat yang ON", 8f).apply { setPadding(0, dp(3), 0, 0) })
+        masterRow.addView(masterText, LinearLayout.LayoutParams(0, -2, 1f))
+        masterRow.addView(makeSwitch(prefs.getBoolean("coordinate_master_on", false)) {
+            prefs.edit().putBoolean("coordinate_master_on", it).apply()
+            coordinateOverlay.refresh()
+            onMessage(if (it) "Overlay koordinat aktif" else "Overlay koordinat disembunyikan")
+        })
+        target.addView(masterRow, LinearLayout.LayoutParams(-1, -2))
+        target.addView(actionButton("+  ADD COORDINATE") { showWaypointDialog(null) },
+            LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
+        target.addView(label("Setiap lokasi punya switch sendiri. Hanya lokasi ON yang muncul di floating panel.", 8f)
+            .apply { setPadding(dp(3), dp(6), dp(3), dp(5)) })
+        target.addView(section("Saved locations"))
+        renderWaypointList(target)
+    }
+
+    private fun renderWaypointList(target: LinearLayout) {
+        val items = loadWaypoints()
+        if (items.isEmpty()) {
+            target.addView(label("Belum ada lokasi. Tambahkan koordinat pertama.", 9f).apply {
+                gravity = Gravity.CENTER; setPadding(dp(8), dp(18), dp(8), dp(18)); background = card()
+            }, LinearLayout.LayoutParams(-1, dp(66)))
+            return
+        }
+        items.forEach { waypoint ->
+            val cardRow = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(10), dp(9), dp(9), dp(8)); background = card()
+            }
+            val top = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(TextView(context).apply {
+                text = landmarkGlyph(waypoint.icon); textSize = 19f; gravity = Gravity.CENTER
+                typeface = this@MinecraftQuickModule.typeface; setTextColor(Color.rgb(186, 176, 245))
+            }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) })
+            val identity = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+            identity.addView(title(waypoint.name, 10.5f))
+            identity.addView(label(waypoint.dimension + "  ·  X " + waypoint.x + "  Y " + waypoint.y + "  Z " + waypoint.z, 7.4f)
+                .apply { setPadding(0, dp(3), 0, 0) })
+            top.addView(identity, LinearLayout.LayoutParams(0, -2, 1f))
+            top.addView(makeSwitch(waypoint.enabled) { enabled -> updateWaypoint(waypoint.copy(enabled = enabled)) })
+            cardRow.addView(top)
+            val actions = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            }
+            actions.addView(actionButton("EDIT") { showWaypointDialog(waypoint) },
+                LinearLayout.LayoutParams(dp(66), dp(31)).apply { marginEnd = dp(6) })
+            actions.addView(actionButton("DELETE") { confirmDeleteWaypoint(waypoint) },
+                LinearLayout.LayoutParams(dp(72), dp(31)))
+            cardRow.addView(actions, LinearLayout.LayoutParams(-1, dp(33)).apply { topMargin = dp(6) })
+            target.addView(cardRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
+        }
+    }
+
+    private fun showWaypointDialog(existing: Waypoint?) {
+        val form = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(3))
+        }
+        fun input(hintText: String, value: String, numeric: Boolean = false): EditText =
+            EditText(context).apply {
+                hint = hintText; setText(value); textSize = 14f
+                setTextColor(this@MinecraftQuickModule.textColor); setHintTextColor(muted)
+                isSingleLine = true
+                if (numeric) inputType = InputType.TYPE_CLASS_NUMBER or
+                    InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+            }
+        val nameInput = input("Nama lokasi (Base, Village A...)", existing?.name ?: "")
+        val xInput = input("X", existing?.x?.toString() ?: "0", true)
+        val yInput = input("Y", existing?.y?.toString() ?: "64", true)
+        val zInput = input("Z", existing?.z?.toString() ?: "0", true)
+        form.addView(label("LOCATION NAME"))
+        form.addView(nameInput)
+        form.addView(label("COORDINATES  ·  X / Y / Z").apply { setPadding(0, dp(8), 0, 0) })
+        val coords = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        listOf(xInput, yInput, zInput).forEach { field ->
+            coords.addView(field, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(4) })
+        }
+        form.addView(coords)
+        form.addView(label("DIMENSION").apply { setPadding(0, dp(7), 0, 0) })
+        val dimensionSpinner = spinner(dimensions, dimensions.indexOf(existing?.dimension).coerceAtLeast(0))
+        form.addView(dimensionSpinner)
+        form.addView(label("LOCATION ICON").apply { setPadding(0, dp(7), 0, 0) })
+        val iconSpinner = spinner(landmarkTypes, landmarkTypes.indexOf(existing?.icon).coerceAtLeast(0))
+        form.addView(iconSpinner)
+        val scroll = ScrollView(context).apply { addView(form) }
+        val dialog = AlertDialog.Builder(context)
+            .setTitle(if (existing == null) "Add Coordinate" else "Edit Coordinate")
+            .setView(scroll).setNegativeButton("CANCEL", null).setPositiveButton("SAVE", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val name = nameInput.text.toString().trim()
+                val xValue = xInput.text.toString().toIntOrNull()
+                val yValue = yInput.text.toString().toIntOrNull()
+                val zValue = zInput.text.toString().toIntOrNull()
+                when {
+                    name.isBlank() -> nameInput.error = "Nama lokasi wajib diisi"
+                    xValue == null || yValue == null || zValue == null ->
+                        onMessage("X, Y, dan Z harus berupa angka bulat")
+                    else -> {
+                        val value = Waypoint(
+                            existing?.id ?: UUID.randomUUID().toString(), name, xValue, yValue, zValue,
+                            dimensions[dimensionSpinner.selectedItemPosition],
+                            landmarkTypes[iconSpinner.selectedItemPosition], existing?.enabled ?: false
+                        )
+                        saveWaypoints(loadWaypoints().filterNot { it.id == value.id } + value)
+                        coordinateOverlay.refresh()
+                        dialog.dismiss()
+                        renderCoordinateSettings()
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
+
+    private fun spinner(values: List<String>, selected: Int): Spinner =
+        Spinner(context).apply {
+            adapter = ArrayAdapter(context, android.R.layout.simple_spinner_dropdown_item, values)
+            setSelection(selected.coerceIn(values.indices))
+        }
+
+    private fun confirmDeleteWaypoint(waypoint: Waypoint) {
+        AlertDialog.Builder(context).setTitle("Delete location?")
+            .setMessage("Hapus " + waypoint.name + " dari daftar koordinat?")
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("DELETE") { _, _ ->
+                saveWaypoints(loadWaypoints().filterNot { it.id == waypoint.id })
+                coordinateOverlay.refresh()
+                renderCoordinateSettings()
+            }.show()
+    }
+
+    private fun updateWaypoint(updated: Waypoint) {
+        saveWaypoints(loadWaypoints().map { if (it.id == updated.id) updated else it })
+        coordinateOverlay.refresh()
+        renderCoordinateSettings()
+    }
+
+    private fun loadWaypoints(): List<Waypoint> {
+        val raw = prefs.getString("coordinate_entries", "[]") ?: "[]"
+        return runCatching {
+            val array = org.json.JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    add(Waypoint(
+                        item.optString("id", UUID.randomUUID().toString()),
+                        item.optString("name", "Location"), item.optInt("x"), item.optInt("y"), item.optInt("z"),
+                        item.optString("dimension", "Overworld"), item.optString("icon", "Compass"),
+                        item.optBoolean("enabled", false)
+                    ))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveWaypoints(items: List<Waypoint>) {
+        val array = org.json.JSONArray()
+        items.forEach { item ->
+            array.put(org.json.JSONObject().apply {
+                put("id", item.id); put("name", item.name)
+                put("x", item.x); put("y", item.y); put("z", item.z)
+                put("dimension", item.dimension); put("icon", item.icon); put("enabled", item.enabled)
+            })
+        }
+        prefs.edit().putString("coordinate_entries", array.toString()).apply()
+    }
+
+    private fun landmarkGlyph(type: String): String = when (type) {
+        "Village" -> "⌂"; "Stronghold" -> "◆"; "Portal" -> "◈"; "Other" -> "●"; else -> "⌖"
+    }
+
+    private fun renderDimensionSettings() {
+        val target = host ?: return
+        target.removeAllViews()
+        subHeader("DIMENSION CONVERTER", ::returnHome)
+        val enabled = prefs.getBoolean("dimension_enabled", true)
+        target.addView(featureEnableRow("Converter status", enabled) {
+            prefs.edit().putBoolean("dimension_enabled", it).apply(); renderDimensionSettings()
+        })
+        target.addView(section("Coordinate input"))
+        val from = spinner(dimensions, 0)
+        val to = spinner(dimensions, 1)
+        val x = coordinateInput("X coordinate")
+        val z = coordinateInput("Z coordinate")
+        fun labeledField(caption: String, field: View): LinearLayout =
+            LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(label(caption, 8f)); addView(field)
+            }
+        val axisRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        axisRow.addView(labeledField("X", x), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
+        axisRow.addView(labeledField("Z", z), LinearLayout.LayoutParams(0, -2, 1f))
+        target.addView(axisRow)
+        target.addView(section("From dimension"))
+        target.addView(from, LinearLayout.LayoutParams(-1, dp(48)))
+        target.addView(section("To dimension"))
+        target.addView(to, LinearLayout.LayoutParams(-1, dp(48)))
+        val result = label("Masukkan X dan Z, lalu tekan CONVERT.", 9f, Color.rgb(197, 203, 221)).apply {
+            setPadding(dp(10), dp(12), dp(10), dp(12)); background = card(); minHeight = dp(68)
+        }
+        target.addView(actionButton("CONVERT COORDINATES") {
+            if (!prefs.getBoolean("dimension_enabled", true)) {
+                onMessage("Aktifkan Dimension Converter terlebih dahulu")
+                return@actionButton
+            }
+            val xValue = x.text.toString().trim().toDoubleOrNull()
+            val zValue = z.text.toString().trim().toDoubleOrNull()
+            if (xValue == null || zValue == null) {
+                result.text = "Input X dan Z harus berupa angka."
+                return@actionButton
+            }
+            val source = dimensions[from.selectedItemPosition]
+            val destination = dimensions[to.selectedItemPosition]
+            result.text = when {
+                source == destination ->
+                    "HASIL  ·  " + destination + "\nX " + formatNumber(xValue) + "   Z " + formatNumber(zValue) +
+                        "\nDimensi sama; koordinat tidak diubah."
+                source == "Overworld" && destination == "Nether" ->
+                    "HASIL  ·  NETHER\nX " + formatNumber(xValue / 8.0) + "   Z " + formatNumber(zValue / 8.0) +
+                        "\nSkala X/Z Overworld ÷ 8."
+                source == "Nether" && destination == "Overworld" ->
+                    "HASIL  ·  OVERWORLD\nX " + formatNumber(xValue * 8.0) + "   Z " + formatNumber(zValue * 8.0) +
+                        "\nSkala X/Z Nether × 8."
+                else ->
+                    "TIDAK ADA RASIO BAKU UNTUK THE END\nThe End tidak memakai konversi portal 8:1. " +
+                        "Koordinat X/Z tidak dapat dipetakan otomatis ke dimensi lain."
+            }
+        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
+        target.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        target.addView(label("Konversi hanya menghitung X/Z. Nilai Y tidak dikonversi karena ketinggian portal bergantung pada lokasi dan kondisi area.", 8f)
+            .apply { setPadding(dp(3), dp(8), dp(3), dp(4)) })
+    }
+
+    private fun coordinateInput(hintText: String): EditText = EditText(context).apply {
+        hint = hintText; textSize = 13f
+        setTextColor(textColor); setHintTextColor(muted)
+        isSingleLine = true
+        inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
+        background = card(); setPadding(dp(10), 0, dp(10), 0)
+    }
+
+    private fun formatNumber(value: Double): String {
+        val rounded = kotlin.math.round(value * 100.0) / 100.0
+        return if (rounded == rounded.toLong().toDouble()) rounded.toLong().toString()
+        else String.format(Locale.US, "%.2f", rounded).trimEnd('0').trimEnd('.')
+    }
+
+    private fun featureEnableRow(name: String, enabled: Boolean, changed: (Boolean) -> Unit): View =
+        LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(7), dp(8), dp(7)); background = card()
+            addView(title(name, 10f), LinearLayout.LayoutParams(0, -2, 1f))
+            addView(makeSwitch(enabled, changed))
+        }
+
+    private fun renderChecklistSettings() {
+        val target = host ?: return
+        target.removeAllViews()
+        subHeader("CHECKLIST PROGRESS", ::returnHome)
+        val enabled = prefs.getBoolean("checklist_enabled", true)
+        target.addView(featureEnableRow("Checklist status", enabled) {
+            prefs.edit().putBoolean("checklist_enabled", it).apply(); renderChecklistSettings()
+        })
+        val tasks = loadTasks()
+        val complete = tasks.count { it.checked }
+        target.addView(section("Progress  ·  " + complete + " / " + tasks.size))
+        val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = tasks.size.coerceAtLeast(1); this.progress = complete
+            progressTintList = ColorStateList.valueOf(blue)
+            progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(57, 52, 77))
+        }
+        target.addView(progress, LinearLayout.LayoutParams(-1, dp(8)).apply { bottomMargin = dp(10) })
+        target.addView(actionButton("+  ADD CHECKLIST ITEM") { showTaskDialog() },
+            LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
+        tasks.forEach { task ->
+            val row = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(8), dp(4), dp(8), dp(4)); background = card()
+            }
+            val check = CheckBox(context).apply {
+                text = task.label; textSize = 9f; setTextColor(textColor)
+                buttonTintList = ColorStateList.valueOf(if (task.checked) blue else muted)
+                isChecked = task.checked; isEnabled = enabled
+                setOnCheckedChangeListener { _, value ->
+                    saveTasks(loadTasks().map { if (it.id == task.id) it.copy(checked = value) else it })
+                    renderChecklistSettings()
+                }
+            }
+            row.addView(check, LinearLayout.LayoutParams(0, dp(42), 1f))
+            row.addView(actionButton("×") {
+                saveTasks(loadTasks().filterNot { it.id == task.id }); renderChecklistSettings()
+            }, LinearLayout.LayoutParams(dp(37), dp(34)))
+            target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        }
+        if (!enabled) target.addView(label("Aktifkan Checklist Progress untuk mengubah status item.", 8f, red)
+            .apply { setPadding(dp(4), dp(6), dp(4), dp(2)) })
+    }
+
+    private fun showTaskDialog() {
+        if (!prefs.getBoolean("checklist_enabled", true)) {
+            onMessage("Aktifkan Checklist Progress terlebih dahulu"); return
+        }
+        val input = EditText(context).apply {
+            hint = "Contoh: Siapkan potion untuk Nether"
+            setTextColor(textColor); setHintTextColor(muted); textSize = 14f; isSingleLine = true
+        }
+        AlertDialog.Builder(context).setTitle("Add checklist item").setView(input)
+            .setNegativeButton("CANCEL", null)
+            .setPositiveButton("ADD") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotBlank()) {
+                    saveTasks(loadTasks() + ChecklistItem(UUID.randomUUID().toString(), value, false))
+                    renderChecklistSettings()
+                }
+            }.show()
+    }
+
+    private fun loadTasks(): List<ChecklistItem> {
+        val raw = prefs.getString("checklist_items", null)
+        if (raw.isNullOrBlank()) {
+            val defaults = defaultTasks.map { ChecklistItem(UUID.randomUUID().toString(), it, false) }
+            saveTasks(defaults); return defaults
+        }
+        return runCatching {
+            val array = org.json.JSONArray(raw)
+            buildList {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    add(ChecklistItem(item.optString("id", UUID.randomUUID().toString()),
+                        item.optString("label", ""), item.optBoolean("checked", false)))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun saveTasks(items: List<ChecklistItem>) {
+        val array = org.json.JSONArray()
+        items.forEach { item ->
+            array.put(org.json.JSONObject().apply {
+                put("id", item.id); put("label", item.label); put("checked", item.checked)
+            })
+        }
+        prefs.edit().putString("checklist_items", array.toString()).apply()
+    }
+
+    private fun landmarkGlyph(type: String): String = when (type) {
+        "Village" -> "⌂"; "Stronghold" -> "◆"; "Portal" -> "◈"; "Other" -> "●"; else -> "⌖"
+    }
+
+    private class MinecraftCoordinateOverlay(
+        private val context: Context,
+        private val prefs: android.content.SharedPreferences
+    ) {
+        private val wm = context.getSystemService(Context.WINDOW_SERVICE) as WindowManager
+        private val density = context.resources.displayMetrics.density
+        private var overlay: LinearLayout? = null
+        private fun dp(value: Int): Int = (value * density + 0.5f).toInt()
+
+        fun refresh() {
+            val visibleEntries = readEnabledEntries()
+            if (!prefs.getBoolean("coordinate_master_on", false) || visibleEntries.isEmpty()) {
+                remove(); return
+            }
+            if (overlay != null) remove()
+            val root = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL; setPadding(dp(9), dp(7), dp(9), dp(8))
+                background = MinecraftObsidianDrawable(context); elevation = dp(8).toFloat()
+            }
+            val header = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            }
+            header.addView(HudLineIconView(context, "compass", Color.rgb(91, 192, 255)),
+                LinearLayout.LayoutParams(dp(18), dp(18)).apply { marginEnd = dp(5) })
+            header.addView(TextView(context).apply {
+                text = "MINECRAFT  ·  XYZ"; textSize = 8f; letterSpacing = 0.08f
+                typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                setTextColor(Color.rgb(177, 194, 255))
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+            header.addView(TextView(context).apply {
+                text = "DRAG"; textSize = 6f; typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(Color.rgb(126, 126, 151))
+            })
+            root.addView(header, LinearLayout.LayoutParams(-1, dp(24)))
+            visibleEntries.forEachIndexed { index, item ->
+                val row = LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL; setPadding(dp(5), dp(5), dp(5), dp(5))
+                    background = MinecraftObsidianDrawable(context, true)
+                }
+                row.addView(TextView(context).apply {
+                    text = landmarkGlyph(item.icon) + "  " + item.name + "  ·  " + item.dimension
+                    textSize = 8f; typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                    setTextColor(Color.WHITE); maxLines = 1
+                })
+                row.addView(TextView(context).apply {
+                    text = "X " + item.x + "     Y " + item.y + "     Z " + item.z
+                    textSize = 8f; typeface = android.graphics.Typeface.MONOSPACE
+                    setTextColor(Color.rgb(105, 200, 255)); setPadding(0, dp(3), 0, 0)
+                })
+                root.addView(row, LinearLayout.LayoutParams(-1, -2).apply {
+                    if (index > 0) topMargin = dp(4)
+                })
+            }
+            val lp = WindowManager.LayoutParams(
+                dp(206), WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                PixelFormat.TRANSLUCENT
+            ).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = prefs.getInt("coordinate_overlay_x", dp(14)).coerceAtLeast(0)
+                y = prefs.getInt("coordinate_overlay_y", dp(100)).coerceAtLeast(0)
+            }
+            root.setOnTouchListener { view, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        view.tag = floatArrayOf(event.rawX, event.rawY, lp.x.toFloat(), lp.y.toFloat()); true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val state = view.tag as? FloatArray ?: return@setOnTouchListener true
+                        lp.x = (state[2] + event.rawX - state[0]).roundToInt().coerceAtLeast(0)
+                        lp.y = (state[3] + event.rawY - state[1]).roundToInt().coerceAtLeast(0)
+                        try { wm.updateViewLayout(view, lp) } catch (_: Exception) { }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        prefs.edit().putInt("coordinate_overlay_x", lp.x)
+                            .putInt("coordinate_overlay_y", lp.y).apply(); true
+                    }
+                    else -> true
+                }
+            }
+            try { wm.addView(root, lp); overlay = root } catch (_: Exception) { overlay = null }
+        }
+
+        private data class OverlayEntry(
+            val name: String, val x: Int, val y: Int, val z: Int,
+            val dimension: String, val icon: String
+        )
+        private fun readEnabledEntries(): List<OverlayEntry> = runCatching {
+            val array = org.json.JSONArray(prefs.getString("coordinate_entries", "[]") ?: "[]")
+            buildList {
+                for (i in 0 until array.length()) {
+                    val item = array.optJSONObject(i) ?: continue
+                    if (!item.optBoolean("enabled", false)) continue
+                    add(OverlayEntry(item.optString("name", "Location"), item.optInt("x"),
+                        item.optInt("y"), item.optInt("z"), item.optString("dimension", "Overworld"),
+                        item.optString("icon", "Compass")))
+                }
+            }
+        }.getOrDefault(emptyList())
+
+        private fun landmarkGlyph(type: String): String = when (type) {
+            "Village" -> "⌂"; "Stronghold" -> "◆"; "Portal" -> "◈"; "Other" -> "●"; else -> "⌖"
+        }
+        fun dispose() = remove()
+        private fun remove() {
+            val current = overlay ?: return
+            try { wm.removeView(current) } catch (_: Exception) { }
+            overlay = null
+        }
+    }
+}
+
+/** Dark block-textured surface inspired by obsidian. */
+private class MinecraftObsidianDrawable(
+    context: Context,
+    private val inset: Boolean = false
+) : Drawable() {
+    private val density = context.resources.displayMetrics.density
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(21, 19, 35) }
+    private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.rgb(73, 63, 112); style = Paint.Style.STROKE; strokeWidth = max(1f, density)
+    }
+    private val pixels = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+
+    override fun draw(canvas: Canvas) {
+        val b = bounds
+        if (b.width() <= 0 || b.height() <= 0) return
+        canvas.drawRect(b, fill)
+        val step = max(5, (7 * density).roundToInt())
+        canvas.save(); canvas.clipRect(b)
+        val palette = intArrayOf(Color.argb(95, 95, 79, 153),
+            Color.argb(68, 63, 91, 151), Color.argb(55, 133, 83, 157))
+        var row = 0
+        var y = b.top + if (inset) step / 2 else 0
+        while (y < b.bottom) {
+            var col = 0
+            var x = b.left + if (row % 2 == 0) 0 else step / 2
+            while (x < b.right) {
+                if ((row * 3 + col) % 4 == 0) {
+                    pixels.color = palette[(row + col) % palette.size]
+                    canvas.drawRect(x.toFloat(), y.toFloat(),
+                        (x + step * 0.72f).coerceAtMost(b.right.toFloat()),
+                        (y + step * 0.58f).coerceAtMost(b.bottom.toFloat()), pixels)
+                }
+                x += step; col++
+            }
+            y += step; row++
+        }
+        canvas.restore()
+        canvas.drawRect(b.left + 0.5f, b.top + 0.5f, b.right - 0.5f, b.bottom - 0.5f, border)
+    }
+    override fun setAlpha(alpha: Int) {
+        fill.alpha = alpha; border.alpha = alpha; invalidateSelf()
+    }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+        fill.colorFilter = colorFilter; border.colorFilter = colorFilter
+        pixels.colorFilter = colorFilter; invalidateSelf()
+    }
+    @Suppress("DEPRECATION")
+    override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
