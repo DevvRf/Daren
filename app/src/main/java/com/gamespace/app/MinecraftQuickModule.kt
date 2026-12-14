@@ -317,7 +317,7 @@ class MinecraftQuickModule(
         val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val options = listOf("Compass" to "compass", "Village" to "village", "Stronghold" to "stronghold",
-            "Portal" to "portal", "Chest" to "chest")
+            "Portal" to "portal", "Other" to "chest")
         val tiles = linkedMapOf<String, LinearLayout>()
         var selected = initial
         fun updateSelection() {
@@ -337,7 +337,7 @@ class MinecraftQuickModule(
                 setOnClickListener { selected = key; updateSelection(); changed(key) }
                 addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(42), dp(42)))
                 addView(TextView(context).apply {
-                    text = key.uppercase(Locale.ROOT)
+                    text = if (key == "Other") "CHEST" else key.uppercase(Locale.ROOT)
                     contentDescription = key
                     textSize = 7.5f
                     typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
@@ -832,11 +832,88 @@ class MinecraftPixelIconView(context: Context, private val kind: String, private
     private fun block(c: Canvas, x: Int, y: Int, w: Int, h: Int, color: Int) {
         paint.color = color; c.drawRect(x.toFloat(), y.toFloat(), (x+w).toFloat(), (y+h).toFloat(), paint)
     }
+
+    /** Coordinate Recorder artwork uses a 32x32 pixel grid for crisp, recognizable symbols. */
+    private fun drawWaypointIcon32(c: Canvas, kind: String) {
+        when (kind) {
+            "compass" -> {
+                block(c, 5, 3, 22, 26, Color.rgb(53, 60, 63))
+                block(c, 7, 1, 18, 2, Color.rgb(190, 198, 194))
+                block(c, 7, 29, 18, 2, Color.rgb(190, 198, 194))
+                block(c, 3, 6, 2, 20, Color.rgb(190, 198, 194))
+                block(c, 27, 6, 2, 20, Color.rgb(190, 198, 194))
+                block(c, 8, 6, 16, 20, Color.rgb(87, 103, 105))
+                block(c, 15, 7, 2, 18, Color.rgb(221, 224, 207))
+                block(c, 9, 15, 14, 2, Color.rgb(221, 224, 207))
+                block(c, 15, 7, 3, 11, Color.rgb(220, 54, 49))
+                block(c, 13, 17, 4, 8, Color.rgb(74, 184, 202))
+                block(c, 14, 14, 4, 4, Color.rgb(243, 217, 125))
+            }
+            "village" -> {
+                block(c, 2, 25, 28, 5, Color.rgb(73, 139, 54))
+                block(c, 4, 27, 7, 2, Color.rgb(106, 172, 61))
+                block(c, 18, 26, 9, 2, Color.rgb(54, 112, 45))
+                block(c, 8, 13, 17, 13, Color.rgb(179, 126, 73))
+                block(c, 6, 11, 21, 4, Color.rgb(135, 62, 47))
+                block(c, 9, 7, 15, 5, Color.rgb(159, 73, 48))
+                block(c, 12, 3, 9, 5, Color.rgb(177, 84, 49))
+                block(c, 14, 18, 5, 8, Color.rgb(83, 52, 39))
+                block(c, 10, 15, 4, 4, Color.rgb(113, 179, 196))
+                block(c, 21, 15, 3, 4, Color.rgb(113, 179, 196))
+                block(c, 8, 26, 18, 2, Color.rgb(89, 65, 43))
+            }
+            "stronghold" -> {
+                block(c, 3, 4, 26, 25, Color.rgb(103, 111, 104))
+                block(c, 5, 6, 5, 21, Color.rgb(147, 153, 140))
+                block(c, 22, 6, 5, 21, Color.rgb(147, 153, 140))
+                block(c, 10, 8, 12, 4, Color.rgb(128, 137, 124))
+                block(c, 11, 12, 10, 3, Color.rgb(65, 74, 68))
+                block(c, 12, 15, 8, 12, Color.rgb(40, 49, 48))
+                block(c, 14, 17, 4, 7, Color.rgb(80, 105, 85))
+                block(c, 2, 3, 28, 3, Color.rgb(164, 169, 152))
+                block(c, 7, 10, 3, 3, Color.rgb(191, 194, 174))
+                block(c, 22, 17, 4, 3, Color.rgb(187, 190, 172))
+            }
+            "portal" -> {
+                block(c, 3, 2, 7, 28, Color.rgb(35, 27, 54))
+                block(c, 22, 2, 7, 28, Color.rgb(35, 27, 54))
+                block(c, 8, 2, 16, 5, Color.rgb(46, 34, 69))
+                block(c, 8, 25, 16, 5, Color.rgb(46, 34, 69))
+                block(c, 10, 7, 12, 18, Color.rgb(111, 47, 153))
+                block(c, 12, 8, 8, 16, Color.rgb(148, 70, 190))
+                block(c, 14, 10, 4, 12, Color.rgb(191, 120, 210))
+                block(c, 4, 4, 4, 4, Color.rgb(102, 80, 143))
+                block(c, 24, 23, 3, 4, Color.rgb(102, 80, 143))
+            }
+            else -> {
+                block(c, 3, 9, 26, 18, Color.rgb(119, 73, 36))
+                block(c, 4, 11, 24, 13, Color.rgb(168, 105, 49))
+                block(c, 3, 7, 26, 5, Color.rgb(197, 137, 64))
+                block(c, 5, 5, 22, 3, Color.rgb(222, 165, 82))
+                block(c, 3, 23, 26, 4, Color.rgb(99, 57, 31))
+                block(c, 14, 9, 4, 18, Color.rgb(117, 72, 36))
+                block(c, 13, 13, 6, 6, Color.rgb(243, 204, 89))
+                block(c, 14, 14, 4, 4, Color.rgb(255, 225, 124))
+                block(c, 5, 12, 2, 10, Color.rgb(205, 143, 68))
+                block(c, 25, 12, 2, 10, Color.rgb(205, 143, 68))
+            }
+        }
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        val normalizedKind = kind.lowercase(Locale.ROOT)
         val side=min(width,height)*.9f
+        if (normalizedKind in setOf("compass", "village", "stronghold", "portal", "chest")) {
+            canvas.save()
+            canvas.translate((width-side)/2f,(height-side)/2f)
+            canvas.scale(side/32f,side/32f)
+            drawWaypointIcon32(canvas, normalizedKind)
+            canvas.restore()
+            return
+        }
         canvas.save(); canvas.translate((width-side)/2f,(height-side)/2f); canvas.scale(side/16f,side/16f)
-        when(kind.lowercase(Locale.ROOT)) {
+        when(normalizedKind) {
             "minecraft" -> {
                 // Isometric grass block modeled after Minecraft's in-game block texture.
                 val topFace = Path().apply {
