@@ -21,6 +21,7 @@
 #include <regex>
 #include <string>
 #include <time.h>
+#include <utility>
 
 namespace {
 std::atomic<bool> g_stop{false};
@@ -352,6 +353,8 @@ bool writeInputEvent(int fd, uint16_t type, uint16_t code, int32_t value) {
 bool writeSync(int fd) {
     return writeInputEvent(fd, EV_SYN, SYN_REPORT, 0);
 }
+
+inline int clampRaw(double value, int low, int high);
 
 struct MacroContact {
     bool used = false;
