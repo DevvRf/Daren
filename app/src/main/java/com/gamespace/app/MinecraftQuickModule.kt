@@ -125,6 +125,7 @@ class MinecraftQuickModule(
     private fun showHome() {
         val target = host ?: return
         target.removeAllViews()
+        target.background = MinecraftObsidianDrawable(context)
         val hero = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(13), dp(12), dp(13), dp(12)); background = card()
@@ -203,6 +204,7 @@ class MinecraftQuickModule(
     private fun renderCoordinateSettings() {
         val target = host ?: return
         target.removeAllViews()
+        target.background = MinecraftObsidianDrawable(context)
         subHeader("KOORDINAT MENGAMBANG", ::returnHome)
         target.addView(section("Pengaturan panel"))
         val masterRow = LinearLayout(context).apply {
@@ -390,8 +392,16 @@ class MinecraftQuickModule(
         var selectedIcon = existing?.icon ?: "Compass"
         form.addView(iconChoiceRow(selectedIcon) { selectedIcon = it })
         val scroll = ScrollView(context).apply { addView(form) }
+        val formTitle = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(5), dp(8), dp(9))
+        }
+        formTitle.addView(MinecraftPixelIconView(context, "compass"), LinearLayout.LayoutParams(dp(34), dp(34))
+            .apply { marginEnd = dp(8) })
+        formTitle.addView(title(if (existing == null) "TAMBAH LOKASI" else "UBAH LOKASI", 12f))
+        form.addView(formTitle, 0)
         val dialog = AlertDialog.Builder(context)
-            .setTitle(if (existing == null) "Tambah Lokasi" else "Ubah Lokasi")
             .setView(scroll).setNegativeButton("BATAL", null).setPositiveButton("SIMPAN", null).create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -488,6 +498,7 @@ class MinecraftQuickModule(
     private fun renderDimensionSettings() {
         val target = host ?: return
         target.removeAllViews()
+        target.background = MinecraftObsidianDrawable(context)
         subHeader("PENGUBAH DIMENSI", ::returnHome)
         val enabled = prefs.getBoolean("dimension_enabled", false)
         target.addView(featureEnableRow("Status pengubah dimensi", enabled) {
@@ -584,6 +595,7 @@ class MinecraftQuickModule(
     private fun renderChecklistSettings() {
         val target = host ?: return
         target.removeAllViews()
+        target.background = MinecraftObsidianDrawable(context)
         subHeader("DAFTAR PERSIAPAN", ::returnHome)
         val enabled = prefs.getBoolean("checklist_enabled", false)
         target.addView(featureEnableRow("Status daftar persiapan", enabled) {
@@ -626,8 +638,23 @@ class MinecraftQuickModule(
 
     private fun showTaskDialog() {
         if (!prefs.getBoolean("checklist_enabled", false)) {
-            onMessage("Aktifkan Daftar Persiapan terlebih dahulu"); return
+            onMessage("Aktifkan Daftar Persiapan terlebih dahulu")
+            return
         }
+        val form = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = MinecraftObsidianDrawable(context)
+        }
+        val heading = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, dp(10))
+            addView(MinecraftPixelIconView(context, "checklist"), LinearLayout.LayoutParams(dp(35), dp(35))
+                .apply { marginEnd = dp(8) })
+            addView(title("TAMBAH LANGKAH PERSIAPAN", 11f))
+        }
+        form.addView(heading)
         val input = EditText(context).apply {
             hint = "Tulis langkah persiapan..."
             setTextColor(textColor)
@@ -641,15 +668,27 @@ class MinecraftQuickModule(
                 setStroke(dp(1), Color.rgb(139, 183, 128))
             }
         }
-        val dialog = AlertDialog.Builder(context).setTitle("Tambah langkah persiapan").setView(input)
+        form.addView(input, LinearLayout.LayoutParams(-1, dp(48)))
+        val dialog = AlertDialog.Builder(context).setView(form)
             .setNegativeButton("BATAL", null)
-            .setPositiveButton("TAMBAH") { _, _ ->
+            .setPositiveButton("TAMBAH", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            dialog.window?.setLayout(minOf(dp(520), context.resources.displayMetrics.widthPixels - dp(24)),
+                WindowManager.LayoutParams.WRAP_CONTENT)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Color.rgb(48, 126, 61))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.rgb(108, 126, 111))
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val value = input.text.toString().trim()
-                if (value.isNotBlank()) {
+                if (value.isBlank()) input.error = "Isi langkah persiapan terlebih dahulu"
+                else {
                     saveTasks(loadTasks() + ChecklistItem(UUID.randomUUID().toString(), value, false))
+                    dialog.dismiss()
                     renderChecklistSettings()
                 }
-            }.create()
+            }
+        }
         dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
         dialog.show()
     }
