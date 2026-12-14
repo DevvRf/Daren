@@ -35,7 +35,8 @@ import kotlin.math.roundToInt
 /** Minecraft utilities for Quick Toggle. Coordinate cards use an independent overlay window. */
 class MinecraftQuickModule(
     private val context: Context,
-    private val onMessage: (String) -> Unit
+    private val onMessage: (String) -> Unit,
+    private val onOpenImmersiveFeature: (String) -> Unit = {}
 ) {
     private val prefs = context.getSharedPreferences("cubereactor_minecraft_tools", Context.MODE_PRIVATE)
     private val coordinateOverlay = MinecraftCoordinateOverlay(context, prefs)
@@ -52,7 +53,7 @@ class MinecraftQuickModule(
     )
     private data class ChecklistItem(val id: String, val label: String, val checked: Boolean)
 
-    private val dimensions = listOf("Overworld", "Nether", "The End")
+    private val dimensions = listOf("Overworld", "Nether")
     private val landmarkTypes = listOf("Compass", "Village", "Stronghold", "Portal", "Other")
     private val defaultTasks = listOf(
         "Siapkan peralatan dan makanan",
@@ -149,16 +150,18 @@ class MinecraftQuickModule(
             prefs.getBoolean("dimension_enabled", false), { enabled ->
                 prefs.edit().putBoolean("dimension_enabled", enabled).apply()
                 onMessage(if (enabled) "Pengubah Dimensi aktif" else "Pengubah Dimensi nonaktif")
-            }, ::renderDimensionSettings))
+            }, { onOpenImmersiveFeature("dimension") }))
         target.addView(featureRow("checklist", "Daftar Persiapan", "Tandai perlengkapan sebelum petualangan.",
             prefs.getBoolean("checklist_enabled", false), { enabled ->
                 prefs.edit().putBoolean("checklist_enabled", enabled).apply()
                 onMessage(if (enabled) "Daftar Persiapan aktif" else "Daftar Persiapan nonaktif")
             }, ::renderChecklistSettings))
-        target.addView(featureRow("potion", "Asisten Ramuan", "Resep, gambar bahan, lokasi bahan, dan posisi slot.", prefs.getBoolean("potion_assistant_enabled", false), { enabled ->
+        target.addView(featureRow("potion", "Asisten Ramuan", "Panduan brewing lengkap, bahan, slot, dan enhancement.", prefs.getBoolean("potion_assistant_enabled", false), { enabled ->
             prefs.edit().putBoolean("potion_assistant_enabled", enabled).apply()
             onMessage(if (enabled) "Asisten Ramuan aktif" else "Asisten Ramuan nonaktif")
-        }, ::renderPotionLibrary))
+        }, { onOpenImmersiveFeature("potion") }))
+        target.addView(featureRow("slime", "Slime Chunk Finder", "Peta Slime Chunk khusus Minecraft Bedrock / MCPE.",
+            false, { }, { onOpenImmersiveFeature("slime") }))
         target.addView(label("Pengaturan tersimpan di perangkat.", 8f).apply {
             setPadding(dp(3), dp(10), dp(3), dp(5))
         })
@@ -249,7 +252,7 @@ class MinecraftQuickModule(
                 "Village" -> "village"; "Stronghold" -> "stronghold"; "Portal" -> "portal"; "Other" -> "chest"; else -> "compass"
             }
             top.addView(MinecraftPixelIconView(context, savedIconKind),
-                LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
+                LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(9) })
             val identity = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             identity.addView(title(waypoint.name, 10.5f))
             identity.addView(label(waypoint.dimension + "  ·  X " + waypoint.x + "  Y " + waypoint.y + "  Z " + waypoint.z, 7.4f)
@@ -277,7 +280,7 @@ class MinecraftQuickModule(
             overScrollMode = View.OVER_SCROLL_NEVER
         }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        val options = listOf("Overworld" to "overworld", "Nether" to "nether", "The End" to "the_end")
+        val options = listOf("Overworld" to "overworld", "Nether" to "nether")
         val tiles = linkedMapOf<String, LinearLayout>()
         var selected = initial
         fun update() {
@@ -314,7 +317,7 @@ class MinecraftQuickModule(
         val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         val options = listOf("Compass" to "compass", "Village" to "village", "Stronghold" to "stronghold",
-            "Portal" to "portal", "Other" to "chest")
+            "Portal" to "portal", "Chest" to "chest")
         val tiles = linkedMapOf<String, LinearLayout>()
         var selected = initial
         fun updateSelection() {
@@ -332,26 +335,25 @@ class MinecraftQuickModule(
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(dp(7), dp(6), dp(7), dp(6)); isClickable = true; isFocusable = true
                 setOnClickListener { selected = key; updateSelection(); changed(key) }
-                addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(34), dp(34)))
-                addView(TextView(context).apply { text = ""; contentDescription = key; textSize = 7f; setTextColor(Color.rgb(53, 83, 58)); gravity = Gravity.CENTER })
+                addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(42), dp(42)))
+                addView(TextView(context).apply {
+                    text = key.uppercase(Locale.ROOT)
+                    contentDescription = key
+                    textSize = 7.5f
+                    typeface = android.graphics.Typeface.create("sans-serif-condensed", android.graphics.Typeface.BOLD)
+                    setTextColor(Color.rgb(53, 83, 58))
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                })
             }
             tiles[key] = item
-            row.addView(item, LinearLayout.LayoutParams(dp(68), dp(66)).apply { marginEnd = dp(6) })
+            row.addView(item, LinearLayout.LayoutParams(dp(78), dp(78)).apply { marginEnd = dp(6) })
         }
         updateSelection(); scroll.addView(row); return scroll
     }
 
     private fun renderPotionLibrary() {
-        val target = host ?: return
-        target.removeAllViews()
-        target.addView(MinecraftPotionAssistantView(context) { showHome() }, LinearLayout.LayoutParams(-1, -2))
-        target.post {
-            var parent: android.view.ViewParent? = target.parent
-            while (parent != null) {
-                if (parent is ScrollView) parent.scrollTo(0, 0)
-                parent = parent.parent
-            }
-        }
+        onOpenImmersiveFeature("potion")
     }
 
     private fun showWaypointDialog(existing: Waypoint?) {
@@ -469,10 +471,12 @@ class MinecraftQuickModule(
             buildList {
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: continue
+                    val storedDimension = item.optString("dimension", "Overworld")
+                    val safeDimension = if (storedDimension == "Nether") "Nether" else "Overworld"
                     add(Waypoint(
                         item.optString("id", UUID.randomUUID().toString()),
                         item.optString("name", "Lokasi"), item.optInt("x"), item.optInt("y"), item.optInt("z"),
-                        item.optString("dimension", "Overworld"), item.optString("icon", "Compass"),
+                        safeDimension, item.optString("icon", "Compass"),
                         item.optBoolean("enabled", false)
                     ))
                 }
@@ -497,73 +501,7 @@ class MinecraftQuickModule(
     }
 
     private fun renderDimensionSettings() {
-        val target = host ?: return
-        target.removeAllViews()
-        target.background = MinecraftObsidianDrawable(context)
-        subHeader("PENGUBAH DIMENSI", ::returnHome)
-        val enabled = prefs.getBoolean("dimension_enabled", false)
-        target.addView(featureEnableRow("Status pengubah dimensi", enabled) {
-            prefs.edit().putBoolean("dimension_enabled", it).apply(); renderDimensionSettings()
-        })
-        target.addView(section("Masukkan koordinat"))
-        var sourceDimension = "Overworld"
-        var destinationDimension = "Nether"
-        val x = coordinateInput("Nilai X")
-        val z = coordinateInput("Nilai Z")
-        fun labeledField(caption: String, field: View): LinearLayout =
-            LinearLayout(context).apply {
-                orientation = LinearLayout.VERTICAL
-                addView(label(caption, 8f)); addView(field)
-            }
-        val axisRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        axisRow.addView(labeledField("X", x), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
-        axisRow.addView(labeledField("Z", z), LinearLayout.LayoutParams(0, -2, 1f))
-        target.addView(axisRow)
-        target.addView(section("Dari dimensi"))
-        target.addView(dimensionChoiceRow(sourceDimension) { sourceDimension = it })
-        target.addView(section("Ke dimensi"))
-        target.addView(dimensionChoiceRow(destinationDimension) { destinationDimension = it })
-        val result = label("Masukkan X dan Z, lalu tekan HITUNG.", 9f, Color.rgb(45, 71, 54)).apply {
-            setPadding(dp(10), dp(12), dp(10), dp(12)); background = card(); minHeight = dp(68)
-        }
-        target.addView(actionButton("HITUNG KOORDINAT") {
-            if (!prefs.getBoolean("dimension_enabled", false)) {
-                onMessage("Aktifkan Pengubah Dimensi terlebih dahulu")
-                return@actionButton
-            }
-            val xValue = x.text.toString().trim().toDoubleOrNull()
-            val zValue = z.text.toString().trim().toDoubleOrNull()
-            if (xValue == null || zValue == null) {
-                result.text = "Input X dan Z harus berupa angka."
-                return@actionButton
-            }
-            val source = sourceDimension
-            val destination = destinationDimension
-            result.text = when {
-                source == destination ->
-                    "HASIL  ·  " + destination + "\nX " + formatNumber(xValue) + "   Z " + formatNumber(zValue) +
-                        "\nDimensi sama; koordinat tidak diubah."
-                source == "Overworld" && destination == "Nether" ->
-                    "HASIL  ·  NETHER\nX " + formatNumber(xValue / 8.0) + "   Z " + formatNumber(zValue / 8.0) +
-                        "\nSkala X/Z Overworld ÷ 8."
-                source == "Nether" && destination == "Overworld" ->
-                    "HASIL  ·  OVERWORLD\nX " + formatNumber(xValue * 8.0) + "   Z " + formatNumber(zValue * 8.0) +
-                        "\nSkala X/Z Nether × 8."
-                else ->
-                    "TIDAK ADA RASIO BAKU UNTUK THE END\nThe End tidak memakai konversi portal 8:1. " +
-                        "Koordinat X/Z tidak dapat dipetakan otomatis ke dimensi lain."
-            }
-        }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
-        target.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        target.addView(label("Konversi hanya menghitung X dan Z. Ketinggian Y tidak diubah karena kondisi portal bergantung pada lokasi dan area.", 8f, Color.rgb(88, 116, 93))
-            .apply { setPadding(dp(3), dp(8), dp(3), dp(4)) })
-        target.post {
-            var parent: android.view.ViewParent? = target.parent
-            while (parent != null) {
-                if (parent is ScrollView) parent.scrollTo(0, 0)
-                parent = parent.parent
-            }
-        }
+        onOpenImmersiveFeature("dimension")
     }
 
     private fun coordinateInput(hintText: String): EditText = EditText(context).apply {
