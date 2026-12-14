@@ -8,6 +8,8 @@ GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 BUBBLE = (ROOT / "app/src/main/java/com/gamespace/app/FloatingControlBubble.kt").read_text(encoding="utf-8")
 MINECRAFT = (ROOT / "app/src/main/java/com/gamespace/app/MinecraftQuickModule.kt").read_text(encoding="utf-8")
 POTIONS = (ROOT / "app/src/main/java/com/gamespace/app/MinecraftPotionAssistantView.kt").read_text(encoding="utf-8")
+MINECRAFT_ACTIVITY = (ROOT / "app/src/main/java/com/gamespace/app/MinecraftFeatureActivity.kt").read_text(encoding="utf-8")
+SLIME_FINDER = (ROOT / "app/src/main/java/com/gamespace/app/MinecraftSlimeChunkFinderView.kt").read_text(encoding="utf-8")
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 checks = []
@@ -27,10 +29,13 @@ check("Quick Toggle contains System and Minecraft categories without the removed
       and "buildShortcutQuickSection" not in BUBBLE
       and "loadShortcutPackages" not in BUBBLE
       and "openShortcutPicker" not in BUBBLE)
-check("Minecraft module exposes its four Bedrock tools with separate pixel identities",
-      all(name in MINECRAFT for name in ["Koordinat Mengambang", "Pengubah Dimensi", "Daftar Persiapan", "Asisten Ramuan"])
-      and all(icon in MINECRAFT for icon in ['"minecraft" ->', '"compass"', '"obsidian"', '"potion"', '"checklist"'])
-      and "MinecraftPotionAssistantView" in MINECRAFT and "class MinecraftPixelIconView" in MINECRAFT)
+check("Minecraft module exposes its five tools with separate pixel identities",
+      all(name in MINECRAFT for name in ["Koordinat Mengambang", "Pengubah Dimensi", "Daftar Persiapan", "Asisten Ramuan", "Slime Chunk Finder"])
+      and all(icon in MINECRAFT for icon in ['"minecraft" ->', '"compass"', '"obsidian"', '"potion"', '"checklist"', '"slime"'])
+      and 'onOpenImmersiveFeature("potion")' in MINECRAFT
+      and 'onOpenImmersiveFeature("dimension")' in MINECRAFT
+      and 'onOpenImmersiveFeature("slime")' in MINECRAFT
+      and "MinecraftFeatureActivity" in BUBBLE and "class MinecraftPixelIconView" in MINECRAFT)
 check("Minecraft controls use an independent bright pixel palette and blank, disabled defaults",
       "MinecraftObsidianDrawable" in MINECRAFT and "MinecraftWhiteGlassDrawable" in MINECRAFT
       and 'text = "DRAG"' not in MINECRAFT
@@ -55,10 +60,28 @@ check("Floating Coordinate overlay is controlled by master and per-entry switche
 check("Floating Coordinate overlay can be dragged and saves its position",
       all(token in MINECRAFT for token in ['MotionEvent.ACTION_MOVE', 'wm.updateViewLayout(view, lp)',
                                            '"coordinate_overlay_x"', '"coordinate_overlay_y"']))
-check("Nether/Overworld conversion uses the correct X/Z factor and The End is not assigned a fake ratio",
-      'xValue / 8.0' in MINECRAFT and 'zValue / 8.0' in MINECRAFT
-      and 'xValue * 8.0' in MINECRAFT and 'zValue * 8.0' in MINECRAFT
-      and 'TIDAK ADA RASIO BAKU UNTUK THE END' in MINECRAFT)
+check("Full-screen Nether/Overworld converter uses the correct X/Z factor and excludes The End",
+      'x / 8.0' in MINECRAFT_ACTIVITY and 'z / 8.0' in MINECRAFT_ACTIVITY
+      and 'x * 8.0' in MINECRAFT_ACTIVITY and 'z * 8.0' in MINECRAFT_ACTIVITY
+      and 'listOf("Overworld", "Nether")' in MINECRAFT_ACTIVITY
+      and "The End" not in MINECRAFT and "The End" not in MINECRAFT_ACTIVITY)
+check("Slime Chunk Finder uses Bedrock MT19937 coordinates and not Java world-seed logic",
+      "BedrockSlimeChunkAlgorithm" in SLIME_FINDER
+      and "0x1f1f1f1f" in SLIME_FINDER and "Mt19937" in SLIME_FINDER
+      and "% 10L == 0L" in SLIME_FINDER
+      and "seedInput" in SLIME_FINDER
+      and "seed-independent" in SLIME_FINDER
+      and "java.util.Random" not in SLIME_FINDER)
+check("Slime Chunk Finder has an interactive green/dark chunk grid and coordinate readout",
+      all(term in SLIME_FINDER for term in ["Slime Chunk", "CHUNK BIASA", "chunkX", "chunkZ",
+          "onChunkSelected", "Batas blok", "Slime Chunk terdekat"])
+      and 'MinecraftPixelIconView(context, "slime")' in SLIME_FINDER)
+check("Minecraft tools use a full-screen focusable Activity and hide the panel while open",
+      "class MinecraftFeatureActivity : Activity()" in MINECRAFT_ACTIVITY
+      and "SOFT_INPUT_ADJUST_RESIZE" in MINECRAFT_ACTIVITY
+      and "openMinecraftImmersiveFeature" in BUBBLE
+      and "minecraftFeatureHidden" in BUBBLE
+      and "minecraftModule?.detachHost()" in BUBBLE)
 check("Checklist tasks and checked progress persist locally",
       all(token in MINECRAFT for token in ['"checklist_items"', 'put("checked"', 'ProgressBar',
                                            'saveTasks(loadTasks().map']))
