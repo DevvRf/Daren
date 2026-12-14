@@ -109,7 +109,8 @@ check("Dimension Converter is full-screen, keyboard-focusable and only supports 
       all(token in MINECRAFT_ACTIVITY for token in ['x / 8.0', 'z / 8.0', 'x * 8.0', 'z * 8.0',
                                                      'listOf("Overworld", "Nether")', 'SOFT_INPUT_ADJUST_RESIZE'])
       and "The End" not in MINECRAFT and "The End" not in MINECRAFT_ACTIVITY
-      and 'openMinecraftImmersiveFeature("dimension")' in B)
+      and 'onOpenImmersiveFeature = { feature -> openMinecraftImmersiveFeature(feature) }' in B
+      and 'onOpenImmersiveFeature("dimension")' in MINECRAFT)
 check("Daftar Persiapan stores custom and completed tasks and displays progress",
       all(token in MINECRAFT for token in ['checklist_items', 'TAMBAH LANGKAH',
                                             'saveTasks(loadTasks().map', 'ProgressBar']))
@@ -154,11 +155,11 @@ check("Mode colors are fixed and independent from Theme Studio",
       all(x in HEX for x in ['GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252)',
                              'GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)',
                              'GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106)']))
-check("Balanced and Saver keep their lightweight loops while Singularity has a restrained continuous orbital loop",
-      all(x in HEX for x in ['drawBalancedPlasma(canvas, cx, cy, r)', 'drawSaverPlasma(canvas, cx, cy, r)',
-                             'startSingularityLoop()', 'drawSingularityRails(canvas, cx, cy, r)',
-                             'repeatCount = ValueAnimator.INFINITE', 'duration = 12_000L', 'singularitySpin'])
-      and 'displayedMode == GameModeProfileController.Mode.PERFORMANCE ||' in HEX)
+check("Singularity runs a restrained continuous orbital loop only in Performance mode",
+      all(x in HEX for x in ['startSingularityLoop()', 'drawSingularityRails(canvas, cx, cy, r)',
+                             'repeatCount = ValueAnimator.INFINITE', 'duration = 12_000L', 'singularitySpin',
+                             'mode != GameModeProfileController.Mode.PERFORMANCE'])
+      and 'drawModePlasma(canvas, cx, cy, r)' in HEX)
 check("Floating Panel removes the system-wide Refresh Rate tool",
       'toolRow("◷", "Refresh Rate"' not in B and "private fun renderRefreshRatePanel" not in B)
 check("Floating Panel gates Shizuku-powered controls through the premium core screen",
