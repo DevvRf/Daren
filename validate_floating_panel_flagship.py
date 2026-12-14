@@ -83,9 +83,11 @@ check("Quick Toggle initially presents System and Minecraft with a back control"
       and "buildShortcutQuickSection" not in B)
 
 MINECRAFT = (JAVA / "MinecraftQuickModule.kt").read_text()
-check("Minecraft category contains Floating Coordinate, Dimension Converter and Checklist Progress",
-      all(name in MINECRAFT for name in ['Floating Coordinate', 'Dimension Converter', 'Checklist Progress'])
-      and all(icon in HUD for icon in ['"minecraft" ->', '"compass" ->', '"dimension" ->', '"checklist" ->']))
+check("Minecraft category contains four Indonesian Bedrock tools with independent pixel icons",
+      all(name in MINECRAFT for name in ['Koordinat Mengambang', 'Pengubah Dimensi', 'Daftar Persiapan', 'Asisten Ramuan'])
+      and all(icon in MINECRAFT for icon in ['"minecraft"', '"compass"', '"obsidian"', '"checklist"', '"potion"'])
+      and 'MinecraftPixelIconView' in MINECRAFT
+      and 'MinecraftPotionAssistantView' in MINECRAFT)
 check("Floating Coordinate keeps per-location XYZ, icon, dimension and independent toggles",
       all(token in MINECRAFT for token in ['coordinate_entries', 'coordinate_master_on',
                                             'landmarkTypes', 'updateWaypoint(waypoint.copy(enabled = enabled))',
@@ -99,8 +101,8 @@ check("Dimension Converter only scales Nether/Overworld and treats The End as un
       all(token in MINECRAFT for token in ['xValue / 8.0', 'zValue / 8.0',
                                             'xValue * 8.0', 'zValue * 8.0',
                                             'TIDAK ADA RASIO BAKU UNTUK THE END']))
-check("Checklist Progress stores custom and completed tasks and displays progress",
-      all(token in MINECRAFT for token in ['checklist_items', 'ADD CHECKLIST ITEM',
+check("Daftar Persiapan stores custom and completed tasks and displays progress",
+      all(token in MINECRAFT for token in ['checklist_items', 'TAMBAH LANGKAH',
                                             'saveTasks(loadTasks().map', 'ProgressBar']))
 check("Collapsed edge handle uses the layered crimson Blade Energy design",
       'BladeEnergyHandleView(context, side)' in B
