@@ -223,7 +223,7 @@ class MinecraftQuickModule(
         target.addView(masterRow, LinearLayout.LayoutParams(-1, -2))
         target.addView(actionButton("+  TAMBAH LOKASI") { showWaypointDialog(null) },
             LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
-        target.addView(label("Setiap lokasi punya switch sendiri. Hanya lokasi ON yang muncul di floating panel.", 8f)
+        target.addView(label("Setiap lokasi memiliki sakelar sendiri. Hanya lokasi aktif yang muncul di panel mengambang.", 8f)
             .apply { setPadding(dp(3), dp(6), dp(3), dp(5)) })
         target.addView(section("Lokasi tersimpan"))
         renderWaypointList(target)
@@ -373,7 +373,7 @@ class MinecraftQuickModule(
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER or
                     InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
             }
-        val nameInput = input("Nama lokasi (Base, Village A...)", existing?.name ?: "")
+        val nameInput = input("Nama lokasi (Markas, Desa A...)", existing?.name ?: "")
         val xInput = input("X", existing?.x?.toString() ?: "", true)
         val yInput = input("Y", existing?.y?.toString() ?: "", true)
         val zInput = input("Z", existing?.z?.toString() ?: "", true)
