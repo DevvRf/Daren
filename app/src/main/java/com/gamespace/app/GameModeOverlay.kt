@@ -664,7 +664,7 @@ private class GameModeRadarView(
         val ringProgress = ((revealProgress - 0.24f) / 0.34f).coerceIn(0f, 1f)
         if (ringProgress > 0f) {
             orbitPaint.style = Paint.Style.STROKE
-            orbitPaint.strokeWidth = singularity ? dp(2.7f) : dp(0.9f + ringProgress * 0.55f)
+            orbitPaint.strokeWidth = if (singularity) dp(2.7f) else dp(0.9f + ringProgress * 0.55f)
             orbitPaint.color = alphaColor(displayedColor, (210f * ringProgress).toInt())
             val oval = RectF(cx - r * 2.2f, cy - r * 1.05f, cx + r * 2.2f, cy + r * 1.05f)
             canvas.save()
