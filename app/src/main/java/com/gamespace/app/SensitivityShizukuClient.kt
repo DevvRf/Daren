@@ -147,6 +147,66 @@ object SensitivityShizukuClient {
     }
 
     /**
+     * Ensure the shared physical-touch owner is active before a REPEAT overlay is shown.
+     * Macro and Sensitivity must never start separate EVIOCGRAB owners.
+     */
+    fun ensureMacroRuntime(context: Context): String? {
+        val ping = request(context, "ping")
+        if (!ping.optBoolean("ok", false)) {
+            return ping.optString("error", "GS-Core Touch runtime tidak merespons.")
+        }
+        val state = ping.optJSONObject("value")
+        if (state?.optInt("nativeCode", 0) == 2 && state.optBoolean("running", false)) return null
+
+        val settings = TouchRuntimeSettings.load(context)
+        val configure = request(context, "configure", JSONObject().put("config", settings.toJson()))
+        if (!configure.optBoolean("ok", false)) {
+            return configure.optString("error", "Konfigurasi native touch relay gagal.")
+        }
+        val started = request(context, "start")
+        return if (started.optBoolean("ok", false)) null
+        else started.optString("error", "GS-Core Touch native relay gagal dimulai.")
+    }
+
+    /** Queue a held REPEAT contact on the same virtual multitouch device as physical input. */
+    fun macroStart(context: Context, trigger: MacroTrigger): String? {
+        val targetX = trigger.targetX ?: return "Macro Trigger belum memiliki koordinat Target X."
+        val targetY = trigger.targetY ?: return "Macro Trigger belum memiliki koordinat Target Y."
+        val engineError = ensureMacroRuntime(context)
+        if (engineError != null) return engineError
+
+        val screen = MacroShizukuClient.screenSize(context)
+        val x = (targetX * (screen.x - 1).coerceAtLeast(1)).toInt().coerceIn(0, screen.x - 1)
+        val y = (targetY * (screen.y - 1).coerceAtLeast(1)).toInt().coerceIn(0, screen.y - 1)
+        val response = request(context, "macroStart", JSONObject().apply {
+            put("triggerId", trigger.id)
+            put("x", x)
+            put("y", y)
+            put("intervalMs", trigger.repeatIntervalMs)
+            put("durationMs", trigger.repeatPressDurationMs)
+        })
+        return response.optString("error").takeIf { !response.optBoolean("ok", false) }
+    }
+
+    /** Stop only the requested held contact; the native scheduler emits the matching UP. */
+    fun macroStop(context: Context, trigger: MacroTrigger): String? {
+        val response = request(context, "macroStop", JSONObject().put("triggerId", trigger.id))
+        return response.optString("error").takeIf { !response.optBoolean("ok", false) }
+    }
+
+    /** Stop all Macro contacts and optionally release the shared engine when Sensitivity is OFF. */
+    fun macroStopAll(context: Context, stopEngineWhenIdle: Boolean): String? {
+        val stopped = request(context, "macroStopAll")
+        if (!stopped.optBoolean("ok", false)) {
+            return stopped.optString("error", "Native Macro STOP ALL gagal.")
+        }
+        if (stopEngineWhenIdle && !SensitivitySettingsStore.load(context).enabled) {
+            return stop(context)
+        }
+        return null
+    }
+
+    /**
      * One native transport hosts three independently configured features.
      * Their ownership and persistence remain separate in TouchRuntimeSettings.
      */
