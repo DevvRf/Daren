@@ -985,7 +985,44 @@ class MinecraftPixelIconView(context: Context, private val kind: String, private
             "phantom_membrane" -> { block(canvas,3,4,10,8,Color.rgb(119,161,174)); block(canvas,5,2,6,3,Color.rgb(163,197,207)); block(canvas,5,11,6,2,Color.rgb(90,132,149)) }
             "turtle_shell" -> { block(canvas,3,4,10,8,Color.rgb(61,133,72)); block(canvas,5,2,6,3,Color.rgb(100,173,83)); block(canvas,6,7,4,3,Color.rgb(37,99,57)) }
             "stone" -> { block(canvas,2,3,12,10,Color.rgb(135,139,135)); block(canvas,4,4,4,3,Color.rgb(171,174,169)); block(canvas,8,9,4,2,Color.rgb(101,105,102)) }
-            "slime" -> { block(canvas,3,3,10,10,Color.rgb(115,198,72)); block(canvas,5,5,2,2,Color.rgb(208,247,157)); block(canvas,9,9,2,2,Color.rgb(70,155,61)) }
+            "slime" -> {
+                // Classic Minecraft slime face: translucent-looking lime body and dark face pixels.
+                block(canvas,3,3,10,10,Color.rgb(91,174,63))
+                block(canvas,4,2,8,1,Color.rgb(147,220,91))
+                block(canvas,2,5,1,6,Color.rgb(124,204,75))
+                block(canvas,13,5,1,6,Color.rgb(124,204,75))
+                block(canvas,5,5,2,2,Color.rgb(33,76,42))
+                block(canvas,9,5,2,2,Color.rgb(33,76,42))
+                block(canvas,6,9,4,1,Color.rgb(38,91,46))
+                block(canvas,5,11,6,1,Color.rgb(45,112,50))
+                block(canvas,4,4,2,1,Color.rgb(191,241,130))
+                block(canvas,10,10,2,2,Color.rgb(74,153,55))
+            }
+            "brewing_slot_top" -> {
+                block(canvas,3,2,10,2,Color.rgb(130,147,130))
+                block(canvas,2,4,12,7,Color.rgb(61,91,68))
+                block(canvas,4,5,8,5,Color.rgb(25,46,33))
+                block(canvas,7,6,2,3,Color.rgb(165,221,116))
+                block(canvas,6,12,4,2,Color.rgb(107,187,75))
+                block(canvas,7,14,2,1,Color.rgb(107,187,75))
+            }
+            "brewing_slot_bottle" -> {
+                block(canvas,3,2,10,3,Color.rgb(130,147,130))
+                block(canvas,4,5,8,2,Color.rgb(72,112,82))
+                block(canvas,4,7,3,6,Color.rgb(105,191,210))
+                block(canvas,9,7,3,6,Color.rgb(105,191,210))
+                block(canvas,5,6,1,2,Color.WHITE)
+                block(canvas,10,6,1,2,Color.WHITE)
+                block(canvas,5,13,2,1,Color.rgb(66,144,168))
+                block(canvas,10,13,2,1,Color.rgb(66,144,168))
+            }
+            "brewing_slot_fuel" -> {
+                block(canvas,3,3,10,9,Color.rgb(82,103,83))
+                block(canvas,5,5,6,5,Color.rgb(36,54,40))
+                block(canvas,7,4,2,3,Color.rgb(255,191,57))
+                block(canvas,6,7,4,5,Color.rgb(236,118,40))
+                block(canvas,4,11,8,2,Color.rgb(122,71,45))
+            }
             "cobweb" -> { for (i in 3..13 step 3) { block(canvas,i,2,1,12,Color.rgb(221,229,222)); block(canvas,2,i,12,1,Color.rgb(221,229,222)) } }
             "breeze_rod" -> { block(canvas,7,2,3,12,Color.rgb(104,205,214)); block(canvas,5,5,2,2,Color.rgb(202,245,235)); block(canvas,10,9,2,2,Color.rgb(202,245,235)) }
             "ice_ball" -> { block(canvas,4,3,8,10,Color.rgb(132,204,235)); block(canvas,6,4,4,3,Color.rgb(221,248,255)); block(canvas,6,10,4,2,Color.rgb(79,162,205)) }
