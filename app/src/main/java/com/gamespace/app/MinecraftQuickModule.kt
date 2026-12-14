@@ -147,7 +147,11 @@ class MinecraftQuickModule(
                 prefs.edit().putBoolean("checklist_enabled", enabled).apply()
                 onMessage(if (enabled) "Checklist Progress ON" else "Checklist Progress OFF")
             }, ::renderChecklistSettings))
-        target.addView(label("Data tersimpan di perangkat dan tetap ada setelah aplikasi ditutup.", 8f).apply {
+        target.addView(featureRow("potion", "Asisten Ramuan", "Resep, gambar bahan, lokasi bahan, dan posisi slot.", prefs.getBoolean("potion_assistant_enabled", false), { enabled ->
+            prefs.edit().putBoolean("potion_assistant_enabled", enabled).apply()
+            onMessage(if (enabled) "Asisten Ramuan aktif" else "Asisten Ramuan nonaktif")
+        }, ::renderPotionLibrary))
+        target.addView(label("Pengaturan tersimpan di perangkat.", 8f).apply {
             setPadding(dp(3), dp(10), dp(3), dp(5))
         })
     }
@@ -255,22 +259,75 @@ class MinecraftQuickModule(
         }
     }
 
+
+    private fun iconChoiceRow(initial: String, changed: (String) -> Unit): View {
+        val scroll = HorizontalScrollView(context).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+        val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
+        val options = listOf("Compass" to "compass", "Village" to "village", "Stronghold" to "stronghold",
+            "Portal" to "portal", "Other" to "chest")
+        val tiles = linkedMapOf<String, LinearLayout>()
+        var selected = initial
+        fun updateSelection() {
+            tiles.forEach { (key, item) ->
+                val active = key == selected
+                item.background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(if (active) Color.rgb(220, 245, 220) else Color.rgb(247, 251, 241))
+                    setStroke(dp(if (active) 2 else 1), if (active) Color.rgb(53, 145, 75) else Color.rgb(166, 190, 151))
+                }
+            }
+        }
+        options.forEach { (key, kind) ->
+            val item = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
+                setPadding(dp(7), dp(6), dp(7), dp(6)); isClickable = true; isFocusable = true
+                setOnClickListener { selected = key; updateSelection(); changed(key) }
+                addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(34), dp(34)))
+                addView(TextView(context).apply { text = key; textSize = 7f; setTextColor(Color.rgb(53, 83, 58)); gravity = Gravity.CENTER })
+            }
+            tiles[key] = item
+            row.addView(item, LinearLayout.LayoutParams(dp(68), dp(66)).apply { marginEnd = dp(6) })
+        }
+        updateSelection(); scroll.addView(row); return scroll
+    }
+
+    private fun renderPotionLibrary() {
+        val target = host ?: return
+        target.removeAllViews()
+        target.addView(MinecraftPotionAssistantView(context) { showHome() }, LinearLayout.LayoutParams(-1, -2))
+        target.post {
+            var parent: android.view.ViewParent? = target.parent
+            while (parent != null) {
+                if (parent is ScrollView) parent.scrollTo(0, 0)
+                parent = parent.parent
+            }
+        }
+    }
+
     private fun showWaypointDialog(existing: Waypoint?) {
         val form = LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(8), dp(18), dp(3))
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(12))
+            background = MinecraftObsidianDrawable(context)
         }
         fun input(hintText: String, value: String, numeric: Boolean = false): EditText =
             EditText(context).apply {
                 hint = hintText; setText(value); textSize = 14f
-                setTextColor(this@MinecraftQuickModule.textColor); setHintTextColor(muted)
+                setTextColor(Color.rgb(35, 58, 43)); setHintTextColor(Color.rgb(122, 145, 125))
                 isSingleLine = true
+                setPadding(dp(11), dp(5), dp(11), dp(5))
+                background = android.graphics.drawable.GradientDrawable().apply {
+                    cornerRadius = dp(9).toFloat()
+                    setColor(Color.rgb(250, 255, 246))
+                    setStroke(dp(1), Color.rgb(139, 183, 128))
+                }
                 if (numeric) inputType = InputType.TYPE_CLASS_NUMBER or
                     InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
             }
         val nameInput = input("Nama lokasi (Base, Village A...)", existing?.name ?: "")
-        val xInput = input("X", existing?.x?.toString() ?: "0", true)
-        val yInput = input("Y", existing?.y?.toString() ?: "64", true)
-        val zInput = input("Z", existing?.z?.toString() ?: "0", true)
+        val xInput = input("X", existing?.x?.toString() ?: "", true)
+        val yInput = input("Y", existing?.y?.toString() ?: "", true)
+        val zInput = input("Z", existing?.z?.toString() ?: "", true)
         form.addView(label("LOCATION NAME"))
         form.addView(nameInput)
         form.addView(label("COORDINATES  ·  X / Y / Z").apply { setPadding(0, dp(8), 0, 0) })
@@ -282,14 +339,19 @@ class MinecraftQuickModule(
         form.addView(label("DIMENSION").apply { setPadding(0, dp(7), 0, 0) })
         val dimensionSpinner = spinner(dimensions, dimensions.indexOf(existing?.dimension).coerceAtLeast(0))
         form.addView(dimensionSpinner)
-        form.addView(label("LOCATION ICON").apply { setPadding(0, dp(7), 0, 0) })
-        val iconSpinner = spinner(landmarkTypes, landmarkTypes.indexOf(existing?.icon).coerceAtLeast(0))
-        form.addView(iconSpinner)
+        form.addView(label("PILIH IKON LOKASI").apply { setPadding(0, dp(9), 0, dp(5)) })
+        var selectedIcon = existing?.icon ?: "Compass"
+        form.addView(iconChoiceRow(selectedIcon) { selectedIcon = it })
         val scroll = ScrollView(context).apply { addView(form) }
         val dialog = AlertDialog.Builder(context)
             .setTitle(if (existing == null) "Add Coordinate" else "Edit Coordinate")
             .setView(scroll).setNegativeButton("CANCEL", null).setPositiveButton("SAVE", null).create()
         dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
+            dialog.window?.setLayout(minOf(dp(520), context.resources.displayMetrics.widthPixels - dp(24)),
+                WindowManager.LayoutParams.WRAP_CONTENT)
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(Color.rgb(48, 126, 61))
+            dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.rgb(108, 126, 111))
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
                 val name = nameInput.text.toString().trim()
                 val xValue = xInput.text.toString().toIntOrNull()
@@ -303,7 +365,7 @@ class MinecraftQuickModule(
                         val value = Waypoint(
                             existing?.id ?: UUID.randomUUID().toString(), name, xValue, yValue, zValue,
                             dimensions[dimensionSpinner.selectedItemPosition],
-                            landmarkTypes[iconSpinner.selectedItemPosition], existing?.enabled ?: false
+                            selectedIcon, existing?.enabled ?: false
                         )
                         saveWaypoints(loadWaypoints().filterNot { it.id == value.id } + value)
                         coordinateOverlay.refresh()
@@ -379,7 +441,7 @@ class MinecraftQuickModule(
     private fun renderDimensionSettings() {
         val target = host ?: return
         target.removeAllViews()
-        subHeader("DIMENSION CONVERTER", ::returnHome)
+        subHeader("PENGUBAH DIMENSI", ::returnHome)
         val enabled = prefs.getBoolean("dimension_enabled", true)
         target.addView(featureEnableRow("Converter status", enabled) {
             prefs.edit().putBoolean("dimension_enabled", it).apply(); renderDimensionSettings()
@@ -402,10 +464,10 @@ class MinecraftQuickModule(
         target.addView(from, LinearLayout.LayoutParams(-1, dp(48)))
         target.addView(section("To dimension"))
         target.addView(to, LinearLayout.LayoutParams(-1, dp(48)))
-        val result = label("Masukkan X dan Z, lalu tekan CONVERT.", 9f, Color.rgb(197, 203, 221)).apply {
+        val result = label("Masukkan X dan Z, lalu tekan HITUNG.", 9f, Color.rgb(45, 71, 54)).apply {
             setPadding(dp(10), dp(12), dp(10), dp(12)); background = card(); minHeight = dp(68)
         }
-        target.addView(actionButton("CONVERT COORDINATES") {
+        target.addView(actionButton("HITUNG KOORDINAT") {
             if (!prefs.getBoolean("dimension_enabled", true)) {
                 onMessage("Aktifkan Dimension Converter terlebih dahulu")
                 return@actionButton
@@ -434,16 +496,28 @@ class MinecraftQuickModule(
             }
         }, LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(10) })
         target.addView(result, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        target.addView(label("Konversi hanya menghitung X/Z. Nilai Y tidak dikonversi karena ketinggian portal bergantung pada lokasi dan kondisi area.", 8f)
+        target.addView(label("Konversi hanya menghitung X dan Z. Ketinggian Y tidak diubah karena kondisi portal bergantung pada lokasi dan area.", 8f, Color.rgb(88, 116, 93))
             .apply { setPadding(dp(3), dp(8), dp(3), dp(4)) })
+        target.post {
+            var parent: android.view.ViewParent? = target.parent
+            while (parent != null) {
+                if (parent is ScrollView) parent.scrollTo(0, 0)
+                parent = parent.parent
+            }
+        }
     }
 
     private fun coordinateInput(hintText: String): EditText = EditText(context).apply {
         hint = hintText; textSize = 13f
-        setTextColor(textColor); setHintTextColor(muted)
+        setTextColor(Color.rgb(35, 58, 43)); setHintTextColor(Color.rgb(122, 145, 125))
         isSingleLine = true
         inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED or InputType.TYPE_NUMBER_FLAG_DECIMAL
-        background = card(); setPadding(dp(10), 0, dp(10), 0)
+        setPadding(dp(10), 0, dp(10), 0)
+        background = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = dp(9).toFloat()
+            setColor(Color.rgb(250, 255, 246))
+            setStroke(dp(1), Color.rgb(139, 183, 128))
+        }
     }
 
     private fun formatNumber(value: Double): String {
@@ -569,7 +643,7 @@ class MinecraftQuickModule(
             if (overlay != null) remove()
             val root = LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL; setPadding(dp(9), dp(7), dp(9), dp(8))
-                background = MinecraftObsidianDrawable(context); elevation = dp(8).toFloat()
+                background = MinecraftWhiteGlassDrawable(context); elevation = dp(8).toFloat()
             }
             val header = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
@@ -582,8 +656,8 @@ class MinecraftQuickModule(
                 setTextColor(Color.rgb(177, 194, 255))
             }, LinearLayout.LayoutParams(0, -2, 1f))
             header.addView(TextView(context).apply {
-                text = "DRAG"; textSize = 6f; typeface = android.graphics.Typeface.MONOSPACE
-                setTextColor(Color.rgb(126, 126, 151))
+                text = "XYZ"; textSize = 7f; typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
+                setTextColor(Color.rgb(70, 126, 91))
             })
             root.addView(header, LinearLayout.LayoutParams(-1, dp(24)))
             visibleEntries.forEachIndexed { index, item ->
@@ -591,11 +665,17 @@ class MinecraftQuickModule(
                     orientation = LinearLayout.VERTICAL; setPadding(dp(5), dp(5), dp(5), dp(5))
                     background = MinecraftObsidianDrawable(context, true)
                 }
-                row.addView(TextView(context).apply {
-                    text = landmarkGlyph(item.icon) + "  " + item.name + "  ·  " + item.dimension
+                val nameRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+                val iconKind = when (item.icon) {
+                    "Village" -> "village"; "Stronghold" -> "stronghold"; "Portal" -> "portal"; "Other" -> "chest"; else -> "compass"
+                }
+                nameRow.addView(MinecraftPixelIconView(context, iconKind), LinearLayout.LayoutParams(dp(17), dp(17)).apply { marginEnd = dp(5) })
+                nameRow.addView(TextView(context).apply {
+                    text = item.name + "  ·  " + item.dimension
                     textSize = 8f; typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
-                    setTextColor(Color.WHITE); maxLines = 1
+                    setTextColor(Color.rgb(40, 69, 49)); maxLines = 1
                 })
+                row.addView(nameRow)
                 row.addView(TextView(context).apply {
                     text = "X " + item.x + "     Y " + item.y + "     Z " + item.z
                     textSize = 8f; typeface = android.graphics.Typeface.MONOSPACE
@@ -672,9 +752,9 @@ private class MinecraftObsidianDrawable(
     private val inset: Boolean = false
 ) : Drawable() {
     private val density = context.resources.displayMetrics.density
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.rgb(21, 19, 35) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = if (inset) Color.rgb(238, 248, 232) else Color.rgb(226, 242, 225) }
     private val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = Color.rgb(73, 63, 112); style = Paint.Style.STROKE; strokeWidth = max(1f, density)
+        color = Color.rgb(112, 163, 111); style = Paint.Style.STROKE; strokeWidth = max(1f, density)
     }
     private val pixels = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
@@ -684,8 +764,8 @@ private class MinecraftObsidianDrawable(
         canvas.drawRect(b, fill)
         val step = max(5, (7 * density).roundToInt())
         canvas.save(); canvas.clipRect(b)
-        val palette = intArrayOf(Color.argb(95, 95, 79, 153),
-            Color.argb(68, 63, 91, 151), Color.argb(55, 133, 83, 157))
+        val palette = intArrayOf(Color.argb(58, 83, 145, 83),
+            Color.argb(48, 56, 137, 174), Color.argb(42, 180, 132, 62))
         var row = 0
         var y = b.top + if (inset) step / 2 else 0
         while (y < b.bottom) {
@@ -714,4 +794,62 @@ private class MinecraftObsidianDrawable(
     }
     @Suppress("DEPRECATION")
     override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+}
+
+/** Pixel-art Minecraft item logos, drawn independently of Theme Studio. */
+class MinecraftPixelIconView(context: Context, private val kind: String, private val accent: Int = Color.TRANSPARENT) : View(context) {
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun block(c: Canvas, x: Int, y: Int, w: Int, h: Int, color: Int) {
+        paint.color = color; c.drawRect(x.toFloat(), y.toFloat(), (x+w).toFloat(), (y+h).toFloat(), paint)
+    }
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val side=min(width,height)*.9f
+        canvas.save(); canvas.translate((width-side)/2f,(height-side)/2f); canvas.scale(side/16f,side/16f)
+        when(kind.lowercase(Locale.ROOT)) {
+            "minecraft" -> {
+                block(canvas,1,3,14,11,Color.rgb(120,78,48)); block(canvas,1,3,14,3,Color.rgb(76,153,57))
+                block(canvas,1,3,14,1,Color.rgb(106,191,67)); block(canvas,2,6,3,2,Color.rgb(93,61,40))
+                block(canvas,7,7,3,2,Color.rgb(61,43,34)); block(canvas,11,5,3,3,Color.rgb(136,91,56))
+            }
+            "compass" -> {
+                block(canvas,2,2,12,12,Color.rgb(61,65,67)); block(canvas,3,1,10,1,Color.LTGRAY)
+                block(canvas,3,14,10,1,Color.LTGRAY); block(canvas,1,3,1,10,Color.LTGRAY); block(canvas,14,3,1,10,Color.LTGRAY)
+                block(canvas,7,3,2,10,Color.rgb(154,154,155)); block(canvas,7,3,2,5,Color.rgb(231,49,52))
+            }
+            "obsidian","stronghold" -> {
+                block(canvas,1,2,14,12,if(kind=="obsidian") Color.rgb(27,20,48) else Color.rgb(115,116,106))
+                val a=if(kind=="obsidian") Color.rgb(91,62,134) else Color.rgb(153,153,141)
+                block(canvas,3,3,3,2,a); block(canvas,9,4,4,2,a); block(canvas,7,7,2,3,a)
+            }
+            "potion" -> {
+                block(canvas,6,1,4,2,Color.rgb(130,82,45)); block(canvas,6,3,4,2,Color.rgb(195,226,235))
+                block(canvas,4,5,8,2,Color.rgb(180,222,235)); block(canvas,3,7,10,6,if(accent==Color.TRANSPARENT) Color.rgb(92,163,206) else accent)
+                block(canvas,5,8,2,2,Color.WHITE); block(canvas,4,13,8,1,Color.rgb(120,170,184))
+            }
+            "checklist" -> {
+                block(canvas,3,1,10,14,Color.rgb(221,191,117)); block(canvas,5,3,6,1,Color.rgb(128,89,45))
+                block(canvas,4,6,2,2,Color.rgb(67,151,76)); block(canvas,6,7,2,2,Color.rgb(67,151,76))
+            }
+            "village" -> { block(canvas,2,7,12,7,Color.rgb(174,122,73)); block(canvas,1,5,14,3,Color.rgb(145,72,48)); block(canvas,4,2,8,4,Color.rgb(177,91,49)) }
+            "portal" -> { block(canvas,2,1,3,14,Color.rgb(40,28,56)); block(canvas,11,1,3,14,Color.rgb(40,28,56)); block(canvas,5,4,6,8,Color.rgb(129,58,177)) }
+            "chest" -> { block(canvas,2,4,12,9,Color.rgb(159,103,48)); block(canvas,2,4,12,3,Color.rgb(191,132,62)); block(canvas,7,5,2,8,Color.rgb(239,206,87)) }
+            else -> { block(canvas,4,2,8,12,if(accent==Color.TRANSPARENT) Color.rgb(94,151,97) else accent); block(canvas,5,3,6,2,Color.rgb(226,242,222)) }
+        }
+        canvas.restore()
+    }
+}
+private class MinecraftWhiteGlassDrawable(context: Context) : Drawable() {
+    private val density=context.resources.displayMetrics.density
+    private val paint=Paint(Paint.ANTI_ALIAS_FLAG)
+    override fun draw(canvas: Canvas) {
+        val r=bounds
+        paint.color=Color.argb(214,250,255,252)
+        canvas.drawRoundRect(r.left.toFloat(),r.top.toFloat(),r.right.toFloat(),r.bottom.toFloat(),10*density,10*density,paint)
+        paint.color=Color.argb(190,255,255,255); paint.style=Paint.Style.STROKE; paint.strokeWidth=max(1f,density)
+        canvas.drawRoundRect(r.left+.5f,r.top+.5f,r.right-.5f,r.bottom-.5f,10*density,10*density,paint); paint.style=Paint.Style.FILL
+    }
+    override fun setAlpha(alpha: Int) { paint.alpha=alpha; invalidateSelf() }
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) { paint.colorFilter=colorFilter; invalidateSelf() }
+    @Suppress("DEPRECATION") override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
 }
