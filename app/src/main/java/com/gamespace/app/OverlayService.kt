@@ -921,8 +921,18 @@ class OverlayService : Service() {
 
         try {
             sensitivityExecutor.execute {
+                val macroNeedsNativeRelay = GameSessionManager.currentProfileId?.let { profileId ->
+                    macroStore.isEnabled(profileId) && macroStore.loadTriggers(profileId).any {
+                        it.mode == MacroTriggerMode.REPEAT && it.hasTarget
+                    }
+                } == true
                 val error = try {
-                    SensitivityShizukuClient.apply(this, settings)
+                    if (!settings.engineRequired && macroNeedsNativeRelay) {
+                        // Sensitivity is OFF, but the shared evdev/uinput owner must remain alive for Macro.
+                        SensitivityShizukuClient.ensureMacroRuntime(this)
+                    } else {
+                        SensitivityShizukuClient.apply(this, settings)
+                    }
                 } catch (failure: Throwable) {
                     failure.message ?: failure.javaClass.simpleName
                 }
