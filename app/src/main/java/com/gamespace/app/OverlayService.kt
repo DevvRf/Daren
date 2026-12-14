@@ -154,6 +154,7 @@ class OverlayService : Service() {
     @Volatile private var macroEditorOpen = false
     @Volatile private var macroEditorProfileId: String? = null
     @Volatile private var activeMacroProfileId: String? = null
+    @Volatile private var macroRelayStartingForProfile: String? = null
 
     private val batteryReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -366,6 +367,7 @@ class OverlayService : Service() {
                     macroOverlay?.dismiss()
                     macroOverlay = null
                     activeMacroProfileId = null
+                    queueNativeMacroStopAll(stopEngineWhenIdle = false)
                     macroEditorOpen = true
                     macroEditorProfileId = profileId
                     try {
@@ -658,11 +660,33 @@ class OverlayService : Service() {
 
     private fun dispatchMacroTrigger(ownerProfileId: String, trigger: MacroTrigger, down: Boolean) {
         if (!ShizukuFeatureGate.isReady()) {
-            try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            if (trigger.mode == MacroTriggerMode.REPEAT) {
+                queueNativeMacroStopAll(stopEngineWhenIdle = false)
+            } else {
+                try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            }
             ShizukuFeatureGate.requireReady(this, "Macro")
             return
         }
         if (GameSessionManager.currentProfileId != ownerProfileId || !macroStore.isEnabled(ownerProfileId)) return
+
+        if (trigger.mode == MacroTriggerMode.REPEAT) {
+            try {
+                sensitivityExecutor.execute {
+                    if (GameSessionManager.currentProfileId != ownerProfileId || !macroStore.isEnabled(ownerProfileId)) {
+                        SensitivityShizukuClient.macroStop(this, trigger)
+                        return@execute
+                    }
+                    val error = if (down) SensitivityShizukuClient.macroStart(this, trigger)
+                    else SensitivityShizukuClient.macroStop(this, trigger)
+                    if (error != null) macroMainHandler.post {
+                        Toast.makeText(this, error, Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (_: java.util.concurrent.RejectedExecutionException) { }
+            return
+        }
+
         try {
             macroExecutor.execute {
                 if (GameSessionManager.currentProfileId != ownerProfileId || !macroStore.isEnabled(ownerProfileId)) {
@@ -678,6 +702,37 @@ class OverlayService : Service() {
         } catch (_: java.util.concurrent.RejectedExecutionException) { }
     }
 
+    private fun queueNativeMacroStopAll(stopEngineWhenIdle: Boolean) {
+        try {
+            sensitivityExecutor.execute {
+                val error = runCatching {
+                    SensitivityShizukuClient.macroStopAll(this, stopEngineWhenIdle)
+                }.getOrElse { it.message ?: it.javaClass.simpleName }
+                if (error != null) Log.w("GameSuite/Macro", "Native Macro stop failed: $error")
+                if (stopEngineWhenIdle && !SensitivitySettingsStore.load(this).enabled) {
+                    touchRuntimeActive = false
+                }
+            }
+        } catch (error: Throwable) {
+            Log.w("GameSuite/Macro", "Could not queue native Macro stop", error)
+        }
+    }
+
+    private fun showActiveMacroOverlay(profileId: String) {
+        if (GameSessionManager.currentProfileId != profileId || !macroStore.isEnabled(profileId) ||
+            macroEditorOpen || !ShizukuFeatureGate.isReady()) return
+        if (macroOverlay != null && activeMacroProfileId == profileId) return
+        macroOverlay?.dismiss()
+        activeMacroProfileId = profileId
+        macroOverlay = MacroTriggerOverlay(
+            context = this,
+            profileId = profileId,
+            store = macroStore,
+            onEditorClosed = { },
+            onTriggerEvent = { trigger, down -> dispatchMacroTrigger(profileId, trigger, down) }
+        ).also { it.showActive() }
+    }
+
     private fun refreshMacroTriggerOverlay() {
         if (!::controlBubble.isInitialized) return
         if (!ShizukuFeatureGate.isReady()) {
@@ -689,9 +744,12 @@ class OverlayService : Service() {
             macroOverlay?.dismiss()
             macroOverlay = null
             activeMacroProfileId = null
+            macroRelayStartingForProfile = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
             return
         }
+
         val profileId = GameSessionManager.currentProfileId
         if (macroEditorOpen) {
             if (macroEditorProfileId != profileId || profileId == null || !macroStore.isEnabled(profileId)) {
@@ -699,6 +757,7 @@ class OverlayService : Service() {
                 macroEditorProfileId = null
                 macroOverlay?.dismiss()
                 macroOverlay = null
+                activeMacroProfileId = null
                 controlBubble.restoreAfterMacroEdit()
             } else return
         }
@@ -707,7 +766,9 @@ class OverlayService : Service() {
             macroOverlay?.dismiss()
             macroOverlay = null
             activeMacroProfileId = null
+            macroRelayStartingForProfile = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
             return
         }
 
@@ -716,23 +777,65 @@ class OverlayService : Service() {
             macroOverlay?.dismiss()
             macroOverlay = null
             activeMacroProfileId = null
+            macroRelayStartingForProfile = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
             return
         }
 
         if (macroOverlay != null && activeMacroProfileId == profileId) return
         if (macroOverlay != null) {
             macroOverlay?.dismiss()
+            macroOverlay = null
+            activeMacroProfileId = null
             try { macroExecutor.execute { MacroShizukuClient.stopAll(this) } } catch (_: Exception) { }
+            queueNativeMacroStopAll(stopEngineWhenIdle = false)
         }
-        activeMacroProfileId = profileId
-        macroOverlay = MacroTriggerOverlay(
-            context = this,
-            profileId = profileId,
-            store = macroStore,
-            onEditorClosed = { },
-            onTriggerEvent = { trigger, down -> dispatchMacroTrigger(profileId, trigger, down) }
-        ).also { it.showActive() }
+
+        val needsNativeMacroRelay = triggers.any {
+            it.mode == MacroTriggerMode.REPEAT && it.hasTarget
+        }
+        if (!needsNativeMacroRelay) {
+            macroRelayStartingForProfile = null
+            queueNativeMacroStopAll(stopEngineWhenIdle = true)
+            showActiveMacroOverlay(profileId)
+            return
+        }
+
+        if (macroRelayStartingForProfile == profileId) return
+        macroRelayStartingForProfile = profileId
+        try {
+            sensitivityExecutor.execute {
+                val error = try {
+                    SensitivityShizukuClient.ensureMacroRuntime(this)
+                } catch (failure: Throwable) {
+                    failure.message ?: failure.javaClass.simpleName
+                }
+                macroMainHandler.post {
+                    if (macroRelayStartingForProfile == profileId) {
+                        macroRelayStartingForProfile = null
+                    }
+                    if (GameSessionManager.currentProfileId != profileId ||
+                        !macroStore.isEnabled(profileId) || macroEditorOpen) {
+                        queueNativeMacroStopAll(stopEngineWhenIdle = true)
+                        return@post
+                    }
+                    if (error != null) {
+                        Log.e("GameSuite/Macro", "Native Macro relay could not start: $error")
+                        Toast.makeText(this, "Macro REPEAT tidak siap: $error", Toast.LENGTH_LONG).show()
+                        return@post
+                    }
+                    showActiveMacroOverlay(profileId)
+                }
+            }
+        } catch (failure: Throwable) {
+            macroRelayStartingForProfile = null
+            Toast.makeText(
+                this,
+                "Macro REPEAT tidak dapat dijadwalkan: ${failure.message ?: failure.javaClass.simpleName}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun parseMonitorMetrics(json: String): MonitorMetrics? = try {
@@ -825,8 +928,18 @@ class OverlayService : Service() {
 
         try {
             sensitivityExecutor.execute {
+                val macroNeedsNativeRelay = GameSessionManager.currentProfileId?.let { profileId ->
+                    macroStore.isEnabled(profileId) && macroStore.loadTriggers(profileId).any {
+                        it.mode == MacroTriggerMode.REPEAT && it.hasTarget
+                    }
+                } == true
                 val error = try {
-                    SensitivityShizukuClient.apply(this, settings)
+                    if (!settings.engineRequired && macroNeedsNativeRelay) {
+                        // Sensitivity is OFF, but the shared evdev/uinput owner must remain alive for Macro.
+                        SensitivityShizukuClient.ensureMacroRuntime(this)
+                    } else {
+                        SensitivityShizukuClient.apply(this, settings)
+                    }
                 } catch (failure: Throwable) {
                     failure.message ?: failure.javaClass.simpleName
                 }
