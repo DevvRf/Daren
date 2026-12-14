@@ -9,6 +9,7 @@ S = (JAVA / "OverlayService.kt").read_text()
 THEME = (JAVA / "GameSuiteTheme.kt").read_text()
 HUD = (JAVA / "HudBComponents.kt").read_text()
 HEX = (JAVA / "GameModeHexagonView.kt").read_text()
+MODE_OVERLAY = (JAVA / "GameModeOverlay.kt").read_text()
 PANEL_ICONS = (JAVA / "FloatingPanelIconView.kt").read_text()
 GAUGE = (JAVA / "HudCpuGaugeView.kt").read_text()
 SESSION = (JAVA / "GameSessionManager.kt").read_text()
@@ -156,10 +157,10 @@ check("Mode colors are fixed and independent from Theme Studio",
                              'GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)',
                              'GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106)']))
 check("Singularity runs a restrained continuous orbital loop only in Performance mode",
-      all(x in HEX for x in ['startSingularityLoop()', 'drawSingularityRails(canvas, cx, cy, r)',
+      all(x in MODE_OVERLAY for x in ['startSingularityLoop()', 'drawSingularityRails(canvas, cx, cy, r)',
                              'repeatCount = ValueAnimator.INFINITE', 'duration = 12_000L', 'singularitySpin',
                              'mode != GameModeProfileController.Mode.PERFORMANCE'])
-      and 'drawModePlasma(canvas, cx, cy, r)' in HEX)
+      and 'drawModePlasma(canvas, cx, cy, r)' in MODE_OVERLAY)
 check("Floating Panel removes the system-wide Refresh Rate tool",
       'toolRow("◷", "Refresh Rate"' not in B and "private fun renderRefreshRatePanel" not in B)
 check("Floating Panel gates Shizuku-powered controls through the premium core screen",
