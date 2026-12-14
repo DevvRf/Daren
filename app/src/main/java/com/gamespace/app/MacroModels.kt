@@ -5,8 +5,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.util.UUID
 
-/** The four touch behaviors supported by a virtual Macro Trigger. */
-enum class MacroTriggerMode { TAP, REPEAT, DOUBLE, RELEASE }
+/** The three touch behaviors supported by a virtual Macro Trigger. */
+enum class MacroTriggerMode { TAP, REPEAT, DOUBLE }
 
 /** A virtual button and the independent screen coordinate it activates. Coordinates are normalized. */
 data class MacroTrigger(
@@ -21,8 +21,6 @@ data class MacroTrigger(
     val repeatIntervalMs: Int = 110,
     val doublePressDurationMs: Int = 30,
     val doubleDelayMs: Int = 120,
-    val releasePressDurationMs: Int = 40,
-    val releaseDelayMs: Int = 0,
     val sizeDp: Int = 56,
     val visibilityPercent: Int = 20
 ) {
@@ -43,8 +41,6 @@ data class MacroTrigger(
             repeatIntervalMs = safeRepeatInterval,
             doublePressDurationMs = doublePressDurationMs.coerceIn(1, minOf(115, doubleDelayMs.coerceIn(30, 500) - 5).coerceAtLeast(1)),
             doubleDelayMs = doubleDelayMs.coerceIn(30, 500),
-            releasePressDurationMs = releasePressDurationMs.coerceIn(1, 500),
-            releaseDelayMs = releaseDelayMs.coerceIn(0, 1000),
             sizeDp = sizeDp.coerceIn(32, 88),
             visibilityPercent = visibilityPercent.coerceIn(10, 100)
         )
@@ -62,8 +58,6 @@ data class MacroTrigger(
         put("repeatIntervalMs", repeatIntervalMs)
         put("doublePressDurationMs", doublePressDurationMs)
         put("doubleDelayMs", doubleDelayMs)
-        put("releasePressDurationMs", releasePressDurationMs)
-        put("releaseDelayMs", releaseDelayMs)
         put("sizeDp", sizeDp)
         put("visibilityPercent", visibilityPercent)
     }
@@ -85,8 +79,6 @@ data class MacroTrigger(
                 repeatIntervalMs = obj.optInt("repeatIntervalMs", 110),
                 doublePressDurationMs = obj.optInt("doublePressDurationMs", 30),
                 doubleDelayMs = obj.optInt("doubleDelayMs", 120),
-                releasePressDurationMs = obj.optInt("releasePressDurationMs", 40),
-                releaseDelayMs = obj.optInt("releaseDelayMs", 0),
                 sizeDp = obj.optInt("sizeDp", 56),
                 visibilityPercent = obj.optInt("visibilityPercent", 20)
             ).sanitized()

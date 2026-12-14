@@ -41,17 +41,11 @@ class MacroShellEngine {
                     tap(x, y, duration)
                     response(id, true, "DOUBLE_OK")
                 }
-                "delayedTap" -> {
-                    val delay = request.optInt("delayMs", 0).coerceIn(0, 1000)
-                    if (delay > 0) Thread.sleep(delay.toLong())
-                    tap(request.optInt("x"), request.optInt("y"), request.optInt("durationMs", 40))
-                    response(id, true, "DELAYED_TAP_OK")
-                }
                 "startRepeat" -> {
                     startRepeat(
                         request.optString("triggerId"),
                         request.optInt("x"), request.optInt("y"),
-                        request.optInt("intervalMs", 70), request.optInt("durationMs", 7)
+                        request.optInt("intervalMs", 110), request.optInt("durationMs", 40)
                     )
                     response(id, true, "REPEAT_STARTED")
                 }
@@ -81,9 +75,9 @@ class MacroShellEngine {
         validateTarget(x, y)
         stopRepeat(triggerId)
         repeatFailures.remove(triggerId)
-        // A 7 ms DOWN can be missed by a 60 Hz game touch loop. Keep a real
-        // press window and schedule each cycle against an absolute deadline so
-        // injection overhead does not accumulate as interval drift.
+
+        // A DOWN/UP pulse is emitted immediately, then repeated at a stable
+        // cadence until the owning virtual Trigger is released or cancelled.
         val interval = intervalMs.coerceIn(80, 1000)
         val duration = durationMs.coerceIn(30, minOf(65, interval - 12).coerceAtLeast(30))
         val running = AtomicBoolean(true)
@@ -91,15 +85,8 @@ class MacroShellEngine {
             var nextCycleAt = SystemClock.uptimeMillis()
             try {
                 while (running.get() && !Thread.currentThread().isInterrupted) {
-                    try {
-                        tap(x, y, duration)
-                    } catch (_: InterruptedException) {
-                        break
-                    } catch (error: Throwable) {
-                        repeatFailures[triggerId] = (error.message ?: error.javaClass.simpleName).take(240)
-                        running.set(false)
-                        break
-                    }
+                    if (!tapRepeatWhileHeld(x, y, duration, running)) break
+                    if (!running.get()) break
 
                     nextCycleAt += interval
                     val remaining = nextCycleAt - SystemClock.uptimeMillis()
@@ -110,28 +97,46 @@ class MacroShellEngine {
                             break
                         }
                     } else {
-                        // If a slow device misses a deadline, do not burst a
-                        // backlog of taps; restart the cadence from now.
+                        // Skip missed intervals rather than flooding the input queue.
                         nextCycleAt = SystemClock.uptimeMillis()
                     }
                 }
+            } catch (_: InterruptedException) {
+                // stopRepeat interrupted the worker; the pulse helper always sends UP.
+            } catch (error: Throwable) {
+                if (running.get()) {
+                    repeatFailures[triggerId] =
+                        (error.message ?: error.javaClass.simpleName).take(240)
+                }
             } finally {
-                val current = repeatTasks[triggerId]
-                if (current?.thread === Thread.currentThread()) repeatTasks.remove(triggerId, current)
+                val active = repeatTasks[triggerId]
+                if (active != null && active.thread === Thread.currentThread()) {
+                    repeatTasks.remove(triggerId, active)
+                }
             }
-        }, "GameSuite-MacroRepeat-${triggerId.take(8)}").apply { isDaemon = true }
-        repeatTasks[triggerId] = RepeatTask(running, thread)
+        }, "CubeReactor-MacroRepeat-${triggerId.take(8)}").apply { isDaemon = true }
+
+        val task = RepeatTask(running, thread)
+        // Publish before starting the worker so an immediate UP/CANCEL can stop it.
+        repeatTasks[triggerId] = task
         thread.start()
     }
 
     private fun stopRepeat(triggerId: String): String? {
-        val task = repeatTasks.remove(triggerId)
+        val task = repeatTasks[triggerId]
         if (task != null) {
+            // Mark inactive before interrupting. The pulse checks this flag again
+            // inside the injection lock, preventing a late tap after release.
             task.running.set(false)
             task.thread.interrupt()
             if (task.thread !== Thread.currentThread()) {
-                try { task.thread.join(500L) } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+                try {
+                    task.thread.join(1_200L)
+                } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
             }
+            repeatTasks.remove(triggerId, task)
         }
         return repeatFailures.remove(triggerId)
     }
@@ -141,19 +146,27 @@ class MacroShellEngine {
         repeatFailures.clear()
     }
 
-    /** One complete DOWN → timed hold → UP gesture; UP is guaranteed after a successful DOWN. */
+    /** One DOWN → timed hold → UP pulse, gated by the live held state. */
     @Throws(InterruptedException::class)
-    private fun tap(x: Int, y: Int, durationMs: Int) {
+    private fun tapRepeatWhileHeld(
+        x: Int,
+        y: Int,
+        durationMs: Int,
+        running: AtomicBoolean
+    ): Boolean {
         validateTarget(x, y)
         synchronized(injectionLock) {
+            if (!running.get()) return false
             val downTime = SystemClock.uptimeMillis()
             inject(MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), downTime)
             try {
-                Thread.sleep(durationMs.coerceIn(1, 500).toLong())
+                Thread.sleep(durationMs.coerceIn(30, 65).toLong())
             } finally {
+                // Always release the injected touch even if stopRepeat interrupts sleep.
                 inject(MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), downTime)
             }
         }
+        return running.get()
     }
 
     private fun validateTarget(x: Int, y: Int) {

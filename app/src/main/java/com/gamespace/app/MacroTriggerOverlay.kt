@@ -35,6 +35,7 @@ class MacroTriggerOverlay(
     private val triggers = store.loadTriggers(profileId).toMutableList()
     private val bubbleWindows = linkedMapOf<String, Pair<TextView, WindowManager.LayoutParams>>()
     private val targetWindows = linkedMapOf<String, Pair<TextView, WindowManager.LayoutParams>>()
+    private val heldRepeatTriggers = linkedMapOf<String, MacroTrigger>()
 
     private var editorPanel: View? = null
     private var editorParams: WindowManager.LayoutParams? = null
@@ -130,69 +131,91 @@ class MacroTriggerOverlay(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(2), dp(2), dp(8))
         }
-        val heading = moveHeading("⠿  MACRO  ${triggers.size}/${MacroStore.MAX_TRIGGERS}")
-        header.addView(heading, LinearLayout.LayoutParams(0, dp(42), 1f))
-        header.addView(actionButton("−", Color.parseColor("#102A40")) { minimizeEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
-        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
-        header.addView(actionButton("✓", themeAccent(), darkText = true) { saveEditor() }, LinearLayout.LayoutParams(dp(44), dp(40)))
+        val heading = moveHeading("MACRO  ·  ${triggers.size}/${MacroStore.MAX_TRIGGERS}")
+        header.addView(heading, LinearLayout.LayoutParams(0, dp(40), 1f))
+        header.addView(actionButton("−", Color.parseColor("#18232E")) { minimizeEditor() },
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(5) })
+        header.addView(actionButton("×", Color.parseColor("#18232E")) { cancelEditor() },
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(5) })
+        header.addView(actionButton("SAVE", themeAccent(), darkText = true) { saveEditor() },
+            LinearLayout.LayoutParams(dp(58), dp(36)))
         installPanelMove(heading)
         root.addView(header)
 
-        val actionRow = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        actionRow.addView(actionButton("＋  TAMBAH TRIGGER", Color.parseColor("#193E59")) { addTrigger() },
-            LinearLayout.LayoutParams(0, dp(52), 1f).apply { rightMargin = dp(6) })
-        actionRow.addView(actionButton("◎  PASANG TARGET", Color.parseColor("#132B43")) { beginTargetPlacement() },
-            LinearLayout.LayoutParams(0, dp(52), 1f))
-        root.addView(actionRow)
+        val actions = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        actions.addView(actionButton("+  ADD", Color.parseColor("#172B3A")) { addTrigger() },
+            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(6) })
+        actions.addView(actionButton("SET TARGET", Color.parseColor("#172B3A")) { beginTargetPlacement() },
+            LinearLayout.LayoutParams(0, dp(42), 1f))
+        root.addView(actions)
+        root.addView(label("Pilih trigger untuk mengatur mode dan posisi tombol."))
 
         if (triggers.isEmpty()) {
-            root.addView(sectionLabel("TRIGGER"))
-            root.addView(label("Belum ada Trigger. Tambahkan tombol virtual, lalu pasang Target pada tombol game yang ingin dijalankan."))
+            val empty = LinearLayout(context).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(dp(10), dp(16), dp(10), dp(16))
+                background = panelSurface(selected = false)
+            }
+            empty.addView(TextView(context).apply {
+                text = "NO TRIGGERS"
+                textSize = 11f
+                letterSpacing = 0.14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#D8E7F1"))
+                gravity = Gravity.CENTER
+            })
+            empty.addView(label("Tambahkan trigger, lalu pasang target di layar game."))
+            root.addView(empty, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(82))
+                .apply { topMargin = dp(7) })
         } else {
             triggers.forEachIndexed { index, trigger ->
                 val row = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    setPadding(dp(7), dp(5), dp(7), dp(5))
-                    background = GradientDrawable().apply {
-                        cornerRadius = dp(9).toFloat()
-                        setColor(if (selectedId == trigger.id) Color.parseColor("#1B3D56") else Color.parseColor("#122A40"))
-                        setStroke(dp(1), if (selectedId == trigger.id) Color.parseColor("#4DA9D4") else Color.parseColor("#203F58"))
-                    }
+                    setPadding(dp(8), dp(5), dp(7), dp(5))
+                    background = panelSurface(selected = selectedId == trigger.id)
                 }
-                val targetLabel = if (trigger.hasTarget) {
-                    "TARGET ${(trigger.targetX!! * (size.x - 1)).roundToInt()}, ${(trigger.targetY!! * (size.y - 1)).roundToInt()}"
-                } else "TARGET BELUM DIPASANG"
+                val target = if (trigger.hasTarget) {
+                    "TARGET SET  ·  ${(trigger.targetX!! * (size.x - 1)).roundToInt()}, ${(trigger.targetY!! * (size.y - 1)).roundToInt()}"
+                } else "TARGET NOT SET"
                 val info = TextView(context).apply {
-                    text = "TRIGGER ${String.format("%02d", index + 1)}  ›\nMODE ${modeSummary(trigger)}\n$targetLabel"
-                    textSize = 10f
-                    letterSpacing = 0.06f
+                    text = "TRIGGER 0${index + 1}  ·  ${modeSummary(trigger)}\n$target"
+                    textSize = 9f
+                    letterSpacing = 0.025f
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.parseColor("#D9EAF5"))
-                    setPadding(dp(8), dp(5), dp(5), dp(5))
+                    setTextColor(if (selectedId == trigger.id) Color.parseColor("#E7F5FC") else Color.parseColor("#B9CAD7"))
+                    setPadding(dp(4), dp(5), dp(3), dp(5))
+                    gravity = Gravity.CENTER_VERTICAL
                     isClickable = true
                     setOnClickListener { selectedId = trigger.id; renderEditor() }
                 }
-                row.addView(info, LinearLayout.LayoutParams(0, dp(66), 1f))
-                row.addView(actionButton("🗑", Color.parseColor("#3B2638")) { deleteTrigger(trigger.id) },
-                    LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(5) })
-                row.addView(actionButton("⚙", Color.parseColor("#18364F")) { openTriggerSettings(trigger.id) },
-                    LinearLayout.LayoutParams(dp(42), dp(42)))
-                root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                    topMargin = dp(8)
-                })
+                row.addView(info, LinearLayout.LayoutParams(0, dp(48), 1f))
+                row.addView(actionButton("EDIT", Color.parseColor("#1A3548")) {
+                    openTriggerSettings(trigger.id)
+                }, LinearLayout.LayoutParams(dp(46), dp(34)).apply { rightMargin = dp(5) })
+                row.addView(actionButton("×", Color.parseColor("#30242A")) {
+                    deleteTrigger(trigger.id)
+                }, LinearLayout.LayoutParams(dp(34), dp(34)))
+                root.addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60))
+                    .apply { topMargin = dp(7) })
             }
         }
 
         selected()?.let { active ->
-            root.addView(seekRow("Ukuran tombol", active.sizeDp, 88, "${active.sizeDp} dp", min = 32) { v ->
-                updateSelected { it.copy(sizeDp = v.coerceIn(32, 88)) }
+            root.addView(sectionLabel("BUTTON"))
+            root.addView(seekRow("Ukuran tombol", active.sizeDp, 88, "${active.sizeDp} dp", min = 32) { value ->
+                updateSelected { it.copy(sizeDp = value.coerceIn(32, 88)) }
             })
-            root.addView(seekRow("Opacity", active.visibilityPercent, 100, "${active.visibilityPercent}%", min = 10) { v ->
-                updateSelected { it.copy(visibilityPercent = v.coerceIn(10, 100)) }
+            root.addView(seekRow("Opacity", active.visibilityPercent, 100, "${active.visibilityPercent}%", min = 10) { value ->
+                updateSelected { it.copy(visibilityPercent = value.coerceIn(10, 100)) }
             })
         }
-        installEditorWindow(root, maxWidthDp = 360, maxHeightDp = 540)
+        root.addView(label("Drag bubble untuk memindahkan posisi trigger."))
+        installEditorWindow(root, maxWidthDp = 344, maxHeightDp = 450)
     }
 
     private fun renderTriggerSettings() {
@@ -209,88 +232,95 @@ class MacroTriggerOverlay(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), dp(2), dp(2), dp(8))
         }
-        val targetLabel = if (draft.hasTarget) {
-            "TARGET ${(draft.targetX!! * (size.x - 1)).roundToInt()}, ${(draft.targetY!! * (size.y - 1)).roundToInt()}"
-        } else "TARGET BELUM DIPASANG"
-        val heading = moveHeading("⠿  SETELAN · TRIGGER ${triggerNumber(draft)}   $targetLabel")
-        heading.textSize = 10f
-        header.addView(heading, LinearLayout.LayoutParams(0, dp(44), 1f))
-        header.addView(actionButton("−", Color.parseColor("#102A40")) { minimizeEditor() }, LinearLayout.LayoutParams(dp(38), dp(40)).apply { rightMargin = dp(5) })
-        header.addView(actionButton("✕", Color.parseColor("#102A40")) { cancelTriggerSettings() }, LinearLayout.LayoutParams(dp(38), dp(40)))
+        val heading = moveHeading("TRIGGER 0${triggerNumber(draft)}")
+        header.addView(heading, LinearLayout.LayoutParams(0, dp(40), 1f))
+        header.addView(actionButton("−", Color.parseColor("#18232E")) { minimizeEditor() },
+            LinearLayout.LayoutParams(dp(36), dp(36)).apply { rightMargin = dp(5) })
+        header.addView(actionButton("×", Color.parseColor("#18232E")) { cancelTriggerSettings() },
+            LinearLayout.LayoutParams(dp(36), dp(36)))
         installPanelMove(heading)
         root.addView(header)
 
-        val body = LinearLayout(context).apply {
+        val target = if (draft.hasTarget) {
+            "TARGET  ·  ${(draft.targetX!! * (size.x - 1)).roundToInt()}, ${(draft.targetY!! * (size.y - 1)).roundToInt()}"
+        } else "TARGET BELUM DIPASANG"
+        root.addView(label(target))
+        root.addView(sectionLabel("BEHAVIOR"))
+
+        val modeRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.TOP
-            setPadding(0, dp(4), 0, dp(5))
+            gravity = Gravity.CENTER_VERTICAL
         }
-        val modeColumn = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         listOf(
-            Triple(MacroTriggerMode.TAP, "TAP", "Sekali ketuk"),
-            Triple(MacroTriggerMode.REPEAT, "ULANG", "Berulang selama ditahan"),
-            Triple(MacroTriggerMode.DOUBLE, "DOBEL", "Dua ketuk cepat"),
-            Triple(MacroTriggerMode.RELEASE, "LEPAS", "Ketuk saat jari dilepas")
+            Triple(MacroTriggerMode.TAP, "TAP", "Sekali"),
+            Triple(MacroTriggerMode.REPEAT, "REPEAT", "Ditahan"),
+            Triple(MacroTriggerMode.DOUBLE, "DOUBLE", "Dua tap")
         ).forEach { (mode, title, subtitle) ->
-            modeColumn.addView(modeChoice(title, subtitle, draft.mode == mode) {
+            modeRow.addView(modeChoice(title, subtitle, draft.mode == mode) {
                 updateSettingsDraft { it.copy(mode = mode) }
                 renderTriggerSettings()
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(58)).apply { bottomMargin = dp(5) })
+            }, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
+                if (mode != MacroTriggerMode.DOUBLE) rightMargin = dp(5)
+            })
         }
-        body.addView(modeColumn, LinearLayout.LayoutParams(dp(132), LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(9) })
+        root.addView(modeRow)
 
-        val controls = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
+        val controls = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, dp(7), 0, dp(2))
+        }
         when (draft.mode) {
-            MacroTriggerMode.TAP -> controls.addView(seekRow("Durasi tekan", draft.tapPressDurationMs, 500, "${draft.tapPressDurationMs} ms", min = 1,
-                onStopTracking = { renderTriggerSettings() }) { v -> updateSettingsDraft { it.copy(tapPressDurationMs = v.coerceIn(1, 500)) } })
+            MacroTriggerMode.TAP -> controls.addView(seekRow("Durasi tekan", draft.tapPressDurationMs, 500,
+                "${draft.tapPressDurationMs} ms", min = 1,
+                onStopTracking = { renderTriggerSettings() }) { value ->
+                updateSettingsDraft { it.copy(tapPressDurationMs = value.coerceIn(1, 500)) }
+            })
             MacroTriggerMode.REPEAT -> {
-                controls.addView(seekRow("Interval tap", draft.repeatIntervalMs, 1000, "${draft.repeatIntervalMs} ms", min = 80,
-                    onStopTracking = { renderTriggerSettings() }) { v ->
+                controls.addView(seekRow("Interval", draft.repeatIntervalMs, 1000,
+                    "${draft.repeatIntervalMs} ms", min = 80,
+                    onStopTracking = { renderTriggerSettings() }) { value ->
                     updateSettingsDraft {
-                        val interval = v.coerceIn(80, 1000)
-                        it.copy(repeatIntervalMs = interval,
-                            repeatPressDurationMs = it.repeatPressDurationMs.coerceAtMost(minOf(65, interval - 12).coerceAtLeast(30)))
+                        val interval = value.coerceIn(80, 1000)
+                        val press = (interval * 0.36f).toInt()
+                            .coerceIn(30, minOf(65, interval - 12).coerceAtLeast(30))
+                        it.copy(repeatIntervalMs = interval, repeatPressDurationMs = press)
                     }
                 })
-                controls.addView(seekRow("Durasi tekan", draft.repeatPressDurationMs, 65, "${draft.repeatPressDurationMs} ms", min = 30,
-                    onStopTracking = { renderTriggerSettings() }) { v ->
-                    updateSettingsDraft {
-                        it.copy(repeatPressDurationMs = v.coerceIn(30, minOf(65, it.repeatIntervalMs - 12).coerceAtLeast(30)))
-                    }
-                })
-                controls.addView(label("Durasi tekan 30–65 ms agar tap lebih mudah terbaca game; interval minimal 80 ms."))
+                controls.addView(label("Berulang selama tombol ditahan. Lepaskan untuk berhenti."))
             }
-            MacroTriggerMode.DOUBLE -> {
-                controls.addView(seekRow("Jeda antar ketuk", draft.doubleDelayMs, 500, "${draft.doubleDelayMs} ms", min = 30,
-                    onStopTracking = { renderTriggerSettings() }) { v ->
-                    updateSettingsDraft { it.copy(doubleDelayMs = v.coerceIn(30, 500), doublePressDurationMs = it.doublePressDurationMs.coerceAtMost((v - 5).coerceAtLeast(1))) }
-                })
-                controls.addView(seekRow("Durasi tekan", draft.doublePressDurationMs, 115, "${draft.doublePressDurationMs} ms", min = 1,
-                    onStopTracking = { renderTriggerSettings() }) { v ->
-                    updateSettingsDraft { it.copy(doublePressDurationMs = v.coerceAtMost((it.doubleDelayMs - 5).coerceAtLeast(1))) }
-                })
-            }
-            MacroTriggerMode.RELEASE -> {
-                controls.addView(seekRow("Tunda setelah lepas", draft.releaseDelayMs, 1000, "${draft.releaseDelayMs} ms", min = 0,
-                    onStopTracking = { renderTriggerSettings() }) { v -> updateSettingsDraft { it.copy(releaseDelayMs = v.coerceIn(0, 1000)) } })
-                controls.addView(seekRow("Durasi tekan", draft.releasePressDurationMs, 500, "${draft.releasePressDurationMs} ms", min = 1,
-                    onStopTracking = { renderTriggerSettings() }) { v -> updateSettingsDraft { it.copy(releasePressDurationMs = v.coerceIn(1, 500)) } })
-            }
+            MacroTriggerMode.DOUBLE -> controls.addView(seekRow("Jeda antar tap", draft.doubleDelayMs, 500,
+                "${draft.doubleDelayMs} ms", min = 30,
+                onStopTracking = { renderTriggerSettings() }) { value ->
+                updateSettingsDraft {
+                    val delay = value.coerceIn(30, 500)
+                    it.copy(doubleDelayMs = delay,
+                        doublePressDurationMs = minOf(30, (delay - 5).coerceAtLeast(1)))
+                }
+            })
         }
         controls.addView(label(previewText(draft)))
-        controls.addView(previewTimeline(draft), LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(24)))
-        body.addView(controls, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        root.addView(body)
+        controls.addView(previewTimeline(draft),
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(20)))
+        root.addView(controls)
 
-        val footer = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
-        footer.addView(actionButton("RESET DEFAULT", Color.parseColor("#142D43")) { resetTriggerSettings() },
-            LinearLayout.LayoutParams(0, dp(42), 1f).apply { rightMargin = dp(5) })
-        footer.addView(actionButton("BATAL", Color.parseColor("#142D43")) { cancelTriggerSettings() },
-            LinearLayout.LayoutParams(0, dp(42), 0.75f).apply { rightMargin = dp(5) })
-        footer.addView(actionButton("SIMPAN", Color.parseColor("#51BFE7"), darkText = true) { saveTriggerSettings() },
-            LinearLayout.LayoutParams(0, dp(42), 0.85f))
+        val footer = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        footer.addView(actionButton("RESET", Color.parseColor("#182B39")) { resetTriggerSettings() },
+            LinearLayout.LayoutParams(0, dp(38), 0.9f).apply { rightMargin = dp(5) })
+        footer.addView(actionButton("CANCEL", Color.parseColor("#182B39")) { cancelTriggerSettings() },
+            LinearLayout.LayoutParams(0, dp(38), 1f).apply { rightMargin = dp(5) })
+        footer.addView(actionButton("SAVE", themeAccent(), darkText = true) { saveTriggerSettings() },
+            LinearLayout.LayoutParams(0, dp(38), 0.9f))
         root.addView(footer)
-        installEditorWindow(root, maxWidthDp = 520, maxHeightDp = 560)
+        installEditorWindow(root, maxWidthDp = 344, maxHeightDp = 420)
+    }
+
+    private fun panelSurface(selected: Boolean) = GradientDrawable().apply {
+        cornerRadius = dp(9).toFloat()
+        setColor(if (selected) accentWithAlpha(38) else Color.parseColor("#121C26"))
+        setStroke(dp(1), if (selected) themeAccent() else Color.parseColor("#293B49"))
     }
 
     private fun editorRoot() = LinearLayout(context).apply {
@@ -298,8 +328,8 @@ class MacroTriggerOverlay(
         setPadding(dp(12), dp(10), dp(12), dp(12))
         background = GradientDrawable().apply {
             cornerRadius = dp(15).toFloat()
-            setColor(Color.parseColor("#F20B1828"))
-            setStroke(dp(2), Color.parseColor("#3789B6"))
+            setColor(Color.parseColor("#F20A1018"))
+            setStroke(dp(1), Color.parseColor("#334758"))
         }
         elevation = dp(12).toFloat()
     }
@@ -339,24 +369,26 @@ class MacroTriggerOverlay(
     private fun modeChoice(title: String, subtitle: String, selected: Boolean, onClick: () -> Unit): View =
         LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(5), dp(5), dp(5))
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(5), dp(4), dp(5))
             background = GradientDrawable().apply {
-                cornerRadius = dp(7).toFloat()
-                setColor(if (selected) Color.parseColor("#214D6A") else Color.parseColor("#122B42"))
-                setStroke(dp(1), if (selected) Color.parseColor("#55BFEA") else Color.parseColor("#1D3E59"))
+                cornerRadius = dp(8).toFloat()
+                setColor(if (selected) accentWithAlpha(42) else Color.parseColor("#141F2A"))
+                setStroke(dp(1), if (selected) themeAccent() else Color.parseColor("#2A3B4A"))
             }
             addView(TextView(context).apply {
                 text = title
-                textSize = 11f
-                letterSpacing = 0.12f
+                textSize = 10f
+                letterSpacing = 0.06f
                 typeface = Typeface.DEFAULT_BOLD
-                setTextColor(if (selected) Color.parseColor("#86DFFF") else Color.parseColor("#C5D4E0"))
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.WHITE else Color.parseColor("#C4D0D9"))
             })
             addView(TextView(context).apply {
                 text = subtitle
                 textSize = 8f
-                setTextColor(Color.parseColor("#8298AA"))
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#8294A3"))
             })
             isClickable = true
             setOnClickListener { onClick() }
@@ -394,9 +426,7 @@ class MacroTriggerOverlay(
             repeatPressDurationMs = 40,
             repeatIntervalMs = 110,
             doublePressDurationMs = 30,
-            doubleDelayMs = 120,
-            releasePressDurationMs = 40,
-            releaseDelayMs = 0
+            doubleDelayMs = 120
         ).sanitized()
         renderTriggerSettings()
     }
@@ -409,13 +439,12 @@ class MacroTriggerOverlay(
 
     private fun modeSummary(trigger: MacroTrigger): String = when (trigger.mode) {
         MacroTriggerMode.TAP -> "TAP · ${trigger.tapPressDurationMs} ms"
-        MacroTriggerMode.REPEAT -> "ULANG · tiap ${trigger.repeatIntervalMs} ms · tekan ${trigger.repeatPressDurationMs} ms"
-        MacroTriggerMode.DOUBLE -> "DOBEL · ${trigger.doubleDelayMs} ms / ${trigger.doublePressDurationMs} ms"
-        MacroTriggerMode.RELEASE -> "LEPAS · ${trigger.releaseDelayMs} ms / ${trigger.releasePressDurationMs} ms"
+        MacroTriggerMode.REPEAT -> "REPEAT · tiap ${trigger.repeatIntervalMs} ms"
+        MacroTriggerMode.DOUBLE -> "DOUBLE · jeda ${trigger.doubleDelayMs} ms"
     }
 
     private fun previewTimeline(trigger: MacroTrigger): View = FrameLayout(context).apply {
-        setBackgroundColor(Color.parseColor("#142B3F"))
+        setBackgroundColor(Color.parseColor("#121D28"))
         post {
             if (width <= 0) return@post
             val pulseWidth = dp(8)
@@ -424,15 +453,14 @@ class MacroTriggerOverlay(
                 MacroTriggerMode.TAP -> listOf(0.04f)
                 MacroTriggerMode.DOUBLE -> listOf(0.04f, (0.04f + trigger.doubleDelayMs / duration).coerceAtMost(0.94f))
                 MacroTriggerMode.REPEAT -> {
-                    val interval = trigger.repeatIntervalMs.coerceAtLeast(10)
+                    val interval = trigger.repeatIntervalMs.coerceAtLeast(80)
                     val count = (600 / interval).coerceAtLeast(1).coerceAtMost(24)
                     (0 until count).map { (it * interval / duration).coerceIn(0f, 0.96f) }
                 }
-                MacroTriggerMode.RELEASE -> listOf((0.48f + trigger.releaseDelayMs / 2000f).coerceAtMost(0.94f))
             }
             positions.forEach { fraction ->
-                addView(View(context).apply { setBackgroundColor(Color.parseColor("#72D8FF")) },
-                    FrameLayout.LayoutParams(pulseWidth, dp(15), Gravity.START or Gravity.CENTER_VERTICAL).apply {
+                addView(View(context).apply { setBackgroundColor(themeAccent()) },
+                    FrameLayout.LayoutParams(pulseWidth, dp(13), Gravity.START or Gravity.CENTER_VERTICAL).apply {
                         leftMargin = (fraction * (width - pulseWidth).coerceAtLeast(0)).toInt()
                     })
             }
@@ -654,7 +682,13 @@ class MacroTriggerOverlay(
                     downRawX = event.rawX; downRawY = event.rawY
                     startX = params.x; startY = params.y
                     moved = false
-                    if (!editMode) onTriggerEvent(triggerAtCreation, true)
+                    if (!editMode) {
+                        if (triggerAtCreation.mode == MacroTriggerMode.REPEAT) {
+                            if (heldRepeatTriggers.containsKey(triggerAtCreation.id)) return@OnTouchListener true
+                            heldRepeatTriggers[triggerAtCreation.id] = triggerAtCreation
+                        }
+                        onTriggerEvent(triggerAtCreation, true)
+                    }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -684,9 +718,12 @@ class MacroTriggerOverlay(
                             if (current != null) renderBubbles(editMode = true)
                         }
                     } else {
-                        // ACTION_CANCEL must stop Repeat but must never activate a Release Trigger.
                         val cancelled = event.actionMasked == MotionEvent.ACTION_CANCEL
-                        if (!cancelled || triggerAtCreation.mode == MacroTriggerMode.REPEAT) {
+                        if (triggerAtCreation.mode == MacroTriggerMode.REPEAT) {
+                            heldRepeatTriggers.remove(triggerAtCreation.id)?.let { held ->
+                                onTriggerEvent(held, false)
+                            }
+                        } else if (!cancelled) {
                             onTriggerEvent(triggerAtCreation, false)
                         }
                     }
@@ -735,7 +772,16 @@ class MacroTriggerOverlay(
         } catch (_: Exception) { }
     }
 
+    private fun stopHeldRepeats() {
+        if (heldRepeatTriggers.isEmpty()) return
+        val held = heldRepeatTriggers.values.toList()
+        heldRepeatTriggers.clear()
+        held.forEach { trigger -> onTriggerEvent(trigger, false) }
+    }
+
     private fun clearBubbles() {
+        // Window rebuild/removal may prevent the original bubble receiving ACTION_UP.
+        stopHeldRepeats()
         bubbleWindows.values.forEach { try { wm.removeView(it.first) } catch (_: Exception) { } }
         targetWindows.values.forEach { try { wm.removeView(it.first) } catch (_: Exception) { } }
         bubbleWindows.clear(); targetWindows.clear()
@@ -772,10 +818,9 @@ class MacroTriggerOverlay(
     private fun triggerNumber(trigger: MacroTrigger): Int = triggers.indexOfFirst { it.id == trigger.id } + 1
 
     private fun previewText(trigger: MacroTrigger): String = when (trigger.mode) {
-        MacroTriggerMode.TAP -> "PRATINJAU · 1 TAP · ${trigger.tapPressDurationMs} ms"
-        MacroTriggerMode.REPEAT -> "PRATINJAU · ULANG · ${trigger.repeatIntervalMs} ms interval · ${trigger.repeatPressDurationMs} ms tekan"
-        MacroTriggerMode.DOUBLE -> "PRATINJAU · 2 TAP · ${trigger.doubleDelayMs} ms jeda · ${trigger.doublePressDurationMs} ms tekan"
-        MacroTriggerMode.RELEASE -> "PRATINJAU · 1 TAP SAAT LEPAS · ${trigger.releaseDelayMs} ms tunda · ${trigger.releasePressDurationMs} ms tekan"
+        MacroTriggerMode.TAP -> "PREVIEW · 1 TAP · ${trigger.tapPressDurationMs} ms"
+        MacroTriggerMode.REPEAT -> "PREVIEW · REPEAT WHILE HELD · ${trigger.repeatIntervalMs} ms"
+        MacroTriggerMode.DOUBLE -> "PREVIEW · 2 TAP · ${trigger.doubleDelayMs} ms GAP"
     }
 
     private fun sectionLabel(value: String) = TextView(context).apply {

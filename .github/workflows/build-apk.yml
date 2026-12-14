@@ -56,6 +56,7 @@ jobs:
           python3 validate_offline_music.py
           python3 validate_arkcube_redesign.py
           python3 validate_reactor_core_stopwatch.py
+          python3 validate_macro_repeat.py
 
       - name: Build Public debug APK
         run: gradle assemblePublicDebug --no-daemon --max-workers=1

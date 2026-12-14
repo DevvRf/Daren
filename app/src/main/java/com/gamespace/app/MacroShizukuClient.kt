@@ -23,6 +23,7 @@ object MacroShizukuClient {
     @Volatile private var responses: LinkedBlockingQueue<String>? = null
     @Volatile private var lastStderr: String = ""
 
+    // Keep the existing Shizuku.newProcess + app_process path, resolved via Reflection.
     private val newProcessMethod by lazy {
         Shizuku::class.java.getDeclaredMethod(
             "newProcess",
@@ -145,7 +146,6 @@ object MacroShizukuClient {
 
     /** Trigger down: TAP and DOUBLE execute immediately; REPEAT starts until Trigger up. */
     fun triggerDown(context: Context, trigger: MacroTrigger): String? {
-        if (trigger.mode == MacroTriggerMode.RELEASE) return null
         val point = targetPixels(context, trigger) ?: return "Trigger belum memiliki Target."
         val response = when (trigger.mode) {
             MacroTriggerMode.TAP -> request(context, "tap", JSONObject().apply {
@@ -164,26 +164,14 @@ object MacroShizukuClient {
                 put("durationMs", trigger.doublePressDurationMs.coerceAtMost((trigger.doubleDelayMs - 5).coerceAtLeast(1)))
                 put("delayMs", trigger.doubleDelayMs)
             })
-            MacroTriggerMode.RELEASE -> return null
         }
         return responseError(response)
     }
 
-    /** Repeat stops on Trigger up/cancel; RELEASE fires only on a normal finger release. */
+    /** Stop Repeat immediately on ACTION_UP or ACTION_CANCEL. */
     fun triggerUp(context: Context, trigger: MacroTrigger, cancelled: Boolean = false): String? {
-        if (cancelled && trigger.mode != MacroTriggerMode.REPEAT) return null
-        if (trigger.mode == MacroTriggerMode.TAP || trigger.mode == MacroTriggerMode.DOUBLE) return null
-        val response = when (trigger.mode) {
-            MacroTriggerMode.REPEAT -> request(context, "stopRepeat", JSONObject().put("triggerId", trigger.id))
-            MacroTriggerMode.RELEASE -> {
-                val point = targetPixels(context, trigger) ?: return "Trigger belum memiliki Target."
-                request(context, "delayedTap", JSONObject().apply {
-                    put("x", point.x); put("y", point.y)
-                    put("durationMs", trigger.releasePressDurationMs); put("delayMs", trigger.releaseDelayMs)
-                })
-            }
-            MacroTriggerMode.TAP, MacroTriggerMode.DOUBLE -> return null
-        }
+        if (trigger.mode != MacroTriggerMode.REPEAT) return null
+        val response = request(context, "stopRepeat", JSONObject().put("triggerId", trigger.id))
         return responseError(response)
     }
 
