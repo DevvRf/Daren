@@ -8,6 +8,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
+import android.graphics.Path
 import android.graphics.drawable.Drawable
 import android.text.InputType
 import android.view.Gravity
