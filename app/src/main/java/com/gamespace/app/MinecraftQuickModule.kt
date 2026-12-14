@@ -194,7 +194,7 @@ class MinecraftQuickModule(
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(1), 0, dp(7))
         }
-        row.addView(actionButton("‹  BACK", back), LinearLayout.LayoutParams(dp(75), dp(36)))
+        row.addView(actionButton("‹  KEMBALI", back), LinearLayout.LayoutParams(dp(75), dp(36)))
         row.addView(title(name, 12f), LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = dp(9) })
         target.addView(row)
     }
@@ -392,7 +392,7 @@ class MinecraftQuickModule(
         val scroll = ScrollView(context).apply { addView(form) }
         val dialog = AlertDialog.Builder(context)
             .setTitle(if (existing == null) "Tambah Lokasi" else "Ubah Lokasi")
-            .setView(scroll).setNegativeButton("CANCEL", null).setPositiveButton("SAVE", null).create()
+            .setView(scroll).setNegativeButton("BATAL", null).setPositiveButton("SIMPAN", null).create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
             dialog.window?.setLayout(minOf(dp(520), context.resources.displayMetrics.widthPixels - dp(24)),
@@ -433,10 +433,10 @@ class MinecraftQuickModule(
         }
 
     private fun confirmDeleteWaypoint(waypoint: Waypoint) {
-        val dialog = AlertDialog.Builder(context).setTitle("Delete location?")
+        val dialog = AlertDialog.Builder(context).setTitle("Hapus lokasi?")
             .setMessage("Hapus " + waypoint.name + " dari daftar koordinat?")
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("DELETE") { _, _ ->
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("HAPUS") { _, _ ->
                 saveWaypoints(loadWaypoints().filterNot { it.id == waypoint.id })
                 coordinateOverlay.refresh()
                 renderCoordinateSettings()
@@ -460,7 +460,7 @@ class MinecraftQuickModule(
                     val item = array.optJSONObject(index) ?: continue
                     add(Waypoint(
                         item.optString("id", UUID.randomUUID().toString()),
-                        item.optString("name", "Location"), item.optInt("x"), item.optInt("y"), item.optInt("z"),
+                        item.optString("name", "Lokasi"), item.optInt("x"), item.optInt("y"), item.optInt("z"),
                         item.optString("dimension", "Overworld"), item.optString("icon", "Compass"),
                         item.optBoolean("enabled", false)
                     ))
@@ -595,10 +595,10 @@ class MinecraftQuickModule(
         val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = tasks.size.coerceAtLeast(1); this.progress = complete
             progressTintList = ColorStateList.valueOf(blue)
-            progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(57, 52, 77))
+            progressBackgroundTintList = ColorStateList.valueOf(Color.rgb(205, 224, 194))
         }
         target.addView(progress, LinearLayout.LayoutParams(-1, dp(8)).apply { bottomMargin = dp(10) })
-        target.addView(actionButton("+  ADD CHECKLIST ITEM") { showTaskDialog() },
+        target.addView(actionButton("+  TAMBAH LANGKAH") { showTaskDialog() },
             LinearLayout.LayoutParams(-1, dp(40)).apply { bottomMargin = dp(8) })
         tasks.forEach { task ->
             val row = LinearLayout(context).apply {
@@ -629,12 +629,21 @@ class MinecraftQuickModule(
             onMessage("Aktifkan Daftar Persiapan terlebih dahulu"); return
         }
         val input = EditText(context).apply {
-            hint = "Contoh: Siapkan ramuan untuk Nether"
-            setTextColor(textColor); setHintTextColor(muted); textSize = 14f; isSingleLine = true
+            hint = "Tulis langkah persiapan..."
+            setTextColor(textColor)
+            setHintTextColor(Color.rgb(122, 145, 125))
+            textSize = 14f
+            isSingleLine = true
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            background = android.graphics.drawable.GradientDrawable().apply {
+                cornerRadius = dp(10).toFloat()
+                setColor(Color.rgb(250, 255, 246))
+                setStroke(dp(1), Color.rgb(139, 183, 128))
+            }
         }
         val dialog = AlertDialog.Builder(context).setTitle("Tambah langkah persiapan").setView(input)
-            .setNegativeButton("CANCEL", null)
-            .setPositiveButton("ADD") { _, _ ->
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("TAMBAH") { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotBlank()) {
                     saveTasks(loadTasks() + ChecklistItem(UUID.randomUUID().toString(), value, false))
@@ -770,7 +779,7 @@ class MinecraftQuickModule(
                 for (i in 0 until array.length()) {
                     val item = array.optJSONObject(i) ?: continue
                     if (!item.optBoolean("enabled", false)) continue
-                    add(OverlayEntry(item.optString("name", "Location"), item.optInt("x"),
+                    add(OverlayEntry(item.optString("name", "Lokasi"), item.optInt("x"),
                         item.optInt("y"), item.optInt("z"), item.optString("dimension", "Overworld"),
                         item.optString("icon", "Compass")))
                 }
