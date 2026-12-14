@@ -252,7 +252,7 @@ class MinecraftQuickModule(
                 "Village" -> "village"; "Stronghold" -> "stronghold"; "Portal" -> "portal"; "Other" -> "chest"; else -> "compass"
             }
             top.addView(MinecraftPixelIconView(context, savedIconKind),
-                LinearLayout.LayoutParams(dp(42), dp(42)).apply { marginEnd = dp(9) })
+                LinearLayout.LayoutParams(dp(32), dp(32)).apply { marginEnd = dp(9) })
             val identity = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             identity.addView(title(waypoint.name, 10.5f))
             identity.addView(label(waypoint.dimension + "  ·  X " + waypoint.x + "  Y " + waypoint.y + "  Z " + waypoint.z, 7.4f)
@@ -335,7 +335,7 @@ class MinecraftQuickModule(
                 orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER
                 setPadding(dp(7), dp(6), dp(7), dp(6)); isClickable = true; isFocusable = true
                 setOnClickListener { selected = key; updateSelection(); changed(key) }
-                addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(42), dp(42)))
+                addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(32), dp(32)))
                 addView(TextView(context).apply {
                     text = if (key == "Other") "CHEST" else key.uppercase(Locale.ROOT)
                     contentDescription = key
@@ -347,7 +347,7 @@ class MinecraftQuickModule(
                 })
             }
             tiles[key] = item
-            row.addView(item, LinearLayout.LayoutParams(dp(78), dp(78)).apply { marginEnd = dp(6) })
+            row.addView(item, LinearLayout.LayoutParams(dp(72), dp(72)).apply { marginEnd = dp(6) })
         }
         updateSelection(); scroll.addView(row); return scroll
     }
@@ -400,7 +400,7 @@ class MinecraftQuickModule(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(5), dp(8), dp(9))
         }
-        formTitle.addView(MinecraftPixelIconView(context, "compass"), LinearLayout.LayoutParams(dp(34), dp(34))
+        formTitle.addView(MinecraftPixelIconView(context, "compass"), LinearLayout.LayoutParams(dp(32), dp(32))
             .apply { marginEnd = dp(8) })
         formTitle.addView(title(if (existing == null) "TAMBAH LOKASI" else "UBAH LOKASI", 12f))
         form.addView(formTitle, 0)
