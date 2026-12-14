@@ -14,6 +14,7 @@
 #include <cmath>
 #include <climits>
 #include <cstdint>
+#include <deque>
 #include <cstring>
 #include <fstream>
 #include <mutex>
@@ -27,7 +28,21 @@ std::atomic<int> g_status{0};
 std::mutex g_error_mutex;
 std::string g_error = "idle";
 
+enum class MacroCommandType { START, STOP, STOP_ALL };
+struct MacroCommand {
+    MacroCommandType type = MacroCommandType::STOP_ALL;
+    std::string triggerId;
+    int x = 0;
+    int y = 0;
+    int intervalMs = 110;
+    int durationMs = 40;
+};
+std::mutex g_macroQueueMutex;
+std::deque<MacroCommand> g_macroQueue;
+std::atomic<bool> g_macroReady{false};
+
 constexpr int kMaxSlots = 64;
+constexpr int kMacroSlotCount = 2;
 constexpr int kMaxPacketEvents = 512;
 constexpr int kSmoothTickIntervalUs = 8333;    // smoothing catch-up tick, about 120 Hz
 constexpr double kMaxSmoothTauUs = 60000.0;    // smoothing 100% = 60 ms time constant
@@ -197,7 +212,7 @@ TouchInfo findTouch(int screenW, int screenH, int rotation) {
             close(fd);
             continue;
         }
-        if (slot.maximum < slot.minimum || slot.maximum >= kMaxSlots - 1) {
+        if (slot.maximum < slot.minimum || slot.maximum >= kMaxSlots - kMacroSlotCount) {
             close(fd);
             continue;
         }
@@ -338,6 +353,174 @@ bool writeSync(int fd) {
     return writeInputEvent(fd, EV_SYN, SYN_REPORT, 0);
 }
 
+struct MacroContact {
+    bool used = false;
+    bool held = false;
+    bool pressed = false;
+    std::string triggerId;
+    int slot = -1;
+    int trackingId = -1;
+    int rawX = 0;
+    int rawY = 0;
+    int intervalMs = 110;
+    int durationMs = 40;
+    int64_t nextDownUs = 0;
+    int64_t releaseAtUs = 0;
+};
+
+bool hasPendingMacroCommands() {
+    std::lock_guard<std::mutex> guard(g_macroQueueMutex);
+    return !g_macroQueue.empty();
+}
+
+bool hasActiveMacroContacts(const std::array<MacroContact, kMacroSlotCount>& contacts) {
+    for (const MacroContact& contact : contacts) {
+        if (contact.used) return true;
+    }
+    return false;
+}
+
+bool emitMacroContact(int virtualFd, const MacroContact& contact, bool down, int restoreSlot) {
+    if (!writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, contact.slot)) return false;
+    if (down) {
+        if (!writeInputEvent(virtualFd, EV_ABS, ABS_MT_TRACKING_ID, contact.trackingId) ||
+            !writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_X, contact.rawX) ||
+            !writeInputEvent(virtualFd, EV_ABS, ABS_MT_POSITION_Y, contact.rawY)) return false;
+    } else {
+        if (!writeInputEvent(virtualFd, EV_ABS, ABS_MT_TRACKING_ID, -1)) return false;
+    }
+    // Restore the physical Protocol-B slot before committing this virtual frame.
+    return writeInputEvent(virtualFd, EV_ABS, ABS_MT_SLOT, restoreSlot) && writeSync(virtualFd);
+}
+
+void releaseMacroContacts(int virtualFd,
+                          std::array<MacroContact, kMacroSlotCount>& contacts,
+                          int restoreSlot) {
+    for (MacroContact& contact : contacts) {
+        if (contact.used && contact.pressed) {
+            (void)emitMacroContact(virtualFd, contact, false, restoreSlot);
+        }
+        contact = MacroContact{};
+    }
+}
+
+bool screenPointToRaw(const Config& config, const TouchInfo& touch,
+                      int xPx, int yPx, int& rawX, int& rawY) {
+    if (config.sw <= 0 || config.sh <= 0) return false;
+    const float sx = std::clamp(static_cast<float>(xPx) / std::max(1, config.sw - 1), 0.f, 1.f);
+    const float sy = std::clamp(static_cast<float>(yPx) / std::max(1, config.sh - 1), 0.f, 1.f);
+    float dx = sx;
+    float dy = sy;
+    // Inverse of the display-rotation mapping used by inSensitivityArea().
+    switch (config.rotation) {
+        case 1: dx = 1.f - sy; dy = sx; break;
+        case 2: dx = 1.f - sx; dy = 1.f - sy; break;
+        case 3: dx = sy; dy = 1.f - sx; break;
+        default: break;
+    }
+    rawX = clampRaw(touch.minX + dx * (touch.maxX - touch.minX), touch.minX, touch.maxX);
+    rawY = clampRaw(touch.minY + dy * (touch.maxY - touch.minY), touch.minY, touch.maxY);
+    return true;
+}
+
+bool processMacroCommands(int virtualFd, const TouchInfo& touch, const Config& config,
+                          std::array<MacroContact, kMacroSlotCount>& contacts,
+                          int restoreSlot, int64_t nowUs, int& nextTrackingId) {
+    std::deque<MacroCommand> commands;
+    {
+        std::lock_guard<std::mutex> guard(g_macroQueueMutex);
+        commands.swap(g_macroQueue);
+    }
+
+    for (const MacroCommand& command : commands) {
+        if (command.type == MacroCommandType::STOP_ALL) {
+            releaseMacroContacts(virtualFd, contacts, restoreSlot);
+            continue;
+        }
+
+        if (command.type == MacroCommandType::STOP) {
+            for (MacroContact& contact : contacts) {
+                if (!contact.used || contact.triggerId != command.triggerId) continue;
+                if (contact.pressed && !emitMacroContact(virtualFd, contact, false, restoreSlot)) return false;
+                contact = MacroContact{};
+                break;
+            }
+            continue;
+        }
+
+        if (command.triggerId.empty() || command.triggerId.size() > 80) continue;
+        int rawX = 0;
+        int rawY = 0;
+        if (!screenPointToRaw(config, touch, command.x, command.y, rawX, rawY)) continue;
+
+        MacroContact* selected = nullptr;
+        for (MacroContact& contact : contacts) {
+            if (contact.used && contact.triggerId == command.triggerId) {
+                selected = &contact;
+                break;
+            }
+        }
+        if (selected == nullptr) {
+            for (MacroContact& contact : contacts) {
+                if (!contact.used) {
+                    selected = &contact;
+                    break;
+                }
+            }
+        }
+        if (selected == nullptr) continue; // Both reserved Macro slots are already occupied.
+
+        if (selected->used && selected->pressed &&
+            !emitMacroContact(virtualFd, *selected, false, restoreSlot)) return false;
+
+        selected->used = true;
+        selected->held = true;
+        selected->pressed = false;
+        selected->triggerId = command.triggerId;
+        selected->slot = touch.maxSlot + 1 +
+            static_cast<int>(selected - contacts.data());
+        selected->rawX = rawX;
+        selected->rawY = rawY;
+        selected->intervalMs = std::clamp(command.intervalMs, 80, 1000);
+        const int maxDuration = std::max(30, std::min(65, selected->intervalMs - 12));
+        selected->durationMs = std::clamp(command.durationMs, 30, maxDuration);
+        selected->nextDownUs = nowUs;
+        selected->releaseAtUs = 0;
+    }
+    return true;
+}
+
+bool processMacroTimers(int virtualFd,
+                        std::array<MacroContact, kMacroSlotCount>& contacts,
+                        int restoreSlot, int64_t nowUs, int maxTrackingId,
+                        int& nextTrackingId) {
+    for (MacroContact& contact : contacts) {
+        if (!contact.used) continue;
+
+        if (contact.pressed && nowUs >= contact.releaseAtUs) {
+            if (!emitMacroContact(virtualFd, contact, false, restoreSlot)) return false;
+            contact.pressed = false;
+            if (!contact.held) {
+                contact = MacroContact{};
+                continue;
+            }
+        }
+
+        if (contact.held && !contact.pressed && nowUs >= contact.nextDownUs) {
+            if (nextTrackingId < 1 || nextTrackingId > maxTrackingId) nextTrackingId = 1;
+            contact.trackingId = nextTrackingId++;
+            if (!emitMacroContact(virtualFd, contact, true, restoreSlot)) return false;
+            contact.pressed = true;
+            contact.releaseAtUs = nowUs + static_cast<int64_t>(contact.durationMs) * 1000LL;
+            contact.nextDownUs += static_cast<int64_t>(contact.intervalMs) * 1000LL;
+            if (contact.nextDownUs <= nowUs) {
+                contact.nextDownUs = nowUs + static_cast<int64_t>(contact.intervalMs) * 1000LL;
+            }
+        }
+    }
+    return true;
+}
+
 // ---- Smoothing -------------------------------------------------------------------------------
 // The scaled touch position (virtualX/Y) is the target. outX/outY follow it with an exponential
 // low-pass whose time constant comes from the Smoothing slider. A catch-up tick keeps moving the
@@ -406,6 +589,11 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
     env->ReleaseStringUTFChars(pathJ, path);
 
     g_stop.store(false);
+    g_macroReady.store(false);
+    {
+        std::lock_guard<std::mutex> guard(g_macroQueueMutex);
+        g_macroQueue.clear();
+    }
     status("searching touchscreen", 1);
 
     Config config;
@@ -419,7 +607,12 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         status("Tidak menemukan touchscreen direct dengan slot multitouch kompatibel", -2);
         return -2;
     }
-    const int syntheticSlot = touch.maxSlot + 1;
+    const int syntheticSlot = touch.maxSlot + kMacroSlotCount;
+    if (syntheticSlot >= kMaxSlots) {
+        close(touch.fd);
+        status("Touchscreen tidak memiliki slot multitouch tambahan untuk Macro", -9);
+        return -9;
+    }
     const int virtualFd = createVirtualTouch(touch.fd, syntheticSlot);
     if (virtualFd < 0) {
         close(touch.fd);
@@ -444,7 +637,8 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         return -4;
     }
 
-    status("running · Sensitivity touch engine v2 (paired XY)", 2);
+    status("running · Sensitivity touch engine v2 + native Macro relay", 2);
+    g_macroReady.store(true);
     int terminalCode = 0;
     std::string terminalMessage = "stopped";
     std::array<Slot, kMaxSlots> slots{};
@@ -452,6 +646,8 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
     // fwdSlotIndex is the clamped array index, fwdSlotValue the raw ABS_MT_SLOT value.
     int fwdSlotIndex = 0;
     int fwdSlotValue = touch.minSlot;
+    std::array<MacroContact, kMacroSlotCount> macroContacts{};
+    int nextMacroTrackingId = std::max(1, touch.minTracking + 1);
     std::array<input_event, kMaxPacketEvents> packet{};
     size_t packetCount = 0;
     int64_t lastConfigReloadUs = 0;
@@ -476,10 +672,12 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         }
 
         const bool needsTick = smoothingPending(slots, touch.minX, touch.maxX, touch.minY, touch.maxY);
+        const bool macroBusy = hasActiveMacroContacts(macroContacts) || hasPendingMacroCommands();
         pollfd descriptor{};
         descriptor.fd = touch.fd;
         descriptor.events = POLLIN;
-        const int pollResult = poll(&descriptor, 1, needsTick ? 4 : 24);
+        const int pollTimeoutMs = macroBusy ? 2 : (needsTick ? 4 : 24);
+        const int pollResult = poll(&descriptor, 1, pollTimeoutMs);
         if (pollResult < 0) {
             if (errno == EINTR) continue;
             terminalCode = -5;
@@ -724,6 +922,17 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
 
         if (terminalCode != 0) break;
 
+        const int64_t macroNowUs = monotonicMicros();
+        if (!processMacroCommands(virtualFd, touch, config, macroContacts,
+                fwdSlotValue, macroNowUs, nextMacroTrackingId) ||
+            !processMacroTimers(virtualFd, macroContacts, fwdSlotValue, macroNowUs,
+                touch.maxTracking, nextMacroTrackingId)) {
+            terminalCode = -10;
+            terminalMessage = "Macro native touch relay gagal menulis synthetic contact";
+            status(terminalMessage, terminalCode);
+            break;
+        }
+
         const int64_t tickUs = monotonicMicros();
         if (!smoothingTick(virtualFd, slots, touch.minSlot, touch.minX, touch.maxX,
                 touch.minY, touch.maxY, tickUs, fwdSlotValue)) {
@@ -734,7 +943,14 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
         }
     }
 
-    // Release the physical grab after all pending Sensitivity output has been flushed.
+    // Release every synthetic Macro contact before releasing the physical grab.
+    g_macroReady.store(false);
+    releaseMacroContacts(virtualFd, macroContacts, fwdSlotValue);
+    {
+        std::lock_guard<std::mutex> guard(g_macroQueueMutex);
+        g_macroQueue.clear();
+    }
+    // Release the physical grab after all pending Sensitivity and Macro output has been flushed.
     ioctl(touch.fd, EVIOCGRAB, 0);
     if (watchFd >= 0) inotify_rm_watch(notifyFd, watchFd);
     if (notifyFd >= 0) close(notifyFd);
@@ -744,6 +960,62 @@ Java_com_gamespace_app_SensitivityNative_nativeRun(JNIEnv* env, jclass, jstring 
     if (terminalCode == 0) status("stopped", 0);
     else status(terminalMessage, terminalCode);
     return terminalCode;
+}
+
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_gamespace_app_SensitivityNative_nativeMacroStart(
+    JNIEnv* env, jclass, jstring triggerIdJ, jint x, jint y, jint intervalMs, jint durationMs) {
+    if (!g_macroReady.load() || triggerIdJ == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(triggerIdJ, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string triggerId(chars);
+    env->ReleaseStringUTFChars(triggerIdJ, chars);
+    if (triggerId.empty() || triggerId.size() > 80 || x < 0 || y < 0) return JNI_FALSE;
+
+    MacroCommand command;
+    command.type = MacroCommandType::START;
+    command.triggerId = triggerId;
+    command.x = x;
+    command.y = y;
+    command.intervalMs = std::clamp(static_cast<int>(intervalMs), 80, 1000);
+    command.durationMs = std::clamp(static_cast<int>(durationMs), 30, 65);
+    {
+        std::lock_guard<std::mutex> guard(g_macroQueueMutex);
+        if (g_macroQueue.size() >= 64 || !g_macroReady.load()) return JNI_FALSE;
+        g_macroQueue.push_back(std::move(command));
+    }
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_gamespace_app_SensitivityNative_nativeMacroStop(JNIEnv* env, jclass, jstring triggerIdJ) {
+    if (triggerIdJ == nullptr) return JNI_FALSE;
+    const char* chars = env->GetStringUTFChars(triggerIdJ, nullptr);
+    if (chars == nullptr) return JNI_FALSE;
+    const std::string triggerId(chars);
+    env->ReleaseStringUTFChars(triggerIdJ, chars);
+    if (triggerId.empty() || triggerId.size() > 80) return JNI_FALSE;
+    if (!g_macroReady.load()) return JNI_TRUE;
+
+    MacroCommand command;
+    command.type = MacroCommandType::STOP;
+    command.triggerId = triggerId;
+    std::lock_guard<std::mutex> guard(g_macroQueueMutex);
+    if (g_macroQueue.size() >= 64) return JNI_FALSE;
+    g_macroQueue.push_back(std::move(command));
+    return JNI_TRUE;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_com_gamespace_app_SensitivityNative_nativeMacroStopAll(JNIEnv*, jclass) {
+    if (!g_macroReady.load()) return JNI_TRUE;
+    MacroCommand command;
+    command.type = MacroCommandType::STOP_ALL;
+    std::lock_guard<std::mutex> guard(g_macroQueueMutex);
+    g_macroQueue.clear();
+    g_macroQueue.push_back(std::move(command));
+    return JNI_TRUE;
 }
 
 extern "C" JNIEXPORT void JNICALL
