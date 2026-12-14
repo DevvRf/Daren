@@ -150,6 +150,40 @@ object SensitivityShellMain {
                     .put("native", SensitivityNative.nativeStatus())
                     .put("nativeCode", SensitivityNative.nativeStatusCode())
                     .put("uid", android.os.Process.myUid())
+                "macroStart" -> {
+                    require(running.get() && engineThread?.isAlive == true &&
+                        SensitivityNative.nativeStatusCode() == 2) {
+                        "GS-Core Touch native relay belum READY."
+                    }
+                    val triggerId = request.optString("triggerId")
+                    require(triggerId.isNotBlank() && triggerId.length <= 80) {
+                        "ID Macro Trigger tidak valid."
+                    }
+                    require(SensitivityNative.nativeMacroStart(
+                        triggerId,
+                        request.optInt("x"),
+                        request.optInt("y"),
+                        request.optInt("intervalMs", 110),
+                        request.optInt("durationMs", 40)
+                    )) { "Native Macro relay menolak Trigger atau antrean penuh." }
+                    JSONObject().put("queued", true)
+                }
+                "macroStop" -> {
+                    val triggerId = request.optString("triggerId")
+                    require(triggerId.isNotBlank() && triggerId.length <= 80) {
+                        "ID Macro Trigger tidak valid."
+                    }
+                    require(SensitivityNative.nativeMacroStop(triggerId)) {
+                        "Native Macro relay tidak dapat menerima perintah STOP."
+                    }
+                    JSONObject().put("queued", true)
+                }
+                "macroStopAll" -> {
+                    require(SensitivityNative.nativeMacroStopAll()) {
+                        "Native Macro relay tidak dapat menerima perintah STOP ALL."
+                    }
+                    JSONObject().put("queued", true)
+                }
                 "configure" -> {
                     val config = request.optJSONObject("config")
                         ?: throw IllegalArgumentException("Konfigurasi Sensitivity kosong")
