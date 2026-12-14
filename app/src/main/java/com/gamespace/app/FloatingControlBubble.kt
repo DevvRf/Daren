@@ -735,7 +735,7 @@ class FloatingControlBubble(
             else -> "info"
         }
         card.addView(
-            HudLineIconView(context, iconKind, accent),
+            FloatingPanelIconView(context, iconKind),
             LinearLayout.LayoutParams(dp(17), dp(20))
         )
         val textColumn = LinearLayout(context).apply {
@@ -777,7 +777,7 @@ class FloatingControlBubble(
             elevation = dp(15).toFloat()
         }
         shell.addView(
-            HudLineIconView(context, if (brightness) "sun" else "volume", Color.WHITE),
+            FloatingPanelIconView(context, if (brightness) "sun" else "volume"),
             LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(38))
         )
         val slider = NeonVerticalSliderView(context, GameSuiteTheme.color(context), current, maximum) { value ->
@@ -807,7 +807,7 @@ class FloatingControlBubble(
             topMargin = dp(5); bottomMargin = dp(5)
         })
         shell.addView(
-            HudLineIconView(context, if (brightness) "sun" else "volume", Color.rgb(197, 197, 205)),
+            FloatingPanelIconView(context, if (brightness) "sun" else "volume"),
             LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(30))
         )
         return shell
@@ -835,7 +835,7 @@ class FloatingControlBubble(
             }
             else -> "close"
         }
-        addView(HudLineIconView(context, kind, HUD_TEXT), FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
+        addView(FloatingPanelIconView(context, kind), FrameLayout.LayoutParams(dp(19), dp(19), Gravity.CENTER))
         setOnClickListener { animateTapFeedback(this); action() }
     }
 
@@ -1124,7 +1124,7 @@ class FloatingControlBubble(
                 contentDescription = caption
                 setOnClickListener { showNavigationPage(key, playSound = key == "information") }
             }
-            tile.addView(HudLineIconView(context, kind, HUD_MUTED),
+            tile.addView(FloatingPanelIconView(context, kind),
                 LinearLayout.LayoutParams(dp(22), dp(22)))
             tile.addView(TextView(context).apply {
                 text = caption
@@ -1214,7 +1214,7 @@ class FloatingControlBubble(
                 gravity = Gravity.CENTER
                 tag = "hud-tab-row"
             }
-            row.addView(HudLineIconView(context, iconKind, HUD_MUTED), LinearLayout.LayoutParams(dp(19), dp(19)).apply {
+            row.addView(FloatingPanelIconView(context, iconKind), LinearLayout.LayoutParams(dp(19), dp(19)).apply {
                 rightMargin = dp(6)
             })
             row.addView(TextView(context).apply {
@@ -1245,7 +1245,6 @@ class FloatingControlBubble(
             fun tintTree(child: View) {
                 when (child) {
                     is TextView -> child.setTextColor(if (selected) HUD_CYAN else HUD_MUTED)
-                    is HudLineIconView -> child.setTint(if (selected) HUD_CYAN else HUD_MUTED)
                 }
                 if (child.tag == "hud-tab-indicator") {
                     child.setBackgroundColor(if (selected) HUD_CYAN else Color.TRANSPARENT)
@@ -2062,7 +2061,7 @@ class FloatingControlBubble(
                 spec.third, dp(9)
             )
         }
-        iconFrame.addView(HudLineIconView(context, spec.first, spec.third),
+        iconFrame.addView(FloatingPanelIconView(context, spec.first),
             FrameLayout.LayoutParams(dp(25), dp(25), Gravity.CENTER))
         card.addView(iconFrame, LinearLayout.LayoutParams(dp(43), dp(43)).apply { rightMargin = dp(10) })
         val copy = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
@@ -3123,7 +3122,6 @@ class FloatingControlBubble(
             view.setTextColor(accent)
             view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(54, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
-        if (view is HudLineIconView) view.setTint(accent)
         if (view is BladeEnergyHandleView) view.setThemeAccent(accent)
         if (view is HudCpuGaugeView) view.setAccent(accent)
         if (view is NeonVerticalSliderView) view.setAccent(accent)
@@ -3293,7 +3291,7 @@ class FloatingControlBubble(
             "Auto Rotate" -> "rotate"
             else -> "info"
         }
-        val icon = HudLineIconView(context, iconKind, HUD_MUTED)
+        val icon = FloatingPanelIconView(context, iconKind)
         tile.addView(icon, LinearLayout.LayoutParams(dp(if (compact) 21 else 28), dp(if (compact) 21 else 28)).apply {
             if (compact) bottomMargin = dp(7) else rightMargin = dp(8)
         })
@@ -3373,7 +3371,6 @@ class FloatingControlBubble(
             dp(12)
         )
         val labelColor = if (enabled) Color.parseColor("#E6FBFF") else HUD_TEXT
-        (tile?.getChildAt(0) as? HudLineIconView)?.setTint(labelColor)
         val titleView = tile?.getChildAt(1) as? TextView
         titleView?.setTextColor(labelColor)
         val title = titleView?.text?.toString() ?: "Quick toggle"
@@ -3387,7 +3384,7 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(7), dp(8), dp(2))
         }
-        box.addView(HudLineIconView(context, "volume", HUD_MUTED), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+        box.addView(FloatingPanelIconView(context, "volume"), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
             rightMargin = dp(5)
         })
         box.addView(TextView(context).apply {
@@ -3425,7 +3422,7 @@ class FloatingControlBubble(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8), dp(7), dp(8), dp(2))
         }
-        box.addView(HudLineIconView(context, "sun", HUD_CYAN), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
+        box.addView(FloatingPanelIconView(context, "sun"), LinearLayout.LayoutParams(dp(22), dp(22)).apply {
             rightMargin = dp(5)
         })
         brightnessLabel = TextView(context).apply {
@@ -4070,7 +4067,7 @@ class FloatingControlBubble(
             }
         }
         val shortcutIcon: View = if (icon == "minecraft") MinecraftPixelIconView(context, "minecraft")
-            else HudLineIconView(context, icon, HUD_CYAN)
+            else FloatingPanelIconView(context, icon)
         card.addView(shortcutIcon, LinearLayout.LayoutParams(dp(31), dp(31)).apply {
             rightMargin = dp(9)
         })
