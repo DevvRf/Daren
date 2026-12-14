@@ -271,10 +271,15 @@ class OverlayService : Service() {
                     ).show()
                 } else {
                     statsRequested = visible
-                    statsOn = if (visible) statsOverlay.show() else false
-                    if (visible && !statsOn) {
-                        statsRequested = false
-                        Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", Toast.LENGTH_SHORT).show()
+                    if (visible) {
+                        statsOn = statsOverlay.show()
+                        if (!statsOn) {
+                            statsRequested = false
+                            Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", Toast.LENGTH_SHORT).show()
+                        }
+                    } else {
+                        statsOverlay.hide()
+                        statsOn = false
                     }
                 }
             }
