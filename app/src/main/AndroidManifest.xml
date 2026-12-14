@@ -58,6 +58,13 @@
         android:theme="@style/Theme.GameSpace">
 
         <activity
+            android:name=".MinecraftFeatureActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden"
+            android:windowSoftInputMode="adjustResize|stateAlwaysHidden"
+            android:theme="@style/Theme.GameSpace" />
+
+        <activity
             android:name=".HomeActivity"
             android:exported="true"
             android:screenOrientation="portrait"
