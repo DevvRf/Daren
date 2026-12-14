@@ -316,7 +316,9 @@ class FloatingControlBubble(
         setPanelMonitoringActive(false)
         stopPeriodicUpdates()
         removeAllWindows()
+        minecraftModule?.detachHost()
         clearPanelReferences()
+        notifyRecoveryEligibility()
         try {
             context.startActivity(
                 Intent(context, MinecraftFeatureActivity::class.java)
