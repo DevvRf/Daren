@@ -313,6 +313,7 @@ class MinecraftQuickModule(
                 }
             }
         }
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
         dialog.show()
     }
 
@@ -323,14 +324,16 @@ class MinecraftQuickModule(
         }
 
     private fun confirmDeleteWaypoint(waypoint: Waypoint) {
-        AlertDialog.Builder(context).setTitle("Delete location?")
+        val dialog = AlertDialog.Builder(context).setTitle("Delete location?")
             .setMessage("Hapus " + waypoint.name + " dari daftar koordinat?")
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("DELETE") { _, _ ->
                 saveWaypoints(loadWaypoints().filterNot { it.id == waypoint.id })
                 coordinateOverlay.refresh()
                 renderCoordinateSettings()
-            }.show()
+            }.create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
     }
 
     private fun updateWaypoint(updated: Waypoint) {
@@ -508,7 +511,7 @@ class MinecraftQuickModule(
             hint = "Contoh: Siapkan potion untuk Nether"
             setTextColor(textColor); setHintTextColor(muted); textSize = 14f; isSingleLine = true
         }
-        AlertDialog.Builder(context).setTitle("Add checklist item").setView(input)
+        val dialog = AlertDialog.Builder(context).setTitle("Add checklist item").setView(input)
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("ADD") { _, _ ->
                 val value = input.text.toString().trim()
@@ -516,7 +519,9 @@ class MinecraftQuickModule(
                     saveTasks(loadTasks() + ChecklistItem(UUID.randomUUID().toString(), value, false))
                     renderChecklistSettings()
                 }
-            }.show()
+            }.create()
+        dialog.window?.setType(WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY)
+        dialog.show()
     }
 
     private fun loadTasks(): List<ChecklistItem> {
