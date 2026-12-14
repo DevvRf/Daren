@@ -7,7 +7,7 @@ ROOT = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).reso
 GRADLE = (ROOT / "app/build.gradle.kts").read_text(encoding="utf-8")
 BUBBLE = (ROOT / "app/src/main/java/com/gamespace/app/FloatingControlBubble.kt").read_text(encoding="utf-8")
 MINECRAFT = (ROOT / "app/src/main/java/com/gamespace/app/MinecraftQuickModule.kt").read_text(encoding="utf-8")
-HUD = (ROOT / "app/src/main/java/com/gamespace/app/HudBComponents.kt").read_text(encoding="utf-8")
+POTIONS = (ROOT / "app/src/main/java/com/gamespace/app/MinecraftPotionAssistantView.kt").read_text(encoding="utf-8")
 README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 checks = []
@@ -27,9 +27,24 @@ check("Quick Toggle contains System and Minecraft categories without the removed
       and "buildShortcutQuickSection" not in BUBBLE
       and "loadShortcutPackages" not in BUBBLE
       and "openShortcutPicker" not in BUBBLE)
-check("Minecraft module exposes exactly the three requested feature rows",
-      all(name in MINECRAFT for name in ["Floating Coordinate", "Dimension Converter", "Checklist Progress"])
-      and all(icon in HUD for icon in ['"minecraft" ->', '"compass" ->', '"dimension" ->', '"checklist" ->']))
+check("Minecraft module exposes its four Bedrock tools with separate pixel identities",
+      all(name in MINECRAFT for name in ["Koordinat Mengambang", "Pengubah Dimensi", "Daftar Persiapan", "Asisten Ramuan"])
+      and all(icon in MINECRAFT for icon in ['"minecraft" ->', '"compass"', '"obsidian"', '"potion"', '"checklist"'])
+      and "MinecraftPotionAssistantView" in MINECRAFT and "class MinecraftPixelIconView" in MINECRAFT)
+check("Minecraft controls use an independent bright pixel palette and blank, disabled defaults",
+      "MinecraftObsidianDrawable" in MINECRAFT and "MinecraftWhiteGlassDrawable" in MINECRAFT
+      and 'text = "DRAG"' not in MINECRAFT
+      and 'getBoolean("dimension_enabled", true)' not in MINECRAFT
+      and 'getBoolean("checklist_enabled", true)' not in MINECRAFT
+      and 'getBoolean("potion_assistant_enabled", true)' not in MINECRAFT
+      and 'existing?.x?.toString() ?: ""' in MINECRAFT
+      and 'existing?.y?.toString() ?: ""' in MINECRAFT
+      and 'existing?.z?.toString() ?: ""' in MINECRAFT)
+check("Potion Assistant has Indonesian recipes, search, slot guidance and Bedrock special cases",
+      all(term in POTIONS for term in ["Ramuan Kecepatan", "Kutil Nether", "Slot Bahan", "Mata Laba-laba Fermentasi",
+          "Potion of Freezing", "Ramuan Pembusukan", "Minecraft Bedrock", "Tempat Peracikan"])
+      and "MinecraftPixelIconView" in POTIONS
+      and "fun brewingDiagram" in POTIONS and "fun ingredientList" in POTIONS)
 check("Coordinate entries persist their name, landmark icon, XYZ, dimension and independent enabled state",
       all(field in MINECRAFT for field in ['"coordinate_entries"', '"name"', '"x"', '"y"', '"z"',
                                           '"dimension"', '"icon"', '"enabled"']))
