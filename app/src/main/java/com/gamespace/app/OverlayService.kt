@@ -38,6 +38,7 @@ class OverlayService : Service() {
         const val ACTION_SENSITIVITY_REFRESH = "com.gamespace.app.SENSITIVITY_REFRESH"
         const val ACTION_RECOVERY_RESTORE = "com.gamespace.app.RECOVERY_RESTORE"
         const val ACTION_START_GAME_PANEL = "com.gamespace.app.START_GAME_PANEL"
+        const val ACTION_RESTORE_MINECRAFT_PANEL = "com.gamespace.app.RESTORE_MINECRAFT_PANEL"
 
         const val EXTRA_CROSSHAIR_STYLE_JSON = "crosshair_style_json"
         const val EXTRA_VISIBLE = "visible"
@@ -270,10 +271,10 @@ class OverlayService : Service() {
                     ).show()
                 } else {
                     statsRequested = visible
-                    if (panelMonitoringActive && visible) statsOn = statsOverlay.show()
-                    else {
-                        statsOverlay.hide()
-                        statsOn = false
+                    statsOn = if (visible) statsOverlay.show() else false
+                    if (visible && !statsOn) {
+                        statsRequested = false
+                        Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -290,6 +291,7 @@ class OverlayService : Service() {
             ACTION_SENSITIVITY_REFRESH -> refreshTouchRuntime()
             ACTION_RECOVERY_RESTORE -> restoreActiveProfileAfterRecovery()
             ACTION_START_GAME_PANEL -> controlBubble.refreshAll()
+            ACTION_RESTORE_MINECRAFT_PANEL -> controlBubble.restoreAfterMinecraftFeature()
         }
         controlBubble.refreshAll()
         return START_STICKY
@@ -980,7 +982,7 @@ class OverlayService : Service() {
             statsRequested = false
             statsOverlay.hide()
             statsOn = false
-        } else if (statsRequested && panelMonitoringActive && !statsOn) {
+        } else if (statsRequested && !statsOn) {
             statsOn = statsOverlay.show()
         }
     }
@@ -988,10 +990,17 @@ class OverlayService : Service() {
     private fun setPanelMonitoringState(active: Boolean) {
         if (panelMonitoringActive == active) {
             if (!active) {
+                // Panel-only telemetry is off, but an explicitly enabled Monitor HUD owns
+                // its own lifetime and must remain visible after the panel is dismissed.
                 networkMonitor.stop()
-                if (statsOn) statsOverlay.hide()
-                statsOn = false
-                unregisterPanelBatteryReceiver()
+                if (statsRequested && statsOverlay.metrics.hasAnyEnabled) {
+                    if (!statsOn) statsOn = statsOverlay.show()
+                    registerPanelBatteryReceiver()
+                } else {
+                    if (statsOn) statsOverlay.hide()
+                    statsOn = false
+                    unregisterPanelBatteryReceiver()
+                }
             }
             return
         }
@@ -1001,11 +1010,16 @@ class OverlayService : Service() {
             registerPanelBatteryReceiver()
             statsOn = if (statsRequested && statsOverlay.metrics.hasAnyEnabled) statsOverlay.show() else false
         } else {
-            // Pause every live telemetry source; saved mode tweaks are deliberately untouched.
+            // Stop panel-only monitoring. Preserve the independent HUD only when explicitly requested.
             networkMonitor.stop()
-            statsOverlay.hide()
-            statsOn = false
-            unregisterPanelBatteryReceiver()
+            if (statsRequested && statsOverlay.metrics.hasAnyEnabled) {
+                statsOn = statsOverlay.show()
+                registerPanelBatteryReceiver()
+            } else {
+                statsOverlay.hide()
+                statsOn = false
+                unregisterPanelBatteryReceiver()
+            }
         }
     }
 
@@ -1103,8 +1117,8 @@ class OverlayService : Service() {
             return
         }
         statsRequested = true
-        statsOn = if (panelMonitoringActive) statsOverlay.show() else false
-        if (panelMonitoringActive && !statsOn) {
+        statsOn = statsOverlay.show()
+        if (!statsOn) {
             statsRequested = false
             android.widget.Toast.makeText(this, "Monitor HUD tidak bisa ditampilkan. Periksa izin overlay.", android.widget.Toast.LENGTH_SHORT).show()
         }
