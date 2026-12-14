@@ -394,13 +394,24 @@ private class GameModeRadarView(
 
     fun setMode(value: GameModeProfileController.Mode) {
         if (value == mode && displayedValues.contentEquals(valuesFor(value))) return
+        val previousMode = mode
         mode = value
-        if (value != GameModeProfileController.Mode.PERFORMANCE) {
+        if (value == GameModeProfileController.Mode.PERFORMANCE) {
+            // Performance/Singularity stays still between explicit apply feedback.
+            pulseAnimator?.cancel()
+            pulseAnimator = null
             singularityAnimator?.cancel()
             singularityAnimator = null
             singularityProgress = 0f
             singularitySpin = 0f
             singularityLoop = false
+        } else {
+            singularityAnimator?.cancel()
+            singularityAnimator = null
+            singularityProgress = 0f
+            singularitySpin = 0f
+            singularityLoop = false
+            if (isAttachedToWindow && !applying) startPulseLoop()
         }
         morphAnimator?.cancel()
         val startValues = displayedValues.copyOf()
@@ -408,7 +419,8 @@ private class GameModeRadarView(
         val startColor = displayedColor
         val targetColor = colorFor(value)
         morphAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 980L
+            duration = if (value == GameModeProfileController.Mode.PERFORMANCE ||
+                previousMode == GameModeProfileController.Mode.PERFORMANCE) 460L else 980L
             interpolator = DecelerateInterpolator(1.25f)
             addUpdateListener { animation ->
                 val fraction = animation.animatedValue as Float
@@ -454,9 +466,9 @@ private class GameModeRadarView(
         applying = false
         revealAnimator?.cancel()
         revealProgress = 0f
-        startPulseLoop()
+        if (mode != GameModeProfileController.Mode.PERFORMANCE) startPulseLoop()
         revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 2_050L
+            duration = if (mode == GameModeProfileController.Mode.PERFORMANCE) 760L else 2_050L
             interpolator = DecelerateInterpolator(1.25f)
             addUpdateListener {
                 revealProgress = it.animatedValue as Float
@@ -480,16 +492,18 @@ private class GameModeRadarView(
         singularitySpin = 0f
         singularityLoop = false
         singularityAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
-            duration = 4_000L
-            interpolator = android.view.animation.LinearInterpolator()
+            duration = 850L
+            interpolator = DecelerateInterpolator(1.45f)
             addUpdateListener {
                 singularityProgress = it.animatedValue as Float
                 invalidate()
             }
             addListener(object : android.animation.AnimatorListenerAdapter() {
                 override fun onAnimationEnd(animation: android.animation.Animator) {
-                    singularityProgress = 1f
-                    singularityLoop = true
+                    singularityProgress = 0f
+                    singularitySpin = 0f
+                    singularityLoop = false
+                    singularityAnimator = null
                     invalidate()
                 }
             })
@@ -499,11 +513,12 @@ private class GameModeRadarView(
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!applying) startPulseLoop()
+        if (!applying && mode != GameModeProfileController.Mode.PERFORMANCE) startPulseLoop()
     }
 
     private fun startPulseLoop() {
-        if (applying || pulseAnimator?.isRunning == true) return
+        if (applying || mode == GameModeProfileController.Mode.PERFORMANCE ||
+            pulseAnimator?.isRunning == true) return
         pulseAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = 2800L
             repeatCount = ValueAnimator.INFINITE
@@ -565,10 +580,10 @@ private class GameModeRadarView(
             // The Singularity-only chassis has a bright outer rail and a slow,
             // counter-rotating inner rail. Other profiles keep the quiet radar frame.
             singularityFramePaint.color = Color.argb(205, 239, 245, 255)
-            singularityFramePaint.strokeWidth = dp(2.15f)
+            singularityFramePaint.strokeWidth = dp(3.0f)
             drawPolygon(canvas, cx, cy, radius * 1.015f, singularityFramePaint)
             singularityFramePaint.color = Color.argb(76, 188, 202, 222)
-            singularityFramePaint.strokeWidth = dp(1f)
+            singularityFramePaint.strokeWidth = dp(2.1f)
             canvas.save()
             canvas.rotate(-singularitySpin * 0.18f, cx, cy)
             drawPolygon(canvas, cx, cy, radius * 0.82f, singularityFramePaint)
@@ -650,7 +665,7 @@ private class GameModeRadarView(
         val ringProgress = ((revealProgress - 0.24f) / 0.34f).coerceIn(0f, 1f)
         if (ringProgress > 0f) {
             orbitPaint.style = Paint.Style.STROKE
-            orbitPaint.strokeWidth = dp(0.9f + ringProgress * 0.55f)
+            orbitPaint.strokeWidth = singularity ? dp(2.7f) : dp(0.9f + ringProgress * 0.55f)
             orbitPaint.color = alphaColor(displayedColor, (210f * ringProgress).toInt())
             val oval = RectF(cx - r * 2.2f, cy - r * 1.05f, cx + r * 2.2f, cy + r * 1.05f)
             canvas.save()
@@ -663,10 +678,27 @@ private class GameModeRadarView(
         val plasmaProgress = ((revealProgress - 0.56f) / 0.44f).coerceIn(0f, 1f)
         if (plasmaProgress > 0f) {
             val plasmaLayer = canvas.saveLayerAlpha(layerBounds, (255f * plasmaProgress).toInt())
-            if (singularity) drawPlasmaOrbit(canvas, cx, cy, r)
+            if (singularity) drawSingularityRails(canvas, cx, cy, r)
             else drawModePlasma(canvas, cx, cy, r)
             canvas.restoreToCount(plasmaLayer)
         }
+    }
+
+    /** Static silver-black orbit used by Singularity after its brief apply pulse. */
+    private fun drawSingularityRails(canvas: Canvas, cx: Float, cy: Float, r: Float) {
+        val outer = RectF(cx - r * 2.05f, cy - r * 0.90f, cx + r * 2.05f, cy + r * 0.90f)
+        orbitPaint.style = Paint.Style.STROKE
+        orbitPaint.strokeWidth = dp(3.0f)
+        orbitPaint.strokeCap = Paint.Cap.ROUND
+        orbitPaint.color = Color.argb(225, 243, 247, 255)
+        canvas.drawOval(outer, orbitPaint)
+        val inner = RectF(cx - r * 1.48f, cy - r * 0.62f, cx + r * 1.48f, cy + r * 0.62f)
+        orbitPaint.strokeWidth = dp(2.1f)
+        orbitPaint.color = Color.argb(155, 170, 185, 208)
+        canvas.drawArc(inner, 198f, 144f, false, orbitPaint)
+        nodePaint.color = Color.WHITE
+        canvas.drawCircle(cx - r * 2.02f, cy, dp(2f), nodePaint)
+        canvas.drawCircle(cx + r * 2.02f, cy, dp(2f), nodePaint)
     }
 
     private fun drawModePlasma(canvas: Canvas, cx: Float, cy: Float, r: Float) {
@@ -708,43 +740,33 @@ private class GameModeRadarView(
         energyCorePaint.shader = null
 
         if (!singularity || (singularityProgress <= 0f && !singularityLoop)) {
-            orbitPaint.strokeWidth = dp(0.85f)
-            orbitPaint.color = if (singularity) 0xFFC5CEDA.toInt() else displayedColor
+            orbitPaint.strokeWidth = dp(if (singularity) 2.7f else 0.85f)
+            orbitPaint.color = if (singularity) 0xFFEAF0FA.toInt() else displayedColor
             orbitPaint.alpha = 100
             canvas.drawCircle(cx, cy, r * 1.34f, orbitPaint)
             return
         }
 
-        // Two plasma ribbons cross at different inclinations around the black/white core.
-        coreOrbitRect.set(cx - r * 2.2f, cy - r * 1.15f, cx + r * 2.2f, cy + r * 1.15f)
-        orbitPaint.strokeWidth = dp(1.2f)
+        // Short, low-cost activation pulse: two thick expanding rails, no ray burst.
+        coreOrbitRect.set(cx - r * 2.05f, cy - r * 0.90f, cx + r * 2.05f, cy + r * 0.90f)
+        orbitPaint.strokeWidth = dp(2.8f)
         orbitPaint.color = Color.WHITE
-        orbitPaint.alpha = 190
-        canvas.save()
-        canvas.rotate(singularitySpin, cx, cy)
-        canvas.drawArc(coreOrbitRect, 12f, 118f, false, orbitPaint)
-        orbitPaint.alpha = 105
-        canvas.drawArc(coreOrbitRect, 194f, 104f, false, orbitPaint)
-        canvas.restore()
+        orbitPaint.alpha = 225
+        canvas.drawArc(coreOrbitRect, 14f, 132f, false, orbitPaint)
+        orbitPaint.strokeWidth = dp(2.0f)
+        orbitPaint.color = 0xFFAAB7CA.toInt()
+        orbitPaint.alpha = 170
+        canvas.drawArc(coreOrbitRect, 194f, 128f, false, orbitPaint)
 
-
-        if (!singularityLoop && singularityProgress >= 0.68f) {
-            val burst = ((singularityProgress - 0.68f) / 0.32f).coerceIn(0f, 1f)
-            burstPaint.strokeWidth = dp(1.5f + burst)
-            burstPaint.color = Color.argb(((1f - burst) * 220).toInt(), 247, 250, 255)
-            canvas.drawCircle(cx, cy, r * (1.7f + burst * 5.2f), burstPaint)
-            for (index in 0 until 18) {
-                val angle = Math.toRadians((index * 20.0 + singularitySpin).toDouble())
-                val innerRadius = r * (1.25f + burst)
-                val outerRadius = r * (2.0f + burst * (2.0f + (index % 4) * 0.5f))
-                canvas.drawLine(
-                    cx + kotlin.math.cos(angle).toFloat() * innerRadius,
-                    cy + kotlin.math.sin(angle).toFloat() * innerRadius,
-                    cx + kotlin.math.cos(angle).toFloat() * outerRadius,
-                    cy + kotlin.math.sin(angle).toFloat() * outerRadius,
-                    burstPaint
-                )
-            }
+        if (singularityProgress > 0f) {
+            val progress = singularityProgress.coerceIn(0f, 1f)
+            val fade = (1f - progress).coerceIn(0f, 1f)
+            burstPaint.strokeWidth = dp(2.6f)
+            burstPaint.color = Color.argb((220f * fade).toInt(), 247, 250, 255)
+            canvas.drawCircle(cx, cy, r * (1.55f + progress * 1.5f), burstPaint)
+            burstPaint.strokeWidth = dp(2f)
+            burstPaint.color = Color.argb((145f * fade).toInt(), 180, 194, 215)
+            canvas.drawCircle(cx, cy, r * (2.0f + progress * 1.8f), burstPaint)
         }
     }
 
