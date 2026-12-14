@@ -3,6 +3,7 @@ from pathlib import Path
 root = Path(__file__).resolve().parent
 controller = (root / "app/src/main/java/com/gamespace/app/GameModeProfileController.kt").read_text()
 overlay = (root / "app/src/main/java/com/gamespace/app/GameModeOverlay.kt").read_text()
+hexagon = (root / "app/src/main/java/com/gamespace/app/GameModeHexagonView.kt").read_text()
 tuner = (root / "app/src/main/java/com/gamespace/app/GamePerformanceActivity.kt").read_text()
 ram = (root / "app/src/main/java/com/gamespace/app/RamCleaner.kt").read_text()
 dnd = (root / "app/src/main/java/com/gamespace/app/SystemControls.kt").read_text()
@@ -40,7 +41,9 @@ checks = {
     "Background execution AppOp is applied and restored": 'RUN_ANY_IN_BACKGROUND' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "App Hibernation is toggled and restored": 'cmd app_hibernation set-state' in (root / "app/src/main/java/com/gamespace/app/GameModePerformanceTweaks.kt").read_text(),
     "Six radar axes have meaningful labels": 'arrayOf("FPS", "CPU", "GPU", "THERMAL", "NETWORK", "STABILITY")' in overlay,
-    "Singularity animation is four seconds and persists in silver rotation": 'duration = 4_000L' in overlay and 'singularityLoop = true' in overlay and 'drawEnergyCore(canvas, cx, cy)' in overlay,
+    "Singularity apply cue is short and does not transition into a permanent animation loop": 'duration = 850L' in overlay and 'singularityLoop = false' in overlay and 'singularityLoop = true' not in overlay and 'mode == GameModeProfileController.Mode.PERFORMANCE ||' in overlay,
+    "Singularity overlay pulse is static between applies and uses thick silver rails": 'drawSingularityRails(canvas, cx, cy, r)' in overlay and 'orbitPaint.strokeWidth = dp(3.0f)' in overlay and 'drawPlasmaOrbit(canvas, cx, cy, r)' not in overlay,
+    "Core Engine Singularity skips the 4D particle field and infinite rotation loop": 'drawFourDimensionalPlasma' not in hexagon and 'drawPlasmaOrbit' not in hexagon and 'duration = 850L' in hexagon and 'displayedMode == GameModeProfileController.Mode.PERFORMANCE ||' in hexagon,
     "Singularity SFX is a packaged four-second generated audio cue": 'R.raw.singularity_activation' in sfx and 'MediaPlayer.create(' in sfx and 'write_audio("singularity_activation.wav",4' in (root / "generate_intro_videos.py").read_text(),
     "DND original filter is restored": 'restoreInterruptionFilter(context, filter)' in controller,
     "New performance applies keep Android thermal protection in control": 'clearOwnedThermalStatusOverride(prefs)' in controller and 'cmd thermalservice override-status 0' not in controller,
