@@ -7,9 +7,10 @@ client = (base / "MacroShizukuClient.kt").read_text()
 engine = (base / "MacroShellEngine.kt").read_text()
 overlay = (base / "MacroTriggerOverlay.kt").read_text()
 service = (base / "OverlayService.kt").read_text()
+bubble = (base / "FloatingControlBubble.kt").read_text()
 
 assert "enum class MacroTriggerMode { TAP, REPEAT, DOUBLE }" in models
-assert "MacroTriggerMode.RELEASE" not in models + client + overlay
+assert "MacroTriggerMode.RELEASE" not in models + client + overlay + bubble
 assert "releaseDelayMs" not in models + client + engine + overlay
 assert "delayedTap" not in client + engine
 assert 'getDeclaredMethod(\n            "newProcess"' in client
@@ -19,6 +20,13 @@ assert 'catch (_: Exception) { MacroTriggerMode.TAP }' in models
 repeat_start = engine.index("private fun startRepeat(")
 repeat_end = engine.index("private fun validateTarget(", repeat_start)
 repeat_block = engine[repeat_start:repeat_end]
+assert "private fun tap(" in engine
+tap_start = engine.index("private fun tap(")
+tap_end = engine.index("private fun tapRepeatWhileHeld(", tap_start)
+tap_block = engine[tap_start:tap_end]
+assert "MotionEvent.ACTION_DOWN" in tap_block
+assert "MotionEvent.ACTION_UP" in tap_block
+assert "finally" in tap_block
 assert "tapRepeatWhileHeld" in repeat_block
 assert "task.running.set(false)" in repeat_block
 assert "task.thread.interrupt()" in repeat_block

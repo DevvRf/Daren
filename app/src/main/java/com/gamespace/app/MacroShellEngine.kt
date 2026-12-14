@@ -146,6 +146,21 @@ class MacroShellEngine {
         repeatFailures.clear()
     }
 
+    /** One complete DOWN → timed hold → UP gesture; UP is guaranteed after a successful DOWN. */
+    @Throws(InterruptedException::class)
+    private fun tap(x: Int, y: Int, durationMs: Int) {
+        validateTarget(x, y)
+        synchronized(injectionLock) {
+            val downTime = SystemClock.uptimeMillis()
+            inject(MotionEvent.ACTION_DOWN, x.toFloat(), y.toFloat(), downTime)
+            try {
+                Thread.sleep(durationMs.coerceIn(1, 500).toLong())
+            } finally {
+                inject(MotionEvent.ACTION_UP, x.toFloat(), y.toFloat(), downTime)
+            }
+        }
+    }
+
     /** One DOWN → timed hold → UP pulse, gated by the live held state. */
     @Throws(InterruptedException::class)
     private fun tapRepeatWhileHeld(

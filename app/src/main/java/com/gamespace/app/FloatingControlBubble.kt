@@ -2683,7 +2683,6 @@ class FloatingControlBubble(
                         MacroTriggerMode.TAP -> "TAP"
                         MacroTriggerMode.REPEAT -> "ULANG"
                         MacroTriggerMode.DOUBLE -> "DOBEL"
-                        MacroTriggerMode.RELEASE -> "LEPAS"
                     }
                     val target = if (trigger.hasTarget) {
                         "Target ${(trigger.targetX!! * 100).toInt()}%, ${(trigger.targetY!! * 100).toInt()}%"
