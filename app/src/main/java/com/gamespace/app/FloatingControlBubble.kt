@@ -3162,6 +3162,7 @@ class FloatingControlBubble(
             view.setTextColor(accent)
             view.setShadowLayer(dp(5).toFloat(), 0f, 0f, Color.argb(54, Color.red(accent), Color.green(accent), Color.blue(accent)))
         }
+        if (view is FloatingPanelIconView) view.setThemeAccent(accent)
         if (view is BladeEnergyHandleView) view.setThemeAccent(accent)
         if (view is HudCpuGaugeView) view.setAccent(accent)
         if (view is NeonVerticalSliderView) view.setAccent(accent)
