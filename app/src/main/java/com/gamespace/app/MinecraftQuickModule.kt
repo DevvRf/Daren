@@ -54,12 +54,12 @@ class MinecraftQuickModule(
     private val dimensions = listOf("Overworld", "Nether", "The End")
     private val landmarkTypes = listOf("Compass", "Village", "Stronghold", "Portal", "Other")
     private val defaultTasks = listOf(
-        "Siapkan tools dan makanan",
+        "Siapkan peralatan dan makanan",
         "Bawa obor atau sumber cahaya",
-        "Armor dan perlengkapan tempur siap",
-        "Atur spawn point",
-        "Catat koordinat base",
-        "Periksa inventory sebelum berangkat"
+        "Pastikan baju zirah dan perlengkapan siap",
+        "Atur titik kemunculan",
+        "Catat koordinat markas",
+        "Periksa inventaris sebelum berangkat"
     )
 
     fun mountInto(container: LinearLayout, exit: () -> Unit) {
@@ -133,7 +133,7 @@ class MinecraftQuickModule(
             LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginEnd = dp(11) })
         val heading = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         heading.addView(title("MINECRAFT", 16f))
-        heading.addView(label("WORLD TOOLS  ·  COORDINATES  ·  PROGRESS", 7.2f))
+        heading.addView(label("ALAT DUNIA  ·  KOORDINAT  ·  PERSIAPAN", 7.2f))
         hero.addView(heading, LinearLayout.LayoutParams(0, -2, 1f))
         target.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(8) })
         target.addView(section("Alat Minecraft"))
@@ -141,17 +141,17 @@ class MinecraftQuickModule(
             prefs.getBoolean("coordinate_master_on", false), { enabled ->
                 prefs.edit().putBoolean("coordinate_master_on", enabled).apply()
                 coordinateOverlay.refresh()
-                onMessage(if (enabled) "Floating Coordinate ON" else "Floating Coordinate OFF")
+                onMessage(if (enabled) "Koordinat mengambang aktif" else "Koordinat mengambang nonaktif")
             }, ::renderCoordinateSettings))
         target.addView(featureRow("obsidian", "Pengubah Dimensi", "Hitung koordinat portal Overworld dan Nether.",
             prefs.getBoolean("dimension_enabled", false), { enabled ->
                 prefs.edit().putBoolean("dimension_enabled", enabled).apply()
-                onMessage(if (enabled) "Dimension Converter ON" else "Dimension Converter OFF")
+                onMessage(if (enabled) "Pengubah Dimensi aktif" else "Pengubah Dimensi nonaktif")
             }, ::renderDimensionSettings))
         target.addView(featureRow("checklist", "Daftar Persiapan", "Tandai perlengkapan sebelum petualangan.",
             prefs.getBoolean("checklist_enabled", false), { enabled ->
                 prefs.edit().putBoolean("checklist_enabled", enabled).apply()
-                onMessage(if (enabled) "Checklist Progress ON" else "Checklist Progress OFF")
+                onMessage(if (enabled) "Daftar Persiapan aktif" else "Daftar Persiapan nonaktif")
             }, ::renderChecklistSettings))
         target.addView(featureRow("potion", "Asisten Ramuan", "Resep, gambar bahan, lokasi bahan, dan posisi slot.", prefs.getBoolean("potion_assistant_enabled", false), { enabled ->
             prefs.edit().putBoolean("potion_assistant_enabled", enabled).apply()
@@ -204,7 +204,7 @@ class MinecraftQuickModule(
         val target = host ?: return
         target.removeAllViews()
         subHeader("KOORDINAT MENGAMBANG", ::returnHome)
-        target.addView(section("Overlay control"))
+        target.addView(section("Pengaturan panel"))
         val masterRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(8), dp(8)); background = card()
@@ -242,10 +242,11 @@ class MinecraftQuickModule(
             val top = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             }
-            top.addView(TextView(context).apply {
-                text = landmarkGlyph(waypoint.icon); textSize = 19f; gravity = Gravity.CENTER
-                typeface = this@MinecraftQuickModule.typeface; setTextColor(Color.rgb(186, 176, 245))
-            }, LinearLayout.LayoutParams(dp(30), dp(30)).apply { marginEnd = dp(8) })
+            val savedIconKind = when (waypoint.icon) {
+                "Village" -> "village"; "Stronghold" -> "stronghold"; "Portal" -> "portal"; "Other" -> "chest"; else -> "compass"
+            }
+            top.addView(MinecraftPixelIconView(context, savedIconKind),
+                LinearLayout.LayoutParams(dp(34), dp(34)).apply { marginEnd = dp(8) })
             val identity = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
             identity.addView(title(waypoint.name, 10.5f))
             identity.addView(label(waypoint.dimension + "  ·  X " + waypoint.x + "  Y " + waypoint.y + "  Z " + waypoint.z, 7.4f)
@@ -374,9 +375,9 @@ class MinecraftQuickModule(
         val xInput = input("X", existing?.x?.toString() ?: "", true)
         val yInput = input("Y", existing?.y?.toString() ?: "", true)
         val zInput = input("Z", existing?.z?.toString() ?: "", true)
-        form.addView(label("LOCATION NAME"))
+        form.addView(label("NAMA LOKASI"))
         form.addView(nameInput)
-        form.addView(label("COORDINATES  ·  X / Y / Z").apply { setPadding(0, dp(8), 0, 0) })
+        form.addView(label("KOORDINAT  ·  X / Y / Z").apply { setPadding(0, dp(8), 0, 0) })
         val coords = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         listOf(xInput, yInput, zInput).forEach { field ->
             coords.addView(field, LinearLayout.LayoutParams(0, dp(52), 1f).apply { marginEnd = dp(4) })
@@ -390,7 +391,7 @@ class MinecraftQuickModule(
         form.addView(iconChoiceRow(selectedIcon) { selectedIcon = it })
         val scroll = ScrollView(context).apply { addView(form) }
         val dialog = AlertDialog.Builder(context)
-            .setTitle(if (existing == null) "Add Coordinate" else "Edit Coordinate")
+            .setTitle(if (existing == null) "Tambah Lokasi" else "Ubah Lokasi")
             .setView(scroll).setNegativeButton("CANCEL", null).setPositiveButton("SAVE", null).create()
         dialog.setOnShowListener {
             dialog.window?.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.TRANSPARENT))
@@ -515,7 +516,7 @@ class MinecraftQuickModule(
         }
         target.addView(actionButton("HITUNG KOORDINAT") {
             if (!prefs.getBoolean("dimension_enabled", false)) {
-                onMessage("Aktifkan Dimension Converter terlebih dahulu")
+                onMessage("Aktifkan Pengubah Dimensi terlebih dahulu")
                 return@actionButton
             }
             val xValue = x.text.toString().trim().toDoubleOrNull()
@@ -619,13 +620,13 @@ class MinecraftQuickModule(
             }, LinearLayout.LayoutParams(dp(37), dp(34)))
             target.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
         }
-        if (!enabled) target.addView(label("Aktifkan Checklist Progress untuk mengubah status item.", 8f, red)
+        if (!enabled) target.addView(label("Aktifkan Daftar Persiapan untuk mengubah status item.", 8f, red)
             .apply { setPadding(dp(4), dp(6), dp(4), dp(2)) })
     }
 
     private fun showTaskDialog() {
         if (!prefs.getBoolean("checklist_enabled", false)) {
-            onMessage("Aktifkan Checklist Progress terlebih dahulu"); return
+            onMessage("Aktifkan Daftar Persiapan terlebih dahulu"); return
         }
         val input = EditText(context).apply {
             hint = "Contoh: Siapkan ramuan untuk Nether"
@@ -875,6 +876,9 @@ class MinecraftPixelIconView(context: Context, private val kind: String, private
             }
             "village" -> { block(canvas,2,7,12,7,Color.rgb(174,122,73)); block(canvas,1,5,14,3,Color.rgb(145,72,48)); block(canvas,4,2,8,4,Color.rgb(177,91,49)) }
             "portal" -> { block(canvas,2,1,3,14,Color.rgb(40,28,56)); block(canvas,11,1,3,14,Color.rgb(40,28,56)); block(canvas,5,4,6,8,Color.rgb(129,58,177)) }
+            "overworld" -> { block(canvas,1,2,14,12,Color.rgb(119,90,58)); block(canvas,1,2,14,5,Color.rgb(75,159,58)); block(canvas,2,4,5,2,Color.rgb(119,191,66)) }
+            "nether" -> { block(canvas,1,2,14,12,Color.rgb(94,36,35)); block(canvas,2,4,5,3,Color.rgb(143,57,46)); block(canvas,9,8,5,3,Color.rgb(65,48,45)); block(canvas,6,5,3,3,Color.rgb(199,82,43)) }
+            "the_end" -> { block(canvas,1,2,14,12,Color.rgb(204,204,143)); block(canvas,2,4,5,3,Color.rgb(225,220,162)); block(canvas,9,8,5,3,Color.rgb(168,160,116)); block(canvas,6,5,4,3,Color.rgb(145,86,168)) }
             "chest" -> { block(canvas,2,4,12,9,Color.rgb(159,103,48)); block(canvas,2,4,12,3,Color.rgb(191,132,62)); block(canvas,7,5,2,8,Color.rgb(239,206,87)) }
 
             "nether_wart" -> { block(canvas,3,8,10,6,Color.rgb(147,49,43)); block(canvas,5,4,2,5,Color.rgb(170,58,53)); block(canvas,9,3,2,6,Color.rgb(194,75,59)) }
