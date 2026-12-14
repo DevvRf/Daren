@@ -203,15 +203,15 @@ class MinecraftQuickModule(
     private fun renderCoordinateSettings() {
         val target = host ?: return
         target.removeAllViews()
-        subHeader("FLOATING COORDINATE", ::returnHome)
+        subHeader("KOORDINAT MENGAMBANG", ::returnHome)
         target.addView(section("Overlay control"))
         val masterRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(10), dp(8), dp(8), dp(8)); background = card()
         }
         val masterText = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
-        masterText.addView(title("Floating panel", 11f))
-        masterText.addView(label("Tampilkan entri koordinat yang ON", 8f).apply { setPadding(0, dp(3), 0, 0) })
+        masterText.addView(title("Panel koordinat", 11f))
+        masterText.addView(label("Tampilkan lokasi yang sudah diaktifkan", 8f).apply { setPadding(0, dp(3), 0, 0) })
         masterRow.addView(masterText, LinearLayout.LayoutParams(0, -2, 1f))
         masterRow.addView(makeSwitch(prefs.getBoolean("coordinate_master_on", false)) {
             prefs.edit().putBoolean("coordinate_master_on", it).apply()
@@ -219,11 +219,11 @@ class MinecraftQuickModule(
             onMessage(if (it) "Overlay koordinat aktif" else "Overlay koordinat disembunyikan")
         })
         target.addView(masterRow, LinearLayout.LayoutParams(-1, -2))
-        target.addView(actionButton("+  ADD COORDINATE") { showWaypointDialog(null) },
+        target.addView(actionButton("+  TAMBAH LOKASI") { showWaypointDialog(null) },
             LinearLayout.LayoutParams(-1, dp(42)).apply { topMargin = dp(9) })
         target.addView(label("Setiap lokasi punya switch sendiri. Hanya lokasi ON yang muncul di floating panel.", 8f)
             .apply { setPadding(dp(3), dp(6), dp(3), dp(5)) })
-        target.addView(section("Saved locations"))
+        target.addView(section("Lokasi tersimpan"))
         renderWaypointList(target)
     }
 
@@ -256,9 +256,9 @@ class MinecraftQuickModule(
             val actions = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END or Gravity.CENTER_VERTICAL
             }
-            actions.addView(actionButton("EDIT") { showWaypointDialog(waypoint) },
+            actions.addView(actionButton("UBAH") { showWaypointDialog(waypoint) },
                 LinearLayout.LayoutParams(dp(66), dp(31)).apply { marginEnd = dp(6) })
-            actions.addView(actionButton("DELETE") { confirmDeleteWaypoint(waypoint) },
+            actions.addView(actionButton("HAPUS") { confirmDeleteWaypoint(waypoint) },
                 LinearLayout.LayoutParams(dp(72), dp(31)))
             cardRow.addView(actions, LinearLayout.LayoutParams(-1, dp(33)).apply { topMargin = dp(6) })
             target.addView(cardRow, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
@@ -289,7 +289,7 @@ class MinecraftQuickModule(
                 setPadding(dp(7), dp(6), dp(7), dp(6)); isClickable = true; isFocusable = true
                 setOnClickListener { selected = key; updateSelection(); changed(key) }
                 addView(MinecraftPixelIconView(context, kind), LinearLayout.LayoutParams(dp(34), dp(34)))
-                addView(TextView(context).apply { text = key; textSize = 7f; setTextColor(Color.rgb(53, 83, 58)); gravity = Gravity.CENTER })
+                addView(TextView(context).apply { text = ""; contentDescription = key; textSize = 7f; setTextColor(Color.rgb(53, 83, 58)); gravity = Gravity.CENTER })
             }
             tiles[key] = item
             row.addView(item, LinearLayout.LayoutParams(dp(68), dp(66)).apply { marginEnd = dp(6) })
@@ -448,15 +448,15 @@ class MinecraftQuickModule(
         val target = host ?: return
         target.removeAllViews()
         subHeader("PENGUBAH DIMENSI", ::returnHome)
-        val enabled = prefs.getBoolean("dimension_enabled", true)
-        target.addView(featureEnableRow("Converter status", enabled) {
+        val enabled = prefs.getBoolean("dimension_enabled", false)
+        target.addView(featureEnableRow("Status pengubah dimensi", enabled) {
             prefs.edit().putBoolean("dimension_enabled", it).apply(); renderDimensionSettings()
         })
-        target.addView(section("Coordinate input"))
+        target.addView(section("Masukkan koordinat"))
         val from = spinner(dimensions, 0)
         val to = spinner(dimensions, 1)
-        val x = coordinateInput("X coordinate")
-        val z = coordinateInput("Z coordinate")
+        val x = coordinateInput("Nilai X")
+        val z = coordinateInput("Nilai Z")
         fun labeledField(caption: String, field: View): LinearLayout =
             LinearLayout(context).apply {
                 orientation = LinearLayout.VERTICAL
@@ -466,9 +466,9 @@ class MinecraftQuickModule(
         axisRow.addView(labeledField("X", x), LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = dp(6) })
         axisRow.addView(labeledField("Z", z), LinearLayout.LayoutParams(0, -2, 1f))
         target.addView(axisRow)
-        target.addView(section("From dimension"))
+        target.addView(section("Dari dimensi"))
         target.addView(from, LinearLayout.LayoutParams(-1, dp(48)))
-        target.addView(section("To dimension"))
+        target.addView(section("Ke dimensi"))
         target.addView(to, LinearLayout.LayoutParams(-1, dp(48)))
         val result = label("Masukkan X dan Z, lalu tekan HITUNG.", 9f, Color.rgb(45, 71, 54)).apply {
             setPadding(dp(10), dp(12), dp(10), dp(12)); background = card(); minHeight = dp(68)
@@ -543,14 +543,14 @@ class MinecraftQuickModule(
     private fun renderChecklistSettings() {
         val target = host ?: return
         target.removeAllViews()
-        subHeader("CHECKLIST PROGRESS", ::returnHome)
-        val enabled = prefs.getBoolean("checklist_enabled", true)
-        target.addView(featureEnableRow("Checklist status", enabled) {
+        subHeader("DAFTAR PERSIAPAN", ::returnHome)
+        val enabled = prefs.getBoolean("checklist_enabled", false)
+        target.addView(featureEnableRow("Status daftar persiapan", enabled) {
             prefs.edit().putBoolean("checklist_enabled", it).apply(); renderChecklistSettings()
         })
         val tasks = loadTasks()
         val complete = tasks.count { it.checked }
-        target.addView(section("Progress  ·  " + complete + " / " + tasks.size))
+        target.addView(section("Kemajuan  ·  " + complete + " / " + tasks.size))
         val progress = ProgressBar(context, null, android.R.attr.progressBarStyleHorizontal).apply {
             max = tasks.size.coerceAtLeast(1); this.progress = complete
             progressTintList = ColorStateList.valueOf(blue)
@@ -584,14 +584,14 @@ class MinecraftQuickModule(
     }
 
     private fun showTaskDialog() {
-        if (!prefs.getBoolean("checklist_enabled", true)) {
+        if (!prefs.getBoolean("checklist_enabled", false)) {
             onMessage("Aktifkan Checklist Progress terlebih dahulu"); return
         }
         val input = EditText(context).apply {
-            hint = "Contoh: Siapkan potion untuk Nether"
+            hint = "Contoh: Siapkan ramuan untuk Nether"
             setTextColor(textColor); setHintTextColor(muted); textSize = 14f; isSingleLine = true
         }
-        val dialog = AlertDialog.Builder(context).setTitle("Add checklist item").setView(input)
+        val dialog = AlertDialog.Builder(context).setTitle("Tambah langkah persiapan").setView(input)
             .setNegativeButton("CANCEL", null)
             .setPositiveButton("ADD") { _, _ ->
                 val value = input.text.toString().trim()
@@ -657,7 +657,7 @@ class MinecraftQuickModule(
             header.addView(MinecraftPixelIconView(context, "compass"),
                 LinearLayout.LayoutParams(dp(20), dp(20)).apply { marginEnd = dp(5) })
             header.addView(TextView(context).apply {
-                text = "MINECRAFT  ·  XYZ"; textSize = 8f; letterSpacing = 0.08f
+                text = "MINECRAFT  ·  KOORDINAT"; textSize = 8f; letterSpacing = 0.04f
                 typeface = android.graphics.Typeface.create("monospace", android.graphics.Typeface.BOLD)
                 setTextColor(Color.rgb(42, 91, 59))
             }, LinearLayout.LayoutParams(0, -2, 1f))
