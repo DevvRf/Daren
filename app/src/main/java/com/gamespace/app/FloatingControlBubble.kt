@@ -1071,7 +1071,7 @@ class FloatingControlBubble(
     }
 
     private fun buildQuickToggleChooser(content: LinearLayout) {
-        content.addView(sectionLabel("CHOOSE QUICK ACCESS"))
+        content.addView(sectionLabel("PILIH AKSES CEPAT"))
         content.addView(hudShortcutCard(
             "gear",
             "System",
@@ -4079,14 +4079,14 @@ class FloatingControlBubble(
             this.text = title
             textSize = 14f
             typeface = interMedium
-            setTextColor(HUD_TEXT)
+            setTextColor(if (icon == "minecraft") Color.WHITE else HUD_TEXT)
             maxLines = 1
         })
         text.addView(TextView(context).apply {
             this.text = subtitle
             textSize = 11f
             typeface = interMedium
-            setTextColor(HUD_MUTED)
+            setTextColor(if (icon == "minecraft") Color.rgb(234, 248, 220) else HUD_MUTED)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
