@@ -254,6 +254,29 @@ class HomeActivity : GameSuiteActivity() {
         row.addView(detail, LinearLayout.LayoutParams(0, -2, 1f))
         row.addView(label(if (active) "✓" else "＋", 17f, if (active) accent else MUTED, true))
         card.addView(row, FrameLayout.LayoutParams(-1, -1))
+        val removeFromLibrary = TextView(this).apply {
+            text = "×"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            contentDescription = "Hapus dari Library"
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(225, 154, 63, 61))
+                setStroke(dp(1), Color.argb(220, 255, 215, 194))
+            }
+            elevation = dp(5).toFloat()
+            isClickable = true
+            isFocusable = true
+            setOnClickListener {
+                playHomeTouchSfx()
+                confirmRemoveFromLibrary(profile)
+            }
+        }
+        card.addView(removeFromLibrary, FrameLayout.LayoutParams(dp(30), dp(30), Gravity.TOP or Gravity.END).apply {
+            topMargin = dp(6)
+            rightMargin = dp(6)
+        })
         card.setOnClickListener {
             playHomeTouchSfx()
             selected = profile
@@ -265,6 +288,23 @@ class HomeActivity : GameSuiteActivity() {
             }
         }
         return card
+    }
+
+    private fun confirmRemoveFromLibrary(profile: GameProfile) {
+        AlertDialog.Builder(this)
+            .setTitle("Hapus dari Library?")
+            .setMessage(
+                "“" + profile.displayName + "” akan dihapus dari daftar Library CubeReactor. " +
+                    "Aplikasi game tetap terpasang di perangkat dan tidak akan di-uninstall."
+            )
+            .setNegativeButton("BATAL", null)
+            .setPositiveButton("HAPUS DARI LIBRARY") { _, _ ->
+                GameProfileStore(this).delete(profile.id)
+                if (selected?.id == profile.id) selected = null
+                gameDetailDialog?.dismiss()
+                renderGames()
+            }
+            .show()
     }
 
     private fun energyCard(subtitle: String): View {
