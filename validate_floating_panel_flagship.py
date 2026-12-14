@@ -88,11 +88,14 @@ check("Quick Toggle initially presents System and Minecraft with a back control"
       and "buildShortcutQuickSection" not in B)
 
 MINECRAFT = (JAVA / "MinecraftQuickModule.kt").read_text()
-check("Minecraft category contains four Indonesian Bedrock tools with independent pixel icons",
-      all(name in MINECRAFT for name in ['Koordinat Mengambang', 'Pengubah Dimensi', 'Daftar Persiapan', 'Asisten Ramuan'])
-      and all(icon in MINECRAFT for icon in ['"minecraft"', '"compass"', '"obsidian"', '"checklist"', '"potion"'])
-      and 'MinecraftPixelIconView' in MINECRAFT
-      and 'MinecraftPotionAssistantView' in MINECRAFT)
+MINECRAFT_ACTIVITY = (JAVA / "MinecraftFeatureActivity.kt").read_text()
+SLIME_FINDER = (JAVA / "MinecraftSlimeChunkFinderView.kt").read_text()
+check("Minecraft category contains five tools and opens the three wide-screen helpers",
+      all(name in MINECRAFT for name in ['Koordinat Mengambang', 'Pengubah Dimensi', 'Daftar Persiapan', 'Asisten Ramuan', 'Slime Chunk Finder'])
+      and all(icon in MINECRAFT for icon in ['"minecraft"', '"compass"', '"obsidian"', '"checklist"', '"potion"', '"slime"'])
+      and all(call in MINECRAFT for call in ['onOpenImmersiveFeature("potion")', 'onOpenImmersiveFeature("dimension")', 'onOpenImmersiveFeature("slime")'])
+      and 'MinecraftFeatureActivity' in B and 'MinecraftPixelIconView' in MINECRAFT
+      and 'MinecraftPixelIconView(context, "slime")' in SLIME_FINDER)
 check("Floating Coordinate keeps per-location XYZ, icon, dimension and independent toggles",
       all(token in MINECRAFT for token in ['coordinate_entries', 'coordinate_master_on',
                                             'landmarkTypes', 'updateWaypoint(waypoint.copy(enabled = enabled))',
@@ -102,10 +105,11 @@ check("Coordinate overlay is a separate draggable overlay and survives panel col
       and 'MotionEvent.ACTION_MOVE' in MINECRAFT
       and 'wm.updateViewLayout(view, lp)' in MINECRAFT
       and 'minecraftModule?.dispose()' in B)
-check("Dimension Converter only scales Nether/Overworld and treats The End as unmapped",
-      all(token in MINECRAFT for token in ['xValue / 8.0', 'zValue / 8.0',
-                                            'xValue * 8.0', 'zValue * 8.0',
-                                            'TIDAK ADA RASIO BAKU UNTUK THE END']))
+check("Dimension Converter is full-screen, keyboard-focusable and only supports Nether/Overworld",
+      all(token in MINECRAFT_ACTIVITY for token in ['x / 8.0', 'z / 8.0', 'x * 8.0', 'z * 8.0',
+                                                     'listOf("Overworld", "Nether")', 'SOFT_INPUT_ADJUST_RESIZE'])
+      and "The End" not in MINECRAFT and "The End" not in MINECRAFT_ACTIVITY
+      and 'openMinecraftImmersiveFeature("dimension")' in B)
 check("Daftar Persiapan stores custom and completed tasks and displays progress",
       all(token in MINECRAFT for token in ['checklist_items', 'TAMBAH LANGKAH',
                                             'saveTasks(loadTasks().map', 'ProgressBar']))
@@ -137,20 +141,23 @@ check("Bottom dock uses four reference destinations and removes the standalone M
 check("Dock active state retains the underline and outline icon treatment",
       'tag = "hud-tab-indicator"' in B and 'LinearLayout.LayoutParams(-1, dp(2))' in B
       and 'FloatingPanelIconView(context, iconKind)' in B)
-check("Theme Studio recolors panel accents and CPU gauge only; it never modifies the mode hexagon",
+check("Theme Studio recolors panel accents, CPU gauge and icons without changing the mode hexagon",
       'GameSuiteTheme.accents.groupBy { it.family }' in B and 'GridLayout(context)' in B
       and 'coreEngineGaugeView?.setAccent(NEON)' in B
       and 'fun withAccent(accent: Int)' in HUD and 'view is HudCpuGaugeView' in B
       and 'modeHexagonView?.setThemeAccent' not in B and 'view is GameModeHexagonView' not in B
       and 'fun setThemeAccent' not in HEX
-      and 'if (view is FloatingPanelIconView)' not in B)
+      and 'if (view is FloatingPanelIconView)' in B
+      and 'view.setThemeAccent(accent)' in B
+      and 'is FloatingPanelIconView -> view.setThemeAccent(accent)' in THEME)
 check("Mode colors are fixed and independent from Theme Studio",
       all(x in HEX for x in ['GameModeProfileController.Mode.PERFORMANCE -> Color.rgb(239, 244, 252)',
                              'GameModeProfileController.Mode.BALANCED -> Color.rgb(49, 200, 255)',
                              'GameModeProfileController.Mode.BATTERY_SAVER -> Color.rgb(57, 255, 106)']))
-check("Balanced and Saver keep their own lightweight loops while Singularity uses static silver rails",
+check("Balanced and Saver keep their lightweight loops while Singularity has a restrained continuous orbital loop",
       all(x in HEX for x in ['drawBalancedPlasma(canvas, cx, cy, r)', 'drawSaverPlasma(canvas, cx, cy, r)',
-                             'drawSingularityRings(canvas, cx, cy, r)', 'repeatCount = ValueAnimator.INFINITE'])
+                             'startSingularityLoop()', 'drawSingularityRails(canvas, cx, cy, r)',
+                             'repeatCount = ValueAnimator.INFINITE', 'duration = 12_000L', 'singularitySpin'])
       and 'displayedMode == GameModeProfileController.Mode.PERFORMANCE ||' in HEX)
 check("Floating Panel removes the system-wide Refresh Rate tool",
       'toolRow("◷", "Refresh Rate"' not in B and "private fun renderRefreshRatePanel" not in B)
@@ -184,13 +191,13 @@ check("Panel keeps its established four-window geometry while the refresh worklo
       all(x in B for x in ['addWindow("left", leftDeck, leftLp)', 'addWindow("middle", middleDeck, middleLp)',
                       'addWindow("quick", quickDeck, quickLp)', 'addWindow("bottom", dock, dockLp)',
                       'handler.postDelayed(this, 2000L)']))
-check("Every Floating Panel glyph uses its own fixed-palette multicolor renderer",
+check("Floating Panel glyphs use purpose-specific artwork with Theme Studio accent colors",
       'HudLineIconView' not in B and 'FloatingPanelIconView' in B
       and all(x in PANEL_ICONS for x in ['"sensitivity", "touch"', '"nexus" ->', '"macro" ->',
           '"crosshair", "aim"', '"net", "network"', '"monitor" ->', '"thermal" ->',
-          'private fun primaryFor', 'private fun secondaryFor'])
+          'fun setThemeAccent(accent: Int)', 'private fun secondaryTone', 'GameSuiteTheme.color(context)'])
       and 'fun setTint' not in PANEL_ICONS
-      and 'is FloatingPanelIconView' not in B
+      and 'is FloatingPanelIconView' in B
       and 'if (view is HudLineIconView)' not in B)
 check("Icon artwork remains colorful in toggles, utility identities, dock and controls",
       all(x in B for x in ['FloatingPanelIconView(context, iconKind)',
