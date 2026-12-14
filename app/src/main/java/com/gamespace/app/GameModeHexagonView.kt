@@ -25,13 +25,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         strokeCap = Paint.Cap.ROUND
     }
     private val plasmaCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    private val plasmaOrbitRects = Array(3) { RectF() }
-    private val fourDPath = Path()
-    private val fourDPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
+
     private var phase = 0f
     private var displayedMode = initialMode
     private var activationProgress = 0f
@@ -404,7 +398,6 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         canvas.drawCircle(highlightX, highlightY, 1.65f * density, paint)
     }
 
-    /** Blue plasma halo and a few particles orbiting the Balanced core. */
     /** Static, thick silver rails: no particle swarm or continuously rotating 4D filaments. */
     private fun drawSingularityRings(canvas: Canvas, cx: Float, cy: Float, r: Float) {
         val orbit = RectF(cx - r * 2.05f, cy - r * 0.88f, cx + r * 2.05f, cy + r * 0.88f)
@@ -476,97 +469,6 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         )
         plasmaCorePaint.color = green
         canvas.drawCircle(px, py, 1.25f * density, plasmaCorePaint)
-    }
-
-    private fun drawPlasmaOrbit(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val radians = Math.toRadians(phase.toDouble())
-        for (ringIndex in 0..2) {
-            val count = when (ringIndex) { 0 -> 8; 1 -> 7; else -> 9 }
-            val baseRadius = when (ringIndex) { 0 -> 1.72f; 1 -> 2.28f; else -> 2.82f }
-            val speed = ringIndex + 1
-            for (index in 0 until count) {
-                val angle = radians * speed + index * (Math.PI * 2.0 / count) + ringIndex * 0.31
-                val pulse = 1f + 0.045f * sin(radians * speed + index * 1.37).toFloat()
-                val orbitX = r * baseRadius * pulse
-                val orbitY = r * (baseRadius * (0.43f + ringIndex * 0.055f)) * pulse
-                val x = cx + cos(angle).toFloat() * orbitX
-                val y = cy + sin(angle).toFloat() * orbitY
-                val particleRadius = (0.85f + (index % 3) * 0.28f) * density
-                val alpha = 120 + ((index * 17 + ringIndex * 29) % 110)
-                plasmaGlowPaint.color = Color.argb((alpha * 0.34f).toInt(), 226, 238, 255)
-                plasmaGlowPaint.strokeWidth = particleRadius * 3.4f
-                val tail = angle - 0.13
-                canvas.drawLine(
-                    x - cos(tail).toFloat() * particleRadius * (2.2f + ringIndex),
-                    y - sin(tail).toFloat() * particleRadius * (2.2f + ringIndex),
-                    x, y, plasmaGlowPaint
-                )
-                plasmaCorePaint.color = Color.argb(alpha.coerceIn(0, 255), 240, 246, 255)
-                canvas.drawCircle(x, y, particleRadius, plasmaCorePaint)
-                plasmaCorePaint.color = Color.argb((alpha * 0.32f).toInt(), 255, 255, 255)
-                canvas.drawCircle(x, y, particleRadius * 2.25f, plasmaCorePaint)
-            }
-        }
-        drawFourDimensionalPlasma(canvas, cx, cy, r)
-
-        // Reused orbit bounds and integer angular speeds keep the phase wrap seamless
-        // without allocating Paint/RectF/list objects on every frame.
-        for (index in 0..2) {
-            plasmaGlowPaint.color = Color.argb(42 + index * 12, 223, 233, 248)
-            plasmaGlowPaint.strokeWidth = 0.85f * density
-            val horizontal = r * (2.0f + index * 0.34f)
-            val vertical = r * (0.68f + index * 0.10f)
-            val orbit = plasmaOrbitRects[index].apply {
-                set(cx - horizontal, cy - vertical, cx + horizontal, cy + vertical)
-            }
-            canvas.save()
-            canvas.rotate(phase * (index + 1), cx, cy)
-            canvas.drawArc(orbit, 28f + index * 37f, 78f + index * 19f, false, plasmaGlowPaint)
-            canvas.restore()
-        }
-    }
-
-    /**
-     * Four projected 4D torus filaments around the silver energy core.
-     * Every angular rate is an integer multiple of the master phase, so 360° -> 0°
-     * returns to the same frame without a visible reset or a reverse-direction bounce.
-     */
-    private fun drawFourDimensionalPlasma(canvas: Canvas, cx: Float, cy: Float, r: Float) {
-        val master = Math.toRadians(phase.toDouble())
-        for (strand in 0 until 4) {
-            fourDPath.reset()
-            val steps = 112
-            for (step in 0..steps) {
-                val t = step * (Math.PI * 2.0 / steps)
-                val u = t + master * (strand + 1)
-                val v = t * 2.0 + master * (strand + 2) + strand * 0.42
-                val x = kotlin.math.cos(u) * kotlin.math.cos(v)
-                val y = kotlin.math.sin(u) * kotlin.math.cos(v)
-                val z = kotlin.math.sin(v)
-                val w = kotlin.math.sin(t * 3.0 + master * (strand + 3) + strand * 0.61)
-
-                // Rotate in X-W and Y-Z planes before perspective-projecting the 4D point.
-                val xwAngle = master * (strand + 1)
-                val yzAngle = master * (strand + 2)
-                val projectedX = x * kotlin.math.cos(xwAngle) - w * kotlin.math.sin(xwAngle)
-                val projectedW = x * kotlin.math.sin(xwAngle) + w * kotlin.math.cos(xwAngle)
-                val projectedY = y * kotlin.math.cos(yzAngle) - z * kotlin.math.sin(yzAngle)
-                val projectedZ = y * kotlin.math.sin(yzAngle) + z * kotlin.math.cos(yzAngle)
-                val perspective = 2.85 / (2.85 - projectedW * 0.62)
-                val px = cx + (projectedX * 0.82 + projectedZ * 0.20) * r * perspective
-                val py = cy + (projectedY * 0.73 - projectedZ * 0.18) * r * perspective
-                if (step == 0) fourDPath.moveTo(px.toFloat(), py.toFloat())
-                else fourDPath.lineTo(px.toFloat(), py.toFloat())
-            }
-            fourDPath.close()
-            fourDPaint.color = if (strand % 2 == 0) {
-                Color.argb(105 + strand * 20, 244, 248, 255)
-            } else {
-                Color.argb(82 + strand * 18, 183, 197, 218)
-            }
-            fourDPaint.strokeWidth = (0.8f + strand * 0.18f) * density
-            canvas.drawPath(fourDPath, fourDPaint)
-        }
     }
 
     private fun drawHex(canvas: Canvas, cx: Float, cy: Float, radius: Float, target: Paint) {
