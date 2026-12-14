@@ -360,7 +360,8 @@ class MinecraftPotionAssistantView(
                 addView(text(description, 8f, ink), LayoutParams(0, -2, 1f))
                 val slotKind = when {
                     description.contains("Botol Air", true) -> "brewing_slot_bottle"
-                    description.contains("Bubuk Blaze", true) -> "brewing_slot_fuel"
+                    description.contains("Bubuk Blaze", true) ||
+                        description.contains("bahan bakar", true) -> "brewing_slot_fuel"
                     else -> "brewing_slot_top"
                 }
                 addView(MinecraftPixelIconView(context, slotKind),
