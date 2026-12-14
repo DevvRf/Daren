@@ -899,9 +899,36 @@ class MinecraftPixelIconView(context: Context, private val kind: String, private
         canvas.save(); canvas.translate((width-side)/2f,(height-side)/2f); canvas.scale(side/16f,side/16f)
         when(kind.lowercase(Locale.ROOT)) {
             "minecraft" -> {
-                block(canvas,1,3,14,11,Color.rgb(120,78,48)); block(canvas,1,3,14,3,Color.rgb(76,153,57))
-                block(canvas,1,3,14,1,Color.rgb(106,191,67)); block(canvas,2,6,3,2,Color.rgb(93,61,40))
-                block(canvas,7,7,3,2,Color.rgb(61,43,34)); block(canvas,11,5,3,3,Color.rgb(136,91,56))
+                // Isometric grass block modeled after Minecraft's in-game block texture.
+                val topFace = Path().apply {
+                    moveTo(8f, 1f); lineTo(15f, 5f); lineTo(8f, 9f); lineTo(1f, 5f); close()
+                }
+                val leftFace = Path().apply {
+                    moveTo(1f, 5f); lineTo(8f, 9f); lineTo(8f, 16f); lineTo(1f, 12f); close()
+                }
+                val rightFace = Path().apply {
+                    moveTo(8f, 9f); lineTo(15f, 5f); lineTo(15f, 12f); lineTo(8f, 16f); close()
+                }
+                paint.color = Color.rgb(91, 59, 43); canvas.drawPath(leftFace, paint)
+                paint.color = Color.rgb(127, 82, 52); canvas.drawPath(rightFace, paint)
+                paint.color = Color.rgb(63, 143, 53); canvas.drawPath(topFace, paint)
+                paint.color = Color.rgb(106, 184, 66)
+                block(canvas, 4, 3, 3, 1, paint.color); block(canvas, 9, 5, 2, 1, paint.color)
+                paint.color = Color.rgb(122, 194, 73)
+                block(canvas, 3, 4, 2, 1, paint.color); block(canvas, 8, 2, 2, 1, paint.color)
+                paint.color = Color.rgb(48, 111, 43)
+                block(canvas, 2, 5, 2, 1, paint.color); block(canvas, 11, 5, 2, 1, paint.color)
+                paint.color = Color.rgb(75, 48, 36)
+                block(canvas, 3, 8, 2, 1, paint.color); block(canvas, 5, 10, 2, 2, paint.color)
+                paint.color = Color.rgb(156, 104, 63)
+                block(canvas, 10, 10, 2, 1, paint.color); block(canvas, 9, 12, 2, 1, paint.color)
+                paint.color = Color.rgb(78, 50, 37)
+                block(canvas, 11, 7, 1, 2, paint.color); block(canvas, 3, 11, 2, 1, paint.color)
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = .55f
+                paint.color = Color.rgb(37, 54, 39)
+                canvas.drawPath(topFace, paint); canvas.drawPath(leftFace, paint); canvas.drawPath(rightFace, paint)
+                paint.style = Paint.Style.FILL
             }
             "compass" -> {
                 block(canvas,2,2,12,12,Color.rgb(61,65,67)); block(canvas,3,1,10,1,Color.LTGRAY)
