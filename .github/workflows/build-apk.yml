@@ -47,22 +47,36 @@ jobs:
       - name: Generate spaceship and Singularity intro MP4 assets
         run: python3 generate_intro_videos.py
 
-      - name: Validate redesigned Floating Panel and core modules
-        run: |
-          python3 validate_cubereactor_package_shortcuts.py
-          python3 validate_floating_panel_flagship.py
-          python3 validate_floating_panel_layout.py
-          python3 validate_sensitivity_module.py
-          python3 validate_shizuku_integration.py
-          python3 validate_gamesuite_flagship_update.py
-          python3 validate_theme_nexus_update.py
-          python3 validate_game_mode_profiles.py
-          python3 validate_core_support_flagship.py
-          python3 validate_game_lab.py
-          python3 validate_offline_music.py
-          python3 validate_arkcube_redesign.py
-          python3 validate_reactor_core_stopwatch.py
-          python3 validate_macro_repeat.py
+      - name: Validate CubeReactor package shortcuts
+        run: python3 validate_cubereactor_package_shortcuts.py
+      - name: Validate Floating Panel flagship behaviour
+        run: python3 validate_floating_panel_flagship.py
+      - name: Validate Floating Panel layout
+        run: python3 validate_floating_panel_layout.py
+      - name: Validate Sensitivity module
+        run: python3 validate_sensitivity_module.py
+      - name: Validate Shizuku integration
+        run: python3 validate_shizuku_integration.py
+      - name: Validate Game Suite flagship update
+        run: python3 validate_gamesuite_flagship_update.py
+      - name: Validate Theme Studio and Nexus
+        run: python3 validate_theme_nexus_update.py
+      - name: Validate Game Mode profiles and Singularity
+        run: python3 validate_game_mode_profiles.py
+      - name: Validate Core and Support home cards
+        run: python3 validate_core_support_flagship.py
+      - name: Validate Minecraft in-game overlay
+        run: python3 validate_minecraft_in_game_overlay.py
+      - name: Validate Game Lab
+        run: python3 validate_game_lab.py
+      - name: Validate Offline Music
+        run: python3 validate_offline_music.py
+      - name: Validate legacy redesign regression
+        run: python3 validate_arkcube_redesign.py
+      - name: Validate Reactor Core and Stopwatch
+        run: python3 validate_reactor_core_stopwatch.py
+      - name: Validate Macro Repeat
+        run: python3 validate_macro_repeat.py
 
       - name: Build Public debug APK
         run: gradle assemblePublicDebug --no-daemon --max-workers=1
