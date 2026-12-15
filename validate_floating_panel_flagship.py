@@ -53,9 +53,9 @@ mode_end = B.index("orderedModes.forEach", mode_start)
 mode_order = B[mode_start:mode_end]
 check("Mode activation buttons are ordered Singularity left, Balanced center and Saver right",
       mode_order.index("Mode.PERFORMANCE") < mode_order.index("Mode.BALANCED") < mode_order.index("Mode.BATTERY_SAVER"))
-check("Singularity is mostly static, uses a short activation pulse and skips heavy particle rendering",
-      'duration = 850L' in HEX and 'drawSingularityRings(canvas, cx, cy, r)' in HEX
-      and 'displayedMode == GameModeProfileController.Mode.PERFORMANCE ||' in HEX
+check("Singularity uses a short activation pulse, restrained orbital motion and lightweight geometry",
+      'duration = 850L' in HEX and 'duration = if (singularity) 18_000L else 5_200L' in HEX
+      and 'if (singularity) {' in HEX and 'drawHex(canvas, cx, cy, radius * 1.015f, paint)' in HEX
       and 'drawFourDimensionalPlasma' not in HEX and 'drawPlasmaOrbit' not in HEX)
 check("Singularity rails and chassis are thicker than the baseline radar strokes",
       'paint.strokeWidth = 3.1f * density' in HEX and 'paint.strokeWidth = 3.0f * density' in HEX
@@ -95,7 +95,9 @@ check("Minecraft category contains five tools and opens the three wide-screen he
       all(name in MINECRAFT for name in ['Koordinat Mengambang', 'Pengubah Dimensi', 'Daftar Persiapan', 'Asisten Ramuan', 'Slime Chunk Finder'])
       and all(icon in MINECRAFT for icon in ['"minecraft"', '"compass"', '"obsidian"', '"checklist"', '"potion"', '"slime"'])
       and all(call in MINECRAFT for call in ['onOpenImmersiveFeature("potion")', 'onOpenImmersiveFeature("dimension")', 'onOpenImmersiveFeature("slime")'])
-      and 'MinecraftFeatureActivity' in B and 'MinecraftPixelIconView' in MINECRAFT
+      and 'openMinecraftImmersiveFeature(feature)' in B
+      and 'onOpenImmersiveFeature = { feature -> openMinecraftImmersiveFeature(feature) }' in B
+      and 'MinecraftPixelIconView' in MINECRAFT
       and 'MinecraftPixelIconView(context, "slime")' in SLIME_FINDER)
 check("Floating Coordinate keeps per-location XYZ, icon, dimension and independent toggles",
       all(token in MINECRAFT for token in ['coordinate_entries', 'coordinate_master_on',
