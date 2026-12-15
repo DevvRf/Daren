@@ -96,7 +96,7 @@ jobs:
           PYCODE
 
       - name: Prepare permanent release signing key
-        if: env.CUBEREACTOR_KEYSTORE_BASE64 != '' && env.CUBEREACTOR_KEYSTORE_PASSWORD != '' && env.CUBEREACTOR_KEY_ALIAS != '' && env.CUBEREACTOR_KEY_PASSWORD != ''
+        if: env.CUBEREACTOR_KEYSTORE_BASE64 != '' && env.CUBEREACTOR_KEYSTORE_PASSWORD != '' && env.CUBEREACTOR_KEY_ALIAS != '' && env.CUBEREACTOR_KEY_PASSWORD != '' && env.CUBEREACTOR_ADMOB_APP_ID != '' && env.CUBEREACTOR_REWARDED_AD_UNIT_ID != ''
         run: |
           KEYSTORE_PATH="$RUNNER_TEMP/cubereactor-release.jks"
           printf '%s' "$CUBEREACTOR_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
@@ -108,7 +108,7 @@ jobs:
       - name: Build signed Public and Developer release APKs
         if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
         run: |
-          gradle assemblePublicRelease assembleDeveloperRelease --no-daemon --max-workers=1
+          gradle assemblePublicRelease assembleDeveloperRelease -PcubereactorAdmobAppId="$CUBEREACTOR_ADMOB_APP_ID" -PcubereactorRewardedAdUnitId="$CUBEREACTOR_REWARDED_AD_UNIT_ID" --no-daemon --max-workers=1
 
       - name: Verify release APK package IDs
         if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
