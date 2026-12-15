@@ -3,6 +3,14 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseStoreFilePath = providers.environmentVariable("CUBEREACTOR_RELEASE_STORE_FILE").orNull
+val releaseStorePasswordValue = providers.environmentVariable("CUBEREACTOR_RELEASE_STORE_PASSWORD").orNull
+val releaseKeyAliasValue = providers.environmentVariable("CUBEREACTOR_RELEASE_KEY_ALIAS").orNull
+val releaseKeyPasswordValue = providers.environmentVariable("CUBEREACTOR_RELEASE_KEY_PASSWORD").orNull
+val releaseSigningConfigured = listOf(
+    releaseStoreFilePath, releaseStorePasswordValue, releaseKeyAliasValue, releaseKeyPasswordValue
+).all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.gamespace.app" // Stable Kotlin/R/BuildConfig namespace; installed package IDs are set by applicationId.
     compileSdk = 35
@@ -48,9 +56,23 @@ android {
 
     externalNativeBuild { cmake { path = file("src/main/cpp/CMakeLists.txt"); version = "3.22.1" } }
 
+    signingConfigs {
+        create("cubereactorRelease") {
+            if (releaseSigningConfigured) {
+                storeFile = file(requireNotNull(releaseStoreFilePath))
+                storePassword = requireNotNull(releaseStorePasswordValue)
+                keyAlias = requireNotNull(releaseKeyAliasValue)
+                keyPassword = requireNotNull(releaseKeyPasswordValue)
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
+            if (releaseSigningConfigured) {
+                signingConfig = signingConfigs.getByName("cubereactorRelease")
+            }
         }
     }
 

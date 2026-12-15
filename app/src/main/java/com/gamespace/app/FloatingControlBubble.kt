@@ -106,6 +106,7 @@ class FloatingControlBubble(
     private var premiumGateRestoreExpanded = false
     private var minecraftFeatureHidden = false
     private var minecraftFeatureRestoreExpanded = false
+    private var minecraftInGameOverlay: MinecraftInGameOverlay? = null
     private var telemetryGeneration = 0L
     private var metricsReadToken = 0L
     private var fpsReadToken = 0L
@@ -306,7 +307,7 @@ class FloatingControlBubble(
         premiumGateRestoreExpanded = false
     }
 
-    /** Launch a Minecraft helper as a full-screen Activity and release panel-only resources. */
+    /** Opens the helper as an overlay above Minecraft; no Activity is launched. */
     private fun openMinecraftImmersiveFeature(feature: String) {
         if (disposed || minecraftFeatureHidden) return
         minecraftFeatureRestoreExpanded = expanded
@@ -320,13 +321,15 @@ class FloatingControlBubble(
         clearPanelReferences()
         notifyRecoveryEligibility()
         try {
-            context.startActivity(
-                Intent(context, MinecraftFeatureActivity::class.java)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    .putExtra(MinecraftFeatureActivity.EXTRA_FEATURE, feature)
-            )
+            val overlay = MinecraftInGameOverlay(context, feature) {
+                restoreAfterMinecraftFeature()
+            }
+            minecraftInGameOverlay = overlay
+            if (!overlay.show()) throw IllegalStateException("Minecraft overlay tidak dapat dipasang.")
         } catch (error: Throwable) {
-            android.util.Log.e("CubeReactor/Minecraft", "Could not open Minecraft helper", error)
+            android.util.Log.e("CubeReactor/Minecraft", "Could not open in-game Minecraft helper", error)
+            minecraftInGameOverlay?.dismiss(restore = false)
+            minecraftInGameOverlay = null
             minecraftFeatureHidden = false
             if (minecraftFeatureRestoreExpanded) expandPanel() else showEdgeIndicator()
             minecraftFeatureRestoreExpanded = false
@@ -334,9 +337,10 @@ class FloatingControlBubble(
         }
     }
 
-    /** Called by MinecraftFeatureActivity after the player exits the full-screen helper. */
+    /** Restore the previous panel state after the in-game tool is removed. */
     fun restoreAfterMinecraftFeature() {
         handler.post {
+            minecraftInGameOverlay = null
             if (disposed || !minecraftFeatureHidden) return@post
             minecraftFeatureHidden = false
             if (minecraftFeatureRestoreExpanded) expandPanel() else showEdgeIndicator()
@@ -344,7 +348,7 @@ class FloatingControlBubble(
         }
     }
 
-    /** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
+/** True only when the panel is unexpectedly absent, not while an editor owns the screen. */
     fun needsUnexpectedRecovery(): Boolean {
         if (disposed || isIntentionalOverlayHide()) return false
         return windows.values.none { it.first.isAttachedToWindow }
@@ -4152,6 +4156,8 @@ class FloatingControlBubble(
     fun hide() {
         stopMusicPanelRefresh()
         GameSuiteMusicPlayer.stopIfOwner(context, GameSuiteMusicPlayer.OWNER_GAME)
+        minecraftInGameOverlay?.dismiss(restore = false)
+        minecraftInGameOverlay = null
         disposed = true
         minecraftFeatureHidden = false
         minecraftFeatureRestoreExpanded = false

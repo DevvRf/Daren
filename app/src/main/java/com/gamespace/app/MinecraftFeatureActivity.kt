@@ -8,6 +8,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.view.Gravity
 import android.view.WindowManager
+import android.view.View
+import android.content.Context
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -26,18 +28,10 @@ class MinecraftFeatureActivity : Activity() {
         window.statusBarColor = Color.rgb(10, 19, 16)
         window.navigationBarColor = Color.rgb(8, 14, 12)
         window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
-        val content = when (intent.getStringExtra(EXTRA_FEATURE)) {
-            "slime" -> MinecraftSlimeChunkFinderView(this) { finish() }
-            "dimension" -> MinecraftDimensionChangerView(this) { finish() }
-            else -> MinecraftPotionAssistantView(this) { finish() }
-        }
-        val scroll = ScrollView(this).apply {
-            isFillViewport = true
-            clipToPadding = false
-            setBackgroundColor(Color.rgb(13, 22, 18))
-            addView(content, android.widget.FrameLayout.LayoutParams(-1, -2))
-        }
-        setContentView(scroll)
+        setContentView(createMinecraftFeatureContent(
+            this,
+            intent.getStringExtra(EXTRA_FEATURE) ?: "potion"
+        ) { finish() })
     }
 
     override fun onDestroy() {
@@ -48,6 +42,21 @@ class MinecraftFeatureActivity : Activity() {
             }
         }
         super.onDestroy()
+    }
+}
+
+/** Shared view factory for the in-game overlay and the legacy Activity fallback. */
+internal fun createMinecraftFeatureContent(context: Context, feature: String, onBack: () -> Unit): View {
+    val content = when (feature) {
+        "slime" -> MinecraftSlimeChunkFinderView(context, onBack)
+        "dimension" -> MinecraftDimensionChangerView(context, onBack)
+        else -> MinecraftPotionAssistantView(context, onBack)
+    }
+    return ScrollView(context).apply {
+        isFillViewport = true
+        clipToPadding = false
+        setBackgroundColor(Color.rgb(13, 22, 18))
+        addView(content, android.widget.FrameLayout.LayoutParams(-1, -2))
     }
 }
 
@@ -111,6 +120,12 @@ private class MinecraftDimensionChangerView(
     }
 
     private fun render() {
+        val landscape = context.resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        orientation = if (landscape) HORIZONTAL else VERTICAL
+        val leftColumn = LinearLayout(context).apply { orientation = VERTICAL }
+        val rightColumn = LinearLayout(context).apply { orientation = VERTICAL }
+
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -132,9 +147,9 @@ private class MinecraftDimensionChangerView(
                 setPadding(0, dp(4), 0, 0)
             })
         })
-        addView(header, LayoutParams(-1, -2))
-        addView(label(
-            "Hitung koordinat portal dengan rasio X/Z 8:1. Masukkan koordinat blok, bukan koordinat chunk.",
+        leftColumn.addView(header, LayoutParams(-1, -2))
+        leftColumn.addView(label(
+            "Konversi koordinat portal dengan rasio X/Z 8:1. Masukkan koordinat blok, bukan koordinat chunk.",
             9f, muted
         ).apply { setPadding(dp(3), dp(11), dp(3), dp(6)) })
 
@@ -160,20 +175,20 @@ private class MinecraftDimensionChangerView(
         fields.addView(xCol, LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
         fields.addView(zCol, LayoutParams(0, -2, 1f))
         coordinateCard.addView(fields)
-        addView(coordinateCard, LayoutParams(-1, -2))
+        leftColumn.addView(coordinateCard, LayoutParams(-1, -2))
 
-        addView(label("DARI DIMENSI", 8f, Color.rgb(151, 208, 124), true).apply {
-            setPadding(dp(3), dp(13), dp(3), dp(6))
+        rightColumn.addView(label("DARI DIMENSI", 8f, Color.rgb(151, 208, 124), true).apply {
+            setPadding(dp(3), dp(2), dp(3), dp(6))
         })
         sourceRow = dimensionRow(true)
-        addView(sourceRow, LayoutParams(-1, -2))
-        addView(label("KE DIMENSI", 8f, Color.rgb(151, 208, 124), true).apply {
-            setPadding(dp(3), dp(13), dp(3), dp(6))
+        rightColumn.addView(sourceRow, LayoutParams(-1, -2))
+        rightColumn.addView(label("KE DIMENSI", 8f, Color.rgb(151, 208, 124), true).apply {
+            setPadding(dp(3), dp(12), dp(3), dp(6))
         })
         destinationRow = dimensionRow(false)
-        addView(destinationRow, LayoutParams(-1, -2))
+        rightColumn.addView(destinationRow, LayoutParams(-1, -2))
 
-        addView(label("HITUNG KOORDINAT", 10f, Color.WHITE, true).apply {
+        rightColumn.addView(label("HITUNG KOORDINAT", 10f, Color.WHITE, true).apply {
             gravity = Gravity.CENTER
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
@@ -192,11 +207,19 @@ private class MinecraftDimensionChangerView(
             setPadding(dp(12), dp(13), dp(12), dp(13))
             background = card(Color.rgb(22, 37, 28), Color.rgb(76, 120, 73))
         }
-        addView(result, LayoutParams(-1, -2).apply { topMargin = dp(8) })
-        addView(label(
-            "Rasio portal: 1 blok Nether = 8 blok Overworld. Ini perkiraan lokasi portal; posisi aman dan koneksi portal tetap perlu diperiksa di dunia.",
+        rightColumn.addView(result, LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        rightColumn.addView(label(
+            "Rasio portal: 1 blok Nether = 8 blok Overworld. Hasil adalah titik awal; koneksi portal tetap perlu diperiksa di dunia.",
             8f, muted
         ).apply { setPadding(dp(3), dp(10), dp(3), 0) })
+
+        if (landscape) {
+            addView(leftColumn, LayoutParams(0, -2, 0.48f).apply { marginEnd = dp(12) })
+            addView(rightColumn, LayoutParams(0, -2, 0.52f))
+        } else {
+            addView(leftColumn, LayoutParams(-1, -2))
+            addView(rightColumn, LayoutParams(-1, -2))
+        }
     }
 
     private fun dimensionRow(isSource: Boolean): LinearLayout {

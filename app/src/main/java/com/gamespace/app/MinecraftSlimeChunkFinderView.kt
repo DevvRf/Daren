@@ -1,6 +1,9 @@
 package com.gamespace.app
 
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.res.Configuration
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -75,6 +78,9 @@ class MinecraftSlimeChunkFinderView(
     private lateinit var mapView: SlimeChunkMapView
     private lateinit var selectedInfo: TextView
     private lateinit var nearestInfo: TextView
+    private var selectedChunkX = 0
+    private var selectedChunkZ = 0
+    private var nearestCopyText = ""
 
     init {
         orientation = VERTICAL
@@ -144,10 +150,25 @@ class MinecraftSlimeChunkFinderView(
     }
 
     private fun render() {
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        orientation = if (landscape) HORIZONTAL else VERTICAL
+        setPadding(dp(8), dp(6), dp(8), dp(10))
+        background = GradientDrawable(
+            GradientDrawable.Orientation.TL_BR,
+            intArrayOf(Color.rgb(13, 24, 21), Color.rgb(22, 39, 29), Color.rgb(13, 20, 25))
+        )
+        val controls = LinearLayout(context).apply { orientation = VERTICAL }
+        val mapColumn = LinearLayout(context).apply { orientation = VERTICAL }
+
+        fun sectionView(name: String) = text(name.uppercase(), 8f, Color.rgb(151, 208, 124), true).apply {
+            letterSpacing = .10f
+            setPadding(dp(2), dp(9), dp(2), dp(5))
+        }
+
         val header = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+            setPadding(dp(10), dp(8), dp(10), dp(8))
             background = card(Color.rgb(24, 43, 31), Color.rgb(89, 145, 78))
         }
         header.addView(TextView(context).apply {
@@ -159,85 +180,114 @@ class MinecraftSlimeChunkFinderView(
             isFocusable = true
             setOnClickListener { onBack() }
         }, LayoutParams(dp(34), dp(38)))
-        header.addView(MinecraftPixelIconView(context, "slime"), LayoutParams(dp(42), dp(42)).apply {
+        header.addView(MinecraftPixelIconView(context, "slime"), LayoutParams(dp(40), dp(40)).apply {
             marginStart = dp(7)
             marginEnd = dp(9)
         })
         header.addView(LinearLayout(context).apply {
             orientation = VERTICAL
             addView(text("SLIME CHUNK FINDER", 12f, Color.WHITE, true))
-            addView(text("MINECRAFT BEDROCK  ·  MCPE", 7f, Color.rgb(164, 211, 137)).apply {
+            addView(text("BEDROCK / MCPE  ·  CHUNK INTELLIGENCE", 7f, Color.rgb(164, 211, 137)).apply {
                 setPadding(0, dp(4), 0, 0)
             })
         }, LayoutParams(0, -2, 1f))
-        addView(header, LayoutParams(-1, -2))
+        controls.addView(header, LayoutParams(-1, -2))
+        controls.addView(text(
+            "Temukan chunk slime dari koordinat blok. Ketuk peta untuk melihat batas 16×16 blok dan menyalin lokasi farm.",
+            8.2f, muted
+        ).apply { setPadding(dp(3), dp(8), dp(3), dp(2)) })
+        controls.addView(sectionView("Koordinat dunia"))
 
-        addView(text(
-            "Peta chunk bergaya Minecraft. Hijau = Slime Chunk, gelap = chunk biasa. Ketuk kotak mana pun untuk melihat koordinatnya.",
-            8.5f, muted
-        ).apply { setPadding(dp(3), dp(9), dp(3), dp(2)) })
-
-        section("Koordinat dunia")
         val coords = LinearLayout(context).apply { orientation = HORIZONTAL }
         xInput = field("X blok")
         zInput = field("Z blok")
         coords.addView(inputColumn("X", xInput), LayoutParams(0, -2, 1f).apply { marginEnd = dp(7) })
         coords.addView(inputColumn("Z", zInput), LayoutParams(0, -2, 1f))
-        addView(coords, LayoutParams(-1, -2))
+        controls.addView(coords, LayoutParams(-1, -2))
 
-        seedInput = field("Seed (opsional)", numeric = false)
-        addView(text("WORLD SEED · OPSIONAL", 7f, muted, true).apply {
+        seedInput = field("Seed / nama dunia (catatan)", numeric = false)
+        controls.addView(text("CATATAN DUNIA · OPSIONAL", 7f, muted, true).apply {
             setPadding(dp(2), dp(8), dp(2), dp(4))
         })
-        addView(seedInput, LayoutParams(-1, dp(43)))
-        addView(text(
-            "Catatan Bedrock: seed tidak mengubah lokasi Slime Chunk. Kolom ini hanya untuk catatan dunia dan tidak digunakan dalam perhitungan.",
-            7.2f, Color.rgb(185, 190, 154)
+        controls.addView(seedInput, LayoutParams(-1, dp(42)))
+        controls.addView(text(
+            "Perhitungan Bedrock di alat ini memakai koordinat chunk; catatan ini tidak mengubah hasil. Java Edition memakai metode berbeda.",
+            7.1f, Color.rgb(185, 190, 154)
         ).apply { setPadding(dp(3), dp(5), dp(3), 0) })
+        controls.addView(button("PERBARUI PETA") { updateMapFromInputs() },
+            LayoutParams(-1, dp(40)).apply { topMargin = dp(8) })
 
-        addView(button("BUAT PETA DI SEKITAR KOORDINAT") { updateMapFromInputs() },
-            LayoutParams(-1, dp(43)).apply { topMargin = dp(10) })
+        controls.addView(sectionView("Slime Chunk terdekat"))
+        nearestInfo = text("Masukkan X dan Z untuk mencari chunk terdekat.", 8.1f, muted).apply {
+            setPadding(dp(9), dp(8), dp(9), dp(8))
+            background = card()
+        }
+        controls.addView(nearestInfo, LayoutParams(-1, -2))
+        val nearestActions = LinearLayout(context).apply { orientation = HORIZONTAL }
+        nearestActions.addView(button("CARI TERDEKAT") { findNearest() },
+            LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
+        nearestActions.addView(button("SALIN") { copyText("Nearest slime chunk", nearestCopyText) },
+            LayoutParams(dp(75), dp(38)))
+        controls.addView(nearestActions, LayoutParams(-1, -2).apply { topMargin = dp(6) })
 
-        section("Peta chunk · area 11 × 11")
+        mapColumn.addView(sectionView("Peta chunk · area 11 × 11"))
         val mapFrame = LinearLayout(context).apply {
             orientation = VERTICAL
-            setPadding(dp(7), dp(8), dp(7), dp(8))
+            setPadding(dp(7), dp(7), dp(7), dp(7))
             background = card(Color.rgb(10, 19, 17), Color.rgb(54, 91, 58))
         }
         mapView = SlimeChunkMapView(context, 0, 0) { chunkX, chunkZ, isSlime ->
             showSelectedChunk(chunkX, chunkZ, isSlime)
         }
-        mapFrame.addView(mapView, LayoutParams(-1, dp(300)))
+        mapFrame.addView(mapView, LayoutParams(-1, dp(if (landscape) 205 else 270)))
         val legend = LinearLayout(context).apply {
             orientation = HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(8), 0, 0)
+            setPadding(0, dp(7), 0, 0)
         }
-        legend.addView(legendItem(Color.rgb(117, 202, 79), "Slime Chunk"))
-        legend.addView(legendItem(Color.rgb(49, 63, 57), "Chunk biasa"))
-        legend.addView(legendItem(Color.rgb(255, 213, 91), "Posisi awal"))
+        legend.addView(legendItem(Color.rgb(117, 202, 79), "Slime"))
+        legend.addView(legendItem(Color.rgb(49, 63, 57), "Biasa"))
+        legend.addView(legendItem(Color.rgb(255, 213, 91), "Awal"))
         mapFrame.addView(legend)
-        addView(mapFrame, LayoutParams(-1, -2))
+        mapColumn.addView(mapFrame, LayoutParams(-1, -2))
+        mapColumn.addView(sectionView("Chunk terpilih"))
 
-        selectedInfo = text("Pilih salah satu kotak chunk pada peta.", 8.5f, ink, true).apply {
-            setPadding(dp(10), dp(10), dp(10), dp(10))
+        selectedInfo = text("Pilih satu kotak pada peta.", 8.2f, ink, true).apply {
+            setPadding(dp(9), dp(9), dp(9), dp(9))
             background = card(Color.rgb(25, 40, 31), Color.rgb(73, 112, 69))
         }
-        addView(selectedInfo, LayoutParams(-1, -2).apply { topMargin = dp(7) })
-
-        section("Slime Chunk terdekat")
-        nearestInfo = text("Masukkan X dan Z untuk mencari chunk terdekat.", 8.5f, muted).apply {
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            background = card()
-        }
-        addView(nearestInfo, LayoutParams(-1, -2))
-        addView(button("CARI SLIME CHUNK TERDEKAT") { findNearest() },
-            LayoutParams(-1, dp(42)).apply { topMargin = dp(7) })
-        addView(text(
-            "Syarat slime muncul: di Slime Chunk pada Y di bawah 40. Pastikan tingkat kesulitan bukan Peaceful dan area spawn cukup luas.",
+        mapColumn.addView(selectedInfo, LayoutParams(-1, -2))
+        val selectedActions = LinearLayout(context).apply { orientation = HORIZONTAL }
+        selectedActions.addView(button("SALIN KOORDINAT CHUNK") {
+            copyText("Slime chunk coordinates", "Chunk X $selectedChunkX, Z $selectedChunkZ")
+        }, LayoutParams(0, dp(38), 1f).apply { marginEnd = dp(5) })
+        selectedActions.addView(button("SALIN BATAS BLOK") {
+            val minX = selectedChunkX.toLong() * 16L
+            val minZ = selectedChunkZ.toLong() * 16L
+            val maxX = minX + 15L
+            val maxZ = minZ + 15L
+            copyText("Slime chunk block range", "X $minX..$maxX, Z $minZ..$maxZ")
+        }, LayoutParams(0, dp(38), 1f))
+        mapColumn.addView(selectedActions, LayoutParams(-1, -2).apply { topMargin = dp(6) })
+        mapColumn.addView(text(
+            "Panduan farm: slime dapat muncul di Slime Chunk pada Y di bawah 40. Pastikan area spawn cukup luas dan tingkat kesulitan bukan Peaceful.",
             7.3f, muted
-        ).apply { setPadding(dp(4), dp(10), dp(4), 0) })
+        ).apply { setPadding(dp(4), dp(9), dp(4), 0) })
+
+        if (landscape) {
+            addView(controls, LayoutParams(0, -2, 0.43f).apply { marginEnd = dp(11) })
+            addView(mapColumn, LayoutParams(0, -2, 0.57f))
+        } else {
+            addView(controls, LayoutParams(-1, -2))
+            addView(mapColumn, LayoutParams(-1, -2))
+        }
         updateMap(0, 0)
+    }
+
+    private fun copyText(label: String, value: String) {
+        if (value.isBlank()) return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        clipboard.setPrimaryClip(ClipData.newPlainText(label, value))
     }
 
     private fun inputColumn(caption: String, input: EditText) = LinearLayout(context).apply {
@@ -282,6 +332,8 @@ class MinecraftSlimeChunkFinderView(
     }
 
     private fun showSelectedChunk(chunkX: Int, chunkZ: Int, isSlime: Boolean) {
+        selectedChunkX = chunkX
+        selectedChunkZ = chunkZ
         val minX = chunkX.toLong() * 16L
         val minZ = chunkZ.toLong() * 16L
         val status = if (isSlime) "SLIME CHUNK" else "CHUNK BIASA"
@@ -332,6 +384,7 @@ class MinecraftSlimeChunkFinderView(
         val originX = bestX.toLong() * 16L
         val originZ = bestZ.toLong() * 16L
         val distanceLabel = String.format(java.util.Locale.US, "%.1f", sqrt(bestDistance))
+        nearestCopyText = "Chunk X $bestX, Z $bestZ · block origin X $originX, Z $originZ"
         nearestInfo.text = "Chunk X " + bestX + ", Z " + bestZ + "  ·  " +
             distanceLabel + " chunk dari posisi awal\nMulai blok: X " + originX + ", Z " + originZ
         nearestInfo.setTextColor(Color.rgb(182, 236, 151))

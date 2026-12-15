@@ -9,6 +9,7 @@ import android.graphics.Path
 import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
+import android.os.SystemClock
 import android.view.View
 import android.view.animation.LinearInterpolator
 import kotlin.math.PI
@@ -27,6 +28,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
     private val plasmaCorePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
 
     private var phase = 0f
+    private var lastLoopFrameAt = 0L
     private var displayedMode = initialMode
     private var activationProgress = 0f
     private var activationAnimator: ValueAnimator? = null
@@ -71,7 +73,7 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
         applying = false
         revealAnimator?.cancel()
         energyReveal = 0f
-        if (displayedMode != GameModeProfileController.Mode.PERFORMANCE) startRotationLoop()
+        startRotationLoop()
         revealAnimator = ValueAnimator.ofFloat(0f, 1f).apply {
             duration = if (displayedMode == GameModeProfileController.Mode.PERFORMANCE) 760L else 2_050L
             interpolator = android.view.animation.DecelerateInterpolator(1.25f)
@@ -99,13 +101,13 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
             displayedMode = next
         }
         if (next == GameModeProfileController.Mode.PERFORMANCE) {
-            // Singularity is deliberately static outside its short apply cue.
+            // Slow orbital movement keeps Singularity alive without making the UI busy.
             rotationAnimator?.cancel()
             rotationAnimator = null
             phase = 0f
-        } else if (isAttachedToWindow && !applying) {
-            startRotationLoop()
+            lastLoopFrameAt = 0L
         }
+        if (isAttachedToWindow && !applying) startRotationLoop()
         fromValues = FloatArray(6) { i -> fromValues[i] + (toValues[i] - fromValues[i]) * transition }
         fromColor = blendColor(fromColor, toColor, transition)
         toValues = valuesFor(next)
@@ -157,19 +159,26 @@ class GameModeHexagonView(context: Context, initialMode: GameModeProfileControll
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
-        if (!applying && displayedMode != GameModeProfileController.Mode.PERFORMANCE) startRotationLoop()
+        if (!applying) startRotationLoop()
     }
 
     private fun startRotationLoop() {
-        if (applying || displayedMode == GameModeProfileController.Mode.PERFORMANCE ||
-            rotationAnimator?.isRunning == true) return
+        if (applying || rotationAnimator?.isRunning == true) return
+        val singularity = displayedMode == GameModeProfileController.Mode.PERFORMANCE
+        lastLoopFrameAt = 0L
         rotationAnimator = ValueAnimator.ofFloat(0f, 360f).apply {
-            duration = 5200L
+            // Slow, precise loop for the highest-performance profile.
+            duration = if (singularity) 18_000L else 5_200L
             repeatCount = ValueAnimator.INFINITE
             interpolator = LinearInterpolator()
             addUpdateListener {
-                phase = it.animatedValue as Float
-                invalidate()
+                val now = SystemClock.uptimeMillis()
+                val frameInterval = if (singularity) 33L else 16L
+                if (now - lastLoopFrameAt >= frameInterval) {
+                    lastLoopFrameAt = now
+                    phase = it.animatedValue as Float
+                    invalidate()
+                }
             }
             start()
         }

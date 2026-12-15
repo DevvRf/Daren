@@ -13,6 +13,12 @@ jobs:
     env:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
+      CUBEREACTOR_KEYSTORE_BASE64: ${{ secrets.CUBEREACTOR_KEYSTORE_BASE64 }}
+      CUBEREACTOR_KEYSTORE_PASSWORD: ${{ secrets.CUBEREACTOR_KEYSTORE_PASSWORD }}
+      CUBEREACTOR_KEY_ALIAS: ${{ secrets.CUBEREACTOR_KEY_ALIAS }}
+      CUBEREACTOR_KEY_PASSWORD: ${{ secrets.CUBEREACTOR_KEY_PASSWORD }}
+      CUBEREACTOR_ADMOB_APP_ID: ${{ secrets.CUBEREACTOR_ADMOB_APP_ID }}
+      CUBEREACTOR_REWARDED_AD_UNIT_ID: ${{ secrets.CUBEREACTOR_REWARDED_AD_UNIT_ID }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -89,10 +95,41 @@ jobs:
               print(f"PASS: Sensitivity native library is present in {apk}")
           PYCODE
 
-      - name: Upload Public and Developer APK artifacts
+      - name: Prepare permanent release signing key
+        if: env.CUBEREACTOR_KEYSTORE_BASE64 != '' && env.CUBEREACTOR_KEYSTORE_PASSWORD != '' && env.CUBEREACTOR_KEY_ALIAS != '' && env.CUBEREACTOR_KEY_PASSWORD != ''
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/cubereactor-release.jks"
+          printf '%s' "$CUBEREACTOR_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          echo "CUBEREACTOR_RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "CUBEREACTOR_RELEASE_STORE_PASSWORD=$CUBEREACTOR_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "CUBEREACTOR_RELEASE_KEY_ALIAS=$CUBEREACTOR_KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "CUBEREACTOR_RELEASE_KEY_PASSWORD=$CUBEREACTOR_KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build signed Public and Developer release APKs
+        if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
+        run: |
+          gradle assemblePublicRelease assembleDeveloperRelease --no-daemon --max-workers=1
+
+      - name: Verify release APK package IDs
+        if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
+        run: |
+          AAPT="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
+          "$AAPT" dump badging app/build/outputs/apk/public/release/app-public-release.apk | grep -F "package: name='com.cubecore.dr'"
+          "$AAPT" dump badging app/build/outputs/apk/developer/release/app-developer-release.apk | grep -F "package: name='com.cubecore.dr.developer'"
+
+      - name: Upload signed release APK artifacts
+        if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
         uses: actions/upload-artifact@v4
         with:
-          name: CubeReactor-android-apks
+          name: CubeReactor-1.1-signed-release-apks
+          path: |
+            app/build/outputs/apk/public/release/app-public-release.apk
+            app/build/outputs/apk/developer/release/app-developer-release.apk
+
+      - name: Upload Public and Developer debug APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: CubeReactor-1.1-debug-apks
           path: |
             app/build/outputs/apk/public/debug/app-public-debug.apk
             app/build/outputs/apk/developer/debug/app-developer-debug.apk

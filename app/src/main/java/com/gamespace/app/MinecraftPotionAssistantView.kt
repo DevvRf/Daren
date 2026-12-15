@@ -65,6 +65,17 @@ class MinecraftPotionAssistantView(
     )
 
     private var category = "Semua"
+    private var activePreset = "Bebas"
+    private val favoriteIds = linkedSetOf<String>()
+    private val presetRecipes = mapOf(
+        "Nether" to setOf("fire_resistance", "strength", "healing", "slow_falling"),
+        "Eksplorasi" to setOf("night_vision", "swiftness", "healing", "slow_falling"),
+        "Bawah Air" to setOf("water_breathing", "night_vision", "swiftness"),
+        "Tempur" to setOf("strength", "swiftness", "healing", "regeneration", "turtle_master")
+    )
+    private val favoritePrefs by lazy {
+        context.getSharedPreferences("cubereactor_potion_assistant", Context.MODE_PRIVATE)
+    }
     private lateinit var resultList: LinearLayout
     private lateinit var searchInput: EditText
 
@@ -72,6 +83,7 @@ class MinecraftPotionAssistantView(
         orientation = VERTICAL
         setPadding(dp(3), dp(4), dp(3), dp(12))
         background = blockSurface()
+        favoritePrefs.getStringSet("favorite_recipe_ids", emptySet())?.let { favoriteIds.addAll(it) }
         renderLibrary()
     }
 
@@ -158,6 +170,14 @@ class MinecraftPotionAssistantView(
         }
         addView(searchInput, LayoutParams(-1, dp(43)).apply { bottomMargin = dp(7) })
 
+        val presetScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val presetRow = LinearLayout(context).apply { orientation = HORIZONTAL }
+        presetScroll.addView(presetRow)
+        addView(presetScroll, LayoutParams(-1, dp(37)).apply { bottomMargin = dp(5) })
+
         val categoryScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
@@ -165,13 +185,38 @@ class MinecraftPotionAssistantView(
         val categoryRow = LinearLayout(context).apply { orientation = HORIZONTAL }
         categoryScroll.addView(categoryRow)
         addView(categoryScroll, LayoutParams(-1, dp(37)).apply { bottomMargin = dp(6) })
-        resultList = LinearLayout(context).apply { orientation = VERTICAL }
+        val landscapeLibrary = resources.configuration.orientation ==
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE
+        resultList = LinearLayout(context).apply {
+            orientation = if (landscapeLibrary) HORIZONTAL else VERTICAL
+        }
         addView(resultList, LayoutParams(-1, -2))
 
         var redrawResults: (() -> Unit)? = null
+        fun renderPresets() {
+            presetRow.removeAllViews()
+            (listOf("Bebas") + presetRecipes.keys.toList()).forEach { value ->
+                val selected = value == activePreset
+                val chip = text(value, 7.8f, if (selected) Color.WHITE else ink, true).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(10), dp(7), dp(10), dp(7))
+                    background = panel(
+                        if (selected) Color.rgb(59, 117, 75) else Color.rgb(239, 247, 232),
+                        if (selected) Color.rgb(39, 93, 54) else Color.rgb(158, 186, 143)
+                    )
+                    setOnClickListener {
+                        activePreset = value
+                        renderPresets()
+                        redrawResults?.invoke()
+                    }
+                }
+                presetRow.addView(chip, LayoutParams(-2, dp(32)).apply { marginEnd = dp(5) })
+            }
+        }
+
         fun renderCategories() {
             categoryRow.removeAllViews()
-            listOf("Semua", "Positif", "Negatif", "Campuran", "Khusus").forEach { value ->
+            listOf("Semua", "Favorit", "Positif", "Negatif", "Campuran", "Khusus").forEach { value ->
                 val selected = value == category
                 val chip = text(value, 8f, if (selected) Color.WHITE else ink, true).apply {
                     gravity = Gravity.CENTER
@@ -192,13 +237,36 @@ class MinecraftPotionAssistantView(
 
         fun renderResults() {
             resultList.removeAllViews()
+            val landscape = resources.configuration.orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE
+            val columns = if (landscape) {
+                listOf(
+                    LinearLayout(context).apply { orientation = VERTICAL },
+                    LinearLayout(context).apply { orientation = VERTICAL }
+                )
+            } else listOf(resultList)
+            if (landscape) {
+                columns.forEach { column ->
+                    resultList.addView(column, LayoutParams(0, -2, 1f).apply {
+                        marginEnd = dp(5)
+                    })
+                }
+            }
             val query = searchInput.text.toString().trim()
             val visible = recipes.filter { recipe ->
-                (category == "Semua" || recipe.category == category) &&
+                val categoryMatch = when (category) {
+                    "Semua" -> true
+                    "Favorit" -> favoriteIds.contains(recipe.id)
+                    else -> recipe.category == category
+                }
+                val presetMatch = activePreset == "Bebas" ||
+                    recipe.id in presetRecipes[activePreset].orEmpty()
+                categoryMatch && presetMatch &&
                     (query.isBlank() || recipe.name.contains(query, true) ||
                         recipe.english.contains(query, true) || recipe.ingredient.contains(query, true))
             }
-            visible.forEach { recipe ->
+            visible.forEachIndexed { index, recipe ->
+                val targetColumn = columns[index % columns.size]
                 val row = LinearLayout(context).apply {
                     orientation = HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -216,10 +284,23 @@ class MinecraftPotionAssistantView(
                     addView(text(recipe.english + " · " + recipe.category, 7f, muted).apply { setPadding(0, dp(3), 0, 0) })
                     addView(text(recipe.effect, 7.5f, muted).apply { setPadding(0, dp(3), 0, 0); maxLines = 2 })
                 }, LayoutParams(0, -2, 1f))
+                row.addView(text(
+                    if (favoriteIds.contains(recipe.id)) "★" else "☆",
+                    17f, if (favoriteIds.contains(recipe.id)) Color.rgb(194, 142, 49) else muted, true
+                ).apply {
+                    gravity = Gravity.CENTER
+                    setPadding(dp(5), 0, dp(5), 0)
+                    contentDescription = if (favoriteIds.contains(recipe.id)) "Hapus dari favorit" else "Simpan ke favorit"
+                    isClickable = true
+                    setOnClickListener {
+                        toggleFavorite(recipe.id)
+                        renderResults()
+                    }
+                })
                 row.addView(text("›", 19f, green, true))
-                resultList.addView(row, LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+                targetColumn.addView(row, LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
             }
-            if (visible.isEmpty()) resultList.addView(text("Ramuan tidak ditemukan. Coba nama atau bahan lain.", 8f).apply {
+            if (visible.isEmpty()) columns.first().addView(text("Ramuan tidak ditemukan. Coba nama atau bahan lain.", 8f).apply {
                 gravity = Gravity.CENTER
                 setPadding(dp(10), dp(18), dp(10), dp(18))
                 background = panel()
@@ -236,13 +317,14 @@ class MinecraftPotionAssistantView(
                             .show()
                     }
                 }
-                resultList.addView(decay, LayoutParams(-1, -2).apply { topMargin = dp(5) })
+                columns.first().addView(decay, LayoutParams(-1, -2).apply { topMargin = dp(5) })
             }
-            resultList.addView(text("Ramuan khusus memerlukan versi Bedrock yang mendukung resepnya.", 7f, muted)
+            columns.first().addView(text("Ramuan khusus memerlukan versi Bedrock yang mendukung resepnya.", 7f, muted)
                 .apply { setPadding(dp(4), dp(7), dp(4), dp(2)) })
         }
 
         redrawResults = { renderResults() }
+        renderPresets()
         renderCategories()
         renderResults()
         searchInput.addTextChangedListener(object : TextWatcher {
@@ -250,6 +332,11 @@ class MinecraftPotionAssistantView(
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) { renderResults() }
             override fun afterTextChanged(s: Editable?) = Unit
         })
+    }
+
+    private fun toggleFavorite(id: String) {
+        if (!favoriteIds.add(id)) favoriteIds.remove(id)
+        favoritePrefs.edit().putStringSet("favorite_recipe_ids", favoriteIds.toSet()).apply()
     }
 
     private fun potionColor(id: String): Int = when (id) {
@@ -284,6 +371,10 @@ class MinecraftPotionAssistantView(
             maxLines = 2
             setPadding(dp(8), 0, 0, 0)
         }, LayoutParams(0, -2, 1f))
+        header.addView(button(if (favoriteIds.contains(recipe.id)) "★" else "☆") {
+            toggleFavorite(recipe.id)
+            renderDetail(recipe)
+        }, LayoutParams(dp(38), dp(36)))
         addView(header, LayoutParams(-1, -2).apply { bottomMargin = dp(7) })
 
         val hero = LinearLayout(context).apply {
@@ -342,6 +433,7 @@ class MinecraftPotionAssistantView(
 
         section("Tempat Peracikan: kenali slotnya")
         addView(brewingDiagram(recipe), LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
+        addView(batchPlanner(), LayoutParams(-1, -2).apply { bottomMargin = dp(5) })
 
         section("Langkah demi langkah")
         steps(recipe).forEachIndexed { index, description ->
@@ -376,6 +468,32 @@ class MinecraftPotionAssistantView(
         variant("Ramuan percik", "gunpowder", "Tambahkan Bubuk Mesiu pada ramuan untuk mengubahnya menjadi ramuan yang bisa dilempar.")
         variant("Ramuan menetap", "dragon_breath", "Ubah menjadi Ramuan Percik terlebih dahulu, lalu tambahkan Napas Naga.")
         addView(button("KEMBALI KE DAFTAR RAMUAN") { renderLibrary() }, LayoutParams(-1, dp(42)).apply { topMargin = dp(6) })
+    }
+
+    private fun batchPlanner(): View {
+        var bottleCount = 3
+        val card = LinearLayout(context).apply {
+            orientation = VERTICAL
+            setPadding(dp(10), dp(9), dp(10), dp(9))
+            background = panel(Color.rgb(233, 245, 229), Color.rgb(128, 174, 117))
+        }
+        card.addView(text("PERENCANA BATCH BREWING", 8f, ink, true))
+        card.addView(text("Satu siklus Brewing Stand dapat memproses hingga tiga botol sekaligus.", 7.5f, muted)
+            .apply { setPadding(0, dp(3), 0, dp(6)) })
+        val controls = LinearLayout(context).apply {
+            orientation = HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val count = text("3 BOTOL", 10f, green, true).apply { gravity = Gravity.CENTER }
+        val minus = button("−") { bottleCount = (bottleCount - 1).coerceAtLeast(1); count.text = "$bottleCount BOTOL" }
+        val plus = button("+") { bottleCount = (bottleCount + 1).coerceAtMost(3); count.text = "$bottleCount BOTOL" }
+        controls.addView(minus, LayoutParams(dp(44), dp(34)))
+        controls.addView(count, LayoutParams(0, dp(34), 1f))
+        controls.addView(plus, LayoutParams(dp(44), dp(34)))
+        card.addView(controls)
+        card.addView(text("Bubuk Blaze mengisi bahan bakar Brewing Stand; satu unit mendukung hingga 20 operasi brewing. Jumlah botol mengatur slot bawah, bukan menggandakan efek.", 7.2f, muted)
+            .apply { setPadding(0, dp(6), 0, 0) })
+        return card
     }
 
     private fun ingredientList(recipe: Recipe): List<Pair<String, String>> {

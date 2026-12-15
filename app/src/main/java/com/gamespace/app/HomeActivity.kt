@@ -707,7 +707,7 @@ class HomeActivity : GameSuiteActivity() {
                     background = rounded(Color.rgb(15, 20, 29), Color.argb(100, 122, 142, 164), 0.8f, 13)
                     isClickable = true
                     isFocusable = true
-                    setOnClickListener { playHomeTouchSfx(); safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://github.com/DevvRf/Daren"))) }
+                    setOnClickListener { playHomeTouchSfx(); safeOpen(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://sociabuzz.com/cubereactor/tribe"))) }
                 }
                 val supportIcon = FrameLayout(this@HomeActivity).apply {
                     background = stroke(Color.rgb(235, 190, 114), 9, 0.16f)
@@ -717,7 +717,7 @@ class HomeActivity : GameSuiteActivity() {
                 val supportCopy = LinearLayout(this@HomeActivity).apply {
                     orientation = LinearLayout.VERTICAL
                     addView(label("SUPPORT THE DEVELOPER", 8.4f, Color.WHITE, true, 0.08f))
-                    addView(label("Project updates · open source · community", 6.8f, MUTED).apply { setPadding(0, dp(3), 0, 0) })
+                    addView(label("Dukung pengembangan CubeReactor melalui Sociabuzz.", 6.8f, MUTED).apply { setPadding(0, dp(3), 0, 0) })
                 }
                 support.addView(supportCopy, LinearLayout.LayoutParams(0, -2, 1f))
                 support.addView(HudLineIconView(this@HomeActivity, "chevron-right", Color.rgb(240, 197, 119)), LinearLayout.LayoutParams(dp(19), dp(19)))
