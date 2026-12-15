@@ -29,6 +29,73 @@ jobs:
           distribution: temurin
           java-version: '17'
 
+      - name: Preflight release secrets and signing keystore
+        shell: bash
+        run: |
+          set -euo pipefail
+          missing=0
+          for name in CUBEREACTOR_KEYSTORE_BASE64 CUBEREACTOR_KEYSTORE_PASSWORD CUBEREACTOR_KEY_ALIAS CUBEREACTOR_KEY_PASSWORD CUBEREACTOR_ADMOB_APP_ID CUBEREACTOR_REWARDED_AD_UNIT_ID; do
+            if [[ -n "${!name:-}" ]]; then
+              echo "PASS: ${name} is present"
+            else
+              echo "FAIL: ${name} is missing"
+              missing=1
+            fi
+          done
+          if [[ "$missing" -ne 0 ]]; then
+            echo "Release preflight failed: one or more repository secrets were not supplied to this workflow."
+            exit 1
+          fi
+
+          if [[ ! "$CUBEREACTOR_ADMOB_APP_ID" =~ ^ca-app-pub-[0-9]+~[0-9]+$ ]]; then
+            echo "FAIL: AdMob App ID format is invalid"
+            exit 1
+          fi
+          echo "PASS: AdMob App ID format"
+          if [[ ! "$CUBEREACTOR_REWARDED_AD_UNIT_ID" =~ ^ca-app-pub-[0-9]+/[0-9]+$ ]]; then
+            echo "FAIL: Rewarded Ad Unit ID format is invalid"
+            exit 1
+          fi
+          echo "PASS: Rewarded Ad Unit ID format"
+
+          KEYSTORE_PATH="$RUNNER_TEMP/cubereactor-preflight.p12"
+          if ! printf '%s' "$CUBEREACTOR_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH" 2>/dev/null; then
+            echo "FAIL: keystore Base64 could not be decoded"
+            exit 1
+          fi
+          if [[ ! -s "$KEYSTORE_PATH" ]]; then
+            echo "FAIL: decoded keystore is empty"
+            exit 1
+          fi
+          echo "PASS: keystore Base64 decoded to a non-empty file"
+
+          cat > "$RUNNER_TEMP/VerifyCubeReactorKeystore.java" <<'JAVA'
+          import java.io.FileInputStream;
+          import java.security.Key;
+          import java.security.KeyStore;
+          public class VerifyCubeReactorKeystore {
+            public static void main(String[] args) throws Exception {
+              String path = System.getenv("CUBEREACTOR_PREFLIGHT_KEYSTORE");
+              char[] storePassword = System.getenv("CUBEREACTOR_KEYSTORE_PASSWORD").toCharArray();
+              char[] keyPassword = System.getenv("CUBEREACTOR_KEY_PASSWORD").toCharArray();
+              String alias = System.getenv("CUBEREACTOR_KEY_ALIAS");
+              KeyStore store = KeyStore.getInstance("PKCS12");
+              try (FileInputStream input = new FileInputStream(path)) {
+                store.load(input, storePassword);
+              }
+              if (!store.containsAlias(alias)) throw new IllegalStateException("Configured alias is absent");
+              Key key = store.getKey(alias, keyPassword);
+              if (!(key instanceof java.security.PrivateKey)) throw new IllegalStateException("Alias does not contain a private signing key");
+              if (store.getCertificate(alias) == null) throw new IllegalStateException("Signing certificate is absent");
+              System.out.println("PASS: PKCS12 keystore, store password, alias, key password, private key and certificate");
+            }
+          }
+          JAVA
+          export CUBEREACTOR_PREFLIGHT_KEYSTORE="$KEYSTORE_PATH"
+          javac "$RUNNER_TEMP/VerifyCubeReactorKeystore.java"
+          java -cp "$RUNNER_TEMP" VerifyCubeReactorKeystore
+          rm -f "$KEYSTORE_PATH" "$RUNNER_TEMP/VerifyCubeReactorKeystore.java" "$RUNNER_TEMP/VerifyCubeReactorKeystore.class"
+
       - name: Accept licenses and install SDK packages
         run: |
           yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
