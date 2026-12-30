@@ -57,6 +57,14 @@ check("Music is absent from Quick Tools/Quick Toggles",
       bool(quick) and "Music" not in quick and "music" not in quick and "Offline Music" not in quick)
 check("Game-session playback releases when Floating Panel is hidden",
       "GameSuiteMusicPlayer.stopIfOwner(context, GameSuiteMusicPlayer.OWNER_GAME)" in bubble and "fun hide()" in bubble)
+editor = read("app/src/main/java/com/gamespace/app/PlaylistEditorView.kt")
+check("Playlist Studio supports persistent track removal and drag reordering",
+      "fun removeTrackFromPlaylist" in models and "fun moveTrackInPlaylist" in models and "startDragAndDrop" in editor)
+check("Playlist rows start at the selected position and live queues follow saved changes",
+      "fun playPlaylistTrack" in models and "activePlaylistId" in models and "onPlaylistChanged" in models)
+check("Session Library and Floating Panel open the shared in-place Playlist Studio",
+      "openPlaylistEditor(playlist.id)" in activity and "renderPlaylistEditorPanel(playlist.id)" in bubble and "PlaylistEditorView(" in activity and "PlaylistEditorView(" in bubble)
+
 check("Library navigation opens the Music Library activity",
       '@+id/navMusicLibrary' in layout and "R.id.navMusicLibrary" in game_list and "MusicLibraryActivity::class.java" in game_list)
 check("Music Library Activity is registered as an internal landscape screen",

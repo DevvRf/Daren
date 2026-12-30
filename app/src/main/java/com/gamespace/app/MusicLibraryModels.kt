@@ -206,6 +206,43 @@ object MusicLibraryStore {
     }
 
     @Synchronized
+    fun removeTrackFromPlaylist(context: Context, playlistId: String, trackId: String): Boolean {
+        val current = playlists(context)
+        val target = current.firstOrNull { it.id == playlistId } ?: return false
+        if (trackId !in target.trackIds) return false
+        savePlaylists(context, current.map { playlist ->
+            if (playlist.id == playlistId) {
+                playlist.copy(trackIds = playlist.trackIds.filterNot { it == trackId })
+            } else playlist
+        })
+        return true
+    }
+
+    @Synchronized
+    fun moveTrackInPlaylist(
+        context: Context,
+        playlistId: String,
+        fromTrackId: String,
+        toTrackId: String
+    ): Boolean {
+        if (fromTrackId == toTrackId) return false
+        val current = playlists(context)
+        val target = current.firstOrNull { it.id == playlistId } ?: return false
+        val reordered = target.trackIds.toMutableList()
+        val fromIndex = reordered.indexOf(fromTrackId)
+        if (fromIndex < 0 || toTrackId !in reordered) return false
+        val movedId = reordered.removeAt(fromIndex)
+        val targetIndex = reordered.indexOf(toTrackId)
+        if (targetIndex < 0) return false
+        reordered.add(targetIndex, movedId)
+        if (reordered == target.trackIds) return false
+        savePlaylists(context, current.map { playlist ->
+            if (playlist.id == playlistId) playlist.copy(trackIds = reordered) else playlist
+        })
+        return true
+    }
+
+    @Synchronized
     fun deletePlaylist(context: Context, id: String) {
         savePlaylists(context, playlists(context).filterNot { it.id == id })
     }
@@ -284,7 +321,8 @@ data class MusicPlaybackSnapshot(
     val repeatPlaylist: Boolean,
     val queueTitle: String,
     val position: Int,
-    val queueSize: Int
+    val queueSize: Int,
+    val playlistId: String? = null
 )
 
 /**
@@ -303,6 +341,7 @@ object GameSuiteMusicPlayer {
     private var queueIndex = 0
     private var currentOwner: String? = null
     private var currentQueueTitle = ""
+    private var activePlaylistId: String? = null
     private var preparing = false
 
     fun snapshot(context: Context): MusicPlaybackSnapshot {
@@ -317,7 +356,8 @@ object GameSuiteMusicPlayer {
             repeatPlaylist = repeatPlaylist(app),
             queueTitle = currentQueueTitle,
             position = if (queueIds.isEmpty()) 0 else queueIndex + 1,
-            queueSize = queueIds.size
+            queueSize = queueIds.size,
+            playlistId = activePlaylistId
         )
     }
 
@@ -328,6 +368,7 @@ object GameSuiteMusicPlayer {
         queueIds = listOf(trackId)
         queueIndex = 0
         currentOwner = owner
+        activePlaylistId = null
         currentQueueTitle = "SINGLE TRACK"
         playCurrent(app)
         return true
@@ -343,9 +384,75 @@ object GameSuiteMusicPlayer {
         queueIds = validIds
         queueIndex = 0
         currentOwner = owner
+        activePlaylistId = playlist.id
         currentQueueTitle = playlist.name
         playCurrent(app)
         return true
+    }
+
+    fun playPlaylistTrack(context: Context, playlistId: String, trackId: String, owner: String): Boolean {
+        val app = context.applicationContext
+        val playlist = MusicLibraryStore.playlists(app).firstOrNull { it.id == playlistId } ?: return false
+        val validIds = playlist.trackIds.filter { id ->
+            MusicLibraryStore.track(app, id)?.let { MusicLibraryStore.fileFor(app, it) != null } == true
+        }
+        val index = validIds.indexOf(trackId)
+        if (index < 0) return false
+        queueIds = validIds
+        queueIndex = index
+        currentOwner = owner
+        activePlaylistId = playlist.id
+        currentQueueTitle = playlist.name
+        playCurrent(app)
+        return true
+    }
+
+    /**
+     * Reconcile a live queue after its playlist is edited. Keep the current song when possible,
+     * while making future Next/completion events follow the newly saved order.
+     */
+    fun onPlaylistChanged(context: Context, playlistId: String) {
+        if (activePlaylistId != playlistId) return
+        val app = context.applicationContext
+        val playlist = MusicLibraryStore.playlists(app).firstOrNull { it.id == playlistId }
+        if (playlist == null) {
+            stop()
+            return
+        }
+
+        val previousTrackId = queueIds.getOrNull(queueIndex)
+        val previousIndex = queueIndex
+        val shouldContinue = preparing || runCatching { player?.isPlaying == true }.getOrDefault(false)
+        val validIds = playlist.trackIds.filter { id ->
+            MusicLibraryStore.track(app, id)?.let { MusicLibraryStore.fileFor(app, it) != null } == true
+        }
+        if (validIds.isEmpty()) {
+            stop()
+            return
+        }
+
+        queueIds = validIds
+        currentQueueTitle = playlist.name
+        val preservedIndex = previousTrackId?.let(validIds::indexOf) ?: -1
+        if (preservedIndex >= 0) {
+            queueIndex = preservedIndex
+        } else {
+            queueIndex = previousIndex.coerceIn(0, validIds.lastIndex)
+            if (shouldContinue) {
+                playCurrent(app)
+            } else if (player != null) {
+                releasePlayer()
+            }
+        }
+    }
+
+    fun stop() {
+        releasePlayer()
+        queueIds = emptyList()
+        queueIndex = 0
+        currentOwner = null
+        activePlaylistId = null
+        currentQueueTitle = ""
     }
 
     fun toggle(context: Context, owner: String): Boolean {
@@ -404,13 +511,10 @@ object GameSuiteMusicPlayer {
             .putBoolean(REPEAT_PLAYLIST_KEY, enabled).apply()
     }
 
+    @Suppress("UNUSED_PARAMETER")
     fun stopIfOwner(context: Context, owner: String) {
         if (currentOwner != owner) return
-        releasePlayer()
-        queueIds = emptyList()
-        queueIndex = 0
-        currentOwner = null
-        currentQueueTitle = ""
+        stop()
     }
 
     private fun repeatTrack(context: Context): Boolean =

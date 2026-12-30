@@ -539,6 +539,7 @@ class MusicLibraryActivity : GameSuiteActivity() {
                     .setNegativeButton("KEEP", null)
                     .setPositiveButton("REMOVE") { _, _ ->
                         MusicLibraryStore.deletePlaylist(this@MusicLibraryActivity, playlist.id)
+                        GameSuiteMusicPlayer.onPlaylistChanged(this@MusicLibraryActivity, playlist.id)
                         dialog.dismiss()
                         renderLibrary()
                         if (MusicLibraryStore.playlists(this@MusicLibraryActivity).isNotEmpty()) managePlaylistsDialog()
@@ -757,25 +758,55 @@ class MusicLibraryActivity : GameSuiteActivity() {
                     setPadding(0, dp(3), 0, 0)
                 })
                 mix.addView(TextView(this).apply {
-                    text = "${playlist.trackIds.size} TRACKS  ·  PLAY  ▶     EDIT"
+                    text = playlist.trackIds.size.toString() + " TRACKS  ·  OPEN PLAYLIST STUDIO  →"
                     textSize = 6.5f
                     setTextColor(0xFFB7C0CE.toInt())
                     setPadding(0, dp(4), 0, 0)
-                    isClickable = true
-                    setOnClickListener { editPlaylistProfileDialog(playlist) }
                 })
-                mix.setOnClickListener {
-                    if (!GameSuiteMusicPlayer.playPlaylist(this, playlist.id, GameSuiteMusicPlayer.OWNER_LIBRARY)) {
-                        showToast("Playlist kosong atau file tidak tersedia")
-                    }
-                    updatePlaybackUi()
-                }
+                mix.isClickable = true
+                mix.setOnClickListener { openPlaylistEditor(playlist.id) }
                 playlistContainer.addView(mix, LinearLayout.LayoutParams(dp(168), dp(70)).apply {
                     marginEnd = dp(7)
                 })
             }
         }
         updatePlaybackUi()
+    }
+
+    private fun openPlaylistEditor(playlistId: String) {
+        lateinit var dialog: AlertDialog
+        val editor = PlaylistEditorView(
+            context = this,
+            playlistId = playlistId,
+            playbackOwner = GameSuiteMusicPlayer.OWNER_LIBRARY,
+            compact = false,
+            onBack = { dialog.dismiss() },
+            onMessage = ::showToast
+        )
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            isVerticalScrollBarEnabled = false
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            addView(editor, ScrollView.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        dialog = AlertDialog.Builder(this).create()
+        dialog.setView(scroll)
+        dialog.setOnDismissListener {
+            renderLibrary()
+            updatePlaybackUi()
+        }
+        dialog.show()
+        dialog.window?.apply {
+            setBackgroundDrawableResource(android.R.color.transparent)
+            setDimAmount(0.72f)
+            setLayout(
+                (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+                (resources.displayMetrics.heightPixels * 0.84f).toInt()
+            )
+        }
     }
 
     private fun playTrack(track: LocalMusicTrack) {

@@ -2573,11 +2573,8 @@ class FloatingControlBubble(
                 content.addView(smallLabel("Buat playlist dari Library → Music Library."))
             } else {
                 playlists.forEach { playlist ->
-                    content.addView(smallActionButton("▶  ${playlist.name}  ·  ${playlist.trackIds.size} tracks") {
-                        if (!GameSuiteMusicPlayer.playPlaylist(context, playlist.id, GameSuiteMusicPlayer.OWNER_GAME)) {
-                            showMessage("Playlist kosong atau file tidak tersedia")
-                        }
-                        refreshMusicPanelControls()
+                    content.addView(smallActionButton("▤  " + playlist.name + "  ·  " + playlist.trackIds.size + " tracks  →") {
+                        renderPlaylistEditorPanel(playlist.id)
                     }, LinearLayout.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, dp(36)).apply {
                         bottomMargin = dp(4)
                     })
@@ -2595,6 +2592,23 @@ class FloatingControlBubble(
         musicPanelRefreshRunnable = pulse
         handler.post(pulse)
         refreshMusicPanelControls()
+    }
+
+    private fun renderPlaylistEditorPanel(playlistId: String) {
+        prepareAdvancedSubpanel("PLAYLIST STUDIO") { content ->
+            val editor = PlaylistEditorView(
+                context = context,
+                playlistId = playlistId,
+                playbackOwner = GameSuiteMusicPlayer.OWNER_GAME,
+                compact = true,
+                onBack = { renderMusicPanel() },
+                onMessage = ::showMessage
+            )
+            content.addView(editor, LinearLayout.LayoutParams(
+                WindowManager.LayoutParams.MATCH_PARENT,
+                WindowManager.LayoutParams.WRAP_CONTENT
+            ))
+        }
     }
 
     private fun refreshMusicPanelControls() {
