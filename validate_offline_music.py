@@ -37,8 +37,8 @@ check("Local music catalog and playlist metadata persist without an account or s
       'getSharedPreferences(PREFS' in models and "tracks_json" in models and "playlists_json" in models)
 check("Library imports audio through Android document picker and supports multiple files",
       'Intent.ACTION_OPEN_DOCUMENT' in activity and 'type = "audio/*"' in activity and "EXTRA_ALLOW_MULTIPLE" in activity)
-check("Library supports direct single-track playback and playlist creation/playback",
-      "playTrack(track)" in activity and "createPlaylistDialog()" in activity and "playPlaylist(this, playlist.id" in activity)
+check("Library supports direct single-track playback and opens the shared playlist editor",
+      "playTrack(track)" in activity and "createPlaylistDialog()" in activity and "openPlaylistEditor(playlist.id)" in activity)
 check("Library presents a dedicated flagship vinyl and tone player",
       "VinylRecordView(this)" in activity and "MusicToneView(this)" in activity and "NOW PLAYING" in activity)
 check("Library preview releases playback when its page leaves the foreground",
