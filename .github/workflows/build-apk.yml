@@ -1,15 +1,21 @@
-name: Build CubeReactor debug APK
+name: Build CubeReactor signed release APKs
 
 on:
   push:
     branches: [ main, master, gscore-touch-engine-20261209, refactor/separate-touch-tools ]
-  pull_request:
-    branches: [ main, master ]
   workflow_dispatch: {}
 
+# Keep only the newest release build for a branch; older pending builds are redundant.
+concurrency:
+  group: cubereactor-release-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  build:
+  release:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
+    permissions:
+      contents: read
     env:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       ANDROID_HOME: /usr/local/lib/android/sdk
@@ -19,6 +25,7 @@ jobs:
       CUBEREACTOR_KEY_PASSWORD: ${{ secrets.CUBEREACTOR_KEY_PASSWORD }}
       CUBEREACTOR_ADMOB_APP_ID: ${{ secrets.CUBEREACTOR_ADMOB_APP_ID }}
       CUBEREACTOR_REWARDED_AD_UNIT_ID: ${{ secrets.CUBEREACTOR_REWARDED_AD_UNIT_ID }}
+
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -29,7 +36,7 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Preflight release secrets and signing keystore
+      - name: Validate release secrets and signing keystore
         shell: bash
         run: |
           set -euo pipefail
@@ -43,7 +50,7 @@ jobs:
             fi
           done
           if [[ "$missing" -ne 0 ]]; then
-            echo "Release preflight failed: one or more repository secrets were not supplied to this workflow."
+            echo "Release build blocked: one or more required release secrets are missing."
             exit 1
           fi
 
@@ -52,6 +59,7 @@ jobs:
             exit 1
           fi
           echo "PASS: AdMob App ID format"
+
           if [[ ! "$CUBEREACTOR_REWARDED_AD_UNIT_ID" =~ ^ca-app-pub-[0-9]+/[0-9]+$ ]]; then
             echo "FAIL: Rewarded Ad Unit ID format is invalid"
             exit 1
@@ -67,7 +75,7 @@ jobs:
             echo "FAIL: decoded keystore is empty"
             exit 1
           fi
-          echo "PASS: keystore Base64 decoded to a non-empty file"
+          echo "PASS: PKCS12 keystore Base64 decoded"
 
           cat > "$RUNNER_TEMP/VerifyCubeReactorKeystore.java" <<'JAVA'
           import java.io.FileInputStream;
@@ -96,10 +104,17 @@ jobs:
           java -cp "$RUNNER_TEMP" VerifyCubeReactorKeystore
           rm -f "$KEYSTORE_PATH" "$RUNNER_TEMP/VerifyCubeReactorKeystore.java" "$RUNNER_TEMP/VerifyCubeReactorKeystore.class"
 
-      - name: Accept licenses and install SDK packages
+      - name: Accept licenses and install Android build packages
+        shell: bash
         run: |
-          yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses || true
-          $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "platform-tools" "platforms;android-34" "platforms;android-35" "build-tools;34.0.0" "build-tools;35.0.0" "ndk;26.1.10909125" "cmake;3.22.1"
+          set -euo pipefail
+          yes | "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager" \
+            "platform-tools" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;26.1.10909125" \
+            "cmake;3.22.1"
 
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -145,25 +160,50 @@ jobs:
       - name: Validate Macro Repeat
         run: python3 validate_macro_repeat.py
 
-      - name: Build Public debug APK
-        run: gradle assemblePublicDebug --no-daemon --max-workers=1
-
-      - name: Build Developer debug APK
-        run: gradle assembleDeveloperDebug --no-daemon --max-workers=1
-
-      - name: Verify stable Public and Developer package IDs
+      - name: Prepare permanent release signing key
+        shell: bash
         run: |
-          AAPT="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
-          "$AAPT" dump badging app/build/outputs/apk/public/debug/app-public-debug.apk | grep -F "package: name='com.cubecore.dr'"
-          "$AAPT" dump badging app/build/outputs/apk/developer/debug/app-developer-debug.apk | grep -F "package: name='com.cubecore.dr.developer'"
+          set -euo pipefail
+          KEYSTORE_PATH="$RUNNER_TEMP/cubereactor-release.p12"
+          printf '%s' "$CUBEREACTOR_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          test -s "$KEYSTORE_PATH"
+          {
+            echo "CUBEREACTOR_RELEASE_STORE_FILE=$KEYSTORE_PATH"
+            echo "CUBEREACTOR_RELEASE_STORE_PASSWORD=$CUBEREACTOR_KEYSTORE_PASSWORD"
+            echo "CUBEREACTOR_RELEASE_KEY_ALIAS=$CUBEREACTOR_KEY_ALIAS"
+            echo "CUBEREACTOR_RELEASE_KEY_PASSWORD=$CUBEREACTOR_KEY_PASSWORD"
+          } >> "$GITHUB_ENV"
 
-      - name: Verify Sensitivity native library in both editions
+      - name: Build Public and Developer signed release APKs
+        run: |
+          gradle assemblePublicRelease assembleDeveloperRelease \
+            -PcubereactorAdmobAppId="$CUBEREACTOR_ADMOB_APP_ID" \
+            -PcubereactorRewardedAdUnitId="$CUBEREACTOR_REWARDED_AD_UNIT_ID" \
+            --no-daemon --max-workers=1
+
+      - name: Verify release package IDs and APK signatures
+        shell: bash
+        run: |
+          set -euo pipefail
+          AAPT="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
+          APKSIGNER="$ANDROID_SDK_ROOT/build-tools/35.0.0/apksigner"
+          PUBLIC_APK="app/build/outputs/apk/public/release/app-public-release.apk"
+          DEVELOPER_APK="app/build/outputs/apk/developer/release/app-developer-release.apk"
+
+          test -s "$PUBLIC_APK"
+          test -s "$DEVELOPER_APK"
+          "$AAPT" dump badging "$PUBLIC_APK" | grep -F "package: name='com.cubecore.dr'"
+          "$AAPT" dump badging "$DEVELOPER_APK" | grep -F "package: name='com.cubecore.dr.developer'"
+          "$APKSIGNER" verify --verbose "$PUBLIC_APK"
+          "$APKSIGNER" verify --verbose "$DEVELOPER_APK"
+
+      - name: Verify Sensitivity native library in both release editions
         run: |
           python3 - <<'PYCODE'
           from zipfile import ZipFile
           apks = (
-              "app/build/outputs/apk/public/debug/app-public-debug.apk",
-              "app/build/outputs/apk/developer/debug/app-developer-debug.apk",
+              "app/build/outputs/apk/public/release/app-public-release.apk",
+              "app/build/outputs/apk/developer/release/app-developer-release.apk",
           )
           abis = ("arm64-v8a", "armeabi-v7a", "x86_64")
           expected = {f"lib/{abi}/libgscore_touch.so" for abi in abis}
@@ -176,41 +216,11 @@ jobs:
               print(f"PASS: Sensitivity native library is present in {apk}")
           PYCODE
 
-      - name: Prepare permanent release signing key
-        if: env.CUBEREACTOR_KEYSTORE_BASE64 != '' && env.CUBEREACTOR_KEYSTORE_PASSWORD != '' && env.CUBEREACTOR_KEY_ALIAS != '' && env.CUBEREACTOR_KEY_PASSWORD != '' && env.CUBEREACTOR_ADMOB_APP_ID != '' && env.CUBEREACTOR_REWARDED_AD_UNIT_ID != ''
-        run: |
-          KEYSTORE_PATH="$RUNNER_TEMP/cubereactor-release.jks"
-          printf '%s' "$CUBEREACTOR_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-          echo "CUBEREACTOR_RELEASE_STORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-          echo "CUBEREACTOR_RELEASE_STORE_PASSWORD=$CUBEREACTOR_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "CUBEREACTOR_RELEASE_KEY_ALIAS=$CUBEREACTOR_KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "CUBEREACTOR_RELEASE_KEY_PASSWORD=$CUBEREACTOR_KEY_PASSWORD" >> "$GITHUB_ENV"
-
-      - name: Build signed Public and Developer release APKs
-        if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
-        run: |
-          gradle assemblePublicRelease assembleDeveloperRelease -PcubereactorAdmobAppId="$CUBEREACTOR_ADMOB_APP_ID" -PcubereactorRewardedAdUnitId="$CUBEREACTOR_REWARDED_AD_UNIT_ID" --no-daemon --max-workers=1
-
-      - name: Verify release APK package IDs
-        if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
-        run: |
-          AAPT="$ANDROID_SDK_ROOT/build-tools/35.0.0/aapt"
-          "$AAPT" dump badging app/build/outputs/apk/public/release/app-public-release.apk | grep -F "package: name='com.cubecore.dr'"
-          "$AAPT" dump badging app/build/outputs/apk/developer/release/app-developer-release.apk | grep -F "package: name='com.cubecore.dr.developer'"
-
       - name: Upload signed release APK artifacts
-        if: env.CUBEREACTOR_RELEASE_STORE_FILE != ''
         uses: actions/upload-artifact@v4
         with:
           name: CubeReactor-1.1-signed-release-apks
+          if-no-files-found: error
           path: |
             app/build/outputs/apk/public/release/app-public-release.apk
             app/build/outputs/apk/developer/release/app-developer-release.apk
-
-      - name: Upload Public and Developer debug APK artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: CubeReactor-1.1-debug-apks
-          path: |
-            app/build/outputs/apk/public/debug/app-public-debug.apk
-            app/build/outputs/apk/developer/debug/app-developer-debug.apk
